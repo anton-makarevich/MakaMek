@@ -1,0 +1,2 @@
+data/**/*.mmtx filter=lfs diff=lfs merge=lfs -text
+data/**/*.mmux filter=lfs diff=lfs merge=lfs -text
