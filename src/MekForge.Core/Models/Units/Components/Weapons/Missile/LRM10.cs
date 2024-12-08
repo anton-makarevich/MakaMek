@@ -12,6 +12,7 @@ public class LRM10 : Weapon
         longRange: 21,
         type: WeaponType.Missile,
         battleValue: 90,
+        clusters:2,
         ammoType: AmmoType.LRM10)
     {
     }
