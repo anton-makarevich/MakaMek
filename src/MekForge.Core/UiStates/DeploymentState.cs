@@ -84,7 +84,7 @@ public class DeploymentState : IUiState
         var command = _builder.Build();
         if (command != null && _viewModel.Game is ClientGame clientGame)
         {
-            clientGame.DeployUnit(command.UnitId, new HexCoordinates(command.Position), (HexDirection)command.Direction);
+            clientGame.DeployUnit(command);
         }
         
         _builder.Reset();
