@@ -9,31 +9,36 @@ namespace Sanet.MakaMek.Core.Data.Serialization;
 /// Custom type resolver for RollModifier and its derived types
 /// Enables proper serialization/deserialization of abstract RollModifier class
 /// </summary>
-public partial class RollModifierTypeResolver : DefaultJsonTypeInfoResolver
+public partial class RollModifierTypeResolver : IJsonTypeInfoResolver
 {
-    public const string TypeDiscriminatorPropertyName = "$type";
-    public override JsonTypeInfo GetTypeInfo(Type type, JsonSerializerOptions options)
+    private readonly DefaultJsonTypeInfoResolver _default = new();
+
+    private const string TypeDiscriminatorPropertyName = "$type";
+
+    public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
     {
-        var jsonTypeInfo = base.GetTypeInfo(type, options);
+        // Only handle RollModifier, its derived types, and arrays of RollModifier
+        if (type != typeof(RollModifier)
+            && !type.IsSubclassOf(typeof(RollModifier))
+            && !(type.IsArray && type.GetElementType() == typeof(RollModifier)))
+            return null;
 
-        // Configure polymorphic serialization for RollModifier
-        if (jsonTypeInfo.Type != typeof(RollModifier)) return jsonTypeInfo;
-        jsonTypeInfo.PolymorphismOptions = new JsonPolymorphismOptions
+        var jsonTypeInfo = _default.GetTypeInfo(type, options);
+
+        if (type == typeof(RollModifier))
         {
-            TypeDiscriminatorPropertyName = TypeDiscriminatorPropertyName,
-            IgnoreUnrecognizedTypeDiscriminators = false,
-            UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization
-        };
+            jsonTypeInfo.PolymorphismOptions = new JsonPolymorphismOptions
+            {
+                TypeDiscriminatorPropertyName = TypeDiscriminatorPropertyName,
+                IgnoreUnrecognizedTypeDiscriminators = false,
+                UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization
+            };
 
-        // Call the generated method to register types found by the source generator
-        RegisterGeneratedTypes(jsonTypeInfo);
+            RegisterGeneratedTypes(jsonTypeInfo);
+        }
 
         return jsonTypeInfo;
     }
-    
-    /// <summary>
-    /// Registers additional RollModifier derived types found by the source generator
-    /// This method is implemented by the source generator
-    /// </summary>
+
     static partial void RegisterGeneratedTypes(JsonTypeInfo jsonTypeInfo);
 }
