@@ -109,4 +109,70 @@ public class BridgeCollapseInterruptHandlerTests : GamePhaseTestsBase
         result.GameActions.ShouldContain(a => a is BridgeCollapsedAction);
         result.GameActions.ShouldContain(a => a is ApplyFallAction);
     }
+
+    [Fact]
+    public void BridgeCollapseInterruptHandler_Check_WhenLandingUnderWeight_ReturnsNull()
+    {
+        var mech = Game.Players[0].Units[0] as Mech;
+        mech!.Deploy(new HexPosition(2, 2, HexDirection.Top), null);
+
+        Game.BattleMap!.GetHex(new HexCoordinates(2, 2))!.AddTerrain(new BridgeTerrain(2, 100));
+
+        var moveCommand = CreateMoveCommand(_unitId, MovementType.Jump,
+            new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(2, 2, HexDirection.Top), []));
+
+        var context = new MovementInterruptContext
+        {
+            MoveCommand = moveCommand with { PlayerId = Game.Players[0].Id },
+            SegmentIndex = 0,
+            Unit = Game.Players[0].Units.Single(u => u.Id == moveCommand.UnitId),
+            Game = Game,
+            IsLandingCheck = true
+        };
+
+        _sut.Check(context).ShouldBeNull();
+    }
+
+    [Fact]
+    public void BridgeCollapseInterruptHandler_Check_WhenLandingOverWeight_ReturnsStopWithActions()
+    {
+        var mech = Game.Players[0].Units[0] as Mech;
+        mech!.Deploy(new HexPosition(2, 2, HexDirection.Top), null);
+
+        Game.BattleMap!.GetHex(new HexCoordinates(2, 2))!.AddTerrain(new BridgeTerrain(2, 10));
+
+        var fallContext = new FallContextData
+        {
+            UnitId = mech.Id,
+            GameId = Game.Id,
+            IsFalling = true,
+            LevelsFallen = 2,
+            FallingDamageData = new FallingDamageData(
+                HexDirection.Top,
+                new HitLocationsData([], 5),
+                new DiceResult(3),
+                HitDirection.Front)
+        };
+        MockFallProcessor.ProcessMovementAttempt(mech, Arg.Any<BridgeCollapseRollContext>(), Game, MovementType.Jump)
+            .Returns(fallContext);
+
+        var moveCommand = CreateMoveCommand(_unitId, MovementType.Jump,
+            new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(2, 2, HexDirection.Top), []));
+
+        var context = new MovementInterruptContext
+        {
+            MoveCommand = moveCommand with { PlayerId = Game.Players[0].Id },
+            SegmentIndex = 0,
+            Unit = Game.Players[0].Units.Single(u => u.Id == moveCommand.UnitId),
+            Game = Game,
+            IsLandingCheck = true
+        };
+
+        var result = _sut.Check(context);
+
+        result.ShouldNotBeNull();
+        result.ShouldStop.ShouldBeTrue();
+        result.GameActions.ShouldContain(a => a is BridgeCollapsedAction);
+        result.GameActions.ShouldContain(a => a is ApplyFallAction);
+    }
 }
