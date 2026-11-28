@@ -5,6 +5,7 @@
     "mode": "tonnage-volume",
     "referenceChassis": "AS7",
     "referenceCoverage": 0.78,
+    "hexWidthPx": 100,
     "minimumCoverage": 0.55,
     "hexAreaPx": 8660
   },
