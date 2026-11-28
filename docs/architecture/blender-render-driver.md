@@ -52,7 +52,8 @@ Built by the driver, every run, from the preset:
 | Element | Rule |
 |---|---|
 | Model | `bpy.ops.import_scene.gltf(filepath=…)`; apply the **`--scale` value the pipeline passes** (see §3.2 — the driver never computes scale itself); position so the **footprint centre** is at the world origin, ground at `z = 0` |
-| Camera | Orthographic, pitch 90°, yaw 0°, `ortho_scale` derived from the preset's `referenceChassis` calibration so all chassis share one scale |
+| Camera | Orthographic. Default pitch 90°, yaw 0° for the standing rows. The per-clip `views` alternative below (e.g. `prone`: pitch 45°, **yaw 180°**) is a **spike result, not implemented yet** — the shipped driver still reads only `camera`. `ortho_scale` is derived from the cell so all chassis share one scale |
+| Views (spike result, not implemented yet) | `views.<name>` is a pitch/yaw pair; `clips.<clip>.view` selects one. A pitched camera is placed **from a target** (a rotation at `(0, 0, 3 × cell)` misses the model as soon as pitch < 90°). A clip naming an undefined view is an error; a preset without `views` is unchanged. The current loader rejects a `views` key as unknown and the camera builder reads only `camera.pitchDegrees`/`yawDegrees` |
 | Lights | Key + fill + rim parented to the camera, fixed intensities, **neutral white** (a coloured light would break the luminance contract, §3.1) — identical for every mech and every frame (facing is a runtime rotation, so lighting must not vary with it) |
 | Materials | `board-look` override: imported textures and albedo are **discarded**, replaced by a near-white base with a tight roughness range, so all detail comes from shading rather than colour |
 | Outline | **Freestyle** line set (silhouette + crease), dark and thin — this is what replaces the current 2D line art |
@@ -134,15 +135,59 @@ Rules, measured in spike [#1653](https://github.com/anton-makarevich/MakaMek/iss
 - **Report.** `render-report.json` records, per clip, the action name, its frame range, and the source frame
   behind every output frame — that is what lets the contact sheet label `f04 src 19.7`.
 
+### 3.4 Per-clip views (spike result, not implemented yet)
+
+A clip may be rendered from a different camera than the standing rows. The preset owns the named views;
+the clip names one. **This section is the target contract proven by the [#1832 spike](../analysis/prone-rear-view-render-spike.md),
+not the current driver:** `preset.py` has no `views` key (a preset that sets one fails strict validation)
+and `scene.py` reads only `camera.pitchDegrees`/`yawDegrees`.
+
+The proposed preset shape:
+
+```jsonc
+"views": {
+  "board": { "pitchDegrees": 90, "yawDegrees": 0 },
+  "prone": { "pitchDegrees": 45, "yawDegrees": 180 }
+},
+"clips": {
+  "ProneIdle": { "frames": 4, "fps": 4, "row": 5, "loop": true, "view": "prone" }
+}
+```
+
+- **Camera resolution is a pure preset lookup.** `clips.<clip>.view ?? "board"`; an undefined name fails the
+  run with the clip and view names. The driver still never computes scale or policy.
+- **One invocation, several views.** The run writes one `frames/` tree; each clip's frames share its view's
+  cell. A mixed-view run is normal, not an error.
+- **Fit is per view.** `--fit` measures the projected silhouette per view across every clip that uses it
+  (not a union across views). The standing rows therefore keep their current cell; the prone row gets its
+  own. A union fit inflates every standing row's atlas area for no visual gain ([#1832 spike](../analysis/prone-rear-view-render-spike.md) §4.4).
+- **Rear axis, not azimuth.** The accepted prone view is yaw 180° (pitch 45°), so `viewYawDegrees` is
+  180° — a pure flip. A yaw-135° rear-quarter reads the body length better in isolation but needs a 225°
+  draw offset and makes hex facing ambiguous; keep the rear axis.
+- **Pitched camera placement.** Build the camera rotation from pitch/yaw, then place it on the view axis
+  through the target and shift it along the camera's right/up axes so the projected bbox is centred.
+  `add_camera`'s rotate-in-place position is only correct at pitch 90°.
+- **Fit uses vertices, not bounding boxes.** Project evaluated (deformed) vertices onto the camera's
+  right/up axes. An object's `bound_box` is the undeformed mesh and a world AABB is not a silhouette.
+- **Report and sheet.** `render-report.json` records per clip `view`, `pitchDegrees`, `yawDegrees`,
+  `cellWidth`, `cellHeight` and `viewYawDegrees = (360 − yaw) % 360`. The sheet copies them into
+  `unit-sprites.json`; the runtime adds `viewYawDegrees` to the draw rotation (`facing × 60`).
+- **Standing rows are untouched.** With no `views` (or every clip on the board view) the scene is the
+  existing top-down scene; re-rendering `Idle`/`Walk`/`Run` must be pixel-identical.
+
+---
+
 ## 4. Preset → scene mapping
 
 The preset stays renderer-agnostic in shape; the driver translates the keys it understands and fails loudly on unknown ones (a typo must not silently render the default look).
 
 | Preset key | Blender setting |
 |---|---|
-| `camera.pitchDegrees`, `camera.yawDegrees` | camera rotation |
+| `camera.pitchDegrees`, `camera.yawDegrees` | default camera rotation (standing rows) |
+| `views.<name>` (spike result, not implemented yet) | named pitch/yaw pair; a pitched view places the camera on the view axis through the target |
+| `clips.<clip>.view` (spike result, not implemented yet) | selects a view for that clip; absent = `camera`/`board` |
 | `scale.referenceChassis`, `scale.referenceCoverage`, `scale.hexWidthPx` | **not read by the driver** — the pipeline uses them to compute `--scale` (§3.2). The driver only takes `output.cellWidth` as `ortho_scale` |
-| `output.cellWidth`, `output.cellHeight` | `render.resolution_x/y` — 84×72, the same size every existing asset uses; AA comes from Cycles samples, not a supersampling multiplier |
+| `output.cellWidth`, `output.cellHeight` | `render.resolution_x/y` — the board cell; `--fit` replaces it with a per-view fitted cell (standing rows keep their current size) |
 | `output.background` | `film_transparent` |
 | `output.channels` | luminance conversion + `R = G = B` assertion in the pipeline (Blender always writes RGB) |
 | `output.viewTransform` | `scene.view_settings.view_transform` (`Standard`) |
@@ -178,7 +223,7 @@ EEVEE-Next requires an OpenGL/Vulkan context and fails in headless containers wi
 
 | Quantity | Value |
 |---|---|
-| Frame | the fitted per-model canvas (`--fit`); spike [#1642](https://github.com/anton-makarevich/MakaMek/issues/1642) measured 83×42 for an assembled Atlas at 1× |
+| Frame | the fitted per-view canvas (`--fit`); spike [#1642](https://github.com/anton-makarevich/MakaMek/issues/1642) measured 83×42 for an assembled Atlas at 1×; a prone row at 45/180 measures 91×104 ([#1832 spike](../analysis/prone-rear-view-render-spike.md)) |
 | Samples | 32–64 + OIDN denoise (flat board look, no GI needs) |
 | Per frame, CPU | ~1.5 s at 1× and ~3–4 s at 4× supersampling for an assembled, animated Atlas (fitted canvas, 64 samples, Freestyle) |
 | Frames per model | ~60 (one row per clip; e.g. Walk = 10 frames at 12 fps) |
