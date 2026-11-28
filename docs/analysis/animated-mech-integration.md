@@ -132,6 +132,13 @@ manifest `version` selects the behaviour.
 A broken or incomplete sprite pair never drops the unit: the reader reports the problem through
 `UnitPackage.SpriteError`, the cache logs it, and the static image is used.
 
+**Per-clip views.** A sheet may carry `cellWidth`/`cellHeight` and `viewYawDegrees` per animation (both
+optional; absent = sheet cell and 0). Those fields do not change the manifest version. They exist so the
+prone rows can be rendered from a rear view (`yaw 180`, `viewYawDegrees = 180`) without forcing a shared
+atlas cell: the runtime crops each clip with its own cell and adds `viewYawDegrees` to the draw rotation.
+A sheet without them loads exactly as today. The render-side decision and measured cells are in
+[prone-rear-view-render-spike.md](prone-rear-view-render-spike.md).
+
 ```bash
 dotnet run --project src/MakaMek.Tools/MmuxPackager -- \
     -d <folder with unit.json> \
@@ -166,8 +173,9 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
   the clip.
 - `UnitControl` keeps presentation-only position/facing while playing, restores the authoritative model
   state on completion/cancellation, and never writes display state back to the unit. Sprite units are
-  drawn 1:1 at their atlas cell; v1 units keep the historical 84% box. The 32 ms state poll never starts
-  or restarts playback.
+  drawn 1:1 at their clip's cell (the sheet may carry a per-clip cell; absent = the sheet cell); v1 units
+  keep the historical 84% box. A clip with `viewYawDegrees` adds it to the draw rotation. The 32 ms state
+  poll never starts or restarts playback.
 - Frame phase is `floor(±distance / distancePerCycle × frameCount) mod frameCount`. Reversed segments
   use negative distance, which plays the cycle backwards; phase is continuous across segments of one
   command. Frames are pre-cropped `CroppedBitmap`s; the tint mask reads the same sub-rectangle from the
@@ -186,7 +194,8 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
 - **Run loop seam.** The source Run clip closes with a `7.9°` pose mismatch, so its loop visibly jumps;
   this is recorded in the clip warnings and not corrected by the render.
 - **No Jump/Prone clips.** `Jump` and `Prone` translate with the static image; missing Walk/Run clips on
-  a package behave the same way.
+  a package behave the same way. When a prone row is present it comes from the rear view (`yaw 180`) and
+  needs `viewYawDegrees = 180` in the draw rotation; a package without it keeps the static image + marker.
 - **No idle animation.** Idle is a single static `unit.png`; the atlas only carries Walk and Run.
 - **Canvas differs from the idle art.** `--fit` sizes Walk/Run (`91 × 94`) and Idle (`84 × 44`)
   separately. Both are drawn at the same scale and centred, so the mech does not change size, but the

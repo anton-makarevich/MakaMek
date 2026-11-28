@@ -14,7 +14,7 @@ Date: 2026-10-25 · Scope: research only, no code changes.
 2. **There are 199 unit variants in `data/units/mechs` but only 76 distinct chassis.** MW5 meshes are per-chassis, so the render workload is 76 model sets, not 199 (see §2.3).
 3. **Current unit art is a single 84×72 top-down silhouette** (`unit.png` inside the `.mmux` zip) drawn at 0.84 × the 100×86.6 hex. A re-render pipeline only needs to replace one PNG per unit at first — no format change is required to prove the idea.
 4. **Animation needs a format change** (`.mmux` v2: sprite atlas + metadata), but the runtime already has a sprite engine: `MonacoLabs.Presto.Avalonia` exposes `SpriteSheet` / `ImageSequence` / `PlayFrames` (see [presto-animation-capabilities.md](presto-animation-capabilities.md) §3.6).
-5. **Walking/idle/run exist in MW5; prone and stand-up do not.** MW5 has no knockdown mechanic, so no fall/getup animation was ever shipped. Those two clips must be authored in Blender (cheap for a top-down camera) or approximated from the shutdown/collapse and jump-jet clips.
+5. **Walking/idle/run exist in MW5; prone and stand-up do not.** MW5 has no knockdown mechanic, so no fall/getup animation was ever shipped. Those two clips must be authored in Blender or approximated from the shutdown/collapse and jump-jet clips. The board renders the prone rows from a rear view (`yaw 180`), but the pose still has to be authored to read from that camera ([prone-rear-view-render-spike.md](prone-rear-view-render-spike.md)).
 6. **Legal:** renders of MW5 models are derivative works of PGI/Microsoft IP. They cannot be committed to this repo or shipped as downloadable content. The *tooling* can be; the *output* must stay a user-generated local asset pack (which the existing `LocalFolderResourceStreamProvider` already supports).
 
 ---
@@ -220,9 +220,18 @@ The mapping is data (`src/MakaMek.Tools/MW5Extractor/clip-map.json`), not a per-
 
 MW5 never shipped fall/getup animations (knockdown was a MWO feature, removed early and never per-mech; the MercTech 1.0 mod had to *author* four new clips to add knockdown). Treat prone/standup as **new animation work**, not extraction.
 
-### 4.3 Authoring prone/stand-up for a top-down camera
+### 4.3 Authoring prone/stand-up for the board
 
-Because the board is top-down, lying down is a silhouette problem, not a rig problem — cheat aggressively:
+The board still renders standing rows top-down, but the prone rows use a **rear view**
+(`views.prone`: pitch 45°, yaw 180°, with 65°/180° as the fallback) so a face-down mech is seen from the
+back at board size. R (45°) is primary because it is more compact and reads more like a fallen mech. A
+rear-quarter azimuth (yaw 135°) is **not** used: it shows the body length better in isolation, but the 225°
+draw offset makes hex facing ambiguous. That changes the authoring target: the pose must read from a 45°
+rear camera, not only from directly above. A rigid standing mesh pitched over still looks like a standing
+mech from behind; splay the limbs and drop the pelvis so the silhouette says "on the ground". The view and
+the review are in [prone-rear-view-render-spike.md](prone-rear-view-render-spike.md).
+
+Because a plan view hides the pose, lying down is still partly a silhouette problem — cheat aggressively:
 
 1. **ProneEnter** (4–6 frames): rotate the root/hips 80–90° about the mech's forward axis while dropping the pelvis; splay arms. At 256 px and 12 fps this reads as "falling over".
 2. **ProneIdle** (2–4 frames): settled pose, tiny breathing offset.
@@ -236,8 +245,8 @@ The current art is top-down and the `UnitControl` rotates sprites for facing, so
 | Parameter | Recommendation |
 |---|---|
 | Projection | Orthographic, `ortho_scale` fixed to the hex footprint (100 u) — every mech shares one scale |
-| Pitch | **90° (decided)** — matches the current art, so sprite replacement never changes how the board reads. The tilted alternative was rejected; see `../architecture/asset-pipeline.md` §4.2 for the consequences (facing is the only depth cue; prone needs a marker) |
-| Yaw | 0° (mech faces "north"); rotation happens at runtime |
+| Pitch | **90° for the standing rows** — matches the current art, so sprite replacement never changes how the board reads. The one exception is a per-clip prone view: **45° / yaw 180°** (rear), with 65°/180° as the fallback; R is more compact and reads more like a fallen mech. A yaw-135° rear-quarter render reads the lying body better in isolation but adds a 225° draw offset and makes hex facing ambiguous, so it is rejected; see [prone-rear-view-render-spike.md](prone-rear-view-render-spike.md) |
+| Yaw | 0° for the standing rows (mech faces "north"); the prone view keeps the rear axis (180°) so the runtime offset is a pure 180° flip. Rotation happens at runtime |
 | Framing | mech **footprint centre** at frame centre, not bounding-box centre — keeps position stable in the hex across frames |
 | Lights | key + fill + rim parented to the camera, fixed intensity, **neutral white** — identical lighting on every mech and every frame (colour would break the luminance contract) |
 | Background | `film_transparent = True`, RGBA output |
@@ -247,8 +256,10 @@ The current art is top-down and the `UnitControl` rotates sprites for facing, so
 
 - The **fitted per-model canvas** supersedes the legacy fixed 84 × 72 cell (spikes #1642/#1653): render at the
   model's plan-view projection + 2 px margin (`render.py --fit`), box-downsample 4× frames to 1×, and draw the
-  result 1:1 centred in the 100 × 86.6 hex. Every unit therefore ships its own `cellWidth`/`cellHeight`, carried
-  in `unit-sprites.json`. The old `84 × 72` size (0.84 × hex) remains the fallback for existing art only.
+  result 1:1 centred in the 100 × 86.6 hex. Every unit therefore ships its own `cellWidth`/`cellHeight`,
+  carried in `unit-sprites.json`; a clip on a non-board view (the prone rows) carries its own cell and
+  `viewYawDegrees` as well, because the fit is per view, not a union across views. The old `84 × 72` size
+  (0.84 × hex) remains the fallback for existing art only.
 - Sprite *size* is not chosen here: it comes from the tonnage-volume scale chain in `../architecture/asset-pipeline.md` §4.3, with per-chassis overrides in `scale-overrides.json`. The stored `volume.correctionScale` is measured once at import and reused by every render product — the board sprite and the non-board preview differ only in their `pxPerMetre` calibration, never in the correction. The measured MW5 Atlas/Locust volume ratio and the preview-scale consequences are in [unit-preview-render-spike.md](unit-preview-render-spike.md) §3.2.
 - Keep the **84:72 aspect** inside the cell, or switch `UnitControl` to `Stretch = Uniform`; `Stretch = Fill` on a square frame would squash the mech.
 - **Luminance only, no hue.** The shipped sprites are tinted at runtime (`UnitControl` composites the owner colour over the sprite with the sprite's alpha as an `OpacityMask`), so they must be a white→dark-grey ramp: near-white base, darker creases and outline. Measured on the current art: ~98% of opaque pixels are neutral (R≈G≈B) across a full 4…255 range — the tint path already assumes exactly this. Details in `../architecture/blender-render-driver.md` §3.1.
@@ -317,7 +328,7 @@ Per-chassis render time is minutes, not hours, if the scene is a template with l
 | Risk | Impact | Mitigation |
 |---|---|---|
 | **Licensing** | Renders are derivative works — cannot be committed or published | Ship the *generator*, not the output; user runs it against their own game copy into a local pack |
-| Silhouette readability | MW5 mechs are busy; top-down may read worse than the clean MegaMek line art | Pilot side-by-side at 84×72 before committing; mitigate with outline/posterize post-process rather than changing the camera pitch (locked at 90° — see `../architecture/asset-pipeline.md` §4.2) |
+| Silhouette readability | MW5 mechs are busy; top-down may read worse than the clean MegaMek line art | Pilot side-by-side at 84×72 before committing; mitigate with outline/posterize post-process rather than changing the standing camera pitch (locked at 90°). Prone rows are the single deliberate exception: a 45°/180° rear view (65°/180° fallback) that keeps the hex-facing axis; a yaw-135° azimuth is rejected ([prone-rear-view-render-spike.md](prone-rear-view-render-spike.md)) |
 | Missing arms/weapons | Extracted body may look "stripped" | Decide a canonical loadout per chassis; attach socket meshes |
 | Skeleton variance | Retargeting prone clips across 76 rigs | Author per body plan, not per chassis |
 | Asset size | 76 × 9 clips × 10 frames × 84×72 × 4 B ≈ **160 MiB** uncompressed (≈ 24 KiB/frame) | PNG on a grey ramp compresses this heavily, so it is not a packaging problem at 1×; if clips grow, cut frame counts or trim cells before raising resolution |
