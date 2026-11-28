@@ -23,6 +23,7 @@ _SCHEMA = {
         "mode": (str,),
         "referenceChassis": (str,),
         "referenceCoverage": (int, float),
+        "hexWidthPx": (int, float),
         "minimumCoverage": (int, float),
         "hexAreaPx": (int, float),
     },
