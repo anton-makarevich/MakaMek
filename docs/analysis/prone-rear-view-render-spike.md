@@ -24,7 +24,7 @@ Results posted to the issue:
 | Item | Issue #1832 | Clarified requirement |
 |---|---|---|
 | Camera | rear view, `views.prone` pitch ~65°, yaw 180° | **Accepted: `pitch 45° / yaw 180°` (R) as the only prone view.** R is more compact and reads more like a fallen mech. A `65° / 180°` was tested and not selected; it is not a fallback option. The 180° azimuth keeps the mech's forward/back axis aligned with the board, so the runtime draw rotation stays a pure 180° flip and hex facing remains easy to read. **Yaw-azimuth candidates (Q/S/T at 135°) are rejected** even though they show the body length better: they add a 225° draw offset and make facing ambiguous |
-| Scale | not restated; board rows are scaled by plan-view extent | **Same tonnage-volume correction and `pxPerMetre` as the accepted preview**: Atlas 100 t = 100 % (`correctionScale = 1.0`, 5.39 px/m), Locust ×1.56. The prone row must not re-measure volume or own a second correction |
+| Scale | not restated; board rows are scaled by plan-view extent | **Same tonnage-volume correction as the accepted preview, and the board row's own `pxPerMetre`**: Atlas 100 t = 100 % (`correctionScale = 1.0`, **5.098 px/m** — the standing board render in [animated-mech-integration.md](animated-mech-integration.md) §1.3), Locust ×1.56. The `5.39 px/m` in the measurement tables is the **preview product's** calibration and is kept as a reference only. The prone row must not re-measure volume, own a second correction, or borrow the preview's scale |
 | Cell / image size | one cell per atlas; `--fit` union over clips *and* views | **Do not force the top-down cell.** Each view gets its own fitted cell (`--fit` per view, not union). The prone Atlas R is 91 × 104 px vs a standing 91 × 51 px; a shared cell would inflate every standing row by ~2× in atlas area for no visual gain |
 | Pose | authored prone clips are out of scope | The spike uses the **same static assembled mesh, pitched 85° face-down** for every view. This isolates the view variable; it is also the hard case. The accepted render is the view proof, and authored splayed limbs will strengthen the prone read in every view |
 | Facing | `viewYawDegrees` per clip | **A/R keep `viewYawDegrees = 180°`** (a multiple of 180°, so the sprite's up axis still maps to a hex edge). Candidates with yaw 135 would need 225° and are rejected |
@@ -81,6 +81,11 @@ Models (static assembled GLBs, no armature):
 | Atlas (AS7-D) | `artifacts/mw5/assemble/AS7-D/AS7-D.glb` | 15.3 × 7.8 × 20.1 | 5.39 px/m, `correctionScale = 1.0` |
 | Locust (LCT-1E) | `artifacts/mw5/assemble/Locust/A2M2_Zombie_LCT-1E.glb` | 5.1 × 4.7 × 9.6 | 8.41 px/m (×1.56), `correctionScale = 1.56` |
 
+The scales above are the **preview product's** calibration, which the spike reused so the cells are
+comparable with [#1831](unit-preview-render-spike.md). The shipped board rows (and therefore the prone row,
+which reuses them) use the board `pxPerMetre` — **5.098 px/m** for the Atlas at the standing render's
+coverage — so the measured cell sizes below are ≈5.7 % larger than the shipped board cell.
+
 **Camera convention.** Pitch is measured from horizontal (`90` = straight down, `0` = level); yaw `0` is
 the front camera at Blender `−Y`, yaw `180` is the rear at `+Y`. This was verified with idle FRONT/REAR
 probes (yaw 0 shows the Atlas cockpit; yaw 180 shows the back), and it is the same convention the preview
@@ -121,7 +126,8 @@ images are:
 ### 4.1 The A/B/C review gate
 
 The gate: at 1× on a hex background, `ProneIdle` must be distinguishable from `Idle` for both chassis
-without reading the status panel.
+without reading the status panel. All cell sizes in §4 are measured at the spike's preview scale (Atlas
+5.39 px/m); at the board scale they shrink by ≈5.7 %.
 
 | Chassis | Pose | A 65/180 | B 90/180 | C 90/0 |
 |---|---|---|---|---|
@@ -171,9 +177,11 @@ control confirms the pose is flat and proves the rejection is about facing, not 
 
 ### 4.4 What "not a fixed image size" costs
 
-At the accepted preview scale the prone Atlas R is **91 × 104 px**, while the standing Atlas board sprite is
-`91 × 51`. Drawn 1:1 centred in a `100 × 86.6` hex, R fits horizontally and overhangs **17 px vertically**
-(the Locust `51 × 87` fits within 1 px). The accepted direction:
+At the spike's preview scale (5.39 px/m) the prone Atlas R measures **91 × 104 px**; the same spike's
+standing Idle row measures `91 × 51`. At the board `pxPerMetre` (5.098) both shrink by ≈5.7 %, so the shipped
+prone cell is ≈`86 × 98` versus a `84 × 44` board Idle frame. Drawn 1:1 centred in a `100 × 86.6` hex, the
+board-scale prone row still overhangs ≈`11 px` vertically (the Locust row fits at either scale). The
+accepted direction:
 
 - **Per-view cells** keep the standing rows at their current size and cost only the prone rows' extra
   atlas area. This is the accepted direction. A shared cell would make every standing row `91 × 104` and
@@ -192,14 +200,23 @@ At the accepted preview scale the prone Atlas R is **91 × 104 px**, while the s
    more compact and reads more like a fallen mech. There is no alternate prone pitch in the preset. Do **not**
    turn the azimuth (yaw 135/225): the body reads better in isolation, but the 225° draw offset makes hex
    facing ambiguous.
-2. **Scale.** Reuse the accepted preview chain: Atlas is the fixed 100 t / 100 % reference
+2. **Scale.** Reuse the accepted tonnage-volume chain: Atlas is the fixed 100 t / 100 % reference
    (`correctionScale = 1.0`), other chassis use their stored volume correction, and the prone row uses the
-   same `pxPerMetre` as the standing row of the same product. No second correction, no re-measurement.
-3. **Cell.** One fitted cell **per view**, not per atlas. Standing rows keep `91 × 51` (Atlas) and the
-   prone R row gets `91 × 104` (Atlas). `--fit` measures per view across every clip that uses it, so an
-   animated prone clip cannot be clipped by its own view.
-4. **Metadata.** Per clip: `view`, `viewYawDegrees`, `cellWidth`, `cellHeight`. The sheet-level
-   `cellWidth`/`cellHeight` stays as the maximum for older readers; the new fields are optional.
+   **board product's** `pxPerMetre`, the same as the standing board row (`5.098` px/m for the Atlas, see
+   [animated-mech-integration.md](animated-mech-integration.md) §1.3). The preview's `5.39` px/m calibrated
+   the spike measurement only. No second correction, no re-measurement.
+3. **Cell.** One fitted cell **per view**, not per atlas. Standing rows keep their current cell and the
+   prone R row gets its own — measured `91 × 104` (Atlas) at the preview scale, ≈`86 × 98` at the board
+   scale. `--fit` measures per view across every clip that uses it, so an animated prone clip cannot be
+   clipped by its own view.
+4. **Metadata.** Per clip: `view`, `viewYawDegrees`, `cellWidth`, `cellHeight`. A sheet-level maximum is
+   **not** enough for older readers: the v2 crop strides every row by the sheet cell
+   (`padding + row × (cellHeight + padding)`), so a 51 px standing row followed by a 104 px prone row is
+   read at the wrong offsets. Keep the v2 atlas on a fixed grid (pad every row to the sheet cell, which is
+   then a true maximum) **or** ship per-clip cells under a versioned layout (a new sheet `version`) so the
+   reader can reject it instead of mis-cropping it. The second option needs a reader change: the current
+   `UnitSpriteSheet` model ignores the sheet `version`, so until that check lands a versioned sheet would
+   be mis-cropped by older clients; the fallback is the mandatory `unit.png`. See §6.3/§6.5.
 5. **Runtime offset.** `viewYawDegrees = (360 − cameraYaw) % 360` relative to the standing top-down row.
    A and R are yaw 180 → **180°**; C is yaw 0 → 0°. The accepted value is a multiple of 180°, so the
    facing rotation stays axis-aligned with the hex. The offset was applied offline to the R sprite
@@ -263,8 +280,8 @@ Rules:
 
 ```jsonc
 {
-  "version": 2,
-  "cellWidth": 91,                  // max, kept for older readers
+  "version": 3,                     // per-clip-cell layout; v2 is a fixed grid
+  "cellWidth": 91,                  // sheet-level fallback (and the v2 fixed-grid pitch)
   "cellHeight": 104,
   "animations": {
     "ProneIdle": {
@@ -279,6 +296,14 @@ Rules:
 }
 ```
 
+- A v2 sheet stays a **fixed grid**: every row is padded to the sheet cell, so the v2 reader's
+  `padding + row × (cellHeight + padding)` is correct. A sheet-level maximum does **not** make
+  variable-height rows readable by it — a 51 px standing row followed by a 104 px prone row would be read
+  at the wrong offsets.
+- Per-clip cells (and the variable-height rows they depend on) therefore need a versioned layout — a new
+  sheet `version`, with the fixed-grid sheet as the compatibility path. A v2 client must reject the new
+  layout and keep the mandatory `unit.png`; that check does not exist yet (the C# model ignores the sheet
+  `version`), so until it lands a versioned sheet would be mis-cropped by older clients.
 - Older sheets without `cellWidth`/`cellHeight`/`view`/`viewYawDegrees` still load: default to the
   sheet-level cell and `viewYawDegrees = 0`.
 - `viewYawDegrees` is a **presentation** value, not a render value: the renderer already produced the pixels
@@ -300,9 +325,12 @@ Rules:
 
 ### 6.5 Sheet packing
 
-The atlas can keep one row per clip; rows may have different cell sizes. The row's frames are centred in a
-row-height equal to the clip cell height, and the metadata records each clip's cell. This is the minimal
-change to `sheet.py`; the alternative — separate atlases per view — is more files for no benefit.
+The atlas can keep one row per clip; rows may have different cell sizes **only in a versioned layout** —
+a v2 reader strides every row by the sheet cell, so it would crop a variable-height atlas at the wrong
+offsets. The row's frames are centred in a row-height equal to the clip cell height, and the metadata
+records each clip's cell. Legacy clients stay on a fixed-grid v2 sheet or fall back to `unit.png`. This is
+the minimal change to `sheet.py`; the alternative — separate atlases per view — is more files for no
+benefit.
 
 ---
 
