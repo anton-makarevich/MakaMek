@@ -4,10 +4,10 @@ Pre-implementation analysis for [#1832](https://github.com/anton-makarevich/Maka
 prone rows from a rear view so `ProneIdle` / `ProneEnter` / `StandUp` read as "on the ground, face down" at
 board size instead of looking like a standing mech seen from above.
 
-Date: 2026-11-28 · Status: spike verdict — **accepted: R (pitch 45°, yaw 180°) as the primary prone view,
-A (65°/180°) as the fallback. R is more compact and reads more like a fallen mech while keeping the rear
-axis; azimuth-turned candidates (yaw 135°) are rejected because they add a non-axis-aligned draw rotation
-and make the hex facing ambiguous** · Related:
+Date: 2026-11-28 · Status: spike verdict — **accepted: R (pitch 45°, yaw 180°) as the single prone view.
+R is more compact and reads more like a fallen mech while keeping the rear axis; A (65°/180°) was tested and
+not selected, and azimuth-turned candidates (yaw 135°) are rejected because they add a non-axis-aligned draw
+rotation and make the hex facing ambiguous** · Related:
 [#1831](https://github.com/anton-makarevich/MakaMek/issues/1831) (preview image, shared `views` schema),
 [asset-pipeline.md](../architecture/asset-pipeline.md) §2.3/§4.2/§4.4/§10,
 [blender-render-driver.md](../architecture/blender-render-driver.md) §3/§4,
@@ -23,7 +23,7 @@ Results posted to the issue:
 
 | Item | Issue #1832 | Clarified requirement |
 |---|---|---|
-| Camera | rear view, `views.prone` pitch ~65°, yaw 180° | **Accepted with R as the primary pitch: `pitch 45° / yaw 180°`.** R is more compact and reads more like a fallen mech; A `65° / 180°` is the accepted fallback. The 180° azimuth keeps the mech's forward/back axis aligned with the board, so the runtime draw rotation stays a pure 180° flip and hex facing remains easy to read. **Yaw-azimuth candidates (Q/S/T at 135°) are rejected** even though they show the body length better: they add a 225° draw offset and make facing ambiguous |
+| Camera | rear view, `views.prone` pitch ~65°, yaw 180° | **Accepted: `pitch 45° / yaw 180°` (R) as the only prone view.** R is more compact and reads more like a fallen mech. A `65° / 180°` was tested and not selected; it is not a fallback option. The 180° azimuth keeps the mech's forward/back axis aligned with the board, so the runtime draw rotation stays a pure 180° flip and hex facing remains easy to read. **Yaw-azimuth candidates (Q/S/T at 135°) are rejected** even though they show the body length better: they add a 225° draw offset and make facing ambiguous |
 | Scale | not restated; board rows are scaled by plan-view extent | **Same tonnage-volume correction and `pxPerMetre` as the accepted preview**: Atlas 100 t = 100 % (`correctionScale = 1.0`, 5.39 px/m), Locust ×1.56. The prone row must not re-measure volume or own a second correction |
 | Cell / image size | one cell per atlas; `--fit` union over clips *and* views | **Do not force the top-down cell.** Each view gets its own fitted cell (`--fit` per view, not union). The prone Atlas R is 91 × 104 px vs a standing 91 × 51 px; a shared cell would inflate every standing row by ~2× in atlas area for no visual gain |
 | Pose | authored prone clips are out of scope | The spike uses the **same static assembled mesh, pitched 85° face-down** for every view. This isolates the view variable; it is also the hard case. The accepted render is the view proof, and authored splayed limbs will strengthen the prone read in every view |
@@ -45,8 +45,8 @@ mentally to answer "which hex edge is this mech facing?".
 
 | View | Camera | Draw offset | Verdict |
 |---|---|---|---|
-| **`R`** | pitch **45°**, **yaw 180°** | **180°** — a pure flip, still aligned with the hex axes | **Accepted primary**: more compact, reads like a fallen mech, same facing cost |
-| `A` | pitch 65°, **yaw 180°** | **180°** | **Accepted fallback**: more top-down, smaller projection pop |
+| **`R`** | pitch **45°**, **yaw 180°** | **180°** — a pure flip, still aligned with the hex axes | **Accepted, the single prone view**: more compact, reads like a fallen mech |
+| `A` | pitch 65°, **yaw 180°** | **180°** | Tested, not selected: more top-down and taller cell, no fallback role |
 | `B` | pitch 90°, yaw 180° | 180° | Rejected: rotated plan view, no prone read |
 | `C` | pitch 90°, yaw 0° | 0° | Rejected: status quo, looks like a standing mech from above |
 | `Q`/`S`/`T` | pitch 65/45/30°, **yaw 135°** | **225°** — a quarter-turn offset on top of the flip | **Rejected**: the body reads better in isolation, but the non-axis-aligned facing is the wrong trade for a board token |
@@ -56,12 +56,12 @@ forward/back axis where the player expects it; a rear-*quarter* azimuth does not
 concrete symptom: every prone frame would need a rotation that no other row uses, and the sprite's "up"
 would no longer correspond to a hex edge.
 
-This is also why the accepted R/A renders can still read close to "a standing mech seen from behind" in the
-rigid-pose proxy: the camera is deliberately on the rear axis, and the pose proxy has no splayed limbs. R's
-lower pitch (45°) is what makes the fallen posture read more convincingly without turning the azimuth; A
-(65°) keeps more of the board look if the projection change is too strong. Authored prone clips
-(`mw5-model-extraction.md` §4.3) are the lever that makes the pose itself read further, not a camera
-azimuth.
+This is also why R can still read close to "a standing mech seen from behind" in the rigid-pose proxy: the
+camera is deliberately on the rear axis, and the pose proxy has no splayed limbs. R's lower pitch (45°) is
+what makes the fallen posture read more convincingly without turning the azimuth. A (65°) was tested and not
+selected: it keeps more of the board look but produces a taller cell and reads flatter as a prone pose.
+Authored prone clips (`mw5-model-extraction.md` §4.3) are the lever that makes the pose itself read further,
+not a camera azimuth.
 
 ---
 
@@ -105,10 +105,10 @@ Output is in `artifacts/spike/prone/` and **is not committed** (MW5-derived). Th
 `measure.py`) live there too, next to the frames, the same way the #1831 spike kept its scripts. The review
 images are:
 
-- `sheet-accepted-AS7-D.png`, `sheet-accepted-LCT-1E.png` — **the accepted artefact**: `Idle` C, `Prone` R
-  (primary) and the `A` fallback at 1× on a 100 × 86.6 hex.
+- `sheet-accepted-AS7-D.png`, `sheet-accepted-LCT-1E.png` — **the accepted artefact**: `Idle` C and
+  `Prone` R at 1× on a 100 × 86.6 hex.
 - `sheet-prone-AS7-D.png`, `sheet-prone-LCT-1E.png` — the issue's A/B/C options at 1× on hex.
-- `sheet-candidates-AS7-D.png`, `sheet-candidates-LCT-1E.png` — A/R plus the rejected yaw-135° candidates and
+- `sheet-candidates-AS7-D.png`, `sheet-candidates-LCT-1E.png` — A and the rejected yaw-135° candidates plus
   the side control, Idle vs Prone at 1×.
 - `check-yaw-AS7-D.png`, `check-yaw-LCT-1E.png` — the accepted A/R sprites rotated by the proposed 180° next
   to the standing token, to verify the forward direction.
@@ -133,29 +133,28 @@ without reading the status panel.
 **Verdict: A is the best of the A/B/C set; B and C are rejected.** A keeps the rear axis, shows the back, and
 gives the prone row a clearly different fitted cell from the standing row. B and C are plan views: they keep
 the standing silhouette and only change its size/orientation. Product review then selected **R (45/180)** as
-the primary pitch — it is more compact and reads more like a fallen mech — leaving **A (65/180)** as the
-fallback. The accepted images are `AS7-D/prone/R.png` and `LCT-1E/prone/R.png` (primary), with the A renders
-as the fallback comparison (`sheet-accepted-*.png`).
+the single prone view — it is more compact and reads more like a fallen mech. A was
+tested and not selected. The accepted images are `AS7-D/prone/R.png` and `LCT-1E/prone/R.png`
+(`sheet-accepted-*.png`).
 
 The rigid-pose caveat is explicit: the proxy has no splayed limbs, so the rear-axis views still read close to
 a standing back view in isolation. R's lower pitch is the lever that makes the fallen posture read without
 turning the azimuth; authored prone clips are expected to strengthen the pose further, not to change the
 camera decision.
 
-### 4.2 The accepted view: R 45/180 (A 65/180 fallback)
+### 4.2 The accepted view: R 45/180
 
-| Chassis | Pose | R 45/180 (primary) | A 65/180 (fallback) |
-|---|---|---|---|
-| Atlas | Idle | 91 × 93 | 91 × 70 |
-| Atlas | Prone | **91 × 104** | 91 × 116 |
-| Locust | Idle | 51 × 69 | 51 × 58 |
-| Locust | Prone | **51 × 87** | 51 × 93 |
+| Chassis | Pose | R 45/180 |
+|---|---|---|
+| Atlas | Idle | 91 × 93 |
+| Atlas | Prone | **91 × 104** |
+| Locust | Idle | 51 × 69 |
+| Locust | Prone | **51 × 87** |
 
-R lowers the pitch without turning the azimuth. It is the **primary** choice: the prone cell is more
-compact (Atlas `91 × 104` vs `91 × 116`) and the lower camera makes the body read more like a fallen mech.
-A (65°) is the fallback when the projection change from 90° is too strong. Both keep
-`viewYawDegrees = 180°`, so the facing cost is identical. `sheet-accepted-*.png` shows Idle C, Prone R and
-Prone A side by side.
+R is the **single shipped prone view**: the prone cell is compact (Atlas `91 × 104`) and the lower camera
+makes the body read more like a fallen mech. It keeps `viewYawDegrees = 180°`, so the facing cost is a pure
+flip. A (65/180) was tested and not selected; it remains in the candidate sheet as history, not as a preset
+option. `sheet-accepted-*.png` shows `Idle` C and `Prone` R at 1×.
 
 ### 4.3 Rejected: rear-quarter azimuth (Q/S/T)
 
@@ -172,10 +171,9 @@ control confirms the pose is flat and proves the rejection is about facing, not 
 
 ### 4.4 What "not a fixed image size" costs
 
-At the accepted preview scale the primary prone Atlas R is **91 × 104 px**, while the standing Atlas board
-sprite is `91 × 51`. Drawn 1:1 centred in a `100 × 86.6` hex, R fits horizontally and overhangs **17 px
-vertically** (the Locust `51 × 87` fits within 1 px). A is taller (`91 × 116`, 29 px over) and is the
-fallback. The accepted direction:
+At the accepted preview scale the prone Atlas R is **91 × 104 px**, while the standing Atlas board sprite is
+`91 × 51`. Drawn 1:1 centred in a `100 × 86.6` hex, R fits horizontally and overhangs **17 px vertically**
+(the Locust `51 × 87` fits within 1 px). The accepted direction:
 
 - **Per-view cells** keep the standing rows at their current size and cost only the prone rows' extra
   atlas area. This is the accepted direction. A shared cell would make every standing row `91 × 104` and
@@ -190,10 +188,10 @@ fallback. The accepted direction:
 
 ## 5. Accepted decisions
 
-1. **Camera.** `views.prone = { pitchDegrees: 45, yawDegrees: 180 }` — **R primary**: more compact and reads
-   more like a fallen mech. **Fallback:** `{ pitchDegrees: 65, yawDegrees: 180 }` (A) if the projection
-   change is too strong. Do **not** turn the azimuth (yaw 135/225): the body reads better in isolation, but
-   the 225° draw offset makes hex facing ambiguous.
+1. **Camera.** `views.prone = { pitchDegrees: 45, yawDegrees: 180 }` — R is the **single** prone view:
+   more compact and reads more like a fallen mech. There is no alternate prone pitch in the preset. Do **not**
+   turn the azimuth (yaw 135/225): the body reads better in isolation, but the 225° draw offset makes hex
+   facing ambiguous.
 2. **Scale.** Reuse the accepted preview chain: Atlas is the fixed 100 t / 100 % reference
    (`correctionScale = 1.0`), other chassis use their stored volume correction, and the prone row uses the
    same `pxPerMetre` as the standing row of the same product. No second correction, no re-measurement.
@@ -203,8 +201,8 @@ fallback. The accepted direction:
 4. **Metadata.** Per clip: `view`, `viewYawDegrees`, `cellWidth`, `cellHeight`. The sheet-level
    `cellWidth`/`cellHeight` stays as the maximum for older readers; the new fields are optional.
 5. **Runtime offset.** `viewYawDegrees = (360 − cameraYaw) % 360` relative to the standing top-down row.
-   A and R are yaw 180 → **180°**; C is yaw 0 → 0°. Both accepted values are multiples of 180°, so the
-   facing rotation stays axis-aligned with the hex. The offset was applied offline to the A/R sprites
+   A and R are yaw 180 → **180°**; C is yaw 0 → 0°. The accepted value is a multiple of 180°, so the
+   facing rotation stays axis-aligned with the hex. The offset was applied offline to the R sprite
    (`check-yaw-AS7-D.png`, `check-yaw-LCT-1E.png`): the rotated prone forward matches the standing `Idle`
    token's forward for both chassis.
 6. **Fallback marker.** A package without a prone row keeps today's static `unit.png` + downed marker. The
@@ -231,8 +229,7 @@ driver; the shipped driver is still top-down-only, exactly as [#1831](unit-previ
   "views": {
     "board":    { "pitchDegrees": 90, "yawDegrees": 0 },      // default; standing rows
     "preview":  { "pitchDegrees": 10, "yawDegrees": 0 },      // #1831 product view
-    "prone":    { "pitchDegrees": 45, "yawDegrees": 180 },    // accepted primary (R)
-    "proneHigh":{ "pitchDegrees": 65, "yawDegrees": 180 }     // fallback, same azimuth (A)
+    "prone":    { "pitchDegrees": 45, "yawDegrees": 180 }     // accepted prone view (R)
   },
   "clips": {
     "ProneEnter": { "frames": 6, "fps": 12, "row": 4, "loop": false, "view": "prone" },
@@ -248,8 +245,6 @@ Rules:
 - A clip naming an undefined view is an error. The strict loader keeps rejecting unknown keys.
 - `views` is optional; a preset without it behaves exactly as today (every clip uses `camera`).
 - Standing rows keep `pitch 90 / yaw 0`; re-rendering them must be pixel-identical.
-- `proneHigh` is a **preset choice**, not a second clip mechanism: switching R → A is one value in the
-  preset, never a new runtime path.
 
 ### 6.2 Driver
 
@@ -324,8 +319,8 @@ change to `sheet.py`; the alternative — separate atlases per view — is more 
 - [ ] The runtime applies `viewYawDegrees` in the draw rotation, covered by a `MakaMek.Presentation` unit
       test (no UI test), and the rotated sprite keeps the hex facing readable.
 - [ ] At 1× on a hex background, the accepted `ProneIdle` row (R 45/180) is the shipped artefact for Atlas
-      and Locust; A 65/180 is available as the fallback. Yaw-135° candidates are recorded as rejected for
-      facing ambiguity, not for silhouette quality.
+      and Locust. There is no alternate prone pitch. Yaw-135° candidates are recorded as rejected for facing
+      ambiguity, not for silhouette quality.
 - [ ] Standing rows are unchanged: re-rendering `Idle`/`Walk`/`Run` after the change is pixel-identical to
       the current output.
 - [ ] A package without a prone view degrades to the static image + marker and never fails to load.
@@ -339,8 +334,8 @@ change to `sheet.py`; the alternative — separate atlases per view — is more 
 
 | Risk | Mitigation |
 |---|---|
-| R's lower pitch is a larger projection change when falling | Accepted because R reads more like a fallen mech and is more compact. A 65/180 is the fallback if the 45° pop is too jarring in-game |
-| R's rigid-pose read is still too close to a standing back view | Formal review selected R over A; authored prone clips (splayed limbs, dropped pelvis) are the remaining lever. Re-run the review on the authored clip |
+| R's lower pitch is a larger projection change when falling | Accepted because R reads more like a fallen mech and is more compact; measure one fall in-game |
+| R's rigid-pose read is still too close to a standing back view | Authored prone clips (splayed limbs, dropped pelvis) are the remaining lever; re-run the review on the authored clip |
 | The yaw-135 idea recurs because it reads better in isolation | Record the facing cost: 225° offset, non-axis-aligned up, ambiguous hex facing. The board artifact must keep the rear axis |
 | Wrong by 180° — prone mech faces backwards | `viewYawDegrees = 180°`; assert the facing convention in the Presentation unit test and eyeball one fall in-game |
 | Non-square prone cell rotates off-centre | `UnitControl` rotates the whole cell about `(0, 0)`; a 91 × 104 prone cell must keep its pivot at the cell centre (or the control's existing offset must be re-derived). Review one fall in-game, not only the pure angle test |
@@ -348,11 +343,6 @@ change to `sheet.py`; the alternative — separate atlases per view — is more 
 | Prone Atlas overhangs the hex vertically | Accepted for a fallen unit; the compact R cell overhangs only 17 px. Record it and review at 1×; fit-to-hex is the alternative, at the cost of relative size |
 | `views` and `preview` schemas diverge from #1831 | One `views` block, one `clips.<clip>.view`; #1831's preview is one named view, not a second mechanism |
 | Licensed output leaks into the repo | Same rule as every other row: tooling ships, renders do not; `not-redistributable` refuses the pack; nothing under `artifacts/` is committed |
-
-Open question for the product owner:
-
-1. Ship R (45/180) outright, or R with A (65/180) pre-rendered as a comparison review artefact? The spike
-   recommends R; A is one preset value away and does not change the runtime contract.
 
 ---
 

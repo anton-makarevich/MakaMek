@@ -210,15 +210,14 @@ proved the next contract with a spike-local camera and per-view fit: a `views` b
 ```jsonc
 "views": {
   "board": { "pitchDegrees": 90, "yawDegrees": 0 },
-  "prone": { "pitchDegrees": 45, "yawDegrees": 180 },
-  "proneHigh": { "pitchDegrees": 65, "yawDegrees": 180 }
+  "prone": { "pitchDegrees": 45, "yawDegrees": 180 }
 },
 "clips": { "ProneIdle": { "frames": 4, "fps": 4, "row": 5, "loop": true, "view": "prone" } }
 ```
 
-Key result: **keep the rear axis (yaw 180°)**. **R (45°) is the primary pitch** — more compact and reads
-more like a fallen mech; **A (65°)** is the fallback. A yaw-135° rear-quarter shows the body length better in
-isolation, but it adds a 225° draw offset and makes the hex facing ambiguous; the accepted views keep
+Key result: **keep the rear axis (yaw 180°)** and use **R (45°) as the single prone pitch** — more compact
+and reads more like a fallen mech. A yaw-135° rear-quarter shows the body length better in isolation, but it
+adds a 225° draw offset and makes the hex facing ambiguous; the accepted view keeps
 `viewYawDegrees = 180°` (a pure flip). The fit must be per view (the prone Atlas R is 91 × 104 px vs standing
 91 × 51), and the draw offset is `viewYawDegrees = (360 − yaw) % 360`. Details, render recipe and review
 sheets: [../../docs/analysis/prone-rear-view-render-spike.md](../../docs/analysis/prone-rear-view-render-spike.md).
