@@ -153,7 +153,7 @@ at import (once per catalog, reference = AS7):
                          × (modelVolume_ref / modelVolume_i))^(1/3)
 
 per render product (the same correction is reused):
-  pxPerMetre_board    = (referenceCoverage × drawBoxHeightPx)
+  pxPerMetre_board    = (referenceCoverage × hexWidthPx)
                         / planViewExtent_ref
   pxPerMetre_preview  = usablePx
                         / projectedFrontHeight_ref
@@ -191,9 +191,12 @@ The accepted Locust render is 44 × 83 px at 128 (65 % of the canvas). With the 
 correction lands at ~77 px and the 65 % floor raises it to 83; the hole-filled measurement lands at 84 px
 directly. Either way the accepted size is the same. It reads clearly at 84 and remains usable at 44. The
 floor stays as a readability guard for any future light chassis whose corrected size still lands too
-small. The report must show both `volumeCorrection` and `appliedFloor`. Use a distinct preset field,
-`scale.minimumHeightCoverage: 0.65` (height-based), rather than reusing the board's area-based
-`minimumCoverage`.
+small. **Precedence: the floor wins for a chassis it raises.** It is an absolute pixel clamp, so it does
+not scale with `pxPerMetre` — the Locust's 83 px is 77 % of a 108 px Atlas at 5.2 px/m and 74 % of a
+112 px Atlas at 5.39 px/m. Volume correction still sets every unfloored silhouette, and the Atlas is
+never floored or rescaled. The report must show both `volumeCorrection` and `appliedFloor`. Use a
+distinct preset field, `scale.minimumHeightCoverage: 0.65` (height-based), rather than reusing the
+board's area-based `minimumCoverage`.
 
 Derivation at the accepted 10°/0° view, 8 px margins. The measured table above is at the 5.2 px/m
 base; calibrating the Atlas to the 112 px usable height gives 5.39 px/m and scales both models by 1.036:
@@ -377,10 +380,13 @@ Rules:
 2. **Driver** — target-based camera framing (front = −Y), world-space/view-space preview light rig,
    `--preview` output, silhouette edge assertion, preview block in the report. Keep `--fit` off the preview
    path.
-3. **Pipeline** — compute the product `pxPerMetre` from the tallest chassis at the chosen view, then
-   multiply the **shared** `volume.correctionScale` from `model.json`; apply the 65 % floor; luminance
+3. **Pipeline** — calibrate the product `pxPerMetre` from the **reference chassis** (Atlas) projected
+   front height at the chosen view, so the Atlas fills the usable height; then multiply the **shared**
+   `volume.correctionScale` from `model.json`; apply the 65 % floor; luminance
    conversion; downsample; measure the alpha bbox and write `unit-preview.json` (`unitRect`, `pivot`,
-   canvas, view, scale); write `preview` metadata. The driver still receives only `--scale`.
+   canvas, view, scale); write `preview` metadata. A chassis taller than the Atlas after correction is
+   handled per chassis — a `scale-overrides.json` entry, or a diagnostic if it cannot fit with the
+   margin — and never changes the global calibration. The driver still receives only `--scale`.
 4. **Volume correction (accepted, shared)** — the import-time voxel measurement
    (`volume.modelCubicMeters` + `volume.correctionScale`) is the single source of truth for every render
    product. Implement it once in stage 1 (`assemble`/normalizer, where the canonical mesh and canonical
@@ -417,7 +423,10 @@ measurement is an import-time cost (one voxel pass per chassis), not a per-previ
       rescaled), stored in `model.json`, and consumed unchanged by the board sprite and the preview;
       changing it affects both at the next render without changing either product's calibration.
 - [ ] Any hand-calibrated scale is a single global multiplier applied equally to every chassis; it changes
-      the overall size but never the Atlas:others ratio.
+      the overall size but never the Atlas:others ratio. The 65 % height floor is the one exception: it is
+      an absolute per-chassis clamp and takes precedence (§3.2), so a floored Locust is 83 px against the
+      Atlas's 108 px (5.2 px/m) or 112 px (5.39 px/m). The Atlas is never floored, and
+      `render-report.json` records `appliedFloor`.
 - [ ] A silhouette touching the canvas edge fails the run with the chassis id and margin; the check uses
       the rendered silhouette/projected vertices, not bounding-box corners.
 - [ ] `render-report.json` records the preview view, camera, effective `pxPerMetre`, volume correction,

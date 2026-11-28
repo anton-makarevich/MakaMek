@@ -254,9 +254,9 @@ The look lives in `presets/*.json`, not in code:
   "scale": {
     "mode": "tonnage-volume",       // tonnage-volume | uniform | none
     "referenceChassis": "AS7",      // 100 t = 100 %; calibrates pixelsPerMetre and is never rescaled (§4.3)
-    "referenceCoverage": 0.90,      // of the 84×72 draw-box height; anchored to the current Atlas output (§4.3)
+    "referenceCoverage": 0.78,      // of the 100 px hex width = the current 78 px Atlas extent (§4.3)
     "minimumCoverage": 0.55,        // readability floor: silhouette area ÷ hex area
-    "drawBoxHeightPx": 72,          // the slot the sprite is drawn into
+    "hexWidthPx": 100,              // the 100 px game hex; the calibration reference frame (§4.3)
     "hexAreaPx": 8660               // 100 × 86.6, used only by the coverage floor
   },
   "output": {
@@ -311,8 +311,8 @@ s_volume_i   = ((tonnage_i / tonnage_ref) × (V_ref / V_model_i))^(1/3)
 s_override   = scale-overrides.json[chassis] ?? 1.0     // human review, persisted
 
 // calibration: the reference chassis's plan-view extent fills referenceCoverage
-// of the draw box. s_volume_ref is 1.0 by definition, so the reference is never rescaled.
-pxPerMetre   = (referenceCoverage × drawBoxHeightPx)
+// of the hex width. s_volume_ref is 1.0 by definition, so the reference is never rescaled.
+pxPerMetre   = (referenceCoverage × hexWidthPx)
                / planView.maxExtentMeters[referenceChassis]
 
 spriteScale_i = pxPerMetre × s_volume_i × s_override
@@ -323,8 +323,8 @@ spriteScale_i = pxPerMetre × s_volume_i × s_override
 Why this shape:
 
 - **Volume correction is a measurement, not a geometry edit.** `correctionScale` is computed once at import and stored in the manifest (`model.json`), relative to the reference chassis (AS7 = 1.0), so the `.glb` stays a faithful copy of the source and rendering applies one number. The reference chassis is never rescaled: both its correction (1.0) and the preset calibration stay anchored to its current output, so introducing the correction must not move the Atlas.
-- **The pixel factor is global and derived**, not configured. `referenceChassis` + `referenceCoverage` fully determine it from that chassis's manifest, so there is exactly **one** place each value lives: corrections in manifests, calibration in the preset, deviations in `scale-overrides.json`. Nothing is duplicated and nothing goes stale. A hand-calibrated `--scale` is exactly this global factor: it multiplies every chassis equally, so it can be layered on top but cannot change relative sizes.
-- **At 90° the frame is filled by the footprint, not the standing height.** A mech's height is invisible from directly above; what fills the 84×72 slot is the plan-view extent (nose-to-tail / widest horizontal span). Calibration therefore uses `planView.maxExtentMeters` and the floor uses silhouette *area*; `metrics.heightMeters` is recorded for the future 3D client, never used for sprite scale. Expressing `referenceCoverage` as a fraction of the **draw box** (not of the hex) also means the reference chassis cannot be clipped by construction.
+- **The pixel factor is global and derived**, not configured. `referenceChassis`, `referenceCoverage` and `hexWidthPx` fully determine it from that chassis's manifest, so there is exactly **one** place each value lives: corrections in manifests, calibration in the preset, deviations in `scale-overrides.json`. Nothing is duplicated and nothing goes stale. A hand-calibrated `--scale` is exactly this global factor: it multiplies every chassis equally, so it can be layered on top but cannot change relative sizes.
+- **At 90° the frame is filled by the footprint, not the standing height.** A mech's height is invisible from directly above; what fills the 100 × 87 px hex cell is the plan-view extent (nose-to-tail / widest horizontal span). Calibration therefore uses `planView.maxExtentMeters` and the floor uses silhouette *area*; `metrics.heightMeters` is recorded for the future 3D client, never used for sprite scale. Calibrating against the **hex width** with `referenceCoverage < 1` leaves the reference chassis margin on every side, so it cannot be clipped by construction.
 - **Density is provenance, not a render input.** The correction is relative: `(tonnage_i/tonnage_ref × V_ref/V_i)^(1/3)`, so density cancels exactly. It is recorded in the manifest for the 3D client's physical units and never affects sprite size.
 - **The size gradient comes from the calibration, not from a per-chassis rule.** Once the reference chassis fills `referenceCoverage`, the rendered **volume** falls out as `∝ tonnage`. Linear size is only `∝ tonnage^(1/3)` when two chassis have the same proportions: the measured MW5 Atlas/Locust pair gives a corrected **height** ratio of ~0.72–0.78, not `0.585`, because the Locust is much narrower. Volume is the invariant, not screen height.
 - **Volume is measured on a declared loadout**, not on whatever the variant happens to carry (`volume.includesAttachments` + `canonicalLoadout` per chassis), so `AS7-D` and `AS7-K` produce identical sprites.
