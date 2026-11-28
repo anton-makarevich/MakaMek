@@ -78,7 +78,7 @@ Therefore:
 Scale policy has exactly one owner — the C# pipeline — and the driver receives a single number in **pixel space**.
 
 ```text
-pxPerMetre     = (referenceCoverage × drawBoxHeightPx)          // from the preset
+pxPerMetre     = (referenceCoverage × hexWidthPx)               // from the preset
                  / planView.maxExtentMeters[referenceChassis]   // correctionScale[reference] = 1.0
 
 effectiveScale = pxPerMetre
@@ -141,7 +141,7 @@ The preset stays renderer-agnostic in shape; the driver translates the keys it u
 | Preset key | Blender setting |
 |---|---|
 | `camera.pitchDegrees`, `camera.yawDegrees` | camera rotation |
-| `scale.referenceChassis`, `scale.referenceCoverage`, `scale.drawBoxHeightPx` | **not read by the driver** — the pipeline uses them to compute `--scale` (§3.2). The driver only takes `output.cellWidth` as `ortho_scale` |
+| `scale.referenceChassis`, `scale.referenceCoverage`, `scale.hexWidthPx` | **not read by the driver** — the pipeline uses them to compute `--scale` (§3.2). The driver only takes `output.cellWidth` as `ortho_scale` |
 | `output.cellWidth`, `output.cellHeight` | `render.resolution_x/y` — 84×72, the same size every existing asset uses; AA comes from Cycles samples, not a supersampling multiplier |
 | `output.background` | `film_transparent` |
 | `output.channels` | luminance conversion + `R = G = B` assertion in the pipeline (Blender always writes RGB) |
