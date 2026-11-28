@@ -143,8 +143,7 @@ the clip names one:
 ```jsonc
 "views": {
   "board": { "pitchDegrees": 90, "yawDegrees": 0 },
-  "prone": { "pitchDegrees": 45, "yawDegrees": 180 },
-  "proneHigh": { "pitchDegrees": 65, "yawDegrees": 180 }
+  "prone": { "pitchDegrees": 45, "yawDegrees": 180 }
 },
 "clips": {
   "ProneIdle": { "frames": 4, "fps": 4, "row": 5, "loop": true, "view": "prone" }
@@ -158,9 +157,9 @@ the clip names one:
 - **Fit is per view.** `--fit` measures the projected silhouette per view across every clip that uses it
   (not a union across views). The standing rows therefore keep their current cell; the prone row gets its
   own. A union fit inflates every standing row's atlas area for no visual gain ([#1832 spike](../analysis/prone-rear-view-render-spike.md) §4.4).
-- **Rear axis, not azimuth.** The accepted prone view is yaw 180° (pitch 45° primary, 65° fallback), so
-  `viewYawDegrees` is 180° — a pure flip. A yaw-135° rear-quarter reads the body length better in isolation
-  but needs a 225° draw offset and makes hex facing ambiguous; keep the rear axis.
+- **Rear axis, not azimuth.** The accepted prone view is yaw 180° (pitch 45°), so `viewYawDegrees` is
+  180° — a pure flip. A yaw-135° rear-quarter reads the body length better in isolation but needs a 225°
+  draw offset and makes hex facing ambiguous; keep the rear axis.
 - **Pitched camera placement.** Build the camera rotation from pitch/yaw, then place it on the view axis
   through the target and shift it along the camera's right/up axes so the projected bbox is centred.
   `add_camera`'s rotate-in-place position is only correct at pitch 90°.

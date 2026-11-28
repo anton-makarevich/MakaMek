@@ -254,8 +254,7 @@ The look lives in `presets/*.json`, not in code:
   "camera": { "projection": "ortho", "pitchDegrees": 90, "yawDegrees": 0 },
   "views": {
     "board": { "pitchDegrees": 90, "yawDegrees": 0 },
-    "prone": { "pitchDegrees": 45, "yawDegrees": 180 },
-    "proneHigh": { "pitchDegrees": 65, "yawDegrees": 180 }
+    "prone": { "pitchDegrees": 45, "yawDegrees": 180 }
   },
   "scale": {
     "mode": "tonnage-volume",       // tonnage-volume | uniform | none
@@ -296,12 +295,12 @@ The look lives in `presets/*.json`, not in code:
 }
 ```
 
-**One shipped preset: `board-topdown`, pitch locked at 90° for the standing rows** — the same projection as the current MegaMek line art, so replacing a sprite never changes the reading of the board. Per-clip views are the one deliberate exception: `views.prone` renders the prone rows (`ProneIdle` first, then `ProneEnter` / `StandUp` if the in-game projection change is acceptable) from a **rear** camera (pitch 45°, **yaw 180°**, with `proneHigh` 65°/180° as the fallback) so a face-down mech is seen from the back. R is the primary pitch because it is more compact and reads more like a fallen mech; A keeps more of the board look. A clip naming an undefined view is an error; a preset without `views` behaves exactly as before. The preset mechanism stays (it is how the look is versioned), but there is no general tilted variant to maintain.
+**One shipped preset: `board-topdown`, pitch locked at 90° for the standing rows** — the same projection as the current MegaMek line art, so replacing a sprite never changes the reading of the board. Per-clip views are the one deliberate exception: `views.prone` renders the prone rows (`ProneIdle` first, then `ProneEnter` / `StandUp` if the in-game projection change is acceptable) from a **rear** camera (pitch 45°, **yaw 180°**) so a face-down mech is seen from the back. R is the single prone pitch: it is more compact and reads more like a fallen mech; A was tested and not selected. A clip naming an undefined view is an error; a preset without `views` behaves exactly as before. The preset mechanism stays (it is how the look is versioned), but there is no general tilted variant to maintain.
 
 Two consequences worth designing around:
 
 - **Facing is the only depth cue in the standing rows.** Frames differ only in plan-view silhouette, so walk/run legs must splay rather than step "forward", and the light rig should be constant in world space (a per-mech rotating key light would make identical poses look different at different facings).
-- **Prone stays on the rear axis.** A yaw-135° rear-quarter camera shows the lying body length better in isolation, but it adds a 225° runtime draw offset and makes the hex facing ambiguous — the wrong trade for a board token. Keep yaw 180° (a pure 180° flip) and let the authored pose carry the prone read; allow the prone row its own fitted cell. The downed marker stays only as the fallback for packages without a prone row. **Review gate (Atlas + Locust, 1× on hex): C 90/0 and B 90/180 are rejected; R 45/180 is the accepted primary; A 65/180 is the accepted fallback; yaw-135° candidates are rejected for facing ambiguity.** Measured cells and full tables: [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md).
+- **Prone stays on the rear axis.** A yaw-135° rear-quarter camera shows the lying body length better in isolation, but it adds a 225° runtime draw offset and makes the hex facing ambiguous — the wrong trade for a board token. Keep yaw 180° (a pure 180° flip) and let the authored pose carry the prone read; allow the prone row its own fitted cell. The downed marker stays only as the fallback for packages without a prone row. **Review gate (Atlas + Locust, 1× on hex): C 90/0 and B 90/180 are rejected; R 45/180 is the accepted single view; A 65/180 was tested and not selected; yaw-135° candidates are rejected for facing ambiguity.** Measured cells and full tables: [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md).
 
 ### 4.3 Scale: tonnage-volume normalisation
 
@@ -611,7 +610,7 @@ P2a/P2b is the go/no-go gate: it must answer two questions at board size, not on
 | Assimp FBX quality varies by exporter | Accept `.glb` as the preferred hand-off (Blender's glTF importer is the best-supported path anyway); treat FBX as best-effort with `validate` warnings |
 | UE adapter churn (CUE4Parse follows engine releases) | Pin the package; the canonical format insulates stage 2 from it |
 | Animation synthesis looks bad for prone | Keep `ProneEnter`/`ProneIdle`/`StandUp` overridable by authored clips dropped into the model folder |
-| **Prone unreadable at 90°** | Plan-view silhouettes barely change when a mech lies down. Render the prone rows from the accepted **rear view** (`views.prone`: pitch 45°, yaw 180°; `proneHigh` 65°/180° fallback, per-clip fitted cell) instead of adding a marker. R is primary because it is more compact and reads more like a fallen mech. A yaw-135° azimuth is rejected because it adds a 225° draw offset and makes hex facing ambiguous. A package without a prone row keeps the static image + downed chevron as the fallback. The review and `viewYawDegrees` are recorded in [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md) |
+| **Prone unreadable at 90°** | Plan-view silhouettes barely change when a mech lies down. Render the prone rows from the accepted **rear view** (`views.prone`: pitch 45°, yaw 180°, per-clip fitted cell) instead of adding a marker. R is compact and reads more like a fallen mech; A 65/180 was tested and not selected. A yaw-135° azimuth is rejected because it adds a 225° draw offset and makes hex facing ambiguous. A package without a prone row keeps the static image + downed chevron as the fallback. The review and `viewYawDegrees` are recorded in [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md) |
 | **Volume measurement noise** | Open/multi-shell meshes make volume unstable; voxel method at a fixed grid + a per-chassis `volumeCubicMeters` override for outliers, and report the value every run so drift is visible |
 | **Scale-override drift** | Overrides are checked-in data that silently outlive their reason; require `note` + `reviewed`, warn after 180 days, list every applied override in the render report, and keep `lineup.png` as the standing review artifact |
 | Preset sprawl | One preset per look, reviewed like code; per-chassis deviation belongs in `scale-overrides.json`, not in new presets |
