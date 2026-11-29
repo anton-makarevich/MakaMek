@@ -51,6 +51,7 @@ public static class DestroyedPartMaskResolver
             return DestroyedPartMaskState.None;
         }
 
+        var signature = 0;
         var hidden = new List<int>(ErasableParts.Length);
         for (var index = 0; index < ErasableParts.Length; index++)
         {
@@ -63,12 +64,13 @@ public static class DestroyedPartMaskResolver
             if (IsDestroyed(unit, location))
             {
                 hidden.Add(id);
+                signature |= 1 << index;
             }
         }
 
         return hidden.Count == 0
             ? DestroyedPartMaskState.None
-            : new DestroyedPartMaskState(GetSignature(unit, palette), hidden);
+            : new DestroyedPartMaskState(signature, hidden);
     }
 
     /// <summary>

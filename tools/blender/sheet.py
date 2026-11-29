@@ -125,18 +125,22 @@ def clip_directories(root, preset):
     return clips
 
 
-def clips_from_report(paths, preset):
-    """Group a render report's absolute frame paths by clip, newest run only.
+def clips_from_report(paths, preset, root):
+    """Group a render report's frame paths by clip and resolve them under `root`.
 
-    Directory scans also see frames a previous run left behind; the report records exactly what the
-    current render produced, so a shorter rerender cannot pack stale frames.
+    The report records exactly what the current run rendered, so a shorter rerender cannot pack stale
+    frames from an earlier run. Its absolute paths may point at a tree that has since moved, so the
+    caller's input directory (`--frames` / `--frames-parts`) supplies where the files live now.
     """
     grouped = {}
     for path in paths or []:
         clip = os.path.basename(os.path.dirname(path))
-        grouped.setdefault(clip, []).append(path)
+        grouped.setdefault(clip, []).append(os.path.basename(path))
 
-    clips = [(name, sorted(frames)) for name, frames in grouped.items()]
+    clips = [
+        (name, sorted(os.path.join(root, name, frame) for frame in frames))
+        for name, frames in grouped.items()
+    ]
     clips.sort(key=lambda clip: ((preset["clips"].get(clip[0]) or {}).get("row", 999), clip[0]))
     return clips
 
@@ -223,6 +227,14 @@ def default_static_frame(frames_dir):
 def default_static_mask_frame(frames_parts_dir):
     return os.path.join(os.path.dirname(os.path.abspath(frames_parts_dir)),
                         "frames-parts-static", "001.png")
+
+
+def remove_mask_outputs(out_dir):
+    """Drop a mask pair an earlier run wrote; the packager accepts any complete pair it finds."""
+    for name in ("unit-parts.png", "unit-parts.json"):
+        path = os.path.join(out_dir, name)
+        if os.path.exists(path):
+            os.remove(path)
 
 
 def load_static_frame(path, downsample):
@@ -319,15 +331,19 @@ def decode_mask_image(image, downsample, lookup):
     height = max(1, image.height // factor)
     raw = image.tobytes()
     stride = image.width * 4
+    # A factor larger than the source collapses the cell to 1x1 (matching the beauty downsample);
+    # sample only the pixels that exist instead of reading past the end of the image.
+    block_width = min(factor, image.width)
+    block_height = min(factor, image.height)
     result = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     out = []
 
     for y in range(height):
         for x in range(width):
             counts = {}
-            for block_y in range(factor):
+            for block_y in range(block_height):
                 row = (y * factor + block_y) * stride
-                for block_x in range(factor):
+                for block_x in range(block_width):
                     offset = row + (x * factor + block_x) * 4
                     part_id = lookup[raw[offset]]
                     counts[part_id] = counts.get(part_id, 0) + 1
@@ -675,7 +691,7 @@ def main(argv):
     if report_frames:
         # The report is the only record of what the current run rendered; a directory scan also picks
         # up stale frames from an earlier, longer run.
-        clips = clips_from_report(report_frames, preset)
+        clips = clips_from_report(report_frames, preset, args.frames)
     else:
         clips = clip_directories(args.frames, preset)
         if rendered_clips:
@@ -710,9 +726,9 @@ def main(argv):
     if args.static_frame:
         static_frame_path = args.static_frame
     elif report is not None:
-        # The report is authoritative: a null staticFrame means this run rendered no static pose, even
-        # if an earlier run left one next to the frames.
-        static_frame_path = report.get("staticFrame")
+        # The report is authoritative about whether this run rendered a static pose, but its absolute
+        # path may point at a tree that has moved; resolve the known layout under --frames.
+        static_frame_path = default_static_frame(args.frames) if report.get("staticFrame") else None
     else:
         static_frame_path = default_static_frame(args.frames)
 
@@ -754,10 +770,7 @@ def main(argv):
             # them instead of packaging them with the new sprite frames.
             print(f"render report skipped the part mask pass ({mask_report['skipped']}); "
                   "shipping no mask sheet", file=sys.stderr)
-            for stale_name in ("unit-parts.png", "unit-parts.json"):
-                stale_path = os.path.join(args.out, stale_name)
-                if os.path.exists(stale_path):
-                    os.remove(stale_path)
+            remove_mask_outputs(args.out)
         else:
             palette = mask_report.get("palette")
             if not palette:
@@ -769,7 +782,7 @@ def main(argv):
 
             mask_report_frames = mask_report.get("frames") or []
             if mask_report_frames:
-                mask_clips = clips_from_report(mask_report_frames, preset)
+                mask_clips = clips_from_report(mask_report_frames, preset, args.frames_parts)
             else:
                 mask_clips = clip_directories(args.frames_parts, preset)
                 if rendered_clips:
@@ -784,9 +797,10 @@ def main(argv):
             if args.static_mask_frame:
                 static_mask_path = args.static_mask_frame
             elif mask_report:
-                # A report without a staticFrame means this run rendered no static mask; ignore a stale
-                # file an earlier run may have left in the output tree.
-                static_mask_path = mask_report.get("staticFrame")
+                # A report without a staticFrame means this run rendered no static mask; when it has one,
+                # resolve the known layout under --frames-parts instead of the report's old absolute path.
+                static_mask_path = default_static_mask_frame(args.frames_parts) \
+                    if mask_report.get("staticFrame") else None
             else:
                 static_mask_path = default_static_mask_frame(args.frames_parts)
 
@@ -835,6 +849,9 @@ def main(argv):
             mask_atlas.save(os.path.join(args.out, "unit-parts.png"))
             part_document = write_part_metadata(
                 args.out, name, mask_loaded, width, height, args.padding, palette, static_rect, rects)
+    else:
+        # This invocation ships no masks; an earlier pair must not be packaged with the new sprites.
+        remove_mask_outputs(args.out)
 
     atlas.save(os.path.join(args.out, "unit-sprites.png"))
 
