@@ -491,12 +491,12 @@ public class UnitMovementPlaybackTests
                     UnitSpriteService.GetFrameRect(2, 16, 16, row: 0, column)))
                 .ToList();
 
-            SpriteSet = new UnitSpriteSet(atlas, 16, 16, new Dictionary<string, UnitSpriteClip>
+            StaticImage = new Bitmap(new MemoryStream(Convert.FromBase64String(AtlasPngBase64)));
+
+            SpriteSet = new UnitSpriteSet(Model, atlas, StaticImage, 16, 16, new Dictionary<string, UnitSpriteClip>
             {
                 ["Walk"] = new("Walk", walkFrames, DistancePerCycle: 100, Loop: true, Fps: 12)
-            });
-
-            StaticImage = new Bitmap(new MemoryStream(Convert.FromBase64String(AtlasPngBase64)));
+            }, PartMasks: null);
 
             _position = new HexPosition(new HexCoordinates(2, 0), HexDirection.Top);
             var unit = Substitute.For<IUnit>();

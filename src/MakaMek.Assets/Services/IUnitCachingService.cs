@@ -29,6 +29,14 @@ public interface IUnitCachingService : IProgressReporting
     Task<UnitAnimationData?> GetUnitAnimation(string model);
 
     /// <summary>
+    /// Gets the optional destroyed-part mask atlas for a unit model. Only MMUX v2 packages with a valid
+    /// <c>unit-parts.png</c>/<c>unit-parts.json</c> pair have one; it is independent from the sprite pair.
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>Mask atlas bytes and metadata if present, null otherwise</returns>
+    Task<UnitPartMaskData?> GetUnitPartMasks(string model);
+
+    /// <summary>
     /// Gets all available unit models
     /// </summary>
     /// <returns>Collection of unit model identifiers</returns>

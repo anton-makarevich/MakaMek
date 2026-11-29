@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "description": "Canonical bone-to-part table for the destroyed-part ID pass. Face part = dominant vertex group; rigged attachment meshes inherit their mount bone. Ids are rendered into unit-parts.png's red channel; 0 means no part. Values are spread out so a downsampled/transcoded mask decodes unambiguously.",
+  "parts": [
+    {
+      "name": "LeftTorso",
+      "id": 17,
+      "bones": ["Torso_Left*"]
+    },
+    {
+      "name": "CenterTorso",
+      "id": 34,
+      "bones": ["Torso_Center*", "Torso_Twist*", "Torso_Pitch", "Torso_Animation", "Pelvis*", "WeldTarget_Torso*"]
+    },
+    {
+      "name": "RightTorso",
+      "id": 51,
+      "bones": ["Torso_Right*"]
+    },
+    {
+      "name": "LeftArm",
+      "id": 102,
+      "bones": [
+        "Clavicle_Left*",
+        "Upperarm_Left*",
+        "Elbow_Left*",
+        "Forearm_Left*",
+        "Hand_Left*",
+        "Weapon_Melee_Left*",
+        "WeldTarget_Arm_Left*"
+      ]
+    },
+    {
+      "name": "RightArm",
+      "id": 119,
+      "bones": [
+        "Clavicle_Right*",
+        "Upperarm_Right*",
+        "Elbow_Right*",
+        "Forearm_Right*",
+        "Hand_Right*",
+        "Weapon_Melee_Right*",
+        "WeldTarget_Arm_Right*"
+      ]
+    },
+    {
+      "name": "LeftLeg",
+      "id": 153,
+      "bones": [
+        "Hip_Left*",
+        "Thigh_Left*",
+        "Knee_Left*",
+        "Calf_Left*",
+        "Foot0_Left*",
+        "Foot1_Left*",
+        "Toe*_Left*",
+        "Talon*_Left*",
+        "WeldTarget_Leg_Left*"
+      ]
+    },
+    {
+      "name": "RightLeg",
+      "id": 170,
+      "bones": [
+        "Hip_Right*",
+        "Thigh_Right*",
+        "Knee_Right*",
+        "Calf_Right*",
+        "Foot0_Right*",
+        "Foot1_Right*",
+        "Toe*_Right*",
+        "Talon*_Right*",
+        "WeldTarget_Leg_Right*"
+      ]
+    }
+  ],
+  "required": ["LeftArm", "RightArm", "LeftLeg", "RightLeg"]
+}

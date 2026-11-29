@@ -11,9 +11,13 @@ The MmuxPackager tool creates .mmux packages that combine serialized unit data, 
 Each .mmux file contains:
 ```text
 Model.mmux (ZIP archive with .mmux extension)
-├── unit.json          # Serialized UnitData 
+├── unit.json          # Serialized UnitData
 ├── unit.png           # Unit image file
-└── manifest.json      # Package metadata
+├── manifest.json      # Package metadata
+├── unit-sprites.png   # optional v2: animation atlas
+├── unit-sprites.json  # optional v2: atlas rows/frames/distance per clip
+├── unit-parts.png     # optional v2: destroyed-part id atlas (same cells as unit-sprites.png)
+└── unit-parts.json    # optional v2: palette, rows and the static unit.png cell
 ```
 
 ## Manifest Format
@@ -32,7 +36,7 @@ The manifest.json file contains metadata about the package:
 ## Usage
 
 ```bash
-MmuxPackager --data-source <path> --image-source <path> --output <path>
+MmuxPackager --data-source <path> --image-source <path> --output <path> [--sprites-source <path>]
 ```
 
 ### Parameters
@@ -40,6 +44,9 @@ MmuxPackager --data-source <path> --image-source <path> --output <path>
 - `--data-source` or `-d`: Path to folder containing unit JSON files
 - `--image-source` or `-i`: Path to folder containing unit PNG images  
 - `--output` or `-o`: Path to output folder for generated .mmux files
+- `--sprites-source` or `-s`: Optional folder with `<Model>/unit-sprites.png` + `.json` and/or
+  `<Model>/unit-parts.png` + `.json`. Units with either pair are written as manifest `2.0`; the two pairs
+  are independent, so a static-only unit can ship masks.
 
 ### Example
 

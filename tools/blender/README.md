@@ -52,6 +52,7 @@ Output layout:
 
 ```
 <out>/frames/<clip>/<frame:03>.png     # RGBA frames, already at output.cellWidth x cellHeight
+<out>/frames-parts/<clip>/<frame:03>.png  # flat part-id masks, only with --part-masks
 <out>/render-report.json               # only with --report
 ```
 
@@ -77,6 +78,8 @@ output, so the driver verifies every expected frame exists before exiting.
 | `--device cpu\|gpu` | Cycles device; `cpu` for anything reproducible |
 | `--no-outline` | disable the Freestyle outline |
 | `--save-blend PATH` | keep the generated scene for inspection |
+| `--part-masks` | also render the flat destroyed-part ID pass into `frames-parts/<clip>/<frame>.png`: same camera, `--fit` cell, frame schedule and view as the beauty frames |
+| `--part-palette PATH` | bone→part table for the ID pass (default `part-palette.json` next to the driver) |
 | `--model-yaw DEG` | yaw for models exported in a different facing. Canonical static models need `0`; animated MW5 models are exported in source space and need **90** (the assembly report prints `modelYawDegrees`) |
 
 Exit codes: `0` ok, `2` bad arguments, `3` missing input, `4` invalid preset or failed verification.
@@ -124,6 +127,8 @@ What the driver does with a clip:
 
 ```
 unit-sprites.png / .json      # one row per clip, 2 px gutters, power-of-two, cell size + clip metadata
+unit-parts.png / .json        # destroyed-part id atlas (same cells), only with --frames-parts
+unit.png                      # Idle frame 0, when --static-image Idle is given
 contact-sheet.png             # every frame labelled ("f04 src 19.7"), neutral and hex backgrounds
 clips.csv / clips.json        # source asset, source fps/frames, shipped fps/frames, root motion, loop closure
 preview-<clip>.gif            # 4× motion sanity check
@@ -140,6 +145,35 @@ default probe count (`10`). `clips --probe --shipped-frames N` prints the same d
 (`preset`, `appliedScale`, `supersample`, `modelYawDegrees`). A repeated
 `--distance-per-cycle Walk=43.9` overrides one clip after visual calibration; without an override the
 value is computed.
+
+### Destroyed-part masks
+
+`--part-masks` adds a second, unlit pass in the **same invocation**: same camera, `--fit` cell, frame
+schedule and view, so mask pixels line up with the sprite pixels by construction. A flat emission material
+per part is assigned to each face by its **dominant vertex group**, using the canonical table in
+[part-palette.json](part-palette.json) (bone patterns are globs); rigged attachments inherit their mount
+bone. The pass has one
+sample, a 0.01 px box filter, no denoise and no Freestyle, and renders `(partId, 0, 0)` per pixel.
+
+`sheet.py --frames-parts … --static-image Idle` turns those frames into `unit-parts.png` (same cell grid
+and atlas size as the sprite sheet) plus `unit-parts.json` (palette, rows, static cell). It mode-downsamples
+4× blocks (never averages ids) and dilates each limb by `--mask-dilation` pixels (default 2) into the
+background and the adjacent torso seam, because the Freestyle stroke and AA fringe live outside the flat id.
+The driver reports `partMasks.faceCounts` and `unmappedBones`; a required limb with zero faces skips the
+mask pass instead of rendering a wrong cut.
+
+Worked example (local MW5-derived test packs; the output stays in `artifacts/`):
+
+```bash
+# AS7-D (reference chassis scale), Locust is 20 t -> larger effective scale
+blender … -P tools/blender/render.py -- --model <AS7-D.animated.glb> --scale 5.098 \
+        --model-yaw 90 --fit --supersample 4 --clips Idle,Walk,Run --part-masks \
+        --out artifacts/parts/AS7-D --report artifacts/parts/AS7-D/report.json
+python tools/blender/sheet.py --frames artifacts/parts/AS7-D/frames \
+        --frames-parts artifacts/parts/AS7-D/frames-parts --report artifacts/parts/AS7-D/report.json \
+        --assembly <AS7-D.animated.assembly.json> --preset tools/blender/board-topdown.json \
+        --out artifacts/parts/AS7-D/sheet --name AS7-D --static-image Idle --model-yaw 90 --mask-dilation 2
+```
 
 ## Scale is not the driver's business
 

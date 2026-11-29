@@ -23,6 +23,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Warning, "Unit '{Model}' has unusable sprite data: {SpriteError}", SkipEnabledCheck = true)]
     public static partial void LogUnitHasUnusableSpriteData(this ILogger logger, string model, string? spriteError);
 
+    [LoggerMessage(LogLevel.Warning, "Unit '{Model}' has unusable destroyed-part mask data: {PartMaskError}", SkipEnabledCheck = true)]
+    public static partial void LogUnitHasUnusablePartMaskData(this ILogger logger, string model, string? partMaskError);
+
     [LoggerMessage(LogLevel.Error, "Error loading MMTX package", SkipEnabledCheck = true)]
     public static partial void LogErrorLoadingMmtxPackage(this ILogger logger, Exception exception);
 

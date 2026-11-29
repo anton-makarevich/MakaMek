@@ -376,6 +376,174 @@ def setup_freestyle(preset):
     line_style.thickness = 1.0
 
 
+def load_part_palette(path):
+    """Load and validate the canonical bone -> part table (``tools/blender/part-palette.json``).
+
+    The table is data, not code: a new chassis with different bone names is a JSON edit, and the same
+    palette is written into ``unit-parts.json`` for the runtime.
+    """
+    import json
+
+    with open(path, encoding="utf-8") as handle:
+        document = json.load(handle)
+
+    parts = document.get("parts") or []
+    if not parts:
+        raise ValueError(f"{path}: no parts defined")
+
+    by_name = {}
+    for part in parts:
+        name = part.get("name")
+        part_id = part.get("id")
+        bones = part.get("bones") or []
+        if not name or not isinstance(part_id, int) or not 0 < part_id < 256:
+            raise ValueError(f"{path}: every part needs a name and a 1..255 id")
+        if part_id in {entry["id"] for entry in by_name.values()}:
+            raise ValueError(f"{path}: duplicate part id {part_id}")
+        if not bones:
+            raise ValueError(f"{path}: part '{name}' has no bone patterns")
+        by_name[name] = {"id": part_id, "bones": bones}
+
+    required = document.get("required") or ["LeftArm", "RightArm", "LeftLeg", "RightLeg"]
+    missing = [name for name in required if name not in by_name]
+    if missing:
+        raise ValueError(f"{path}: missing required part(s) {', '.join(missing)}")
+
+    return {"parts": by_name, "required": required}
+
+
+def _part_id_for_bone(bone_name, palette):
+    """The part id for a bone, or 0 when it belongs to no part (head, cockpit, unmapped).
+
+    Patterns are globs (``fnmatch``), so ``Toe*_Left*`` covers every MW5 toe/talon variant without
+    enumerating skeleton-specific names.
+    """
+    import fnmatch
+
+    name = bone_name.lower()
+    for part in palette["parts"].values():
+        for pattern in part["bones"]:
+            if fnmatch.fnmatchcase(name, pattern.lower()):
+                return part["id"]
+    return 0
+
+
+def _flat_part_material(material_name, part_id):
+    """An unlit emission material whose rendered sRGB red channel is exactly ``part_id``.
+
+    ``hex_to_rgb`` turns the sRGB byte into linear space and the preset's ``Standard`` view transform
+    encodes it back, so the ID pass is a flat, exact colour with no lighting, anti-aliasing or outline.
+    """
+    material = bpy.data.materials.new(material_name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    for node in list(nodes):
+        if node.type != "OUTPUT_MATERIAL":
+            nodes.remove(node)
+    output = next(node for node in nodes if node.type == "OUTPUT_MATERIAL")
+    shader = nodes.new("ShaderNodeEmission")
+    shader.inputs["Color"].default_value = (*hex_to_rgb(f"#{part_id:02x}0000"), 1.0)
+    shader.inputs["Strength"].default_value = 1.0
+    material.node_tree.links.new(shader.outputs["Emission"], output.inputs["Surface"])
+    material.diffuse_color = (part_id / 255.0, 0.0, 0.0, 1.0)
+    return material
+
+
+def setup_part_materials(objects, palette):
+    """Classify every face by its dominant vertex group and give it that part's flat id material.
+
+    Attachments are skinned rigidly to their mount joint (one bone at 100 %), so the same rule places
+    a forearm weapon with the arm and a torso hardpoint with the torso. Returns per-part face counts
+    and the vertex groups that matched no part, so an incomplete classification is visible in the report
+    instead of silently shipping a wrong mask.
+    """
+    from collections import Counter
+
+    stats = Counter()
+    unmapped_groups = set()
+
+    for obj in _mesh_objects(objects):
+        mesh = obj.data
+        group_ids = {group.index: group.name for group in obj.vertex_groups}
+
+        # Dominant vertex group per vertex. Unweighted vertices carry no part and stay 0.
+        vertex_part = [0] * len(mesh.vertices)
+        for vertex in mesh.vertices:
+            best_id = 0
+            best_weight = 0.0
+            for assignment in vertex.groups:
+                if assignment.weight > best_weight:
+                    best_weight = assignment.weight
+                    part_id = _part_id_for_bone(group_ids.get(assignment.group, ""), palette)
+                    best_id = part_id
+                    if part_id == 0 and group_ids.get(assignment.group):
+                        unmapped_groups.add(group_ids[assignment.group])
+            vertex_part[vertex.index] = best_id
+
+        part_ids = sorted({part_id for part_id in vertex_part})
+        mesh.materials.clear()
+        slot_for_part = {}
+        for slot, part_id in enumerate(part_ids):
+            mesh.materials.append(_flat_part_material(f"part-{part_id}", part_id))
+            slot_for_part[part_id] = slot
+
+        for polygon in mesh.polygons:
+            votes = Counter(vertex_part[index] for index in polygon.vertices)
+            # Majority of the face's vertices; a tie keeps the lowest id so the output is deterministic.
+            part_id = min(votes.items(), key=lambda item: (-item[1], item[0]))[0]
+            polygon.material_index = slot_for_part[part_id]
+            stats[part_id] += 1
+
+    return dict(stats), sorted(unmapped_groups)
+
+
+def setup_mask_render(preset):
+    """Flat ID pass settings: one sample, no filter, no denoise, no Freestyle, transparent background.
+
+    The mask must be a per-pixel part id *of the visible surface*, so it reuses the beauty run's
+    camera, frame schedule and --fit cell; only the shading is replaced. Anti-aliasing would blend ids,
+    hence the 0.01 px box filter.
+    """
+    output = preset["output"]
+    scene = bpy.context.scene
+
+    scene.render.use_freestyle = False
+    scene.render.use_motion_blur = False
+    scene.render.film_transparent = True
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 1
+    scene.cycles.use_adaptive_sampling = False
+    scene.cycles.use_denoising = False
+    scene.cycles.max_bounces = 0
+    scene.cycles.diffuse_bounces = 0
+    scene.cycles.glossy_bounces = 0
+    scene.cycles.transmission_bounces = 0
+    scene.cycles.transparent_max_bounces = 0
+    scene.cycles.seed = 0
+    scene.cycles.use_animated_seed = False
+    if hasattr(scene.cycles, "pixel_filter_type"):
+        scene.cycles.pixel_filter_type = "BOX"
+    scene.cycles.filter_width = 0.01
+
+    scene.render.resolution_x = int(output["cellWidth"])
+    scene.render.resolution_y = int(output["cellHeight"])
+    scene.render.resolution_percentage = 100
+    scene.render.pixel_aspect_x = 1.0
+    scene.render.pixel_aspect_y = 1.0
+
+    scene.display_settings.display_device = "sRGB"
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = 0.0
+    scene.view_settings.gamma = 1.0
+
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.image_settings.color_depth = "8"
+    scene.render.image_settings.compression = 15
+
+
 def setup_render(preset, engine=None, samples=None, device=None, threads=4):
     """Pin every render setting that would otherwise vary between machines."""
     output = preset["output"]

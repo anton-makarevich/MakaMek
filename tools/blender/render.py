@@ -13,7 +13,8 @@ This is the only supported entry point (docs/architecture/blender-render-driver.
 
 The driver is a renderer, not a policy engine: it never reads manifests, tonnage, overrides or
 coverage thresholds. `--scale` is the only scale input, and it is in pixel space - after it,
-1 model unit == 1 pixel.
+1 model unit == 1 pixel. `--part-masks` adds a flat destroyed-part id pass in the same invocation
+(same camera, fit cell and frame schedule); see docs/architecture/blender-render-driver.md section 3.5.
 
 Clips: when the model carries glTF animations, `--clips Walk` selects the action named `Walk` and the
 preset's `frames`/`fps` decide the shipped sampling; each clip resets the pose first. Models without
@@ -87,6 +88,11 @@ def parse_args(argv):
                              "instead of the preset's fixed cell - every unit gets its own canvas and is "
                              "meant to be drawn 1:1, centred in the hex")
     parser.add_argument("--no-outline", action="store_true", help="disable the Freestyle outline")
+    parser.add_argument("--part-masks", action="store_true",
+                        help="also render a flat per-part id mask per frame into frames-parts/ "
+                             "(same camera, --fit cell and frame schedule as the beauty frames)")
+    parser.add_argument("--part-palette", default=None,
+                        help="bone-to-part table for --part-masks (default: part-palette.json next to this script)")
     parser.add_argument("--save-blend", default=None, help="save the generated scene for inspection")
     parser.add_argument("--model-yaw", default=0.0, type=float,
                         help="yaw for models exported in a different facing. Canonical static models need 0; "
@@ -265,8 +271,75 @@ def main(argv):
         preset["output"]["cellWidth"] = _fit(2 * max(-minimum.x, maximum.x))
         preset["output"]["cellHeight"] = _fit(2 * max(-minimum.y, maximum.y))
 
-    scene_module.override_materials(imported, preset["lighting"]["mode"])
+    scene_module.reset_pose(imported)
     camera = scene_module.add_camera(preset)
+
+    out_dir = os.path.abspath(args.out)
+    os.makedirs(out_dir, exist_ok=True)
+    scene = bpy.context.scene
+    part_mask_report = None
+
+    if args.part_masks:
+        palette_path = args.part_palette or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "part-palette.json")
+        try:
+            palette = scene_module.load_part_palette(palette_path)
+        except (OSError, ValueError) as error:
+            print(f"invalid part palette: {error}", file=sys.stderr)
+            return EXIT_INVALID
+
+        stats, unmapped = scene_module.setup_part_materials(imported, palette)
+        id_for_name = {name: part["id"] for name, part in palette["parts"].items()}
+        missing_parts = [name for name in palette["required"]
+                         if not stats.get(id_for_name[name], 0)]
+        if missing_parts:
+            # An unmapped skeleton would erase the wrong pixels; ship no masks and say why.
+            print("warning: part classification produced no faces for "
+                  + ", ".join(missing_parts) + "; skipping the mask pass", file=sys.stderr)
+            part_mask_report = {
+                "palette": id_for_name,
+                "required": palette["required"],
+                "skipped": "no faces for " + ", ".join(missing_parts),
+                "unmappedBones": unmapped,
+            }
+        else:
+            scene_module.setup_mask_render(preset)
+            mask_expected = []
+            for clip in clips:
+                source = resolve_action(clip, actions) if actions else None
+                clip_dir = os.path.join(out_dir, "frames-parts", clip)
+                os.makedirs(clip_dir, exist_ok=True)
+
+                scene_module.reset_pose(imported)
+                if source is not None:
+                    scene_module.use_action(*source)
+
+                for index, frame in schedule[clip]:
+                    path = os.path.join(clip_dir, f"{index:03d}.png")
+                    if os.path.exists(path):
+                        os.remove(path)
+                    scene_module.set_frame(frame)
+                    scene.render.filepath = path
+                    bpy.ops.render.render(write_still=True)
+                    mask_expected.append(path)
+                    print(f"rendered mask {path} (source frame {frame:.2f})", file=sys.stderr)
+
+            missing_masks = [path for path in mask_expected
+                             if not os.path.isfile(path) or os.path.getsize(path) == 0]
+            if missing_masks:
+                print("missing part mask frames:\n  " + "\n  ".join(missing_masks), file=sys.stderr)
+                return EXIT_INVALID
+
+            part_mask_report = {
+                "palette": id_for_name,
+                "required": palette["required"],
+                "faceCounts": {name: stats.get(id_for_name[name], 0) for name in id_for_name},
+                "unmappedBones": unmapped,
+                "frames": [os.path.abspath(path) for path in mask_expected],
+            }
+
+    scene_module.reset_pose(imported)
+    scene_module.override_materials(imported, preset["lighting"]["mode"])
     scene_module.setup_lighting(preset, camera)
 
     if args.no_outline:
@@ -279,7 +352,6 @@ def main(argv):
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.save_blend))
 
     scene = bpy.context.scene
-    out_dir = os.path.abspath(args.out)
     expected = []
     clip_report = []
     for clip in clips:
@@ -341,6 +413,7 @@ def main(argv):
         "animations": clip_report,
         "frames": [os.path.abspath(path) for path in expected],
         "metrics": metrics,
+        "partMasks": part_mask_report,
     }
 
     if args.report:
