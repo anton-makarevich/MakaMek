@@ -8,13 +8,14 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
+using Sanet.MakaMek.Services.Models.UnitPreviews;
 
 namespace Sanet.MakaMek.Avalonia.Controls;
 
 public partial class UnitItemControl : UserControl
 {
     /// <summary>Side of the square card image slot declared in the AXAML.</summary>
-    private const double IconSize = 84;
+    private const double IconSize = 110;
 
     private int _requestVersion;
 
@@ -167,15 +168,13 @@ public partial class UnitItemControl : UserControl
         {
             TintBorder.OpacityMask = null;
             TintBorder.Background = null;
-            TintBorder.Clip = null;
             return;
         }
 
-        // Uniform, like the Image, so a letterboxed board sprite keeps the tint on the silhouette.
-        TintBorder.OpacityMask = new ImageBrush { Source = image, Stretch = Stretch.Uniform };
+        // A preview mask is cropped to the unit rect; a board sprite uses the full image, exactly as
+        // the Image control draws it.
+        TintBorder.OpacityMask = UnitPreviewLayout.CreateTintMask(
+            image, isPreview ? metadata : null, IconSize, IconSize);
         TintBorder.Background = new SolidColorBrush(color);
-        TintBorder.Clip = isPreview && metadata is not null
-            ? UnitPreviewLayout.TintClip(metadata, IconSize, IconSize)
-            : null;
     }
 }

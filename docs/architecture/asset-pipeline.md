@@ -567,8 +567,9 @@ Implemented today in `MmuxPackager`: `--sprites-source <root>` also looks for `<
 present. `MmuxUnitPackageReader` reads the pair for **every** supported manifest version; a non-PNG payload or a
 corrupt entry returns no preview, while broken metadata keeps the PNG with a full-canvas rect and a diagnostic.
 `CachedImageService.GetUnitPreview` returns the image plus canvas/`unitRect`/pivot; `UnitItemControl` and
-`SquadUnitTile` use it when present, skip their board-token rotation and clip the 0.7 owner tint to the unit
-rect, otherwise they render `unit.png` exactly as before.
+`SquadUnitTile` use it when present, skip their board-token rotation and crop the 0.7 owner tint to the unit
+rect (through the mask brush's source/destination rects), otherwise they render `unit.png` exactly as before.
+The lobby card draws the preview across the whole card and overlays the action buttons and names on top of it.
 
 Destroyed-part masks are a **third optional root-level pair**, `unit-parts.png` + `unit-parts.json`. The
 sprite pair and the mask pair are independent: either, both or neither may be present. `MmuxPackager`

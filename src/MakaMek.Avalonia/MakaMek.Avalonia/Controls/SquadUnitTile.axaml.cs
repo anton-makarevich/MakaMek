@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Services;
+using Sanet.MakaMek.Services.Models.UnitPreviews;
 
 namespace Sanet.MakaMek.Avalonia.Controls;
 
@@ -137,14 +138,11 @@ public partial class SquadUnitTile : UserControl
         {
             UnitTint.OpacityMask = null;
             UnitTint.Background = null;
-            UnitTint.Clip = null;
             return;
         }
 
-        UnitTint.OpacityMask = new ImageBrush { Source = image, Stretch = Stretch.Uniform };
+        UnitTint.OpacityMask = UnitPreviewLayout.CreateTintMask(
+            image, isPreview ? metadata : null, IconSize, IconSize);
         UnitTint.Background = new SolidColorBrush(color);
-        UnitTint.Clip = isPreview && metadata is not null
-            ? UnitPreviewLayout.TintClip(metadata, IconSize, IconSize)
-            : null;
     }
 }

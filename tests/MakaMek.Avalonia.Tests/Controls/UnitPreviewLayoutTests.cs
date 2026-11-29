@@ -1,6 +1,7 @@
+using Avalonia;
 using Avalonia.Media;
 using Sanet.MakaMek.Avalonia.Controls;
-using Sanet.MakaMek.Services;
+using Sanet.MakaMek.Services.Models.UnitPreviews;
 using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Controls;
@@ -16,12 +17,12 @@ public class UnitPreviewLayoutTests
     {
         var metadata = new UnitPreviewMetadata(128, 128, 23, 12, 82, 108, 64, 120);
 
-        var rect = UnitPreviewLayout.ImageRect(metadata, 84, 84);
+        var rect = UnitPreviewLayout.ImageRect(metadata, 110, 110);
 
         rect.X.ShouldBe(0, 0.001);
         rect.Y.ShouldBe(0, 0.001);
-        rect.Width.ShouldBe(84, 0.001);
-        rect.Height.ShouldBe(84, 0.001);
+        rect.Width.ShouldBe(110, 0.001);
+        rect.Height.ShouldBe(110, 0.001);
     }
 
     [Fact]
@@ -29,36 +30,65 @@ public class UnitPreviewLayoutTests
     {
         var metadata = new UnitPreviewMetadata(96, 128, 0, 0, 96, 128, 48, 128);
 
-        var rect = UnitPreviewLayout.ImageRect(metadata, 84, 84);
+        var rect = UnitPreviewLayout.ImageRect(metadata, 110, 110);
 
-        rect.Height.ShouldBe(84, 0.001);
-        rect.Width.ShouldBe(63, 0.001);
-        rect.X.ShouldBe(10.5, 0.001);
+        rect.Height.ShouldBe(110, 0.001);
+        rect.Width.ShouldBe(82.5, 0.001);
+        rect.X.ShouldBe(13.75, 0.001);
         rect.Y.ShouldBe(0, 0.001);
     }
 
     [Fact]
-    public void TintClip_MapsTheUnitRectThroughTheImageScale()
+    public void CreateTintMask_CropsTheUnitRectThroughTheImageScale()
     {
-        var metadata = new UnitPreviewMetadata(128, 128, 23, 12, 82, 108, 64, 120);
+        var metadata = new UnitPreviewMetadata(128, 128, 22, 9, 84, 112, 64, 121);
 
-        var clip = UnitPreviewLayout.TintClip(metadata, 84, 84).ShouldBeOfType<RectangleGeometry>();
+        var mask = UnitPreviewLayout.CreateTintMask(null, metadata, 110, 110)
+            .ShouldBeOfType<ImageBrush>();
 
-        clip.Rect.X.ShouldBe(23.0 * 84 / 128, 0.01);
-        clip.Rect.Y.ShouldBe(12.0 * 84 / 128, 0.01);
-        clip.Rect.Width.ShouldBe(82.0 * 84 / 128, 0.01);
-        clip.Rect.Height.ShouldBe(108.0 * 84 / 128, 0.01);
+        mask.Stretch.ShouldBe(Stretch.Fill);
+        mask.SourceRect.Unit.ShouldBe(RelativeUnit.Relative);
+        mask.SourceRect.Rect.X.ShouldBe(22.0 / 128, 0.001);
+        mask.SourceRect.Rect.Y.ShouldBe(9.0 / 128, 0.001);
+        mask.SourceRect.Rect.Width.ShouldBe(84.0 / 128, 0.001);
+        mask.SourceRect.Rect.Height.ShouldBe(112.0 / 128, 0.001);
+        // The square slot is filled by the canvas, so the unit rect lands in the same relative place.
+        mask.DestinationRect.Rect.X.ShouldBe(22.0 / 128, 0.001);
+        mask.DestinationRect.Rect.Width.ShouldBe(84.0 / 128, 0.001);
     }
 
     [Fact]
-    public void TintClip_ReturnsNull_ForTheFullCanvasFallback()
+    public void CreateTintMask_OffsetsTheDestination_ForALetterboxedSlot()
     {
-        var metadata = UnitPreviewMetadata.FullCanvas(128, 128);
+        var metadata = new UnitPreviewMetadata(128, 128, 22, 9, 84, 112, 64, 121);
 
-        // The alpha mask already limits a full-canvas tint; an explicit clip would add nothing.
-        UnitPreviewLayout.TintClip(metadata, 84, 84).ShouldNotBeNull();
+        // The card is 110 wide but 140 tall: the canvas is centred vertically with 15 px bars.
+        var mask = UnitPreviewLayout.CreateTintMask(null, metadata, 110, 140)
+            .ShouldBeOfType<ImageBrush>();
 
-        var degenerate = new UnitPreviewMetadata(0, 0, 0, 0, 0, 0, 0, 0);
-        UnitPreviewLayout.TintClip(degenerate, 84, 84).ShouldBeNull();
+        mask.DestinationRect.Rect.Y.ShouldBe((15 + 9 * (110.0 / 128)) / 140, 0.001);
+        mask.DestinationRect.Rect.Height.ShouldBe(112 * (110.0 / 128) / 140, 0.001);
+    }
+
+    [Fact]
+    public void CreateTintMask_FallsBackToAUniformMask_ForBoardSprites()
+    {
+        var mask = UnitPreviewLayout.CreateTintMask(null, null, 110, 110)
+            .ShouldBeOfType<ImageBrush>();
+
+        mask.Stretch.ShouldBe(Stretch.Uniform);
+        mask.SourceRect.ShouldBe(RelativeRect.Fill);
+        mask.DestinationRect.ShouldBe(RelativeRect.Fill);
+    }
+
+    [Fact]
+    public void CreateTintMask_FallsBackToAUniformMask_ForDegenerateMetadata()
+    {
+        var metadata = new UnitPreviewMetadata(0, 0, 0, 0, 0, 0, 0, 0);
+
+        var mask = UnitPreviewLayout.CreateTintMask(null, metadata, 110, 110)
+            .ShouldBeOfType<ImageBrush>();
+
+        mask.Stretch.ShouldBe(Stretch.Uniform);
     }
 }

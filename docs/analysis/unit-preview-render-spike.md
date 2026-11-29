@@ -363,8 +363,10 @@ Rules:
   It is the anchor for a future tint pattern/decal and for any rotation.
 - The UI maps the image into its slot with `Uniform`, then scales the rect by the same factor:
   `s = displayWidth / canvas.width`; `unitDisplayRect = imageOffset + unitRect × s`. The tint/pattern
-  overlay is clipped to `unitDisplayRect` (or its alpha mask), not the whole canvas. This also keeps a
-  future non-square canvas aligned.
+  overlay is cropped to `unitDisplayRect` (or its alpha mask), not the whole canvas. On Avalonia the crop
+  is the mask brush's `SourceRect`/`DestinationRect`, **not** `Visual.Clip`: a clip also becomes the brush's
+  destination bounds, which shrinks the masked image into the clip rect instead of cropping it. This also
+  keeps a future non-square canvas aligned.
 - The existing **solid owner tint** already works from the image alpha mask; the rect makes the anchor
   explicit and is required for a tiled/patterned tint, which cannot infer the unit bounds from transparency
   alone once the pattern ignores alpha.

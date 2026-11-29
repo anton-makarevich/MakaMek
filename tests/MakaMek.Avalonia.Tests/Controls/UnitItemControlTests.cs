@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
@@ -8,6 +9,7 @@ using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
+using Sanet.MakaMek.Services.Models.UnitPreviews;
 using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Controls;
@@ -171,16 +173,18 @@ public class UnitItemControlTests
 
         var tint = TileTintOf(control);
         tint.Background.ShouldBeOfType<SolidColorBrush>().Color.ShouldBe(Color.Parse("#FF0000"));
-        var clip = tint.Clip.ShouldBeOfType<RectangleGeometry>();
-        // 84 / 128 scale: x 23 → 15.09, y 12 → 7.875, w 82 → 53.81, h 108 → 70.875
-        clip.Rect.X.ShouldBe(23.0 * 84 / 128, 0.01);
-        clip.Rect.Y.ShouldBe(12.0 * 84 / 128, 0.01);
-        clip.Rect.Width.ShouldBe(82.0 * 84 / 128, 0.01);
-        clip.Rect.Height.ShouldBe(108.0 * 84 / 128, 0.01);
+        var mask = tint.OpacityMask.ShouldBeOfType<ImageBrush>();
+        // The square card slot is filled by the 128 px canvas, so the unit rect maps 1:1 in relative
+        // units: x 23/128, y 12/128, 82/128 x 108/128.
+        mask.SourceRect.Rect.X.ShouldBe(23.0 / 128, 0.001);
+        mask.SourceRect.Rect.Y.ShouldBe(12.0 / 128, 0.001);
+        mask.SourceRect.Rect.Width.ShouldBe(82.0 / 128, 0.001);
+        mask.SourceRect.Rect.Height.ShouldBe(108.0 / 128, 0.001);
+        mask.DestinationRect.Rect.Width.ShouldBe(82.0 / 128, 0.001);
     });
 
     [Fact]
-    public Task BoardSpriteTint_IsNotClipped() => Dispatch(() =>
+    public Task BoardSpriteTint_UsesTheFullImageMask() => Dispatch(() =>
     {
         var service = Substitute.For<IImageService<Bitmap>>();
         service.GetImage("units/mechs", Model).Returns(Task.FromResult<Bitmap?>(CreateBitmap()));
@@ -192,7 +196,9 @@ public class UnitItemControlTests
             PlayerTint = "#FF0000"
         };
 
-        TileTintOf(control).Clip.ShouldBeNull();
+        var mask = TileTintOf(control).OpacityMask.ShouldBeOfType<ImageBrush>();
+        mask.Stretch.ShouldBe(Stretch.Uniform);
+        mask.SourceRect.ShouldBe(RelativeRect.Fill);
     });
 
     private static UnitPreviewMetadata CreateMetadata() =>
