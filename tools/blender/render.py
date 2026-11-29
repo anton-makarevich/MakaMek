@@ -97,6 +97,10 @@ def parse_args(argv):
                         help="render one extra static frame from this clip's first pose (e.g. Idle) into "
                              "frames-static/001.png (and frames-parts-static/001.png with --part-masks); "
                              "the static frame is the shipped unit.png and is not part of the atlas")
+    parser.add_argument("--preview", action="store_true",
+                        help="render one non-board UI preview from the preset's preview block into "
+                             "frames-preview/001.png; no clips, no atlas, --fit/--resolution are not "
+                             "allowed. The idle pose is used automatically when the model is animated")
     parser.add_argument("--save-blend", default=None, help="save the generated scene for inspection")
     parser.add_argument("--model-yaw", default=0.0, type=float,
                         help="yaw for models exported in a different facing. Canonical static models need 0; "
@@ -167,6 +171,184 @@ def clip_schedule(preset, clips, actions, single_frame=None):
     return schedule
 
 
+def preview_pose(args, actions):
+    """Resolve the single pose a preview uses: the requested clip, else Idle, else the rest pose."""
+    if not actions:
+        return None
+
+    candidates = [args.static_pose] if args.static_pose else []
+    candidates += ["Idle", *sorted(actions)]
+    for name in candidates:
+        if name is None:
+            continue
+        source = resolve_action(name, actions)
+        if source is not None:
+            return source
+    return None
+
+
+def alpha_bounds(path):
+    """Alpha bounding box of a rendered frame, in image pixels (top-left origin) plus margins.
+
+    Blender stores pixels bottom-up, so the image rows are flipped here. Returns `None` for an empty
+    frame, which is a render failure rather than a small preview.
+    """
+    import numpy
+
+    image = bpy.data.images.load(path)
+    try:
+        width, height = image.size
+        pixels = numpy.array(image.pixels[:], dtype=numpy.float32).reshape(height, width, 4)
+    finally:
+        bpy.data.images.remove(image)
+
+    alpha = pixels[:, :, 3] > 0.03
+    rows = numpy.where(alpha.any(axis=1))[0]
+    columns = numpy.where(alpha.any(axis=0))[0]
+    if len(rows) == 0 or len(columns) == 0:
+        return None
+
+    bottom, top = int(rows[0]), int(rows[-1])
+    left, right = int(columns[0]), int(columns[-1])
+    return {
+        "unitRect": {
+            "x": left,
+            "y": height - 1 - top,
+            "width": right - left + 1,
+            "height": top - bottom + 1,
+        },
+        "margins": {
+            "left": left,
+            "right": width - 1 - right,
+            "top": height - 1 - top,
+            "bottom": bottom,
+        },
+        "canvas": {"width": width, "height": height},
+    }
+
+
+def render_preview(args, preset, imported, actions, supersample, render_scale):
+    """Render one non-board UI preview (front view, fixed canvas, luminance-only)."""
+    preview_spec = preset["preview"]
+    view = preset["views"][preview_spec["view"]]
+
+    canvas_width = int(preset["output"]["cellWidth"])
+    canvas_height = int(preset["output"]["cellHeight"])
+    margin = int(preview_spec["marginPx"]) * supersample
+
+    source = preview_pose(args, actions)
+    scene_module.reset_pose(imported)
+    if source is not None:
+        scene_module.use_action(*source)
+        scene_module.set_frame(source[1].frame_range[0])
+        print(f"preview pose: {source[1].name} frame {source[1].frame_range[0]:.2f}",
+              file=sys.stderr)
+    elif actions:
+        print("warning: no usable preview pose; rendering the rest pose", file=sys.stderr)
+
+    scene_module.override_materials(imported, "lights")
+
+    bpy.context.view_layer.update()
+    minimum, maximum = scene_module.world_bounds(imported, bpy.context.evaluated_depsgraph_get())
+    model_height_px = maximum.z - minimum.z
+    scene_module.setup_preview_lighting(preset, model_height_px)
+
+    camera = scene_module.add_preview_camera(preset, view)
+    projected = scene_module.frame_preview_camera(imported, camera, canvas_height, margin)
+
+    scene = bpy.context.scene
+    scene_module.setup_freestyle(preset)
+    scene_module.setup_render(preset, engine=args.engine, samples=args.samples, device=args.device)
+
+    if args.save_blend:
+        os.makedirs(os.path.dirname(os.path.abspath(args.save_blend)), exist_ok=True)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.save_blend))
+
+    frame_dir = os.path.join(os.path.abspath(args.out), "frames-preview")
+    os.makedirs(frame_dir, exist_ok=True)
+    frame_path = os.path.join(frame_dir, "001.png")
+    if os.path.exists(frame_path):
+        os.remove(frame_path)
+
+    scene.render.filepath = frame_path
+    bpy.ops.render.render(write_still=True)
+    print(f"rendered preview {frame_path}", file=sys.stderr)
+
+    if not os.path.isfile(frame_path) or os.path.getsize(frame_path) == 0:
+        print(f"missing preview frame: {frame_path}", file=sys.stderr)
+        return EXIT_INVALID
+
+    measured = alpha_bounds(frame_path)
+    if measured is None:
+        print(f"preview frame is empty (no silhouette): {frame_path}", file=sys.stderr)
+        return EXIT_INVALID
+
+    margins = {name: round(value / supersample, 2) for name, value in measured["margins"].items()}
+    touching = [name for name, value in measured["margins"].items() if value < supersample]
+    if touching:
+        print(f"preview silhouette touches the canvas edge ({', '.join(touching)}): "
+              f"margins at 1x {margins}; reduce --scale or increase the canvas",
+              file=sys.stderr)
+        return EXIT_INVALID
+
+    rect = {name: int(round(value / supersample)) for name, value in measured["unitRect"].items()}
+    report = {
+        "appliedScale": args.scale,
+        "supersample": supersample,
+        "renderScale": render_scale,
+        "preset": preset["name"],
+        "model": os.path.abspath(args.model),
+        "blender": bpy.app.version_string,
+        "engine": scene.render.engine,
+        "device": scene.cycles.device if scene.render.engine == "CYCLES" else "n/a",
+        "samples": scene.cycles.samples if scene.render.engine == "CYCLES" else "n/a",
+        "lighting": "preview",
+        "cellWidth": scene.render.resolution_x,
+        "cellHeight": scene.render.resolution_y,
+        "outline": bool(scene.render.use_freestyle),
+        "clips": [],
+        "animations": [],
+        "staticFrame": None,
+        "frames": [frame_path],
+        "metrics": {"heightPx": round(model_height_px / supersample, 2)},
+        "partMasks": None,
+        "preview": {
+            "view": preview_spec["view"],
+            "pitchDegrees": view["pitchDegrees"],
+            "yawDegrees": view["yawDegrees"],
+            "pxPerMetre": args.scale,
+            "canvas": {
+                "width": canvas_width // supersample,
+                "height": canvas_height // supersample,
+            },
+            "marginPx": preview_spec["marginPx"],
+            "projectedWidthPx": round(projected["projectedWidthPx"] / supersample, 2),
+            "projectedHeightPx": round(projected["projectedHeightPx"] / supersample, 2),
+            "unitRect": {
+                "x": rect["x"],
+                "y": rect["y"],
+                "width": rect["width"],
+                "height": rect["height"],
+            },
+            "pivot": {"x": canvas_width / supersample / 2.0,
+                      "y": rect["y"] + rect["height"]},
+            "margins": margins,
+            "volumeCorrection": None,
+            "appliedFloor": None,
+            "frame": frame_path,
+        },
+    }
+
+    if args.report:
+        os.makedirs(os.path.dirname(os.path.abspath(args.report)), exist_ok=True)
+        with open(args.report, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2)
+            handle.write("\n")
+
+    print(json.dumps(report))
+    return EXIT_OK
+
+
 def main(argv):
     """Build the scene from arguments + preset, render, verify the frames and print the report."""
     args = parse_args(argv)
@@ -190,7 +372,8 @@ def main(argv):
         return EXIT_INVALID
 
     clips = [name.strip() for name in args.clips.split(",") if name.strip()]
-    unknown = [name for name in clips if name not in preset["clips"]]
+    # A preview renders a single pose and never ships an atlas, so clip selection does not apply.
+    unknown = [name for name in clips if not args.preview and name not in preset["clips"]]
     if unknown:
         print(f"preset has no clip(s) {', '.join(unknown)}; known: {', '.join(preset['clips'])}",
               file=sys.stderr)
@@ -199,6 +382,15 @@ def main(argv):
     if args.resolution and args.fit:
         print("--resolution and --fit are mutually exclusive", file=sys.stderr)
         return EXIT_BAD_ARGS
+
+    if args.preview and (args.fit or args.resolution):
+        print("--preview uses the preset's fixed canvas; --fit and --resolution are not allowed",
+              file=sys.stderr)
+        return EXIT_BAD_ARGS
+
+    if args.preview and "preview" not in preset:
+        print(f"preset '{preset['name']}' has no preview block", file=sys.stderr)
+        return EXIT_INVALID
 
     if args.resolution:
         preset["output"]["cellWidth"] = args.resolution
@@ -232,6 +424,9 @@ def main(argv):
     # Measure from the bind pose, not from whatever frame the importer left the action on.
     scene_module.reset_pose(imported)
     _, metrics = scene_module.normalise(imported, render_scale, args.model_yaw)
+
+    if args.preview:
+        return render_preview(args, preset, imported, actions, supersample, render_scale)
 
     if actions:
         missing = [name for name in clips if resolve_action(name, actions) is None]

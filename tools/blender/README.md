@@ -17,6 +17,7 @@ tools/blender/
   scene.py     camera / lights / materials / Freestyle / output settings / animation helpers
   preset.py    preset loading and strict validation (unknown keys are errors)
   sheet.py     atlas, contact sheet, clips.csv/json, GIF previews (Pillow; not used by the render path)
+  preview.py   front-preview assembly: downsample, luminance, alpha bbox, unit-preview.json (Pillow)
 ```
 
 ## Requirements
@@ -84,6 +85,7 @@ output, so the driver verifies every expected frame exists before exiting.
 | `--part-masks` | also render the flat destroyed-part ID pass into `frames-parts/<clip>/<frame>.png`: same camera, `--fit` cell, frame schedule and view as the beauty frames |
 | `--part-palette PATH` | bone→part table for the ID pass (default `part-palette.json` next to the driver) |
 | `--static-pose CLIP` | render one still from that clip's first pose into `frames-static/001.png` (and `frames-parts-static/001.png` with `--part-masks`); it becomes `unit.png` and is never an atlas row |
+| `--preview` | render one non-board UI preview from the preset's `preview` block into `frames-preview/001.png`: front view, fixed canvas, no clips/atlas. `--fit`/`--resolution` are rejected; the idle pose is used automatically on animated models |
 | `--model-yaw DEG` | yaw for models exported in a different facing. Canonical static models need `0`; animated MW5 models are exported in source space and need **90** (the assembly report prints `modelYawDegrees`) |
 
 Exit codes: `0` ok, `2` bad arguments, `3` missing input, `4` invalid preset or failed verification.
@@ -188,6 +190,62 @@ python tools/blender/sheet.py --frames artifacts/parts/AS7-D/frames \
         --out artifacts/parts/AS7-D/sheet --name AS7-D --model-yaw 90 --mask-dilation 2
 ```
 
+## Unit preview (unit cards and squad tiles)
+
+A second, non-board product: one front elevation per chassis at **128 × 128**, luminance-only, so the
+UI tint still applies. The look lives in [unit-preview.json](unit-preview.json) (front `10°/0°`, fixed
+canvas, world-space three-point rig, neutral outline). Front is **-Y**; `views.preview` is the accepted
+view and the camera is framed from the model, not just rotated around the origin.
+
+```bash
+blender -b --factory-startup -noaudio --python-exit-code 1 \
+        -P tools/blender/render.py -- \
+        --model  artifacts/mw5/assemble/AS7-D/AS7-D.glb \
+        --preset tools/blender/unit-preview.json \
+        --scale  5.2 --supersample 4 --preview \
+        --out    artifacts/mw5/preview/AS7-D \
+        --report artifacts/mw5/preview/AS7-D/render-report.json
+
+python tools/blender/preview.py \
+        --frame  artifacts/mw5/preview/AS7-D/frames-preview/001.png \
+        --report artifacts/mw5/preview/AS7-D/render-report.json \
+        --preset tools/blender/unit-preview.json \
+        --out    artifacts/mw5/preview/AS7-D \
+        --name   AS7-D --correction-scale 1.0
+```
+
+Outputs: `frames-preview/001.png` (supersampled driver frame) and `unit-preview.png` +
+`unit-preview.json` (canvas, measured `unitRect`, pivot, view, scale). The JSON is copied into the
+`.mmux` next to the PNG by `MmuxPackager` (`--sprites-source <root>` looks for
+`<root>/<Model>/unit-preview.*`). A filesystem asset provider appends `units/mechs` to its configured
+root, so stage the finished packages under `<local root>/units/mechs/` before adding the provider in
+Settings.
+
+Rules the tools enforce:
+
+- the canvas is fixed (128 × 128 today), so relative size is the only thing that varies between units;
+- the preview uses the **same** `correctionScale` as the board sprite (Atlas = 1.0) and only its own
+  `pxPerMetre`; the driver never measures volume;
+- the lowest silhouette pixel sits `preview.marginPx` above the canvas bottom; any silhouette touching
+  the canvas edge fails the run with the offending margins (rendered alpha, not bbox corners);
+- `unitRect` is measured from the alpha channel **after** downsampling and must be inside the canvas;
+- `preview.py` converts to `L = 0.2126R + 0.7152G + 0.0722B` and writes `R = G = B`, so the UI keeps
+  applying the owner tint at 0.7 opacity.
+
+Calibration for the pilot pair (Atlas reference; the tonnage-volume correction is measured at import
+in the full pipeline and is still manual in this interim path):
+
+```
+pxPerMetre_preview = usablePx / projectedFrontHeight[reference]
+                   = (128 - 2 x 8) / (108 / 5.2)     # Atlas measured at 5.2 px/m
+                   = 5.39
+AS7-D                         --scale 5.39  --correction-scale 1.0
+LCT-1E (voxel ratio 0.070)     --scale 8.41  --correction-scale 1.56
+```
+
+The accepted first-pass artifacts were rendered at 5.2 px/m (Atlas 108 px tall) and the Locust at
+8.1 px/m; both preserve the same Atlas:Locust ratio. Changing `--scale` moves every chassis equally.
+
 ## Scale is not the driver's business
 
 The driver never reads manifests, tonnage, `scale-overrides.json` or coverage thresholds. The C#
@@ -242,17 +300,21 @@ ship exactly the canvas its own projection needs:
 | `styling.outline` | Freestyle silhouette + border (+ optional `crease`), thickness in pixels |
 | `styling.posterize` | reserved (not implemented yet) |
 | `shading.groundShadow` | reserved (not implemented yet) |
+| `views` | named camera views (`pitchDegrees`, `yawDegrees`) shared by future outputs; the preview reads `views[preview.view]`, per-clip views are not wired yet |
+| `preview` | optional non-board product: `view`, `file`, `marginPx`, `ambient` and a world-space `lights[]` rig expressed as fractions of the rendered model height. Required by `--preview`, validated otherwise |
 | `clips` | `frames`, `fps`, `row` and `loop` per clip; the atlas layout stays in the pipeline |
-| `scale.*`, `atlas.*` | **not read** — they belong to the pipeline |
+| `scale.*`, `atlas.*` | **not read** — they belong to the pipeline. `scale.minimumHeightCoverage` is the preview's readability floor (65 %), applied by the pipeline |
 
 `light` positions/sizes are in pixel space because after `--scale` 1 unit = 1 px. That keeps one rig
 valid for every chassis regardless of how large the model is in metres.
 
-### Per-clip views (spike result, not implemented here yet)
+### Per-clip views (spike result; only the preview consumes `views` today)
 
-The driver still renders every clip with the top-down `camera`. [#1832](https://github.com/anton-makarevich/MakaMek/issues/1832)
-proved the next contract with a spike-local camera and per-view fit: a `views` block plus
-`clips.<clip>.view` lets the prone rows use a rear camera without touching the standing rows.
+The driver still renders every clip with the top-down `camera`. The `views` block is parsed and
+validated (the preview reads `views.preview`), but per-clip `clips.<clip>.view` is not wired yet.
+[#1832](https://github.com/anton-makarevich/MakaMek/issues/1832) proved the next contract: a `views`
+block plus `clips.<clip>.view` lets the prone rows use a rear camera without touching the standing
+rows.
 
 ```jsonc
 "views": {

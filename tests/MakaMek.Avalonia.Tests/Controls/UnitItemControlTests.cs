@@ -124,6 +124,83 @@ public class UnitItemControlTests
             .Color.ShouldBe(Color.Parse("#FF0000"));
     });
 
+    [Fact]
+    public Task Preview_IsPreferredOverTheBoardSprite() => Dispatch(() =>
+    {
+        var previewBitmap = CreateBitmap();
+        var boardBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+        service.GetImage("units/mechs", Model).Returns(Task.FromResult<Bitmap?>(boardBitmap));
+
+        var control = new UnitItemControl { DataContext = CreateUnit(Model), ImageService = service };
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        service.DidNotReceive().GetImage("units/mechs", Model);
+        IconPanelOf(control).RenderTransform.ShouldBeNull("a portrait preview is never turned 180°");
+    });
+
+    [Fact]
+    public Task PreviewWithoutAPackageFallsBackToTheBoardSprite() => Dispatch(() =>
+    {
+        var boardBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(null));
+        service.GetImage("units/mechs", Model).Returns(Task.FromResult<Bitmap?>(boardBitmap));
+
+        var control = new UnitItemControl { DataContext = CreateUnit(Model), ImageService = service };
+
+        SourceOf(control).ShouldBeSameAs(boardBitmap);
+        IconPanelOf(control).RenderTransform.ShouldBeOfType<RotateTransform>();
+    });
+
+    [Fact]
+    public Task PreviewTint_IsAnchoredToTheUnitRect() => Dispatch(() =>
+    {
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(CreateBitmap(), CreateMetadata())));
+
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service,
+            PlayerTint = "#FF0000"
+        };
+
+        var tint = TileTintOf(control);
+        tint.Background.ShouldBeOfType<SolidColorBrush>().Color.ShouldBe(Color.Parse("#FF0000"));
+        var clip = tint.Clip.ShouldBeOfType<RectangleGeometry>();
+        // 84 / 128 scale: x 23 → 15.09, y 12 → 7.875, w 82 → 53.81, h 108 → 70.875
+        clip.Rect.X.ShouldBe(23.0 * 84 / 128, 0.01);
+        clip.Rect.Y.ShouldBe(12.0 * 84 / 128, 0.01);
+        clip.Rect.Width.ShouldBe(82.0 * 84 / 128, 0.01);
+        clip.Rect.Height.ShouldBe(108.0 * 84 / 128, 0.01);
+    });
+
+    [Fact]
+    public Task BoardSpriteTint_IsNotClipped() => Dispatch(() =>
+    {
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetImage("units/mechs", Model).Returns(Task.FromResult<Bitmap?>(CreateBitmap()));
+
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service,
+            PlayerTint = "#FF0000"
+        };
+
+        TileTintOf(control).Clip.ShouldBeNull();
+    });
+
+    private static UnitPreviewMetadata CreateMetadata() =>
+        new(128, 128, 23, 12, 82, 108, 64, 120);
+
+    private static Panel IconPanelOf(UnitItemControl control) =>
+        control.FindControl<Panel>("IconPanel")!;
+
     private static IImage? SourceOf(UnitItemControl control) =>
         control.FindControl<Image>("UnitImage")!.Source;
 

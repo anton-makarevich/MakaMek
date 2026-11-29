@@ -32,6 +32,7 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
         public ConcurrentDictionary<string, byte[]> ImageCache { get; } = new();
         public ConcurrentDictionary<string, UnitAnimationData> AnimationCache { get; } = new();
         public ConcurrentDictionary<string, UnitPartMaskData> PartMaskCache { get; } = new();
+        public ConcurrentDictionary<string, UnitPreviewData> PreviewCache { get; } = new();
     }
 
     /// <summary>
@@ -102,6 +103,17 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
     {
         var state = await EnsureInitialized();
         return state.PartMaskCache.GetValueOrDefault(model);
+    }
+
+    /// <summary>
+    /// Gets the optional UI preview (image + metadata) for a unit model
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>Preview bytes and metadata if present, null otherwise</returns>
+    public async Task<UnitPreviewData?> GetUnitPreview(string model)
+    {
+        var state = await EnsureInitialized();
+        return state.PreviewCache.GetValueOrDefault(model);
     }
 
     /// <summary>
@@ -176,6 +188,17 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
                 TryCache(state.PartMaskCache, model, package.PartMasks);
             }
 
+            // The preview pair is optional in every manifest version; a package without it must not
+            // keep showing an older package's preview for the same model.
+            if (package.Preview is null)
+            {
+                state.PreviewCache.TryRemove(model, out _);
+            }
+            else
+            {
+                TryCache(state.PreviewCache, model, package.Preview);
+            }
+
             if (!string.IsNullOrEmpty(providerId))
                 state.ResourceOwnership[model] = providerId;
         }
@@ -188,6 +211,11 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
         if (package.PartMaskError is not null)
         {
             _logger.LogUnitHasUnusablePartMaskData(package.Data.Model, package.PartMaskError);
+        }
+
+        if (package.PreviewError is not null)
+        {
+            _logger.LogUnitHasUnusablePreviewData(package.Data.Model, package.PreviewError);
         }
     }
 }

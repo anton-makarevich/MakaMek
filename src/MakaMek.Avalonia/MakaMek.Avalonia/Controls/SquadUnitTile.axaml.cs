@@ -16,7 +16,11 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 /// </summary>
 public partial class SquadUnitTile : UserControl
 {
+    /// <summary>Side of the square tile image slot declared in the AXAML.</summary>
+    private const double IconSize = 44;
+
     private int _requestVersion;
+    private bool _isPreview;
 
     public static readonly StyledProperty<ICommand?> SelectCommandProperty =
         AvaloniaProperty.Register<SquadUnitTile, ICommand?>(nameof(SelectCommand));
@@ -76,8 +80,9 @@ public partial class SquadUnitTile : UserControl
 
     private void ShowFacing()
     {
-        // A unit that has not deployed has no facing and stays upright.
-        UnitIcon.RenderTransform = DataContext is IUnit { Facing: { } facing }
+        // A unit that has not deployed has no facing and stays upright. A portrait preview is never
+        // turned: the top-down facing exists to orient the board token, not the identity image.
+        UnitIcon.RenderTransform = !_isPreview && DataContext is IUnit { Facing: { } facing }
             ? new RotateTransform((int)facing * 60)
             : null;
     }
@@ -89,7 +94,7 @@ public partial class SquadUnitTile : UserControl
 
         if (DataContext is not IUnit unit || ImageService is not { } service)
         {
-            Apply(null, null);
+            Apply(null, null, isPreview: false, metadata: null);
             return;
         }
 
@@ -104,14 +109,27 @@ public partial class SquadUnitTile : UserControl
 
     private async Task FetchImage(IImageService<Bitmap> imageService, IUnit unit, string? tint, int version)
     {
-        var image = await imageService.GetImage("units/mechs", unit.Model.ToUpperInvariant());
+        var model = unit.Model.ToUpperInvariant();
+
+        var preview = await imageService.GetUnitPreview(model);
         if (version != _requestVersion) return;
-        Apply(image, tint);
+        if (preview is not null)
+        {
+            Apply(preview.Image, tint, isPreview: true, preview.Metadata);
+            return;
+        }
+
+        var image = await imageService.GetImage("units/mechs", model);
+        if (version != _requestVersion) return;
+        Apply(image, tint, isPreview: false, metadata: null);
     }
 
-    private void Apply(Bitmap? image, string? tint)
+    private void Apply(Bitmap? image, string? tint, bool isPreview, UnitPreviewMetadata? metadata)
     {
+        _isPreview = isPreview;
         if (UnitImage != null) UnitImage.Source = image;
+        ShowFacing();
+
         if (UnitTint == null) return;
 
         // The tint is cut to the shape of the image, so it only makes sense while both exist.
@@ -119,10 +137,14 @@ public partial class SquadUnitTile : UserControl
         {
             UnitTint.OpacityMask = null;
             UnitTint.Background = null;
+            UnitTint.Clip = null;
             return;
         }
 
         UnitTint.OpacityMask = new ImageBrush { Source = image, Stretch = Stretch.Uniform };
         UnitTint.Background = new SolidColorBrush(color);
+        UnitTint.Clip = isPreview && metadata is not null
+            ? UnitPreviewLayout.TintClip(metadata, IconSize, IconSize)
+            : null;
     }
 }

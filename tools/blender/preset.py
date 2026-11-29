@@ -19,12 +19,19 @@ _SCHEMA = {
         "pitchDegrees": (int, float),
         "yawDegrees": (int, float),
     },
+    "views": {
+        "*": {
+            "pitchDegrees": (int, float),
+            "yawDegrees": (int, float),
+        }
+    },
     "scale": {
         "mode": (str,),
         "referenceChassis": (str,),
         "referenceCoverage": (int, float),
         "hexWidthPx": (int, float),
         "minimumCoverage": (int, float),
+        "minimumHeightCoverage": (int, float),
         "hexAreaPx": (int, float),
     },
     "output": {
@@ -70,6 +77,24 @@ _SCHEMA = {
             "opacity": (int, float),
             "blurPx": (int, float),
         }
+    },
+    "preview": {
+        "view": (str,),
+        "file": (str,),
+        "marginPx": (int,),
+        "ambient": {
+            "color": (str,),
+            "strength": (int, float),
+        },
+        "lights": [
+            {
+                "name": (str,),
+                "position": [(int, float)],
+                "size": (int, float),
+                "intensity": (int, float),
+                "color": (str,),
+            }
+        ],
     },
     "clips": {
         "*": {
@@ -169,6 +194,66 @@ def _check(node, schema, path):
         raise PresetError(f"{where}: expected {expected}, got {type(node).__name__}")
 
 
+def _validate_views(preset, path):
+    """Named camera views are optional, but an empty block or an impossible pitch is an error."""
+    views = preset.get("views")
+    if views is None:
+        return
+    if not views:
+        raise PresetError(f"{path}: views must not be empty when present")
+    for name, view in views.items():
+        pitch = view["pitchDegrees"]
+        if not 0 <= pitch <= 90:
+            raise PresetError(
+                f"{path}: views.{name}.pitchDegrees must be between 0 and 90, got {pitch}"
+            )
+
+
+def _validate_preview(preset, path):
+    """The preview block is optional; when present every key the driver reads is required."""
+    preview = preset.get("preview")
+    if preview is None:
+        return
+
+    required = ("view", "file", "marginPx", "ambient", "lights")
+    missing = [key for key in required if key not in preview]
+    if missing:
+        raise PresetError(f'{path}: preview is missing required key(s): {", ".join(missing)}')
+
+    views = preset.get("views") or {}
+    if preview["view"] not in views:
+        raise PresetError(
+            f'{path}: preview.view "{preview["view"]}" is not defined in views'
+        )
+
+    if preview["marginPx"] < 0:
+        raise PresetError(f"{path}: preview.marginPx must be >= 0, got {preview['marginPx']}")
+
+    if not preview["lights"]:
+        raise PresetError(f"{path}: preview.lights must not be empty")
+
+    ambient = preview["ambient"]
+    if not _HEX_COLOR.match(ambient["color"]):
+        raise PresetError(
+            f'{path}: preview.ambient.color must be a #RRGGBB colour, got {ambient["color"]!r}'
+        )
+    if ambient["strength"] < 0:
+        raise PresetError(f"{path}: preview.ambient.strength must be >= 0")
+
+    for index, light in enumerate(preview["lights"]):
+        if len(light["position"]) != 3:
+            raise PresetError(f"{path}: preview.lights[{index}].position must have exactly 3 values")
+        if light["size"] <= 0:
+            raise PresetError(f"{path}: preview.lights[{index}].size must be > 0")
+        if light["intensity"] <= 0:
+            raise PresetError(f"{path}: preview.lights[{index}].intensity must be > 0")
+        if not _HEX_COLOR.match(light["color"]):
+            raise PresetError(
+                f"{path}: preview.lights[{index}].color must be a #RRGGBB colour, "
+                f"got {light['color']!r}"
+            )
+
+
 def load(path, lighting=None):
     """Read, parse and validate a preset file. Returns the preset as a plain dict.
 
@@ -238,6 +323,9 @@ def load(path, lighting=None):
             raise PresetError(f"{path}: clips.{clip}.frames is required")
         if "loop" not in spec:
             raise PresetError(f"{path}: clips.{clip}.loop is required")
+
+    _validate_views(preset, path)
+    _validate_preview(preset, path)
 
     if preset["camera"]["projection"] != "ortho":
         raise PresetError(

@@ -248,6 +248,131 @@ def add_camera(preset):
     return camera
 
 
+def preview_orientation(pitch_degrees, yaw_degrees):
+    """Unit vector from the model towards a non-board camera.
+
+    The canonical model faces **-Y** in Blender space (glTF +Z forward imports as -Y), so yaw 0 is a
+    straight front view and the camera sits at -Y looking towards +Y.
+    """
+    pitch = math.radians(pitch_degrees)
+    yaw = math.radians(yaw_degrees)
+    return Vector((
+        -math.sin(yaw) * math.cos(pitch),
+        -math.cos(yaw) * math.cos(pitch),
+        math.sin(pitch),
+    ))
+
+
+def add_preview_camera(preset, view):
+    """Orthographic camera for a named preview view, aimed at the model from that direction.
+
+    The board camera only rotates around the origin; a tilted view aimed that way misses the model by
+    ``distance * tan(pitch)``, so the preview camera is placed **from** the view direction and then
+    framed by :func:`frame_preview_camera`.
+    """
+    size = float(max(preset["output"]["cellWidth"], preset["output"]["cellHeight"]))
+    camera_data = bpy.data.cameras.new("preview-camera")
+    camera_data.type = "ORTHO"
+    camera_data.ortho_scale = size
+    camera_data.clip_start = 1.0
+    camera_data.clip_end = max(10000.0, size * 40.0)
+
+    camera = bpy.data.objects.new("preview-camera", camera_data)
+    bpy.context.scene.collection.objects.link(camera)
+    bpy.context.scene.camera = camera
+
+    direction = preview_orientation(view["pitchDegrees"], view["yawDegrees"])
+    camera.location = direction * (3.0 * size)
+    camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.update()
+    return camera
+
+
+def projected_preview_bounds(objects, camera):
+    """Evaluated model extents along the camera's right/up axes, in pixels (1 model unit == 1 px).
+
+    Evaluated vertices, not `bound_box`: a skinned pose can reach outside the rest bounds, and the
+    front silhouette is what the canvas has to hold.
+    """
+    bpy.context.view_layer.update()
+    rotation = camera.matrix_world.to_3x3()
+    right = rotation @ Vector((1.0, 0.0, 0.0))
+    up = rotation @ Vector((0.0, 1.0, 0.0))
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+
+    right_values = []
+    up_values = []
+    for obj in _mesh_objects(objects):
+        source = obj.evaluated_get(depsgraph)
+        mesh = source.to_mesh()
+        try:
+            matrix = source.matrix_world
+            for vertex in mesh.vertices:
+                point = matrix @ vertex.co
+                right_values.append((point - camera.location).dot(right))
+                up_values.append((point - camera.location).dot(up))
+        finally:
+            source.to_mesh_clear()
+
+    if not right_values:
+        raise ValueError("model has no mesh geometry to frame")
+    return right_values, up_values
+
+
+def frame_preview_camera(objects, camera, cell_height, margin):
+    """Put the lowest projected point ``margin`` pixels above the bottom of the canvas.
+
+    Only the vertical axis is shifted: the footprint centre is already at the origin (stage 1), and
+    keeping it on the canvas centre line is what makes previews comparable across chassis. Returns the
+    projected extents after framing for the render report.
+    """
+    rotation = camera.matrix_world.to_3x3()
+    up = rotation @ Vector((0.0, 1.0, 0.0))
+    _, up_values = projected_preview_bounds(objects, camera)
+    shift = min(up_values) + cell_height / 2.0 - margin
+    camera.location = camera.location + up * shift
+    bpy.context.view_layer.update()
+
+    right_values, up_values = projected_preview_bounds(objects, camera)
+    return {
+        "projectedWidthPx": round(max(right_values) - min(right_values), 2),
+        "projectedHeightPx": round(max(up_values) - min(up_values), 2),
+    }
+
+
+def setup_preview_lighting(preset, model_height_px):
+    """World-space three-point rig for a front view, plus a soft ambient world.
+
+    The preset's board lamps are parented to the camera and sit behind it for a front view, so the
+    preview carries its own rig. Positions/sizes are fractions of the rendered model height and the
+    energy scales with its square, which keeps one rig valid for a Locust and an Atlas.
+    """
+    preview = preset["preview"]
+
+    world = bpy.data.worlds.new("preview-world")
+    world.use_nodes = True
+    background = world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = (*hex_to_rgb(preview["ambient"]["color"]), 1.0)
+    background.inputs["Strength"].default_value = float(preview["ambient"]["strength"])
+    bpy.context.scene.world = world
+
+    centre_z = model_height_px / 2.0
+    for spec in preview["lights"]:
+        light_data = bpy.data.lights.new(f"preview-light-{spec['name']}", type="AREA")
+        light_data.color = hex_to_rgb(spec["color"])
+        light_data.size = float(spec["size"]) * model_height_px
+        light_data.energy = float(spec["intensity"]) * model_height_px * model_height_px
+
+        light = bpy.data.objects.new(f"preview-light-{spec['name']}", light_data)
+        bpy.context.scene.collection.objects.link(light)
+
+        x, y, z = spec["position"]
+        light.location = Vector((x * model_height_px, y * model_height_px,
+                                 centre_z + z * model_height_px))
+        direction = Vector((0.0, 0.0, centre_z)) - light.location
+        light.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+
 def setup_lighting(preset, camera):
     """Camera-parented lamp rig, uniform world light, or none at all (emissive flat look)."""
     mode = preset["lighting"]["mode"]

@@ -32,8 +32,10 @@ public class Program
         var spritesSourceOption = new Option<string?>("--sprites-source", "-s")
         {
             Description = "Optional path to a folder containing <Model>/unit-sprites.png + " +
-                          "<Model>/unit-sprites.json and/or <Model>/unit-parts.png + <Model>/unit-parts.json. " +
-                          "Units with either optional pair are packaged as manifest 2.0."
+                          "<Model>/unit-sprites.json, <Model>/unit-parts.png + <Model>/unit-parts.json " +
+                          "and/or <Model>/unit-preview.png + <Model>/unit-preview.json. " +
+                          "Sprite and part-mask pairs make the package manifest 2.0; the preview pair is " +
+                          "optional in every version."
         };
 
         var outputOption = new Option<string>("--output", "-o")
@@ -234,6 +236,20 @@ public class Program
                                && File.Exists(partMaskImagePath)
                                && File.Exists(partMaskMetadataPath);
 
+            // Optional UI preview. The PNG is only copied together with its JSON (the JSON carries the
+            // canvas and unit rect the UI anchors the tint overlay to), but neither entry makes the
+            // package v2 or changes its manifest version.
+            var previewImagePath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-preview.png");
+            var previewMetadataPath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-preview.json");
+
+            var previewImageExists = previewImagePath is not null && File.Exists(previewImagePath);
+            var previewMetadataExists = previewMetadataPath is not null && File.Exists(previewMetadataPath);
+            var hasPreview = previewImageExists && previewMetadataExists;
+
             if (hasSprites)
             {
                 Console.WriteLine($"Found sprite atlas: {spriteImagePath}");
@@ -242,6 +258,19 @@ public class Program
             if (hasPartMasks)
             {
                 Console.WriteLine($"Found part mask atlas: {partMaskImagePath}");
+            }
+
+            if (hasPreview)
+            {
+                Console.WriteLine($"Found preview: {previewImagePath}");
+            }
+            else if (previewImageExists || previewMetadataExists)
+            {
+                var present = previewImageExists ? previewImagePath : previewMetadataPath;
+                var missing = previewImageExists ? "unit-preview.json" : "unit-preview.png";
+                await Console.Error.WriteLineAsync(
+                    $"Warning: preview pair is incomplete ('{present}' present, {missing} missing); " +
+                    "packaging without a preview.");
             }
 
             var hasOptionalPayload = hasSprites || hasPartMasks;
@@ -260,10 +289,15 @@ public class Program
                 hasSprites ? spriteImagePath : null,
                 hasSprites ? spriteMetadataPath : null,
                 hasPartMasks ? partMaskImagePath : null,
-                hasPartMasks ? partMaskMetadataPath : null);
+                hasPartMasks ? partMaskMetadataPath : null,
+                hasPreview ? previewImagePath : null,
+                hasPreview ? previewMetadataPath : null);
 
-            Console.WriteLine(hasOptionalPayload
-                ? $"Successfully created (v2{(hasSprites ? ", with sprites" : "")}{(hasPartMasks ? ", with part masks" : "")}): {unitData.Model}.mmux"
+            var extras = (hasSprites ? ", with sprites" : "")
+                         + (hasPartMasks ? ", with part masks" : "")
+                         + (hasPreview ? ", with preview" : "");
+            Console.WriteLine(hasOptionalPayload || hasPreview
+                ? $"Successfully created (v{manifest.Version}{extras}): {unitData.Model}.mmux"
                 : $"Successfully created: {unitData.Model}.mmux");
         }
         catch (UnauthorizedAccessException ex)
@@ -363,7 +397,8 @@ public class Program
     static async Task CreateMmuxPackage(UnitData unitData, string imageFilePath, ManifestData manifest,
         string outputPath, JsonSerializerOptions jsonOptions, string? spriteImagePath = null,
         string? spriteMetadataPath = null, string? partMaskImagePath = null,
-        string? partMaskMetadataPath = null)
+        string? partMaskMetadataPath = null, string? previewImagePath = null,
+        string? previewMetadataPath = null)
     {
         var mmuxFileName = $"{unitData.Model}.mmux";
         var mmuxFilePath = Path.Combine(outputPath, mmuxFileName);
@@ -442,6 +477,18 @@ public class Program
                 if (partMaskMetadataPath is not null)
                 {
                     await AddFileEntry(archive, "unit-parts.json", partMaskMetadataPath);
+                }
+
+                // Optional preview pair. Root-level siblings of unit.png like the other optional
+                // payloads, so a reader that ignores them still finds the static unit.
+                if (previewImagePath is not null)
+                {
+                    await AddFileEntry(archive, "unit-preview.png", previewImagePath);
+                }
+
+                if (previewMetadataPath is not null)
+                {
+                    await AddFileEntry(archive, "unit-preview.json", previewMetadataPath);
                 }
             }
 

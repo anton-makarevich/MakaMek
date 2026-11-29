@@ -70,6 +70,16 @@ public class HybridImageService : IImageService<Bitmap>
         return await _avaloniaAssetImageService.GetImage(assetType, assetName);
     }
 
+    /// <summary>
+    /// Gets the optional card/tile preview for a unit from the MMUX-backed cache.
+    /// </summary>
+    /// <param name="assetName">The unit model identifier</param>
+    /// <returns>Preview bitmap and metadata, or null when no preview is available</returns>
+    public Task<UnitPreview<Bitmap>?> GetUnitPreview(string assetName)
+    {
+        return _cachedImageService.GetUnitPreview(assetName);
+    }
+
     private async Task<Bitmap?> GetTerrainImage(string assetType, string assetName)
     {
         if (_terrainAssetService == null)
@@ -121,5 +131,14 @@ public class HybridImageService : IImageService<Bitmap>
     async Task<object?> IImageService.GetImage(string assetType, string assetName)
     {
         return await GetImage(assetType, assetName);
+    }
+
+    /// <summary>
+    /// Non-generic interface implementation
+    /// </summary>
+    async Task<UnitPreview?> IImageService.GetUnitPreview(string assetName)
+    {
+        var preview = await GetUnitPreview(assetName);
+        return preview is null ? null : new UnitPreview(preview.Image, preview.Metadata);
     }
 }

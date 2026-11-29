@@ -12,13 +12,15 @@ namespace Sanet.MakaMek.Assets.Services.PackageReaders;
 /// <summary>
 /// Format-specific reader for MMUX unit packages (<c>unit.json</c> + <c>unit.png</c>, plus the optional
 /// <c>unit-sprites.png</c> / <c>unit-sprites.json</c> and <c>unit-parts.png</c> / <c>unit-parts.json</c>
-/// pairs in manifest version 2).
+/// pairs in manifest version 2, and the optional <c>unit-preview.png</c> / <c>unit-preview.json</c> pair
+/// in any supported version).
 /// </summary>
 /// <remarks>
 /// v2 is additive: the static entries stay authoritative and older readers can ignore the manifest and
-/// keep loading the unit. A missing manifest or a <c>1.x</c> version is read exactly as before. The two
-/// optional pairs are independent: either, both or neither may be present, and a broken pair only
-/// disables its own feature.
+/// keep loading the unit. A missing manifest or a <c>1.x</c> version is read exactly as before. The
+/// optional pairs are independent: any, all or none may be present, and a broken pair only disables its
+/// own feature. The preview pair is optional in both <c>1.x</c> and <c>2.x</c> packages, so shipping a
+/// preview never forces a manifest bump.
 /// </remarks>
 public class MmuxUnitPackageReader
 {
@@ -83,14 +85,20 @@ public class MmuxUnitPackageReader
                              ?? throw new InvalidOperationException("MMUX package missing unit.png");
         var imageBytes = await ReadEntryBytes(unitImageEntry, cancellationToken);
 
+        // The preview pair is optional in every supported manifest version, so it is read before the
+        // v1/v2 split: a v1 package that carries only a preview still shows it in the UI.
+        var (preview, previewError) =
+            await MmuxPreviewReader.ReadAsync(archive, _jsonOptions, cancellationToken);
+
         if (majorVersion < 2)
         {
-            return new UnitPackage(unitData, imageBytes);
+            return new UnitPackage(unitData, imageBytes, Preview: preview, PreviewError: previewError);
         }
 
         var (animation, spriteError) = await ReadSprites(archive, cancellationToken);
         var (partMasks, partMaskError) = await ReadPartMasks(archive, cancellationToken);
-        return new UnitPackage(unitData, imageBytes, animation, spriteError, partMasks, partMaskError);
+        return new UnitPackage(unitData, imageBytes, animation, spriteError, partMasks, partMaskError,
+            preview, previewError);
     }
 
     /// <summary>

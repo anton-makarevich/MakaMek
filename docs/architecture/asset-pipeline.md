@@ -299,7 +299,7 @@ The look lives in `presets/*.json`, not in code:
 }
 ```
 
-**One shipped preset: `board-topdown`, pitch locked at 90° for the standing rows** — the same projection as the current MegaMek line art, so replacing a sprite never changes the reading of the board. Per-clip views are the one deliberate exception: `views.prone` renders the prone rows (`ProneIdle` first, then `ProneEnter` / `StandUp` if the in-game projection change is acceptable) from a **rear** camera (pitch 45°, **yaw 180°**) so a face-down mech is seen from the back. The `views` block is the proposed extension from the #1832 spike, not implemented in the driver yet; the shipped preset is top-down-only. R is the single prone pitch: it is more compact and reads more like a fallen mech; A was tested and not selected. A clip naming an undefined view is an error; a preset without `views` behaves exactly as before. The preset mechanism stays (it is how the look is versioned), but there is no general tilted variant to maintain.
+**One shipped board preset: `board-topdown`, pitch locked at 90° for the standing rows** — the same projection as the current MegaMek line art, so replacing a sprite never changes the reading of the board. The non-board preview is a **separate product preset**, `unit-preview` (front 10°/0°, 128 × 128, luminance-only), not a tilted board variant: it has its own canvas, camera framing and lighting rig, and it ships `unit-preview.png`/`unit-preview.json` instead of a sprite atlas. Per-clip views are the one deliberate exception inside the board preset: `views.prone` renders the prone rows (`ProneIdle` first, then `ProneEnter` / `StandUp` if the in-game projection change is acceptable) from a **rear** camera (pitch 45°, **yaw 180°**) so a face-down mech is seen from the back. The `views` block is parsed and validated today and the preview consumes `views.preview`; per-clip `clips.<clip>.view` is still not wired in the driver, and the shipped board preset remains top-down-only. R is the single prone pitch: it is more compact and reads more like a fallen mech; A was tested and not selected. A clip naming an undefined view is an error; a preset without `views` behaves exactly as before. The preset mechanism stays (it is how the look is versioned), but there is no general tilted variant to maintain.
 
 Two consequences worth designing around:
 
@@ -410,6 +410,20 @@ Walk/Run remain the only animated rows.
 Division of labour: Blender writes PNG frames and nothing else. All assembly — luminance conversion, atlas
 packing, `unit.png`, contact sheet, previews and reports — is the pipeline's job, which is why the atlas layout
 can change without touching Python's render path.
+
+The interim path (before `MakaMek.Pipeline.Render` lands) implements the preview product with two scripts:
+
+```bash
+blender … -P tools/blender/render.py -- --model <model.glb> --preset tools/blender/unit-preview.json \
+        --scale 5.39 --supersample 4 --preview --out <dir> --report <dir>/render-report.json
+python tools/blender/preview.py --frame <dir>/frames-preview/001.png --report <dir>/render-report.json \
+        --preset tools/blender/unit-preview.json --out <dir> --name AS7-D --correction-scale 1.0
+```
+
+`render.py --preview` frames the model from `views.preview`, applies the world-space preview rig and fails
+when the rendered silhouette touches the canvas. `preview.py` downsamples, converts to luminance, measures
+`unitRect` and writes `unit-preview.json` (and the matching `preview` block in the report). Usage, including
+the reference calibration, is in [tools/blender/README.md](../../tools/blender/README.md).
 
 Animated models use the same entry point with clip selection:
 
@@ -548,6 +562,14 @@ makamek-pipeline pack --model artifacts/models/AS7 --unit data/units/mechs/AS7-D
 
 For previews, `pack` copies `unit-preview.png` **only together with** `unit-preview.json`: the JSON carries the canvas, the actual `unitRect` and the pivot, which the UI needs to anchor the tint/pattern overlay. Both are optional; a package without them is valid and keeps its manifest version. A missing or corrupt JSON must fall back to the PNG with a full-canvas rect, never drop the unit.
 
+Implemented today in `MmuxPackager`: `--sprites-source <root>` also looks for `<root>/<Model>/unit-preview.png` +
+`unit-preview.json`, copies the pair as root-level siblings, and warns (without failing) when only one half is
+present. `MmuxUnitPackageReader` reads the pair for **every** supported manifest version; a non-PNG payload or a
+corrupt entry returns no preview, while broken metadata keeps the PNG with a full-canvas rect and a diagnostic.
+`CachedImageService.GetUnitPreview` returns the image plus canvas/`unitRect`/pivot; `UnitItemControl` and
+`SquadUnitTile` use it when present, skip their board-token rotation and clip the 0.7 owner tint to the unit
+rect, otherwise they render `unit.png` exactly as before.
+
 Destroyed-part masks are a **third optional root-level pair**, `unit-parts.png` + `unit-parts.json`. The
 sprite pair and the mask pair are independent: either, both or neither may be present. `MmuxPackager`
 writes manifest `2.0` when **either** optional pair exists (never `3.0`: a major bump makes older readers
@@ -565,6 +587,12 @@ To test a local pack in the game:
 
 Then destroy one of the unit's arms or a side torso: the limb disappears while the rest of the art,
 health bars and the cross-on-destruction behaviour stay unchanged.
+
+Previews need no feature flag: once the package carries `unit-preview.png` + `unit-preview.json`, the
+lobby unit card and the battle-map squad tile render the front image with the owner tint and without the
+board rotation; packages without the pair keep showing `unit.png`. To check the fallback, remove only the
+PNG (the unit falls back to `unit.png`) and then corrupt/remove only the JSON (the PNG stays, with a
+full-canvas tint rect and a logged diagnostic).
 
 Rule: the pipeline **writes to `artifacts/`**, never to `data/`. Promoting a pack into `data/` is a deliberate, reviewable copy — and for MW5-derived assets, never (see §8).
 
