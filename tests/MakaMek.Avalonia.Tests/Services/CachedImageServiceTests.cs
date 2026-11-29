@@ -82,6 +82,27 @@ public class CachedImageServiceTests
     });
 
     [Fact]
+    public Task GetUnitPreview_FallsBackToTheUnitRect_WhenTheSheetHasNoPivot() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        var sheet = new UnitPreviewSheet
+        {
+            Canvas = new UnitPreviewCanvas { Width = 200, Height = 100 },
+            UnitRect = new UnitPreviewRect { X = 10, Y = 5, Width = 150, Height = 80 }
+        };
+        cache.GetUnitPreview(Model)
+            .Returns(Task.FromResult<UnitPreviewData?>(new UnitPreviewData(PngBytes(), sheet)));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        var result = await sut.GetUnitPreview(Model);
+
+        result.ShouldNotBeNull();
+        // Horizontal centre of the canvas and the bottom edge of the unit rect.
+        result.Metadata.PivotX.ShouldBe(100);
+        result.Metadata.PivotY.ShouldBe(85);
+    });
+
+    [Fact]
     public Task GetUnitPreview_ReturnsNull_WhenThePreviewLookupFails() => DispatchAsync(async () =>
     {
         var cache = Substitute.For<IUnitCachingService>();
