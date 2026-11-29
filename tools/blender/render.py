@@ -8,7 +8,7 @@ This is the only supported entry point (docs/architecture/blender-render-driver.
             --preset tools/blender/board-topdown.json \
             --scale  <effectiveScale> \
             --out    <output directory> \
-            [--clips Idle,Walk] [--report render-report.json] \
+            [--clips Walk,Run] [--report render-report.json] \
             [--fit] [--supersample N] [--model-yaw -90]
 
 The driver is a renderer, not a policy engine: it never reads manifests, tonnage, overrides or
@@ -46,7 +46,7 @@ EXIT_BAD_ARGS = 2
 EXIT_MISSING_INPUT = 3
 EXIT_INVALID = 4
 
-_DEFAULT_CLIPS = "Idle"
+_DEFAULT_CLIPS = "Walk"
 
 # glTF stores animation times in seconds; Blender's importer lays them out as keyframes at the scene's fps.
 # Pinning the import rate keeps the source frame == time * SOURCE_FPS, so a clip sampled at any output rate
@@ -304,6 +304,7 @@ def main(argv):
     scene = bpy.context.scene
     part_mask_report = None
     part_mask_static_frame = None
+    beauty_pixel_filter = None
 
     if args.part_masks:
         palette_path = args.part_palette or os.path.join(
@@ -329,7 +330,7 @@ def main(argv):
                 "unmappedBones": unmapped,
             }
         else:
-            scene_module.setup_mask_render(preset)
+            beauty_pixel_filter = scene_module.setup_mask_render(preset)
             if args.static_pose:
                 static_dir = os.path.join(out_dir, "frames-parts-static")
                 os.makedirs(static_dir, exist_ok=True)
@@ -371,6 +372,14 @@ def main(argv):
                 print("missing part mask frames:\n  " + "\n  ".join(missing_masks), file=sys.stderr)
                 return EXIT_INVALID
 
+            # The static mask is written outside mask_expected; verify it separately so a missing or empty
+            # file cannot let the driver report success before sheet.py rejects it.
+            if part_mask_static_frame is not None and (
+                    not os.path.isfile(part_mask_static_frame)
+                    or os.path.getsize(part_mask_static_frame) == 0):
+                print(f"missing part mask static frame: {part_mask_static_frame}", file=sys.stderr)
+                return EXIT_INVALID
+
             part_mask_report = {
                 "palette": id_for_name,
                 "required": palette["required"],
@@ -387,7 +396,8 @@ def main(argv):
     if args.no_outline:
         preset["styling"]["outline"]["enabled"] = False
     scene_module.setup_freestyle(preset)
-    scene_module.setup_render(preset, engine=args.engine, samples=args.samples, device=args.device)
+    scene_module.setup_render(preset, engine=args.engine, samples=args.samples, device=args.device,
+                              pixel_filter=beauty_pixel_filter)
 
     if args.save_blend:
         os.makedirs(os.path.dirname(os.path.abspath(args.save_blend)), exist_ok=True)

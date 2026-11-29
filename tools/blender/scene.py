@@ -635,9 +635,17 @@ def setup_mask_render(preset):
     The mask must be a per-pixel part id *of the visible surface*, so it reuses the beauty run's
     camera, frame schedule and --fit cell; only the shading is replaced. Anti-aliasing would blend ids,
     hence the 0.01 px box filter.
+
+    Returns the pixel-filter settings that were in effect before the mask override so the caller can
+    restore them for the beauty pass (setup_render's ``pixel_filter`` argument).
     """
     output = preset["output"]
     scene = bpy.context.scene
+
+    beauty_pixel_filter = (
+        getattr(scene.cycles, "pixel_filter_type", None),
+        scene.cycles.filter_width,
+    )
 
     scene.render.use_freestyle = False
     scene.render.use_motion_blur = False
@@ -675,9 +683,16 @@ def setup_mask_render(preset):
     scene.render.image_settings.color_depth = "8"
     scene.render.image_settings.compression = 15
 
+    return beauty_pixel_filter
 
-def setup_render(preset, engine=None, samples=None, device=None, threads=4):
-    """Pin every render setting that would otherwise vary between machines."""
+
+def setup_render(preset, engine=None, samples=None, device=None, threads=4, pixel_filter=None):
+    """Pin every render setting that would otherwise vary between machines.
+
+    ``pixel_filter`` is the ``(pixel_filter_type, filter_width)`` tuple captured by
+    :func:`setup_mask_render` before it switched to the flat ID pass; restoring it keeps the beauty
+    frames on the filter the scene had before the mask branch.
+    """
     output = preset["output"]
     engine_spec = preset["engine"]
     requested = engine or engine_spec["name"]
@@ -703,6 +718,12 @@ def setup_render(preset, engine=None, samples=None, device=None, threads=4):
         scene.cycles.glossy_bounces = 1
         scene.cycles.transmission_bounces = 0
         scene.cycles.transparent_max_bounces = 2
+
+    if pixel_filter is not None:
+        filter_type, filter_width = pixel_filter
+        if filter_type is not None and hasattr(scene.cycles, "pixel_filter_type"):
+            scene.cycles.pixel_filter_type = filter_type
+        scene.cycles.filter_width = filter_width
 
     scene.render.threads_mode = "FIXED"
     scene.render.threads = threads

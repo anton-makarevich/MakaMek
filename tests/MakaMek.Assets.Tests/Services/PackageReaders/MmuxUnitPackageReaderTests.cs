@@ -432,6 +432,9 @@ public class MmuxUnitPackageReaderTests
     [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "padding": -1, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
     [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
     [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": null, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 }, "animations": null }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 1, "LeftLeg": 3, "RightLeg": 4 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
     [InlineData("null")]
     public async Task Read_WithV2ManifestAndInvalidMaskSheet_ReportsError(string partMaskMetadataJson)
     {
