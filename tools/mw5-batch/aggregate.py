@@ -58,9 +58,9 @@ def main() -> int:
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
-    manifest = load_json(Path(args.manifest))
+    manifest = load_json(repo / args.manifest)
     rows = {row["variant"]: row for row in manifest["variants"]}
-    batches = collect_batches(Path(args.batches))
+    batches = collect_batches(repo / args.batches)
 
     ledger: dict[str, dict] = {}
     order: list[str] = []

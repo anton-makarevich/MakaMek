@@ -191,7 +191,7 @@ internal static class MmuxVerifier
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException
-                                       or UnauthorizedAccessException)
+                                       or UnauthorizedAccessException or JsonException)
         {
             problems.Add($"package unreadable: {ex.Message}");
         }

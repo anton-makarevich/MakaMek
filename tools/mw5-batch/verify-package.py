@@ -151,14 +151,33 @@ def _entry_bytes(archive: zipfile.ZipFile, name: str, problems: Problems) -> byt
         return None
 
 
-def _check_manifest(archive: zipfile.ZipFile, variant: str, entries: set[str], problems: Problems) -> dict:
-    raw = _entry_bytes(archive, "manifest.json", problems)
+def _read_json_object(archive: zipfile.ZipFile, name: str, code: str,
+                      problems: Problems) -> dict | None:
+    """Parse a metadata entry as a JSON object; a wrong shape is a problem, never an exception."""
+    raw = _entry_bytes(archive, name, problems)
     if raw is None:
-        return {}
+        return None
     try:
-        manifest = json.loads(raw)
+        value = json.loads(raw)
     except json.JSONDecodeError as ex:
-        problems.add("E_MANIFEST", f"manifest.json does not parse ({ex})")
+        problems.add(code, f"{name} does not parse ({ex})")
+        return None
+    if not isinstance(value, dict):
+        problems.add(code, f"{name} is not a JSON object")
+        return None
+    return value
+
+
+def _as_int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _check_manifest(archive: zipfile.ZipFile, variant: str, entries: set[str], problems: Problems) -> dict:
+    manifest = _read_json_object(archive, "manifest.json", "E_MANIFEST", problems)
+    if manifest is None:
         return {}
 
     version = str(manifest.get("version", ""))
@@ -180,13 +199,8 @@ def _check_manifest(archive: zipfile.ZipFile, variant: str, entries: set[str], p
 
 def _check_unit_json(archive: zipfile.ZipFile, variant: str, expected_tonnage: int | None,
                      problems: Problems) -> dict:
-    raw = _entry_bytes(archive, "unit.json", problems)
-    if raw is None:
-        return {}
-    try:
-        unit = json.loads(raw)
-    except json.JSONDecodeError as ex:
-        problems.add("E_UNIT_JSON", f"unit.json does not parse ({ex})")
+    unit = _read_json_object(archive, "unit.json", "E_UNIT_JSON", problems)
+    if unit is None:
         return {}
     if unit.get("model") != variant:
         problems.add("E_UNIT_JSON", f"unit.json model {unit.get('model')!r} != {variant!r}")
@@ -206,15 +220,13 @@ def _check_sprites(archive: zipfile.ZipFile, entries: set[str], problems: Proble
         problems.add("E_SPRITES", "sprite pair is incomplete")
         return "", 0, 0, {}
 
-    try:
-        sheet = json.loads(archive.read(json_name))
-    except json.JSONDecodeError as ex:
-        problems.add("E_SPRITES", f"unit-sprites.json does not parse ({ex})")
+    sheet = _read_json_object(archive, json_name, "E_SPRITES", problems)
+    if sheet is None:
         return "", 0, 0, {}
 
-    cell_width = int(sheet.get("cellWidth") or 0)
-    cell_height = int(sheet.get("cellHeight") or 0)
-    padding = int(sheet.get("padding") or 0)
+    cell_width = _as_int(sheet.get("cellWidth"))
+    cell_height = _as_int(sheet.get("cellHeight"))
+    padding = _as_int(sheet.get("padding"))
     if cell_width <= 0 or cell_height <= 0:
         problems.add("E_SPRITES", "sprite sheet has no positive cell size")
     if sheet.get("version") != 2:
@@ -243,7 +255,7 @@ def _check_sprites(archive: zipfile.ZipFile, entries: set[str], problems: Proble
 
     atlas = _load_png(_entry_bytes(archive, png_name, problems) or b"", png_name, problems)
     clips = {
-        clip: {"row": int(entry.get("row") or 0), "frames": int(entry.get("frames") or 0),
+        clip: {"row": _as_int(entry.get("row")), "frames": _as_int(entry.get("frames")),
                "fps": entry.get("fps"), "distancePerCycle": entry.get("distancePerCycle")}
         for clip, entry in animations.items()
     }
@@ -252,8 +264,8 @@ def _check_sprites(archive: zipfile.ZipFile, entries: set[str], problems: Proble
 
     _check_near_luminance(atlas, png_name, problems)
     for clip, entry in animations.items():
-        row = int(entry.get("row") or 0)
-        frames = int(entry.get("frames") or 0)
+        row = _as_int(entry.get("row"))
+        frames = _as_int(entry.get("frames"))
         for frame in range(frames):
             x = padding + frame * (cell_width + padding)
             y = padding + row * (cell_height + padding)
@@ -271,7 +283,7 @@ def _check_sprites(archive: zipfile.ZipFile, entries: set[str], problems: Proble
 
 
 def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, cell_height: int,
-                 problems: Problems) -> dict:
+                 sprite_clips: dict, problems: Problems) -> dict:
     png_name, json_name = "unit-parts.png", "unit-parts.json"
     if png_name not in entries and json_name not in entries:
         return {}
@@ -279,13 +291,14 @@ def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, c
         problems.add("E_PARTS", "part-mask pair is incomplete")
         return {}
 
-    try:
-        sheet = json.loads(archive.read(json_name))
-    except json.JSONDecodeError as ex:
-        problems.add("E_PARTS", f"unit-parts.json does not parse ({ex})")
+    sheet = _read_json_object(archive, json_name, "E_PARTS", problems)
+    if sheet is None:
         return {}
 
-    palette = sheet.get("palette") or {}
+    palette = sheet.get("palette")
+    if not isinstance(palette, dict):
+        problems.add("E_PARTS", "part-mask palette is not an object")
+        palette = {}
     if not palette:
         problems.add("E_PARTS", "part-mask palette is empty")
     values = list(palette.values())
@@ -297,9 +310,9 @@ def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, c
         if limb not in palette:
             problems.add("E_PARTS", f"part-mask palette has no {limb}")
 
-    mask_cell_width = int(sheet.get("cellWidth") or 0)
-    mask_cell_height = int(sheet.get("cellHeight") or 0)
-    padding = int(sheet.get("padding") or 0)
+    mask_cell_width = _as_int(sheet.get("cellWidth"))
+    mask_cell_height = _as_int(sheet.get("cellHeight"))
+    padding = _as_int(sheet.get("padding"))
     if cell_width and (mask_cell_width != cell_width or mask_cell_height != cell_height):
         problems.add("E_PARTS", f"mask cell {mask_cell_width}x{mask_cell_height} does not match the "
                                 f"sprite cell {cell_width}x{cell_height}")
@@ -309,8 +322,15 @@ def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, c
         entry = animations.get(clip)
         if entry is None:
             problems.add("E_PARTS", f"part masks have no {clip} row")
-        elif entry.get("frames") != FRAMES_PER_CLIP:
-            problems.add("E_PARTS", f"mask {clip} has {entry.get('frames')!r} frames")
+            continue
+        sprite = sprite_clips.get(clip) or {}
+        expected_frames = int(sprite.get("frames") or FRAMES_PER_CLIP)
+        if entry.get("frames") != expected_frames:
+            problems.add("E_PARTS", f"mask {clip} has {entry.get('frames')!r} frames, "
+                                    f"sprite row has {expected_frames}")
+        if "row" in sprite and entry.get("row") != sprite["row"]:
+            problems.add("E_PARTS", f"mask {clip} is row {entry.get('row')!r}, "
+                                    f"sprite row is {sprite['row']}")
 
     static = sheet.get("static")
     if not isinstance(static, dict):
@@ -357,15 +377,13 @@ def _check_preview(archive: zipfile.ZipFile, entries: set[str], problems: Proble
         problems.add("E_PREVIEW", "preview pair is incomplete")
         return {}
 
-    try:
-        sheet = json.loads(archive.read(json_name))
-    except json.JSONDecodeError as ex:
-        problems.add("E_PREVIEW", f"unit-preview.json does not parse ({ex})")
+    sheet = _read_json_object(archive, json_name, "E_PREVIEW", problems)
+    if sheet is None:
         return {}
 
     canvas = sheet.get("canvas") or {}
-    width = int(canvas.get("width") or 0)
-    height = int(canvas.get("height") or 0)
+    width = _as_int(canvas.get("width"))
+    height = _as_int(canvas.get("height"))
     if width <= 0 or height <= 0:
         problems.add("E_PREVIEW", "preview has no positive canvas")
     if sheet.get("colorSpace") != "luminance":
@@ -390,11 +408,14 @@ def _check_preview(archive: zipfile.ZipFile, entries: set[str], problems: Proble
     return {"canvas": [width, height], "unitRect": unit_rect, "view": sheet.get("view")}
 
 
-def _check_reader(package: Path, packager: Path | None, problems: Problems) -> None:
+def _check_reader(package: Path, packager: Path | None, require_complete: bool,
+                  problems: Problems) -> None:
     if packager is None or not packager.is_file():
         problems.add("E_READER", "MmuxPackager.dll not found; pass --packager")
         return
-    command = ["dotnet", str(packager), "--verify", str(package), "--require-complete", "--json"]
+    command = ["dotnet", str(packager), "--verify", str(package), "--json"]
+    if require_complete:
+        command.append("--require-complete")
     completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
     payload = None
     for line in reversed(completed.stdout.splitlines()):
@@ -478,7 +499,7 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
             _, cell_width, cell_height, clips = _check_sprites(archive, entries, problems)
             facts["cell"] = [cell_width, cell_height]
             facts["spriteClips"] = clips
-            facts["palette"] = _check_parts(archive, entries, cell_width, cell_height, problems)
+            facts["palette"] = _check_parts(archive, entries, cell_width, cell_height, clips, problems)
             facts["preview"] = _check_preview(archive, entries, problems)
 
             if facts.get("unitPng") and facts["cell"] != [0, 0] and facts["unitPng"] != facts["cell"]:
@@ -488,7 +509,7 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
         problems.add("E_ARCHIVE", f"not a readable ZIP ({ex})")
 
     if not problems:
-        _check_reader(package, packager, problems)
+        _check_reader(package, packager, require_complete, problems)
 
     facts["bytes"] = package.stat().st_size
     return {"ok": not problems, "variant": variant, "problems": problems.items, "facts": facts}
@@ -687,13 +708,21 @@ def main() -> int:
     failures = 0
     results = []
     for package in packages:
-        result = verify_package(
-            package,
-            repo,
-            require_complete=not args.allow_incomplete,
-            packager=packager,
-            hygiene_root=hygiene_root,
-        )
+        try:
+            result = verify_package(
+                package,
+                repo,
+                require_complete=not args.allow_incomplete,
+                packager=packager,
+                hygiene_root=hygiene_root,
+            )
+        except Exception as ex:  # noqa: BLE001 - one malformed package must not abort the sweep
+            result = {
+                "ok": False,
+                "variant": package.stem,
+                "problems": [{"code": "E_INTERNAL", "message": f"{type(ex).__name__}: {ex}"}],
+                "facts": {"package": str(package)},
+            }
         results.append(result)
         if not result["ok"]:
             failures += 1
