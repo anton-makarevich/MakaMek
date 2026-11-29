@@ -7,7 +7,7 @@ a failed step is written to `status.json` and the variant is abandoned for the c
 Pipeline (issue #1830 section 4.3):
 
     assemble (static + animated Walk/Run) -> render (board sprite + part masks) -> sheet
-    -> preview render -> preview.py -> stage -> MmuxPackager -> verify-package.py
+    -> prone still -> preview render -> preview.py -> stage -> MmuxPackager -> verify-package.py
 
 Usage:
 
@@ -53,12 +53,15 @@ CLIPS = ("Walk", "Run")
 STATIC_POSE = "Idle"
 SUPERSAMPLE = 4
 MASK_DILATION = 2
+PRONE_PITCH = 85.0
+PRONE_VIEW = "prone"
 
 DEFAULT_TIMEOUTS = {
     "assemble-static": 600,
     "assemble-animated": 600,
     "render": 3600,
     "sheet": 900,
+    "prone": 900,
     "preview-render": 900,
     "preview": 300,
     "stage": 120,
@@ -71,6 +74,7 @@ FAILURE_CODES = {
     "assemble-animated": "E_ASSEMBLE",
     "render": "E_RENDER",
     "sheet": "E_SHEET",
+    "prone": "E_PRONE",
     "preview-render": "E_PREVIEW",
     "preview": "E_PREVIEW",
     "stage": "E_STAGE",
@@ -371,6 +375,37 @@ class Runner:
             self.preview_scale_applied = round(ceiling, 4)
             self.preview_ceiling_applied = True
 
+    def step_prone(self, paths: dict) -> None:
+        variant = self.args.variant
+        out = self.work / "prone"
+        target = paths["sheet"] / "unit-prone.png"
+        if target.is_file() and target.stat().st_size > 0:
+            self.steps.append({"name": "prone", "status": "skipped", "durationS": 0})
+            return
+        report_path = out / "report.json"
+        self.step("prone", [
+            *self.blender(RENDER),
+            "--model", str(paths["assemble"] / f"{variant}.glb"),
+            "--preset", str(self.repo / BOARD_PRESET),
+            "--scale", f"{self.scale:g}",
+            "--view", PRONE_VIEW,
+            "--model-pitch", f"{PRONE_PITCH:g}",
+            "--fit", "--supersample", str(SUPERSAMPLE),
+            "--clips", "",
+            "--static-pose", STATIC_POSE,
+            "--out", str(out),
+            "--report", str(report_path),
+        ])
+        frame = out / "frames-static" / "001.png"
+        self.require("prone", frame.is_file() and frame.stat().st_size > 0, "E_PRONE",
+                     "the prone static frame was not rendered")
+        from PIL import Image
+
+        original = Image.open(frame).convert("RGBA")
+        size = (max(1, original.width // SUPERSAMPLE), max(1, original.height // SUPERSAMPLE))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        original.resize(size, Image.BOX).save(target)
+
     def step_preview(self, paths: dict) -> None:
         preview = paths["preview"]
         png, metadata = preview / "unit-preview.png", preview / "unit-preview.json"
@@ -421,7 +456,8 @@ class Runner:
         sprites = stage / "sprites" / variant
         required = [unit_json, image, sprites / "unit-sprites.png", sprites / "unit-sprites.json",
                     sprites / "unit-parts.png", sprites / "unit-parts.json",
-                    sprites / "unit-preview.png", sprites / "unit-preview.json"]
+                    sprites / "unit-preview.png", sprites / "unit-preview.json",
+                    sprites / "unit-prone.png"]
         if all(path.is_file() and path.stat().st_size > 0 for path in required):
             self.steps.append({"name": "stage", "status": "skipped", "durationS": 0})
             return
@@ -445,6 +481,7 @@ class Runner:
             shutil.copy2(sheet / name, sprites / name)
         for name in ("unit-preview.png", "unit-preview.json"):
             shutil.copy2(paths["preview"] / name, sprites / name)
+        shutil.copy2(sheet / "unit-prone.png", sprites / "unit-prone.png")
         self.steps.append({"name": "stage", "status": "ok", "durationS": 0})
 
     def step_pack(self, paths: dict) -> None:
@@ -536,6 +573,7 @@ class Runner:
             self.step_assemble_animated(paths)
             self.step_render(paths)
             self.step_sheet(paths)
+            self.step_prone(paths)
             self.step_preview(paths)
             self.step_stage(paths)
             self.step_pack(paths)

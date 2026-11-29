@@ -12,7 +12,7 @@ chassis regardless of how big the model is in metres.
 import math
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 BOARD_LOOK_MATERIAL = "board-look"
 
@@ -182,6 +182,22 @@ def set_frame(frame):
     """Set the scene frame, including the fractional part (source clips are resampled)."""
     whole = math.floor(frame)
     bpy.context.scene.frame_set(whole, subframe=frame - whole)
+
+
+def pitch_model(objects, degrees):
+    """Tip the model about its side axis before normalisation re-grounds it.
+
+    This is the static prone pose accepted in the #1832 spike (85 degrees, face down, head forward):
+    a pose, not an authored clip. Applied to the root objects so `normalise` then puts the fallen body
+    on the ground and keeps the footprint centred.
+    """
+    if not degrees:
+        return
+    rotation = Matrix.Rotation(math.radians(degrees), 4, "X")
+    for obj in objects:
+        if obj.parent is None:
+            obj.matrix_world = rotation @ obj.matrix_world
+    bpy.context.view_layer.update()
 
 
 def normalise(objects, scale, model_yaw_deg=0.0):

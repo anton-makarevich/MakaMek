@@ -71,6 +71,7 @@ assemble-static    assemble/<variant>.glb + .assembly.json
 assemble-animated  assemble/<variant>.animated.glb + .animated.assembly.json
 render             render/{frames,frames-parts,frames-static,frames-parts-static} + report.json
 sheet              sheet/unit.png, unit-sprites.*, unit-parts.*
+prone              prone/frames-static/001.png (4x) -> sheet/unit-prone.png (1x)
 preview-render     preview/frames-preview/001.png + render-report.json
 preview            preview/unit-preview.png/json
 stage              stage/{data/<variant>.json, images/<variant>.png, sprites/<variant>/*}
