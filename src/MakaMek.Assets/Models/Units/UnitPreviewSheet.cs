@@ -16,7 +16,7 @@ public sealed record UnitPreviewSheet
     /// <summary>Metadata schema version; currently <c>1</c>.</summary>
     public int Version { get; init; }
 
-    /// <summary>Preview file name inside the package; always <c>unit-preview.png</c> today.</summary>
+    /// <summary>Preview file name inside the package; fixed to <c>unit-preview.png</c>.</summary>
     public string? Image { get; init; }
 
     /// <summary>Canvas size in pixels (1×, not supersampled).</summary>
@@ -43,12 +43,10 @@ public sealed record UnitPreviewSheet
     /// </summary>
     [JsonIgnore]
     public bool IsValid =>
-        Canvas is { Width: > 0, Height: > 0 } canvas &&
-        UnitRect is { Width: > 0, Height: > 0 } rect &&
-        rect.X >= 0 &&
-        rect.Y >= 0 &&
-        rect.X + rect.Width <= canvas.Width &&
-        rect.Y + rect.Height <= canvas.Height;
+        Canvas is { Width: > 0, Height: > 0 } &&
+        UnitRect is { Width: > 0, Height: > 0, X: >= 0, Y: >= 0 } &&
+        (long)UnitRect.X + UnitRect.Width <= Canvas.Width &&
+        (long)UnitRect.Y + UnitRect.Height <= Canvas.Height;
 }
 
 /// <summary>Preview canvas size in pixels.</summary>

@@ -31,7 +31,14 @@ public class MmuxUnitPackageReaderTests
         }
     };
 
-    private static readonly byte[] DefaultImage = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    // A complete 1x1 PNG: the preview reader rejects payloads that are only the PNG signature.
+    private static readonly byte[] DefaultImage = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+    // A complete 128x128 PNG matching ValidPreviewMetadataJson's canvas.
+    private static readonly byte[] PreviewImage = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAAVklEQVR42u3BMQEAAADCoPVPbQwfoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOBvAI8AAYr5gj4AAAAASUVORK5CYII=");
+
     private static readonly byte[] DefaultAtlas = [0x89, 0x50, 0x4E, 0x47, 0x0D];
 
     private const string ValidSpriteMetadataJson = """
@@ -151,7 +158,7 @@ public class MmuxUnitPackageReaderTests
             if (includePreviewImage)
             {
                 AddBinaryEntry(archive, "unit-preview.png",
-                    previewImageBytes ?? DefaultImage, storeAtlasesUncompressed);
+                    previewImageBytes ?? PreviewImage, storeAtlasesUncompressed);
             }
 
             if (includePreviewMetadata)
@@ -588,7 +595,7 @@ public class MmuxUnitPackageReaderTests
         var result = await _sut.Read(package);
 
         result.Preview.ShouldNotBeNull();
-        result.Preview.Image.ShouldBe(DefaultImage);
+        result.Preview.Image.ShouldBe(PreviewImage);
         result.Preview.Sheet.ShouldNotBeNull();
         result.Preview.Sheet.Canvas!.Height.ShouldBe(128);
         result.Preview.Sheet.UnitRect!.X.ShouldBe(23);
@@ -603,7 +610,7 @@ public class MmuxUnitPackageReaderTests
         var result = await _sut.Read(package);
 
         result.Preview.ShouldNotBeNull();
-        result.Preview.Image.ShouldBe(DefaultImage);
+        result.Preview.Image.ShouldBe(PreviewImage);
         result.Preview.Sheet.ShouldBeNull();
         result.PreviewError.ShouldNotBeNull();
         result.PreviewError.ShouldContain("unit-preview.json");
@@ -635,7 +642,7 @@ public class MmuxUnitPackageReaderTests
         var result = await _sut.Read(package);
 
         result.Preview.ShouldNotBeNull();
-        result.Preview.Image.ShouldBe(DefaultImage);
+        result.Preview.Image.ShouldBe(PreviewImage);
         result.Preview.Sheet.ShouldBeNull();
         result.PreviewError.ShouldNotBeNull();
         result.PreviewError.ShouldContain("malformed unit-preview.json");
@@ -664,6 +671,26 @@ public class MmuxUnitPackageReaderTests
     }
 
     [Fact]
+    public async Task Read_WithPreviewImageThatDoesNotMatchTheDeclaredCanvas_KeepsTheImageAndReportsTheFallback()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            previewImageBytes: DefaultImage);
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldNotBeNull();
+        result.Preview.Image.ShouldBe(DefaultImage);
+        result.Preview.Sheet.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("declares");
+        result.PreviewError.ShouldContain("1x1");
+        result.PreviewError.ShouldContain("128x128");
+    }
+
+    [Fact]
     public async Task Read_WithNonPngPreviewPayload_ReturnsNoPreview()
     {
         await using var package = CreatePackage(
@@ -671,6 +698,23 @@ public class MmuxUnitPackageReaderTests
             includePreviewImage: true,
             includePreviewMetadata: true,
             previewImageBytes: [0x00, 0x01, 0x02, 0x03]);
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("not a PNG");
+        result.Image.ShouldBe(DefaultImage);
+    }
+
+    [Fact]
+    public async Task Read_WithPreviewPayloadContainingOnlyThePngSignature_ReturnsNoPreview()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            previewImageBytes: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 
         var result = await _sut.Read(package);
 

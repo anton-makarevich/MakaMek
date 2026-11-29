@@ -65,6 +65,8 @@ public class UnitPreviewSheetTests
     [InlineData(0, -1, 10, 10)]
     [InlineData(120, 0, 10, 10)]
     [InlineData(0, 120, 10, 10)]
+    [InlineData(int.MaxValue, 0, 1, 1)]
+    [InlineData(0, int.MaxValue, 1, 1)]
     public void IsValid_IsFalse_WhenTheRectIsOutsideTheCanvas(int x, int y, int width, int height)
     {
         CreateSheet(x: x, y: y, width: width, height: height).IsValid.ShouldBeFalse();

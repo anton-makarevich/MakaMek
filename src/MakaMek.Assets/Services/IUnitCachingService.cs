@@ -38,8 +38,8 @@ public interface IUnitCachingService : IProgressReporting
 
     /// <summary>
     /// Gets the optional UI preview for a unit model. Packages without <c>unit-preview.png</c> return
-    /// <c>null</c>; a preview whose <c>unit-preview.json</c> is missing or unusable is returned with a
-    /// <c>null</c> sheet so the caller can use the full canvas.
+    /// <c>null</c>; a preview whose <c>unit-preview.json</c> is missing, unusable or does not match the
+    /// PNG's size is returned with a <c>null</c> sheet so the caller can use the full canvas.
     /// </summary>
     /// <param name="model">The unit model identifier</param>
     /// <returns>Preview bytes and metadata if present, null otherwise</returns>
