@@ -26,4 +26,12 @@ public interface IImageService<T> : IImageService
     /// <param name="assetName">Unit model identifier</param>
     Task<UnitPreview<T>?> GetUnitPreview(string assetName) =>
         Task.FromResult<UnitPreview<T>?>(null);
+
+    /// <summary>
+    /// Gets the optional standalone prone image for a unit model, or <c>null</c> when the package has no
+    /// <c>unit-prone.png</c>. It is a still token drawn like <c>unit.png</c>, not an atlas row.
+    /// </summary>
+    /// <param name="assetName">Unit model identifier</param>
+    Task<T?> GetUnitProneImage(string assetName) =>
+        Task.FromResult<T?>(default);
 }

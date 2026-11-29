@@ -53,7 +53,8 @@ public class UnitCachingServiceTests
         return new UnitCachingService([_resourceProvider], _loggerFactory, new MmuxUnitPackageReader());
     }
 
-    private static Stream CreateTestMmuxStream(string model, string chassis, byte[]? imageBytes = null)
+    private static Stream CreateTestMmuxStream(
+        string model, string chassis, byte[]? imageBytes = null, byte[]? proneImageBytes = null)
     {
         var memoryStream = new MemoryStream();
         
@@ -88,6 +89,13 @@ public class UnitCachingServiceTests
                 // Write a minimal PNG header (not a valid image, but sufficient for testing)
                 var pngHeader = imageBytes ?? new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
                 entryStream.Write(pngHeader, 0, pngHeader.Length);
+            }
+
+            if (proneImageBytes is not null)
+            {
+                var proneEntry = archive.CreateEntry("unit-prone.png");
+                using var entryStream = proneEntry.Open();
+                entryStream.Write(proneImageBytes, 0, proneImageBytes.Length);
             }
         }
 
@@ -346,6 +354,29 @@ public class UnitCachingServiceTests
         // Assert
         imageBytes.ShouldNotBeNull();
         imageBytes.Length.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task GetUnitProneImage_ShouldReturnBytes_WhenPackageHasTheImage()
+    {
+        byte[] prone = [1, 2, 3];
+        await using var mmuxStream = CreateTestMmuxStream("LCT-1V", "Locust", proneImageBytes: prone);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var proneImage = await sut.GetUnitProneImage("LCT-1V");
+
+        proneImage.ShouldBe(prone);
+    }
+
+    [Fact]
+    public async Task GetUnitProneImage_ShouldReturnNull_WhenPackageHasNoImage()
+    {
+        await using var mmuxStream = CreateTestMmuxStream("LCT-1V", "Locust");
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var proneImage = await sut.GetUnitProneImage("LCT-1V");
+
+        proneImage.ShouldBeNull();
     }
 
     [Fact]

@@ -250,6 +250,13 @@ public class Program
             var previewMetadataExists = previewMetadataPath is not null && File.Exists(previewMetadataPath);
             var hasPreview = previewImageExists && previewMetadataExists;
 
+            // Optional standalone prone token. Like unit.png it is a single still image with no metadata,
+            // so it neither needs a pair nor changes the manifest version.
+            var proneImagePath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-prone.png");
+            var hasProneImage = proneImagePath is not null && File.Exists(proneImagePath);
+
             if (hasSprites)
             {
                 Console.WriteLine($"Found sprite atlas: {spriteImagePath}");
@@ -258,6 +265,11 @@ public class Program
             if (hasPartMasks)
             {
                 Console.WriteLine($"Found part mask atlas: {partMaskImagePath}");
+            }
+
+            if (hasProneImage)
+            {
+                Console.WriteLine($"Found prone image: {proneImagePath}");
             }
 
             if (hasPreview)
@@ -291,12 +303,14 @@ public class Program
                 hasPartMasks ? partMaskImagePath : null,
                 hasPartMasks ? partMaskMetadataPath : null,
                 hasPreview ? previewImagePath : null,
-                hasPreview ? previewMetadataPath : null);
+                hasPreview ? previewMetadataPath : null,
+                hasProneImage ? proneImagePath : null);
 
             var extras = (hasSprites ? ", with sprites" : "")
                          + (hasPartMasks ? ", with part masks" : "")
-                         + (hasPreview ? ", with preview" : "");
-            Console.WriteLine(hasOptionalPayload || hasPreview
+                         + (hasPreview ? ", with preview" : "")
+                         + (hasProneImage ? ", with prone image" : "");
+            Console.WriteLine(hasOptionalPayload || hasPreview || hasProneImage
                 ? $"Successfully created (v{manifest.Version}{extras}): {unitData.Model}.mmux"
                 : $"Successfully created: {unitData.Model}.mmux");
         }
@@ -398,7 +412,7 @@ public class Program
         string outputPath, JsonSerializerOptions jsonOptions, string? spriteImagePath = null,
         string? spriteMetadataPath = null, string? partMaskImagePath = null,
         string? partMaskMetadataPath = null, string? previewImagePath = null,
-        string? previewMetadataPath = null)
+        string? previewMetadataPath = null, string? proneImagePath = null)
     {
         var mmuxFileName = $"{unitData.Model}.mmux";
         var mmuxFilePath = Path.Combine(outputPath, mmuxFileName);
@@ -489,6 +503,12 @@ public class Program
                 if (previewMetadataPath is not null)
                 {
                     await AddFileEntry(archive, "unit-preview.json", previewMetadataPath);
+                }
+
+                // Optional standalone prone token: a root-level sibling of unit.png, with no metadata.
+                if (proneImagePath is not null)
+                {
+                    await AddFileEntry(archive, "unit-prone.png", proneImagePath);
                 }
             }
 

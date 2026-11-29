@@ -48,6 +48,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
         private readonly Queue<MoveUnitCommand> _pendingMoves = new();
         private readonly ImageBrush _tintMaskBrush = new();
         private Bitmap? _staticUnitImage;
+        private Bitmap? _proneUnitImage;
         private UnitSpriteSet? _spriteSet;
         private UnitSpriteSet? _maskedSpriteSet;
         private int _damageSignature = -1;
@@ -64,6 +65,9 @@ namespace Sanet.MakaMek.Avalonia.Controls
         private readonly ProgressBar _structureBar;
         private readonly ProgressBar _heatBar;
         private readonly StackPanel _eventsPanel;
+        private readonly StackPanel _statusPanel;
+        private readonly Border _proneIndicator;
+        private readonly Border _immobileIndicator;
         private readonly TimeSpan _eventDisplayDuration = TimeSpan.FromSeconds(5);
         private readonly List<PathSegmentControl> _unitMovementPathSegments = [];
         private bool _unitMovementPathHasDeclaredAttack;
@@ -275,7 +279,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
             }
 
             // Create status indicators panel
-            var statusPanel = new StackPanel
+            _statusPanel = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -286,21 +290,21 @@ namespace Sanet.MakaMek.Avalonia.Controls
             };
 
             // Create prone indicator (circular)
-            var proneIndicator = CreateStatusIndicator("PR", color);
+            _proneIndicator = CreateStatusIndicator("PR", color);
 
             // Create immobile indicator (circular)
-            var immobileIndicator = CreateStatusIndicator("IM", color);
+            _immobileIndicator = CreateStatusIndicator("IM", color);
 
             // Add indicators to status panel
-            statusPanel.Children.Add(proneIndicator);
-            statusPanel.Children.Add(immobileIndicator);
+            _statusPanel.Children.Add(_proneIndicator);
+            _statusPanel.Children.Add(_immobileIndicator);
 
             Children.Add(_selectionHex);
             Children.Add(_unitImage);
             Children.Add(_tintBorder);
             Children.Add(torsoArrow);
             Children.Add(destroyedCross);
-            Children.Add(statusPanel);
+            Children.Add(_statusPanel);
 
             // Create an observable that polls the unit's position and selection state
             _subscription = Observable
@@ -334,10 +338,16 @@ namespace Sanet.MakaMek.Avalonia.Controls
                     // Phase 1: Update state-based visuals (independent of positioning)
                     UpdateDestroyedState(destroyedCross);
                     ApplyDamageVisuals(state.DestroyedPartSignature);
-                    
+                    if (!_isPlaying)
+                    {
+                        // A prone unit swaps the static image for the shipped standalone prone image;
+                        // the poll only fires on state changes, so this is not a per-frame assignment.
+                        ShowAuthoritativeVisual();
+                    }
+
                     if (state.Position == null) return; // unit is not deployed, no need to display
 
-                    UpdateStatusIndicators(statusPanel, proneIndicator, immobileIndicator);
+                    UpdateStatusIndicators();
                     _selectionHex.Update(state.SelectionKind);
                     UpdateRotation(state);
                     
@@ -581,6 +591,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
             }
 
             _staticUnitImage = image;
+            _proneUnitImage = await _imageService.GetUnitProneImage(model);
 
             if (_spriteSet is null || _spriteSet.Atlas is null)
             {
@@ -594,8 +605,12 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
             if (image != null && !_isPlaying)
             {
-                ShowImage(image);
+                ShowAuthoritativeVisual();
             }
+
+            // The sprite set decides whether the prone row replaces the PR marker; apply that as soon
+            // as the decode finishes, not on the next unit-state change.
+            UpdateStatusIndicators();
 
             // Apply player's tint color if available
             if (_unit.Owner == null) return;
@@ -627,8 +642,24 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
             if (!_isPlaying)
             {
-                ShowStaticImage();
+                ShowAuthoritativeVisual();
             }
+        }
+
+        /// <summary>
+        /// Shows the still visual a package and the rules agree on: the standalone <c>unit-prone.png</c>
+        /// when the unit is a prone 'Mech and the package ships it, otherwise the static <c>unit.png</c>.
+        /// </summary>
+        private void ShowAuthoritativeVisual()
+        {
+            if (_proneUnitImage is not null
+                && UnitStaticVisualResolver.ShouldUseProneImage(_unit, hasProneImage: true))
+            {
+                ShowImage(_proneUnitImage);
+                return;
+            }
+
+            ShowStaticImage();
         }
 
         /// <summary>
@@ -757,6 +788,15 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
         private void UpdateSpriteFrame(MovementPlaybackSample sample)
         {
+            // A prone 'Mech never plays Walk/Run, including turn-only facing changes: keep the
+            // authoritative still (prone image when shipped, otherwise unit.png) for the whole playback
+            // and let the control rotation carry the turn.
+            if (_unit is Mech { IsProne: true, IsDestroyed: false })
+            {
+                ShowAuthoritativeVisual();
+                return;
+            }
+
             var spriteSet = _maskedSpriteSet ?? _spriteSet;
             if (spriteSet is null) return;
 
@@ -769,8 +809,9 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
             if (clipName is null || !spriteSet.Clips.TryGetValue(clipName, out var clip))
             {
-                // Jump, prone, or a package without this clip: translate with the static art.
-                ShowStaticImage();
+                // Jump, prone or a package without this clip: translate with the authoritative still
+                // (the standalone prone image when the unit is prone and the package ships one).
+                ShowAuthoritativeVisual();
                 return;
             }
 
@@ -818,7 +859,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
             _displayPosition = null;
             _displayFacingDegrees = null;
 
-            ShowStaticImage();
+            ShowAuthoritativeVisual();
             Render();
 
             var facing = (_unit as Mech)?.TorsoDirection
@@ -952,22 +993,25 @@ namespace Sanet.MakaMek.Avalonia.Controls
             _healthBars.IsVisible = !_unit.IsDestroyed;
         }
 
-        private void UpdateStatusIndicators(StackPanel statusPanel, Border proneIndicator, Border immobileIndicator)
+        private void UpdateStatusIndicators()
         {
             if (_unit is Mech mech)
             {
                 var isProne = mech is { IsProne: true, IsDestroyed: false };
                 var isImmobile = mech is { IsImmobile: true, IsDestroyed: false };
+                // The standalone prone image carries the prone read; the marker is the fallback for a
+                // package that has no such image (and stays visible for it).
+                var hasProneArt = _proneUnitImage is not null;
 
-                proneIndicator.IsVisible = isProne;
-                immobileIndicator.IsVisible = isImmobile;
-                statusPanel.IsVisible = isProne || isImmobile;
+                _proneIndicator.IsVisible = isProne && !hasProneArt;
+                _immobileIndicator.IsVisible = isImmobile;
+                _statusPanel.IsVisible = _proneIndicator.IsVisible || isImmobile;
             }
             else
             {
-                proneIndicator.IsVisible = false;
-                immobileIndicator.IsVisible = false;
-                statusPanel.IsVisible = false;
+                _proneIndicator.IsVisible = false;
+                _immobileIndicator.IsVisible = false;
+                _statusPanel.IsVisible = false;
             }
         }
 

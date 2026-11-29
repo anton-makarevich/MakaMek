@@ -17,6 +17,13 @@ rotation and make the hex facing ambiguous** · Related:
 Results posted to the issue:
 [#1832 comment](https://github.com/anton-makarevich/MakaMek/issues/1832#issuecomment-7245836984).
 
+**Implementation status (#1845).** The final package shape uses this view for a **standalone still**,
+not an atlas row: the ATLAS/LCT verification packages carry an optional root-level `unit-prone.png`,
+rendered from `views.prone` and saved as-is in the same board orientation as `unit.png`, so it is drawn
+with the normal facing rotation while a 'Mech is prone. The driver selects one named view per invocation
+(`--view prone`); `unit-sprites.json` still contains only Walk/Run and no view metadata. Authored prone
+animation is still out of scope.
+
 ---
 
 ## 1. Clarified requirements (supersede the issue where they differ)
@@ -195,6 +202,11 @@ accepted direction:
 ---
 
 ## 5. Accepted decisions
+
+> **Final package shape (#1845):** the prone visual ships as the standalone still `unit-prone.png`, not as
+> an atlas row. Items 4–5 below describe the spike's original per-clip-cell proposal; the accepted camera,
+> pose and scale are unchanged, but there is no per-clip metadata or runtime offset. The render is saved
+> as-is in board orientation (no 180° flip), so the prone token faces the same way as `unit.png`.
 
 1. **Camera.** `views.prone = { pitchDegrees: 45, yawDegrees: 180 }` — R is the **single** prone view:
    more compact and reads more like a fallen mech. There is no alternate prone pitch in the preset. Do **not**

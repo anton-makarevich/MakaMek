@@ -36,6 +36,8 @@ public class MmuxUnitPackageReaderTests
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
     // A complete 128x128 PNG matching ValidPreviewMetadataJson's canvas.
+    private static readonly byte[] ProneImage = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
     private static readonly byte[] PreviewImage = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAAVklEQVR42u3BMQEAAADCoPVPbQwfoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOBvAI8AAYr5gj4AAAAASUVORK5CYII=");
 
@@ -111,6 +113,8 @@ public class MmuxUnitPackageReaderTests
         bool includeUnitJson = true,
         string? unitJson = null,
         bool includeImage = true,
+        bool includeProneImage = false,
+        byte[]? proneImageBytes = null,
         bool includeSpriteImage = false,
         bool includeSpriteMetadata = false,
         string? spriteMetadataJson = null,
@@ -141,6 +145,11 @@ public class MmuxUnitPackageReaderTests
             if (includeImage)
             {
                 AddBinaryEntry(archive, "unit.png", DefaultImage);
+            }
+
+            if (includeProneImage)
+            {
+                AddBinaryEntry(archive, "unit-prone.png", proneImageBytes ?? ProneImage);
             }
 
             if (includeSpriteImage)
@@ -252,6 +261,29 @@ public class MmuxUnitPackageReaderTests
 
         result.Animation.ShouldBeNull();
         result.SpriteError.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1.0")]
+    [InlineData("2.0")]
+    public async Task Read_WithProneImage_ReturnsItForEverySupportedManifest(string? manifest)
+    {
+        await using var package = CreatePackage(manifest, includeProneImage: true);
+
+        var result = await _sut.Read(package);
+
+        result.ProneImage.ShouldBe(ProneImage);
+    }
+
+    [Fact]
+    public async Task Read_WithoutProneImage_ReturnsNull()
+    {
+        await using var package = CreatePackage(Manifest("2.0"));
+
+        var result = await _sut.Read(package);
+
+        result.ProneImage.ShouldBeNull();
     }
 
     [Fact]

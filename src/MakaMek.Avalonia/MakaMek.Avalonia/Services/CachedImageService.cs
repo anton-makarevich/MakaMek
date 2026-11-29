@@ -93,6 +93,29 @@ public class CachedImageService : IImageService<Bitmap>
     }
 
     /// <summary>
+    /// Gets the optional standalone prone image for a unit. A missing or corrupt image returns
+    /// <c>null</c>, so the caller keeps the static <c>unit.png</c> and the downed marker.
+    /// </summary>
+    /// <param name="assetName">The unit model identifier</param>
+    /// <returns>Prone bitmap, or null when the package has no usable prone image</returns>
+    public async Task<Bitmap?> GetUnitProneImage(string assetName)
+    {
+        try
+        {
+            var imageBytes = await _unitCachingService.GetUnitProneImage(assetName);
+            if (imageBytes == null) return null;
+
+            using var stream = new MemoryStream(imageBytes);
+            return new Bitmap(stream);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading prone image for unit '{Model}'", assetName);
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Loads a unit image from the caching service and converts it to a Bitmap
     /// </summary>
     /// <param name="model">The unit model identifier</param>

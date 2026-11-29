@@ -291,7 +291,7 @@ The look lives in `presets/*.json`, not in code:
     "Walk":       { "frames": 10, "fps": 12, "row": 0 },
     "Run":        { "frames": 10, "fps": 16, "row": 1 },
     "ProneEnter": { "frames": 6,  "fps": 12, "row": 3, "view": "prone" },
-    "ProneIdle":  { "frames": 4,  "fps": 4,  "row": 4, "view": "prone" },
+    "ProneIdle":  { "frames": 4,  "fps": 4,  "row": 4 },
     "StandUp":    { "frames": 7,  "fps": 12, "row": 5, "view": "prone" }
   },
   // Idle is not a row: it ships as the single static unit.png (one --static-pose frame).
@@ -299,12 +299,12 @@ The look lives in `presets/*.json`, not in code:
 }
 ```
 
-**One shipped board preset: `board-topdown`, pitch locked at 90° for the standing rows** — the same projection as the current MegaMek line art, so replacing a sprite never changes the reading of the board. The non-board preview is a **separate product preset**, `unit-preview` (front 10°/0°, 128 × 128, luminance-only), not a tilted board variant: it has its own canvas, camera framing and lighting rig, and it ships `unit-preview.png`/`unit-preview.json` instead of a sprite atlas. Per-clip views are the one deliberate exception inside the board preset: `views.prone` renders the prone rows (`ProneIdle` first, then `ProneEnter` / `StandUp` if the in-game projection change is acceptable) from a **rear** camera (pitch 45°, **yaw 180°**) so a face-down mech is seen from the back. The `views` block is parsed and validated today and the preview consumes `views.preview`; per-clip `clips.<clip>.view` is still not wired in the driver, and the shipped board preset remains top-down-only. R is the single prone pitch: it is more compact and reads more like a fallen mech; A was tested and not selected. A clip naming an undefined view is an error; a preset without `views` behaves exactly as before. The preset mechanism stays (it is how the look is versioned), but there is no general tilted variant to maintain.
+**One shipped board preset: `board-topdown`, pitch locked at 90° for the standing rows** — the same projection as the current MegaMek line art, so replacing a sprite never changes the reading of the board. The non-board preview is a **separate product preset**, `unit-preview` (front 10°/0°, 128 × 128, luminance-only), not a tilted board variant: it has its own canvas, camera framing and lighting rig, and it ships `unit-preview.png`/`unit-preview.json` instead of a sprite atlas. The prone token is the second still product: `views.prone` (pitch 45°, **yaw 180°**) renders a face-down mech from the back, and `--view prone` selects that camera for a driver invocation. The accepted rear-view pixels are saved as-is into `unit-prone.png`; they are already in the same board orientation as `unit.png`, so the runtime draws it with no per-row offset or atlas metadata. The preview consumes `views.preview`; a preset without `views` behaves exactly as before. R is the single prone pitch: it is more compact and reads more like a fallen mech; A was tested and not selected. The #1845 verification packages ship the spike's rigid 85° pitched pose as that standalone still until authored prone clips land; it is a view/contract proof, not the final prone animation.
 
 Two consequences worth designing around:
 
 - **Facing is the only depth cue in the standing rows.** Frames differ only in plan-view silhouette, so walk/run legs must splay rather than step "forward", and the light rig should be constant in world space (a per-mech rotating key light would make identical poses look different at different facings).
-- **Prone stays on the rear axis.** A yaw-135° rear-quarter camera shows the lying body length better in isolation, but it adds a 225° runtime draw offset and makes the hex facing ambiguous — the wrong trade for a board token. Keep yaw 180° (a pure 180° flip) and let the authored pose carry the prone read; allow the prone row its own fitted cell. The downed marker stays only as the fallback for packages without a prone row. **Review gate (Atlas + Locust, 1× on hex): C 90/0 and B 90/180 are rejected; R 45/180 is the accepted single view; A 65/180 was tested and not selected; yaw-135° candidates are rejected for facing ambiguity.** Measured cells and full tables: [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md).
+- **Prone stays on the rear axis.** A yaw-135° rear-quarter camera shows the lying body length better in isolation, but its non-axis-aligned draw rotation makes the hex facing ambiguous — the wrong trade for a board token. Keep yaw 180° and save the render as-is into `unit-prone.png` (same board up axis as `unit.png`); let the authored pose carry the prone read and give the token its own fitted cell. The downed marker stays only as the fallback for packages without the image. **Review gate (Atlas + Locust, 1× on hex): C 90/0 and B 90/180 are rejected; R 45/180 is the accepted single view; A 65/180 was tested and not selected; yaw-135° candidates are rejected for facing ambiguity.** Measured cells and full tables: [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md).
 
 ### 4.3 Scale: tonnage-volume normalisation
 
@@ -360,7 +360,7 @@ if coverage < minimumCoverage → warn, and clamp sprite scale up to the floor
 
 The clamp is a warning, not a silent fix — a light mech hitting the floor is a deliberate design decision to be recorded in the override file.
 
-The coverage floor is calibrated on the **standing board rows at 90°**. A prone row reuses the same scale but is allowed to overhang the hex vertically (measured 91 × 104 px vs 100 × 86.6 for the Atlas R at preview scale), so it must not feed the coverage clamp; its legibility is the §4.2 view gate, not the area floor.
+The coverage floor is calibrated on the **standing board rows at 90°**. The standalone prone token reuses the same scale but is allowed to overhang the hex vertically (measured 91 × 104 px vs 100 × 86.6 for the Atlas R at preview scale), so it must not feed the coverage clamp; its legibility is the §4.2 view gate, not the area floor.
 
 #### Per-chassis overrides (persisted, reviewed, re-runnable)
 
@@ -391,10 +391,11 @@ artifacts/sprites/AS7/
   frames-parts/<clip>/<frame:03>.png  # flat part-id pass, only with --part-masks
   frames-parts-static/001.png    # static part-id frame for the unit.png mask cell
   unit-sprites.png               # atlas, one row per animated clip (packed by the pipeline)
-  unit-sprites.json              # frame rects, fps, loop, hold, pivot, per-clip cell + view offset
+  unit-sprites.json              # frame rects, fps, loop, hold and pivot
   unit-parts.png                 # part-id atlas, same cells/rows as unit-sprites.png + a static cell
   unit-parts.json                # palette, part rects, rows and the static cell
   unit.png                       # static pose, drawn 1:1 (no Idle animation row)
+  unit-prone.png                 # optional static prone token, drawn like unit.png (mechs only)
   unit-preview.png               # non-board front preview (128×128, luminance-only)
   unit-preview.json              # canvas, unitRect, pivot, view and scale for the tint overlay
   contact-sheet.png              # the static pose + every clip/frame in one image, for human review
@@ -447,13 +448,11 @@ and emits a 4× GIF per clip for a motion sanity check. It needs Pillow; the ren
 
 Frames are rendered at the **fitted per-model cell** (`--fit`): the plan-view projection plus a 2 px margin,
 drawn 1:1 centred in the 100 × 86.6 hex. 4× supersampling is the default quality path for the shipped sheet;
-`sheet.py` does the box downsample. A fixed 84×72 cell is the legacy layout, not the contract. With per-clip
-views the fit is **per view**, not a union across views: standing rows keep their current cell and the prone
-row gets its own (Atlas: 91 × 51 standing, 91 × 104 prone R at preview scale), because a shared cell would
-inflate every standing row by ~2× in atlas area for no visual gain. `unit-sprites.json` records the cell
-per clip and, for a non-board view, `view` + `viewYawDegrees` (the draw rotation the runtime adds to
-`facing × 60`: `(360 − cameraYaw) % 360`, i.e. **180** for the accepted rear view). Older sheets without
-those fields load unchanged.
+`sheet.py` does the box downsample. A fixed 84×72 cell is the legacy layout, not the contract. The atlas
+stays a simple one-row-per-clip fixed grid: `unit-sprites.json` holds only animated rows (Walk/Run) and no
+view metadata. The prone token is a **separate still image**, `unit-prone.png`, fitted from `views.prone`
+and saved in the same board orientation as `unit.png`; the runtime shows it for a prone, living 'Mech and
+hides the downed marker. A package without it keeps `unit.png` + the marker.
 
 The atlas exists so the MakaMek runtime change is mechanical: `.mmux` v2 adds `unit-sprites.png` + `unit-sprites.json` next to the unchanged `unit.png`, and `UnitControl` swaps its `Image` for a Presto `SpriteSheet`.
 
@@ -481,7 +480,7 @@ python tools/blender/sheet.py … --frames-parts artifacts/sprites/AS7/frames-pa
 ```
 
 - The ID pass runs in the **same driver invocation** as the beauty frames, so camera, `--fit` cell, frame
-  schedule and per-clip view are identical by construction. It is flat emission (one sample, no filter,
+  schedule and selected view are identical by construction. It is flat emission (one sample, no filter,
   no denoise, no Freestyle) with the `Standard` view transform, so each pixel is exactly `(partId, 0, 0)`.
 - Faces are classified by **dominant vertex group** using the canonical bone→part table in
   [`tools/blender/part-palette.json`](../../tools/blender/part-palette.json) (`parts[].bones`, glob patterns
@@ -541,7 +540,7 @@ makamek-pipeline render --catalog chassis-map.json --preset presets/board-topdow
 makamek-pipeline render --catalog chassis-map.json --preset presets/board-topdown.json --suggest-overrides --json
 
 # Blender-facing controls (thin pass-through to the driver, validated against the preset)
-makamek-pipeline render … --blender-path "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe"
+makamek-pipeline render … --blender-path "<path to the installed blender executable>"
 makamek-pipeline render … --smoke-test          # 1 frame at 84×72, perceptual check — CI canary
 ```
 
@@ -578,16 +577,28 @@ reject the whole package), and `MmuxUnitPackageReader` reports a warning and fal
 corrupt pair without dropping the unit. `--sprites-source` carries both pairs in the per-model folder
 (`<Model>/unit-sprites.*`, `<Model>/unit-parts.*`).
 
+The **prone token** is a fourth optional payload and the simplest one: a single root-level
+`unit-prone.png` with no JSON. Like `unit.png` it is a still image, so it never changes the manifest
+version and is read for every supported version. `MmuxPackager --sprites-source` looks for
+`<Model>/unit-prone.png` and copies it as a root-level sibling; `unit`/`unit-prone` are independent
+(static-only packages can ship it). The runtime draws it with the same `facing × 60` rotation as
+`unit.png` for a prone, living 'Mech only; a package without it keeps `unit.png` and the `PR` marker.
+The image must already be in board orientation — the accepted rear-view render is saved as-is, so the
+runtime has no view offset and the prone token faces the same way as `unit.png`.
+
 To test a local pack in the game:
 
 1. Build `.mmux` files into a folder (they stay out of `data/` for MW5-derived art, §8).
 2. Settings → asset providers → add a **Filesystem** provider for units pointing at that folder, ordered
    after the shipped providers so it overrides the same model.
-3. The spike currently enables `FeatureFlags.IsUnitAnimationEnabled` so playback and masks work; set it to
-   `false` to return to the static-only board.
+3. Set `FeatureFlags.IsUnitAnimationEnabled = true` in `src/MakaMek.Presentation/FeatureFlags.cs` for the
+   verification run (and revert it afterwards); that turns playback and masks on. The prone image itself
+   needs no flag.
 
 Then destroy one of the unit's arms or a side torso: the limb disappears while the rest of the art,
-health bars and the cross-on-destruction behaviour stay unchanged.
+health bars and the cross-on-destruction behaviour stay unchanged. Knock the unit down: a package with
+`unit-prone.png` draws that still image and hides the `PR` marker; a package without it keeps `unit.png`
++ the marker.
 
 Previews need no feature flag: once the package carries `unit-preview.png` + `unit-preview.json`, the
 lobby unit card and the battle-map squad tile render the front image with the owner tint and without the
@@ -676,7 +687,7 @@ tests/MakaMek.Pipeline.Tests/      normalizer, clip resolution, synthesis rules,
 
 Testing split matches the repo's coverage policy (UI and external tools excluded, logic covered):
 
-- **Covered by unit tests:** scale/axis/pivot maths, bone mapping, clip alias + synthesis resolution, fps resampling, preset parsing (including strict unknown-key rejection and per-clip `view` resolution), atlas layout (including per-clip cells), the `viewYawDegrees = (360 − cameraYaw) % 360` mapping, `unit.png` selection (frame 0, no resampling), manifest serialisation and validation, **volume voxelisation and the tonnage→sprite scale chain** (override precedence, coverage floor), and the Blender **command-line construction** (pure string/args mapping — the thing that silently breaks).
+- **Covered by unit tests:** scale/axis/pivot maths, bone mapping, clip alias + synthesis resolution, fps resampling, preset parsing (including strict unknown-key rejection), atlas layout, prone-token selection in `MakaMek.Presentation`, `unit.png` selection (frame 0, no resampling), manifest serialisation and validation, **volume voxelisation and the tonnage→sprite scale chain** (override precedence, coverage floor), and the Blender **command-line construction** (pure string/args mapping — the thing that silently breaks).
 - **Not covered:** Blender itself and the Python driver. They get a CI canary instead: `render --smoke-test` renders one 84×72 frame of a committed fixture and compares it perceptually against a reference. Skips with a clear message when Blender is not installed; never blocks a PR on the renderer.
 
 Determinism requirements (so a diff report means something): pinned Blender version, `--factory-startup`, fixed seed/samples/denoiser/threads/colour management from the preset, fixed culture, pinned package versions, sorted iteration everywhere, and content hashes of model + preset + Blender build recorded in `render-report.json`.
@@ -734,7 +745,7 @@ P2a/P2b is the go/no-go gate: it must answer two questions at board size, not on
 | Assimp FBX quality varies by exporter | Accept `.glb` as the preferred hand-off (Blender's glTF importer is the best-supported path anyway); treat FBX as best-effort with `validate` warnings |
 | UE adapter churn (CUE4Parse follows engine releases) | Pin the package; the canonical format insulates stage 2 from it |
 | Animation synthesis looks bad for prone | Keep `ProneEnter`/`ProneIdle`/`StandUp` overridable by authored clips dropped into the model folder |
-| **Prone unreadable at 90°** | Plan-view silhouettes barely change when a mech lies down. Render the prone rows from the accepted **rear view** (`views.prone`: pitch 45°, yaw 180°, per-clip fitted cell) instead of adding a marker. R is compact and reads more like a fallen mech; A 65/180 was tested and not selected. A yaw-135° azimuth is rejected because it adds a 225° draw offset and makes hex facing ambiguous. A package without a prone row keeps the static image + downed chevron as the fallback. The review and `viewYawDegrees` are recorded in [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md) |
+| **Prone unreadable at 90°** | Plan-view silhouettes barely change when a mech lies down. Render a standalone `unit-prone.png` from the accepted **rear view** (`views.prone`: pitch 45°, yaw 180°), saved as-is in board orientation, instead of adding a marker. R is compact and reads more like a fallen mech; A 65/180 was tested and not selected. A yaw-135° azimuth is rejected because it adds a 225° draw offset and makes hex facing ambiguous. A package without the image keeps the static image + downed chevron as the fallback. The review is recorded in [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md) |
 | **Volume measurement noise** | Open/multi-shell meshes make volume unstable; voxel method at a fixed grid + a per-chassis `volumeCubicMeters` override for outliers, and report the value every run so drift is visible |
 | **Scale-override drift** | Overrides are checked-in data that silently outlive their reason; require `note` + `reviewed`, warn after 180 days, list every applied override in the render report, and keep `lineup.png` as the standing review artifact |
 | Preset sprawl | One preset per look, reviewed like code; per-chassis deviation belongs in `scale-overrides.json`, not in new presets |

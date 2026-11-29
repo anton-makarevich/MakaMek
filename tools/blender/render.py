@@ -8,7 +8,7 @@ This is the only supported entry point (docs/architecture/blender-render-driver.
             --preset tools/blender/board-topdown.json \
             --scale  <effectiveScale> \
             --out    <output directory> \
-            [--clips Walk,Run] [--report render-report.json] \
+            [--clips Walk,Run] [--view prone] [--report render-report.json] \
             [--fit] [--supersample N] [--model-yaw -90]
 
 The driver is a renderer, not a policy engine: it never reads manifests, tonnage, overrides or
@@ -20,6 +20,10 @@ Clips: when the model carries glTF animations, `--clips Walk` selects the action
 preset's `frames`/`fps` decide the shipped sampling; each clip resets the pose first. Models without
 animations render statically, exactly as before. Animated MW5 models are exported in source space, so
 they need `--model-yaw -90` (the assembly report prints the value).
+
+Views: `--view NAME` renders this run from a named `views` entry; a clip whose `clips.<clip>.view`
+names another view is rejected. The driver renders one camera per invocation, so a package with prone
+rows merges a standing run and a `--view prone` run. `--preview` uses `preview.view` instead.
 
 Exit codes: 0 ok, 2 bad arguments, 3 missing input, 4 invalid preset / failed verification.
 """
@@ -67,6 +71,9 @@ def parse_args(argv):
     parser.add_argument("--out", required=True, help="output directory for the frames")
     parser.add_argument("--clips", default=_DEFAULT_CLIPS,
                         help=f"comma separated clip names from the preset (default: {_DEFAULT_CLIPS})")
+    parser.add_argument("--view", default=None,
+                        help="render this run from a named view in the preset's `views` block (for example "
+                             "`prone`). The run uses that camera for every frame; one view per invocation")
     parser.add_argument("--report", default=None, help="write a JSON render report here")
     parser.add_argument("--samples", default=None, type=int, help="override the preset sample count")
     parser.add_argument("--resolution", default=None, type=int,
@@ -379,6 +386,16 @@ def main(argv):
               file=sys.stderr)
         return EXIT_INVALID
 
+    if args.view is not None:
+        views = preset.get("views") or {}
+        if args.view not in views:
+            print(f"preset has no view '{args.view}'; known: {', '.join(views) or 'none'}",
+                  file=sys.stderr)
+            return EXIT_INVALID
+        # The camera is one of the named views for this run; the driver renders one camera per invocation.
+        preset["camera"]["pitchDegrees"] = views[args.view]["pitchDegrees"]
+        preset["camera"]["yawDegrees"] = views[args.view]["yawDegrees"]
+
     if args.resolution and args.fit:
         print("--resolution and --fit are mutually exclusive", file=sys.stderr)
         return EXIT_BAD_ARGS
@@ -391,6 +408,10 @@ def main(argv):
     if args.preview and "preview" not in preset:
         print(f"preset '{preset['name']}' has no preview block", file=sys.stderr)
         return EXIT_INVALID
+
+    if args.preview and args.view is not None:
+        print("--preview takes its camera from preview.view; --view is not allowed", file=sys.stderr)
+        return EXIT_BAD_ARGS
 
     if args.resolution:
         preset["output"]["cellWidth"] = args.resolution
@@ -451,6 +472,15 @@ def main(argv):
               file=sys.stderr)
     static_source_frame = static_source[1].frame_range[0] if static_source is not None else None
 
+    # A pitched view has to be placed from the target (a rotate-in-place camera misses the model by
+    # distance x tan(pitch)); the preview camera helper already does that. The fit below measures along
+    # this camera's right/up axes when it is not the top-down board camera.
+    view_spec = preset["views"][args.view] if args.view is not None else None
+    use_view_camera = view_spec is not None and not (
+        view_spec["pitchDegrees"] == 90 and view_spec["yawDegrees"] % 360 == 0)
+    camera = (scene_module.add_preview_camera(preset, view_spec)
+              if use_view_camera else scene_module.add_camera(preset))
+
     if args.fit:
         # Per-unit canvas: the projection plus a small margin so the 1 px outline is not clipped. At
         # 1x this is exactly the mech's own size, so the pipeline can draw it 1:1 and centred. The cell
@@ -464,7 +494,17 @@ def main(argv):
         # that swings past the rest footprint cannot be clipped by its own canvas. Each clip is measured
         # with its own action active; the camera keeps looking at the world origin (the sprite is drawn
         # centred in the hex), so the canvas must cover the largest extent on *either* side of the origin.
-        minimum = maximum = None
+        minimum = maximum = projected = None
+
+        def _include_projected(low_u, high_u, low_v, high_v):
+            nonlocal projected
+            if projected is None:
+                projected = [low_u, high_u, low_v, high_v]
+                return
+            projected[0] = min(projected[0], low_u)
+            projected[1] = max(projected[1], high_u)
+            projected[2] = min(projected[2], low_v)
+            projected[3] = max(projected[3], high_v)
 
         def _include(low, high):
             nonlocal minimum, maximum
@@ -480,24 +520,40 @@ def main(argv):
             scene_module.reset_pose(imported)
             if source is not None:
                 scene_module.use_action(*source)
-            _include(*scene_module.animated_bounds(
-                imported, [frame for _, frame in schedule[clip]]))
+            frames = [frame for _, frame in schedule[clip]]
+            if use_view_camera:
+                for frame in frames:
+                    scene_module.set_frame(frame)
+                    _include_projected(*scene_module.projected_extents(imported, camera))
+            else:
+                _include(*scene_module.animated_bounds(imported, frames))
 
         if args.static_pose:
             # The static unit.png shares the atlas cell, so its pose must fit it too.
             scene_module.reset_pose(imported)
             if static_source is not None:
                 scene_module.use_action(*static_source)
-                _include(*scene_module.animated_bounds(imported, [static_source_frame]))
+                if use_view_camera:
+                    scene_module.set_frame(static_source_frame)
+                    _include_projected(*scene_module.projected_extents(imported, camera))
+                else:
+                    _include(*scene_module.animated_bounds(imported, [static_source_frame]))
+            elif use_view_camera:
+                _include_projected(*scene_module.projected_extents(imported, camera))
             else:
                 _include(*scene_module.world_bounds(imported))
 
         scene_module.reset_pose(imported)
-        preset["output"]["cellWidth"] = _fit(2 * max(-minimum.x, maximum.x))
-        preset["output"]["cellHeight"] = _fit(2 * max(-minimum.y, maximum.y))
+        if use_view_camera:
+            preset["output"]["cellWidth"] = _fit(2 * max(-projected[0], projected[1]))
+            preset["output"]["cellHeight"] = _fit(2 * max(-projected[2], projected[3]))
+        else:
+            preset["output"]["cellWidth"] = _fit(2 * max(-minimum.x, maximum.x))
+            preset["output"]["cellHeight"] = _fit(2 * max(-minimum.y, maximum.y))
 
+    # `add_camera`/`add_preview_camera` sized `ortho_scale` from the preset cell; a fitted cell replaces it.
+    camera.data.ortho_scale = float(max(preset["output"]["cellWidth"], preset["output"]["cellHeight"]))
     scene_module.reset_pose(imported)
-    camera = scene_module.add_camera(preset)
 
     out_dir = os.path.abspath(args.out)
     os.makedirs(out_dir, exist_ok=True)
@@ -674,6 +730,11 @@ def main(argv):
         "device": scene.cycles.device if scene.render.engine == "CYCLES" else "n/a",
         "samples": scene.cycles.samples if scene.render.engine == "CYCLES" else "n/a",
         "lighting": preset["lighting"]["mode"],
+        "view": args.view,
+        "camera": {
+            "pitchDegrees": preset["camera"]["pitchDegrees"],
+            "yawDegrees": preset["camera"]["yawDegrees"],
+        },
         "cellWidth": scene.render.resolution_x,
         "cellHeight": scene.render.resolution_y,
         "outline": bool(scene.render.use_freestyle),

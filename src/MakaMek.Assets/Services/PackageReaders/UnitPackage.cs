@@ -9,6 +9,10 @@ namespace Sanet.MakaMek.Assets.Services.PackageReaders;
 /// </summary>
 /// <param name="Data">Unit data from <c>unit.json</c>.</param>
 /// <param name="Image">Static <c>unit.png</c>, always present and used as the reduced-motion/idle fallback.</param>
+/// <param name="ProneImage">
+/// Optional standalone <c>unit-prone.png</c>, drawn instead of <c>unit.png</c> while a 'Mech is prone.
+/// It is a still token like <c>unit.png</c>, not a sprite-atlas row, and is valid in every manifest version.
+/// </param>
 /// <param name="Animation">Optional v2 sprite atlas and metadata; <c>null</c> for v1 or broken sprite entries.</param>
 /// <param name="SpriteError">Why an optional v2 sprite payload was skipped, so the caller can log it.</param>
 /// <param name="PartMasks">
@@ -27,6 +31,7 @@ namespace Sanet.MakaMek.Assets.Services.PackageReaders;
 public sealed record UnitPackage(
     UnitData Data,
     byte[] Image,
+    byte[]? ProneImage = null,
     UnitAnimationData? Animation = null,
     string? SpriteError = null,
     UnitPartMaskData? PartMasks = null,

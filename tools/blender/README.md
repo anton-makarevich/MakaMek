@@ -25,12 +25,14 @@ tools/blender/
 Blender **5.2 LTS** (pinned; the driver refuses another major version). Cycles CPU — no display
 server, no GPU, no EGL.
 
-```bash
-# Windows (this repo's dev machines)
-F:/blender/blender.exe -b --factory-startup --version
+Blender is installed on the dev machines and CI, but it may not be on `PATH`. A missing bare `blender`
+command is a PATH issue, not a missing install: resolve the executable locally (for example via a local
+`$env:BLENDER` variable or the OS install record) and pass it explicitly. Never commit a machine-specific
+tool path.
 
-# Linux CI
-/srv/blender/blender -b --factory-startup --version
+```bash
+# Any machine/CI: use your installed executable (this example assumes it is on PATH)
+blender -b --factory-startup --version
 ```
 
 ## Usage
@@ -71,6 +73,7 @@ output, so the driver verifies every expected frame exists before exiting.
 | `--scale` | **required**, pixel space: after it, 1 model unit = 1 px, so `ortho_scale` is simply the larger cell dimension and frames the sprite directly |
 | `--out` | output directory (required) |
 | `--clips` | comma-separated clip names from the preset (default `Walk`). On an animated model each name resolves to the glTF animation of the same name; a missing clip fails the run instead of rendering a static pose |
+| `--view NAME` | render the run from a named `views` entry (for example `prone`). One invocation uses one camera; the prone token is a separate still render |
 | `--report` | write the JSON report to this path as well |
 | `--frame N` | render a single output frame per clip (static sprite / smoke test) |
 | `--samples N` | override the preset sample count |
@@ -136,6 +139,7 @@ What the driver does with a clip:
 unit-sprites.png / .json      # one row per animated clip, 2 px gutters, power-of-two, cell size + clip metadata
 unit-parts.png / .json        # destroyed-part id atlas (same cells + a static cell), with --frames-parts
 unit.png                      # static pose, from frames-static/001.png
+unit-prone.png                # optional prone still; rendered with --view prone and saved separately (not by sheet.py)
 contact-sheet.png             # static pose + every clip/frame labelled, neutral and hex backgrounds
 clips.csv / clips.json        # source asset, source fps/frames, shipped fps/frames, root motion, loop closure
 preview-<clip>.gif            # 4× motion sanity check
@@ -301,7 +305,7 @@ ship exactly the canvas its own projection needs:
 | `styling.outline` | Freestyle silhouette + border (+ optional `crease`), thickness in pixels |
 | `styling.posterize` | reserved (not implemented yet) |
 | `shading.groundShadow` | reserved (not implemented yet) |
-| `views` | named camera views (`pitchDegrees`, `yawDegrees`) shared by future outputs; the preview reads `views[preview.view]`, per-clip views are not wired yet |
+| `views` | named camera views (`pitchDegrees`, `yawDegrees`). `--view NAME` renders the run from that view; `preview.view` selects the preview camera |
 | `preview` | optional non-board product: `view`, `file` (fixed to `unit-preview.png`, the name the packager and reader ship), `marginPx`, `ambient` and a world-space `lights[]` rig expressed as fractions of the rendered model height. Required by `--preview`, validated otherwise |
 | `clips` | `frames`, `fps`, `row` and `loop` per clip; the atlas layout stays in the pipeline |
 | `scale.*`, `atlas.*` | **not read** — they belong to the pipeline. `scale.minimumHeightCoverage` is the preview's readability floor (65 %), applied by the pipeline |
@@ -309,28 +313,29 @@ ship exactly the canvas its own projection needs:
 `light` positions/sizes are in pixel space because after `--scale` 1 unit = 1 px. That keeps one rig
 valid for every chassis regardless of how large the model is in metres.
 
-### Per-clip views (spike result; only the preview consumes `views` today)
+### Prone token (`unit-prone.png`)
 
-The driver still renders every clip with the top-down `camera`. The `views` block is parsed and
-validated (the preview reads `views.preview`), but per-clip `clips.<clip>.view` is not wired yet.
-[#1832](https://github.com/anton-makarevich/MakaMek/issues/1832) proved the next contract: a `views`
-block plus `clips.<clip>.view` lets the prone rows use a rear camera without touching the standing
-rows.
+The prone visual is a **standalone still**, not an atlas row:
 
 ```jsonc
 "views": {
   "board": { "pitchDegrees": 90, "yawDegrees": 0 },
   "prone": { "pitchDegrees": 45, "yawDegrees": 180 }
-},
-"clips": { "ProneIdle": { "frames": 4, "fps": 4, "row": 5, "loop": true, "view": "prone" } }
+}
 ```
 
+Render the posed model with `--view prone` (for example `--clips ProneIdle --frame 1`) and save the
+accepted result as the root-level `unit-prone.png`. The render is already in the same board orientation
+as `unit.png`, so save it as-is; the runtime draws it with the same `facing × 60` rotation and no view
+metadata in `unit-sprites.json`. The image is optional and only used for 'Mechs;
+packages without it keep `unit.png` and the downed marker.
+
 Key result: **keep the rear axis (yaw 180°)** and use **R (45°) as the single prone pitch** — more compact
-and reads more like a fallen mech. A yaw-135° rear-quarter shows the body length better in isolation, but it
-adds a 225° draw offset and makes the hex facing ambiguous; the accepted view keeps
-`viewYawDegrees = 180°` (a pure flip). The fit must be per view (the prone Atlas R is 91 × 104 px vs standing
-91 × 51), and the draw offset is `viewYawDegrees = (360 − yaw) % 360`. Details, render recipe and review
-sheets: [../../docs/analysis/prone-rear-view-render-spike.md](../../docs/analysis/prone-rear-view-render-spike.md).
+and reads more like a fallen mech. A yaw-135° rear-quarter shows the body length better in isolation, but
+its non-axis-aligned draw rotation makes the hex facing ambiguous. The prone token has its own fitted
+cell (Atlas R is 91 × 104 px vs a 91 × 51 standing Idle); details,
+render recipe and review sheets:
+[../../docs/analysis/prone-rear-view-render-spike.md](../../docs/analysis/prone-rear-view-render-spike.md).
 
 The preset is validated strictly: an unknown key, a missing required section, a non-ortho camera or a
 non-luminance output channel is an error, never a silent default. A `--lighting` override is applied

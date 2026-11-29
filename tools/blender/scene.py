@@ -319,6 +319,41 @@ def projected_preview_bounds(objects, camera):
     return right_values, up_values
 
 
+def projected_extents(objects, camera):
+    """Evaluated model extents along the camera's right/up axes, relative to the world origin.
+
+    Unlike :func:`projected_preview_bounds` the camera position is not subtracted: a board row is
+    drawn centred on the footprint centre (the origin), so the fit must measure around that pivot.
+    """
+    bpy.context.view_layer.update()
+    rotation = camera.matrix_world.to_3x3()
+    right = rotation @ Vector((1.0, 0.0, 0.0))
+    up = rotation @ Vector((0.0, 1.0, 0.0))
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+
+    minimum_u = minimum_v = math.inf
+    maximum_u = maximum_v = -math.inf
+    for obj in _mesh_objects(objects):
+        source = obj.evaluated_get(depsgraph)
+        mesh = source.to_mesh()
+        try:
+            matrix = source.matrix_world
+            for vertex in mesh.vertices:
+                point = matrix @ vertex.co
+                u = point.dot(right)
+                v = point.dot(up)
+                minimum_u = min(minimum_u, u)
+                maximum_u = max(maximum_u, u)
+                minimum_v = min(minimum_v, v)
+                maximum_v = max(maximum_v, v)
+        finally:
+            source.to_mesh_clear()
+
+    if minimum_u is math.inf:
+        raise ValueError("model has no mesh geometry to fit")
+    return minimum_u, maximum_u, minimum_v, maximum_v
+
+
 def frame_preview_camera(objects, camera, cell_height, margin):
     """Put the lowest projected point ``margin`` pixels above the bottom of the canvas.
 
