@@ -551,8 +551,20 @@ def main(argv):
             preset["output"]["cellWidth"] = _fit(2 * max(-minimum.x, maximum.x))
             preset["output"]["cellHeight"] = _fit(2 * max(-minimum.y, maximum.y))
 
-    # `add_camera`/`add_preview_camera` sized `ortho_scale` from the preset cell; a fitted cell replaces it.
-    camera.data.ortho_scale = float(max(preset["output"]["cellWidth"], preset["output"]["cellHeight"]))
+    # `add_camera`/`add_preview_camera` placed the camera and sized `ortho_scale` from the preset cell; a
+    # fitted cell replaces both. Distance is clipping-only for an orthographic camera, but `clip_start` is
+    # 1 px and the lamps are parented to the camera, so the placement has to follow the fitted size too.
+    cell_width = float(preset["output"]["cellWidth"])
+    cell_height = float(preset["output"]["cellHeight"])
+    camera.data.ortho_scale = float(max(cell_width, cell_height))
+    if use_view_camera:
+        direction = scene_module.preview_orientation(
+            view_spec["pitchDegrees"], view_spec["yawDegrees"])
+        camera.location = direction * (3.0 * camera.data.ortho_scale)
+        camera.data.clip_end = max(10000.0, camera.data.ortho_scale * 40.0)
+    else:
+        # Board placement restored exactly as `add_camera` left it before the fit.
+        camera.location = (0.0, 0.0, 3.0 * cell_width)
     scene_module.reset_pose(imported)
 
     out_dir = os.path.abspath(args.out)

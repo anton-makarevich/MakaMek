@@ -89,9 +89,7 @@ public class MmuxUnitPackageReader
         // The prone token is an optional still image like unit.png, not a sprite-atlas row, so it is read
         // for every manifest version. A missing entry is the fallback to unit.png + the downed marker.
         var proneImageEntry = archive.GetEntry(ProneImageEntryName);
-        var proneImageBytes = proneImageEntry is null
-            ? null
-            : await ReadEntryBytes(proneImageEntry, cancellationToken);
+        var proneImageBytes = await ReadOptionalEntryBytes(proneImageEntry, cancellationToken);
 
         // The preview pair is optional in every supported manifest version, so it is read before the
         // v1/v2 split: a v1 package that carries only a preview still shows it in the UI.
@@ -273,5 +271,26 @@ public class MmuxUnitPackageReader
         using var memoryStream = new MemoryStream();
         await stream.CopyToAsync(memoryStream, cancellationToken);
         return memoryStream.ToArray();
+    }
+
+    /// <summary>
+    /// Reads an optional entry, treating an unreadable payload as absent>
+    /// raises <see cref="InvalidDataException"/> for corrupt compressed data, and an optional entry must never
+    /// make an otherwise valid package unloadable. Cancellation is propagated unchanged.
+    /// </summary>
+    private static async Task<byte[]?> ReadOptionalEntryBytes(
+        ZipArchiveEntry? entry,
+        CancellationToken cancellationToken)
+    {
+        if (entry is null) return null;
+
+        try
+        {
+            return await ReadEntryBytes(entry, cancellationToken);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
     }
 }

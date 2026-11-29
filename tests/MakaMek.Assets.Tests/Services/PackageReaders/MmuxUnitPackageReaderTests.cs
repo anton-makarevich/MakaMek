@@ -115,6 +115,7 @@ public class MmuxUnitPackageReaderTests
         bool includeImage = true,
         bool includeProneImage = false,
         byte[]? proneImageBytes = null,
+        bool storeProneImageUncompressed = false,
         bool includeSpriteImage = false,
         bool includeSpriteMetadata = false,
         string? spriteMetadataJson = null,
@@ -149,7 +150,8 @@ public class MmuxUnitPackageReaderTests
 
             if (includeProneImage)
             {
-                AddBinaryEntry(archive, "unit-prone.png", proneImageBytes ?? ProneImage);
+                AddBinaryEntry(archive, "unit-prone.png", proneImageBytes ?? ProneImage,
+                    storeProneImageUncompressed);
             }
 
             if (includeSpriteImage)
@@ -269,7 +271,8 @@ public class MmuxUnitPackageReaderTests
     [InlineData("2.0")]
     public async Task Read_WithProneImage_ReturnsItForEverySupportedManifest(string? manifest)
     {
-        await using var package = CreatePackage(manifest, includeProneImage: true);
+        await using var package = CreatePackage(
+            manifest is null ? null : Manifest(manifest), includeProneImage: true);
 
         var result = await _sut.Read(package);
 
@@ -284,6 +287,21 @@ public class MmuxUnitPackageReaderTests
         var result = await _sut.Read(package);
 
         result.ProneImage.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithCorruptProneImage_KeepsUnitWithoutProneArt()
+    {
+        // A CRC-damaged optional still must not take the unit down: unit.png and its marker take over.
+        await using var package = CreatePackage(
+            Manifest("2.0"), includeProneImage: true, storeProneImageUncompressed: true);
+        using var corrupt = CorruptEntryPayload(package, "unit-prone.png");
+
+        var result = await _sut.Read(corrupt);
+
+        result.ProneImage.ShouldBeNull();
+        result.Image.ShouldBe(DefaultImage);
+        result.Data.Model.ShouldBe("LCT-1V");
     }
 
     [Fact]
