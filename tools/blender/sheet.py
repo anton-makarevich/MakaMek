@@ -13,8 +13,8 @@ atlas packing better than Blender's image API, and the artefacts are review docu
         --name AS7-D
 
 Outputs (in --out): unit-sprites.png, unit-sprites.json, contact-sheet.png, clips.csv, clips.json and
-preview-<clip>.gif. With --frames-parts it also writes unit-parts.png/unit-parts.json (same cell grid);
-with --static-image <clip> it writes unit.png from that clip's first frame. Requires Pillow
+preview-<clip>.gif; unit.png from the driver's static frame. With --frames-parts it also writes
+unit-parts.png/unit-parts.json (same cell grid plus a static cell and per-part rects). Requires Pillow
 (`pip install pillow`); exit codes match the Blender driver.
 """
 
@@ -50,9 +50,13 @@ def parse_args(argv):
     parser.add_argument("--mask-dilation", default=1, type=int,
                         help="grow each part id this many pixels into the transparent background so the "
                              "sprite's outline/AA fringe is erased with the limb (default 1)")
-    parser.add_argument("--static-image", default=None, metavar="CLIP",
-                        help="write unit.png from the first shipped frame of this clip (usually Idle), "
-                             "matching the mask sheet's static cell")
+    parser.add_argument("--static-frame", default=None,
+                        help="the driver's static beauty frame (frames-static/001.png); becomes unit.png. "
+                             "Defaults to a sibling frames-static/001.png of --frames")
+    parser.add_argument("--static-mask-frame", default=None,
+                        help="the driver's static part-mask frame (frames-parts-static/001.png); becomes "
+                             "the mask sheet's static cell and the source of the part rects. Defaults to "
+                             "a sibling frames-parts-static/001.png of --frames-parts")
     parser.add_argument("--out", required=True, help="output directory")
     parser.add_argument("--preset", required=True, help="render preset (clip fps/loop/hold)")
     parser.add_argument("--report", default=None, help="driver render report (source frames per clip)")
@@ -180,10 +184,82 @@ def cell_rect(row, column, width, height, padding):
     ]
 
 
+def default_static_frame(frames_dir):
+    """The driver writes the static pose next to the clip tree: <out>/frames-static/001.png."""
+    return os.path.join(os.path.dirname(os.path.abspath(frames_dir)), "frames-static", "001.png")
+
+
+def default_static_mask_frame(frames_parts_dir):
+    return os.path.join(os.path.dirname(os.path.abspath(frames_parts_dir)),
+                        "frames-parts-static", "001.png")
+
+
+def load_static_frame(path, downsample):
+    image = Image.open(path).convert("RGBA")
+    return downsample_image(image, downsample) if downsample > 1 else image
+
+
+def pad_to_common_size(first, second):
+    """Pad two atlases to one power-of-two size so a mask can be addressed in the sprite's space."""
+    width = max(first.width, second.width)
+    height = max(first.height, second.height)
+    padded = []
+    for atlas in (first, second):
+        if atlas.size == (width, height):
+            padded.append(atlas)
+            continue
+        canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        canvas.paste(atlas, (0, 0))
+        padded.append(canvas)
+    return padded[0], padded[1]
+
+
+def part_rects(mask_image, palette):
+    """Per-part bounding boxes in cell coordinates of the static pose.
+
+    The game uses these to know where a limb lives on the sprite (weapon-fire origins, damage
+    effects) without walking mask pixels at runtime. Coordinates are relative to the cell, exactly
+    like unit.png and every sprite frame.
+    """
+    width, height = mask_image.size
+    raw = mask_image.tobytes()
+    bounds = {}
+    for y in range(height):
+        row = y * width * 4
+        for x in range(width):
+            part_id = raw[row + x * 4]
+            if not part_id:
+                continue
+            box = bounds.get(part_id)
+            if box is None:
+                bounds[part_id] = [x, y, x + 1, y + 1]
+            else:
+                box[0] = min(box[0], x)
+                box[1] = min(box[1], y)
+                box[2] = max(box[2], x + 1)
+                box[3] = max(box[3], y + 1)
+
+    rects = {}
+    for name, part_id in palette.items():
+        box = bounds.get(int(part_id))
+        if box is None:
+            continue
+        rects[name] = {
+            "x": box[0],
+            "y": box[1],
+            "width": box[2] - box[0],
+            "height": box[3] - box[1],
+        }
+    return rects
+
+
 def part_id_lookup(palette):
-    """A 256-entry red-channel -> part id table; ids are spread out so nearest is unambiguous."""
-    ids = sorted({int(value) for value in palette.values() if 0 < int(value) < 256})
-    if not ids:
+    """A 256-entry red-channel -> part id table; ids are spread out so nearest is unambiguous.
+
+    0 is a valid entry (no part): background pixels must not snap to the lowest real id.
+    """
+    ids = sorted({0} | {int(value) for value in palette.values() if 0 < int(value) < 256})
+    if len(ids) < 2:
         raise ValueError("part palette has no ids")
     return [min(ids, key=lambda candidate: abs(candidate - value)) for value in range(256)]
 
@@ -299,17 +375,10 @@ def build_mask_atlas(loaded, width, height, padding):
     return atlas
 
 
-def write_part_metadata(out_dir, name, loaded, width, height, padding, palette, static_clip="Idle"):
+def write_part_metadata(out_dir, name, loaded, width, height, padding, palette, static_rect, rects):
     animations = {}
     for row, (clip_name, images) in enumerate(loaded):
         animations[clip_name] = {"row": row, "frames": len(images)}
-
-    static = None
-    for row, (clip_name, images) in enumerate(loaded):
-        if clip_name == static_clip and images:
-            static = dict(zip(("x", "y", "width", "height"),
-                              cell_rect(row, 0, width, height, padding)))
-            break
 
     document = {
         "version": 1,
@@ -319,8 +388,9 @@ def write_part_metadata(out_dir, name, loaded, width, height, padding, palette, 
         "cellHeight": height,
         "padding": padding,
         "palette": palette,
+        "rects": rects,
         "animations": animations,
-        "static": static,
+        "static": static_rect,
     }
 
     with open(os.path.join(out_dir, "unit-parts.json"), "w", encoding="utf-8") as handle:
@@ -570,6 +640,10 @@ def main(argv):
         return EXIT_INVALID
 
     clips = clip_directories(args.frames, preset)
+    rendered_clips = set((report or {}).get("clips") or [])
+    if rendered_clips:
+        # Stale clip folders from an earlier run must not leak into the atlas (e.g. a removed Idle row).
+        clips = [clip for clip in clips if clip[0] in rendered_clips]
     if not clips:
         print(f"no frames found under {args.frames}", file=sys.stderr)
         return EXIT_MISSING_INPUT
@@ -596,12 +670,18 @@ def main(argv):
     loaded = load_frames(clips, downsample)
     width, height = cell_size(loaded)
 
-    if args.static_image:
-        static_clip = next((images for clip_name, images in loaded if clip_name == args.static_image), None)
-        if not static_clip:
-            print(f"--static-image clip '{args.static_image}' has no frames", file=sys.stderr)
-            return EXIT_BAD_ARGS
-        static_clip[0].save(os.path.join(args.out, "unit.png"))
+    static_frame_path = args.static_frame or default_static_frame(args.frames)
+    if not os.path.isfile(static_frame_path):
+        print(f"static frame not found: {static_frame_path} "
+              "(render one with the driver's --static-pose)", file=sys.stderr)
+        return EXIT_MISSING_INPUT
+
+    static_image = load_static_frame(static_frame_path, downsample)
+    if static_image.size != (width, height):
+        print(f"static frame is {static_image.size[0]}x{static_image.size[1]} but the animation cell is "
+              f"{width}x{height}; the static pose must use the same --fit cell", file=sys.stderr)
+        return EXIT_INVALID
+    static_image.save(os.path.join(args.out, "unit.png"))
 
     if args.frames_out:
         for clip_name, images in loaded:
@@ -611,7 +691,6 @@ def main(argv):
                 image.save(os.path.join(clip_dir, f"{index:03d}.png"))
 
     atlas, placements, raw_width, raw_height = build_atlas(loaded, width, height, args.padding)
-    atlas.save(os.path.join(args.out, "unit-sprites.png"))
 
     part_document = None
     if args.frames_parts:
@@ -621,13 +700,21 @@ def main(argv):
             return EXIT_INVALID
         required = ((report or {}).get("partMasks") or {}).get("required") or []
         growable_ids = {palette[name] for name in required if name in palette}
+        lookup = part_id_lookup(palette)
 
         mask_clips = clip_directories(args.frames_parts, preset)
+        if rendered_clips:
+            mask_clips = [clip for clip in mask_clips if clip[0] in rendered_clips]
         if [name for name, _ in mask_clips] != [name for name, _ in clips]:
             print("part mask clips do not match the sprite clips; "
                   f"sprites={[name for name, _ in clips]} masks={[name for name, _ in mask_clips]}",
                   file=sys.stderr)
             return EXIT_INVALID
+
+        static_mask_path = args.static_mask_frame or default_static_mask_frame(args.frames_parts)
+        if not os.path.isfile(static_mask_path):
+            print(f"static mask frame not found: {static_mask_path}", file=sys.stderr)
+            return EXIT_MISSING_INPUT
 
         mask_loaded = load_part_mask_frames(mask_clips, downsample, palette)
         mask_cell = cell_size(mask_loaded)
@@ -640,18 +727,34 @@ def main(argv):
             (clip_name, [dilate_part_ids(image, args.mask_dilation, growable_ids) for image in images])
             for clip_name, images in mask_loaded
         ]
-        mask_atlas = build_mask_atlas(mask_loaded, width, height, args.padding)
-        if mask_atlas.size != atlas.size:
-            print(f"part mask atlas is {mask_atlas.size} but the sprite atlas is {atlas.size}; "
-                  "refusing to ship misaligned masks", file=sys.stderr)
+
+        static_mask = decode_mask_image(Image.open(static_mask_path).convert("RGBA"), downsample, lookup)
+        if static_mask.size != (width, height):
+            print(f"static mask is {static_mask.size[0]}x{static_mask.size[1]} but the cell is "
+                  f"{width}x{height}; the static pose must use the same --fit cell", file=sys.stderr)
             return EXIT_INVALID
+        static_mask = dilate_part_ids(static_mask, args.mask_dilation, growable_ids)
+        rects = part_rects(static_mask, palette)
+
+        # One extra row holds the static cell; it is addressed by `static`, not by an animation.
+        mask_atlas = build_mask_atlas(mask_loaded + [("__static__", [static_mask])],
+                                      width, height, args.padding)
+        static_row = len(mask_loaded)
+        static_rect = dict(zip(("x", "y", "width", "height"),
+                               cell_rect(static_row, 0, width, height, args.padding)))
+
+        # Both atlases address the same coordinates; padding to one size keeps that true after the
+        # mask grows a row the sprite sheet does not have.
+        atlas, mask_atlas = pad_to_common_size(atlas, mask_atlas)
 
         mask_atlas.save(os.path.join(args.out, "unit-parts.png"))
         part_document = write_part_metadata(
-            args.out, name, mask_loaded, width, height, args.padding, palette,
-            static_clip=args.static_image or "Idle")
+            args.out, name, mask_loaded, width, height, args.padding, palette, static_rect, rects)
 
-    sheet = build_contact_sheet(loaded, preset, report, name)
+    atlas.save(os.path.join(args.out, "unit-sprites.png"))
+
+    contact_loaded = [("Static", [static_image])] + loaded
+    sheet = build_contact_sheet(contact_loaded, preset, report, name)
     sheet.save(os.path.join(args.out, "contact-sheet.png"))
 
     for clip_name, images in loaded:
@@ -670,8 +773,10 @@ def main(argv):
         "atlasContent": [raw_width, raw_height],
         "downsample": downsample,
         "frames": sum(len(images) for _, images in loaded),
+        "staticFrame": os.path.abspath(static_frame_path),
         "partMasks": None if part_document is None else {
             "palette": part_document["palette"],
+            "rects": part_document["rects"],
             "animations": part_document["animations"],
             "static": part_document["static"],
             "dilation": args.mask_dilation,

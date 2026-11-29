@@ -93,6 +93,10 @@ def parse_args(argv):
                              "(same camera, --fit cell and frame schedule as the beauty frames)")
     parser.add_argument("--part-palette", default=None,
                         help="bone-to-part table for --part-masks (default: part-palette.json next to this script)")
+    parser.add_argument("--static-pose", default=None,
+                        help="render one extra static frame from this clip's first pose (e.g. Idle) into "
+                             "frames-static/001.png (and frames-parts-static/001.png with --part-masks); "
+                             "the static frame is the shipped unit.png and is not part of the atlas")
     parser.add_argument("--save-blend", default=None, help="save the generated scene for inspection")
     parser.add_argument("--model-yaw", default=0.0, type=float,
                         help="yaw for models exported in a different facing. Canonical static models need 0; "
@@ -239,6 +243,14 @@ def main(argv):
 
     schedule = clip_schedule(preset, clips, actions, args.frame)
 
+    # One static pose for unit.png: the first frame of a clip (normally Idle) is a still, not a shipped
+    # animation. The atlas rows stay Walk/Run only.
+    static_source = resolve_action(args.static_pose, actions) if (args.static_pose and actions) else None
+    if args.static_pose and actions and static_source is None:
+        print(f"warning: static pose clip '{args.static_pose}' not found; rendering the rest pose",
+              file=sys.stderr)
+    static_source_frame = static_source[1].frame_range[0] if static_source is not None else None
+
     if args.fit:
         # Per-unit canvas: the projection plus a small margin so the 1 px outline is not clipped. At
         # 1x this is exactly the mech's own size, so the pipeline can draw it 1:1 and centred. The cell
@@ -253,19 +265,32 @@ def main(argv):
         # with its own action active; the camera keeps looking at the world origin (the sprite is drawn
         # centred in the hex), so the canvas must cover the largest extent on *either* side of the origin.
         minimum = maximum = None
+
+        def _include(low, high):
+            nonlocal minimum, maximum
+            if minimum is None:
+                minimum, maximum = low, high
+                return
+            for axis in range(3):
+                minimum[axis] = min(minimum[axis], low[axis])
+                maximum[axis] = max(maximum[axis], high[axis])
+
         for clip in clips:
             source = resolve_action(clip, actions) if actions else None
             scene_module.reset_pose(imported)
             if source is not None:
                 scene_module.use_action(*source)
+            _include(*scene_module.animated_bounds(
+                imported, [frame for _, frame in schedule[clip]]))
 
-            low, high = scene_module.animated_bounds(imported, [frame for _, frame in schedule[clip]])
-            if minimum is None:
-                minimum, maximum = low, high
+        if args.static_pose:
+            # The static unit.png shares the atlas cell, so its pose must fit it too.
+            scene_module.reset_pose(imported)
+            if static_source is not None:
+                scene_module.use_action(*static_source)
+                _include(*scene_module.animated_bounds(imported, [static_source_frame]))
             else:
-                for axis in range(3):
-                    minimum[axis] = min(minimum[axis], low[axis])
-                    maximum[axis] = max(maximum[axis], high[axis])
+                _include(*scene_module.world_bounds(imported))
 
         scene_module.reset_pose(imported)
         preset["output"]["cellWidth"] = _fit(2 * max(-minimum.x, maximum.x))
@@ -278,6 +303,7 @@ def main(argv):
     os.makedirs(out_dir, exist_ok=True)
     scene = bpy.context.scene
     part_mask_report = None
+    part_mask_static_frame = None
 
     if args.part_masks:
         palette_path = args.part_palette or os.path.join(
@@ -304,6 +330,21 @@ def main(argv):
             }
         else:
             scene_module.setup_mask_render(preset)
+            if args.static_pose:
+                static_dir = os.path.join(out_dir, "frames-parts-static")
+                os.makedirs(static_dir, exist_ok=True)
+                static_path = os.path.join(static_dir, "001.png")
+                if os.path.exists(static_path):
+                    os.remove(static_path)
+                scene_module.reset_pose(imported)
+                if static_source is not None:
+                    scene_module.use_action(*static_source)
+                    scene_module.set_frame(static_source_frame)
+                scene.render.filepath = static_path
+                bpy.ops.render.render(write_still=True)
+                part_mask_static_frame = static_path
+                print(f"rendered static mask {static_path}", file=sys.stderr)
+
             mask_expected = []
             for clip in clips:
                 source = resolve_action(clip, actions) if actions else None
@@ -335,6 +376,7 @@ def main(argv):
                 "required": palette["required"],
                 "faceCounts": {name: stats.get(id_for_name[name], 0) for name in id_for_name},
                 "unmappedBones": unmapped,
+                "staticFrame": os.path.abspath(part_mask_static_frame) if part_mask_static_frame else None,
                 "frames": [os.path.abspath(path) for path in mask_expected],
             }
 
@@ -352,6 +394,21 @@ def main(argv):
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.save_blend))
 
     scene = bpy.context.scene
+    static_frame_path = None
+    if args.static_pose:
+        static_dir = os.path.join(out_dir, "frames-static")
+        os.makedirs(static_dir, exist_ok=True)
+        static_frame_path = os.path.join(static_dir, "001.png")
+        if os.path.exists(static_frame_path):
+            os.remove(static_frame_path)
+        scene_module.reset_pose(imported)
+        if static_source is not None:
+            scene_module.use_action(*static_source)
+            scene_module.set_frame(static_source_frame)
+        scene.render.filepath = static_frame_path
+        bpy.ops.render.render(write_still=True)
+        print(f"rendered static {static_frame_path}", file=sys.stderr)
+
     expected = []
     clip_report = []
     for clip in clips:
@@ -391,6 +448,9 @@ def main(argv):
 
     # Blender can exit 0 with partial output, so verify every expected frame on disk.
     missing = [path for path in expected if not os.path.isfile(path) or os.path.getsize(path) == 0]
+    if static_frame_path is not None and (
+            not os.path.isfile(static_frame_path) or os.path.getsize(static_frame_path) == 0):
+        missing.append(static_frame_path)
     if missing:
         print("missing output frames:\n  " + "\n  ".join(missing), file=sys.stderr)
         return EXIT_INVALID
@@ -411,6 +471,7 @@ def main(argv):
         "outline": bool(scene.render.use_freestyle),
         "clips": [entry["clip"] for entry in clip_report],
         "animations": clip_report,
+        "staticFrame": os.path.abspath(static_frame_path) if static_frame_path else None,
         "frames": [os.path.abspath(path) for path in expected],
         "metrics": metrics,
         "partMasks": part_mask_report,
