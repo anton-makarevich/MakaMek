@@ -71,6 +71,7 @@ internal static class UnitPartMaskComposer
             maskAtlas.CopyPixels(maskBuffer);
         }
 
+        var ids = new int[pixelCount];
         var erase = new bool[pixelCount];
         using (var maskBuffer = maskCopy.Lock())
         {
@@ -79,12 +80,14 @@ internal static class UnitPartMaskComposer
                 for (var x = 0; x < width; x++)
                 {
                     var id = ReadRed(maskBuffer, maskRect.X + x, maskRect.Y + y);
-                    erase[y * width + x] = hidden.Contains(id);
+                    var index = y * width + x;
+                    ids[index] = id;
+                    erase[index] = hidden.Contains(id);
                 }
             }
         }
 
-        DilateIntoBackground(erase, width, height);
+        DilateIntoBackground(erase, ids, width, height);
 
         var result = new WriteableBitmap(
             new PixelSize(width, height), source.Dpi, PixelFormat.Bgra8888, AlphaFormat.Premul);
@@ -117,8 +120,9 @@ internal static class UnitPartMaskComposer
     /// Grows the erased region one pixel into the background. The Freestyle outline and the sprite's
     /// anti-aliasing live just outside the flat part id, so cutting exactly on the mask leaves a ghost
     /// outline of the missing limb; a single-pixel dilation consumes it without eating a neighbour part.
+    /// Only pixels with the background id (<c>0</c>) grow, so an adjacent surviving limb keeps its pixels.
     /// </summary>
-    private static void DilateIntoBackground(bool[] erase, int width, int height)
+    private static void DilateIntoBackground(bool[] erase, int[] ids, int width, int height)
     {
         var grown = new bool[erase.Length];
         Array.Copy(erase, grown, erase.Length);
@@ -128,7 +132,7 @@ internal static class UnitPartMaskComposer
             for (var x = 0; x < width; x++)
             {
                 var index = y * width + x;
-                if (erase[index] || !HasErasedNeighbour(erase, width, height, x, y))
+                if (erase[index] || ids[index] != 0 || !HasErasedNeighbour(erase, width, height, x, y))
                 {
                     continue;
                 }

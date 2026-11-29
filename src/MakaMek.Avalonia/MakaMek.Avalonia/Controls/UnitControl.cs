@@ -612,15 +612,17 @@ namespace Sanet.MakaMek.Avalonia.Controls
         {
             if (_spriteSet?.PartMasks is null || signature == _damageSignature) return;
 
-            _damageSignature = signature;
             _maskedSpriteSet = null;
 
-            if (signature != 0 && _spriteService is not null)
+            // Resolve once: the cache key and the ids must describe the same damage snapshot, otherwise a
+            // limb destroyed between the poll and this call would be hidden under an older signature.
+            var state = DestroyedPartMaskResolver.Resolve(_unit, _spriteSet.PartMasks.Sheet.Palette);
+            _damageSignature = state.Signature;
+
+            if (state.HasHiddenParts && _spriteService is not null)
             {
-                var hidden = DestroyedPartMaskResolver
-                    .Resolve(_unit, _spriteSet.PartMasks.Sheet.Palette)
-                    .HiddenPartIds;
-                _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(_spriteSet.Model, signature, hidden);
+                _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(
+                    _spriteSet.Model, state.Signature, state.HiddenPartIds);
             }
 
             if (!_isPlaying)

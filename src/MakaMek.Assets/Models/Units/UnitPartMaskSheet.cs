@@ -54,11 +54,14 @@ public sealed record UnitPartMaskSheet
         CellWidth > 0 &&
         CellHeight > 0 &&
         Padding >= 0 &&
+        Palette is not null &&
         Palette.Count > 0 &&
         Palette.All(entry => entry.Value > 0 && entry.Value < 256) &&
+        Palette.Values.Distinct().Count() == Palette.Count &&
         Palette.Keys.Any(name => name.Equals(nameof(Core.Models.Units.PartLocation.LeftArm), StringComparison.OrdinalIgnoreCase)) &&
         Palette.Keys.Any(name => name.Equals(nameof(Core.Models.Units.PartLocation.RightArm), StringComparison.OrdinalIgnoreCase)) &&
         Palette.Keys.Any(name => name.Equals(nameof(Core.Models.Units.PartLocation.LeftLeg), StringComparison.OrdinalIgnoreCase)) &&
         Palette.Keys.Any(name => name.Equals(nameof(Core.Models.Units.PartLocation.RightLeg), StringComparison.OrdinalIgnoreCase)) &&
+        Animations is not null &&
         (Animations.Count > 0 || Static is not null);
 }
