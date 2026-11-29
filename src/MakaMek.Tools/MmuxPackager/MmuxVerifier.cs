@@ -1,0 +1,304 @@
+using System.IO.Compression;
+using System.Text.Json;
+using Sanet.MakaMek.Assets.Services.PackageReaders;
+
+namespace MakaMek.Tools.MmuxPackager;
+
+/// <summary>
+/// Reads a produced <c>.mmux</c> back through <see cref="MmuxUnitPackageReader"/> and reports whether the
+/// package loads without a sprite, part-mask or preview error.
+/// </summary>
+/// <remarks>
+/// This is the "reader contract" half of package verification. The Python batch verifier owns the
+/// independent structural checks (PNG dimensions, palette ids, positive <c>distancePerCycle</c>, frame
+/// counts); this tool answers one question only: does the shipped reader accept the package, and which
+/// optional payloads did it actually load.
+/// </remarks>
+internal static class MmuxVerifier
+{
+    /// <summary>Runs verification over one package file or every <c>*.mmux</c> in a directory.</summary>
+    public static async Task<int> RunAsync(string path, bool requireComplete, bool json)
+    {
+        var files = ResolveFiles(path);
+        if (files.Count == 0)
+        {
+            await Console.Error.WriteLineAsync($"No .mmux files found at '{path}'.");
+            return 3;
+        }
+
+        var failures = 0;
+        foreach (var file in files)
+        {
+            var result = await VerifyAsync(file, requireComplete);
+            if (json)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(result, JsonOptions));
+            }
+            else
+            {
+                WriteHuman(result);
+            }
+
+            if (!result.Ok)
+            {
+                failures++;
+            }
+        }
+
+        if (failures > 0)
+        {
+            await Console.Error.WriteLineAsync($"{failures} of {files.Count} package(s) failed verification.");
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = false
+    };
+
+    private static List<string> ResolveFiles(string path)
+    {
+        if (File.Exists(path))
+        {
+            return [path];
+        }
+
+        if (Directory.Exists(path))
+        {
+            return Directory.GetFiles(path, "*.mmux", SearchOption.AllDirectories)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+        }
+
+        return [];
+    }
+
+    private static async Task<VerificationResult> VerifyAsync(string file, bool requireComplete)
+    {
+        var problems = new List<string>();
+        var entries = new List<string>();
+        var manifestVersion = "none";
+        string? unitId = null;
+        string? chassis = null;
+        int? mass = null;
+        long imageBytes = 0;
+        var hasProneImage = false;
+        var animationLoaded = false;
+        var partMasksLoaded = false;
+        var previewLoaded = false;
+        string? spriteError = null;
+        string? partMaskError = null;
+        string? previewError = null;
+        int? spriteCellWidth = null;
+        int? spriteCellHeight = null;
+        var spriteClipCount = 0;
+        int? maskCellWidth = null;
+        int? maskCellHeight = null;
+        var maskPartCount = 0;
+        int? previewWidth = null;
+        int? previewHeight = null;
+        int? previewRectWidth = null;
+        int? previewRectHeight = null;
+
+        try
+        {
+            await using var stream = File.OpenRead(file);
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
+            {
+                entries.AddRange(archive.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+                manifestVersion = ReadManifestVersion(archive);
+
+                var dataEntry = archive.GetEntry("unit.json");
+                if (dataEntry is null)
+                {
+                    problems.Add("missing unit.json");
+                }
+
+                var imageEntry = archive.GetEntry("unit.png");
+                if (imageEntry is null)
+                {
+                    problems.Add("missing unit.png");
+                }
+                else
+                {
+                    imageBytes = imageEntry.Length;
+                }
+
+                hasProneImage = archive.GetEntry("unit-prone.png") is not null;
+
+                var spritePair = PairState(archive, "unit-sprites.png", "unit-sprites.json");
+                var maskPair = PairState(archive, "unit-parts.png", "unit-parts.json");
+                var previewPair = PairState(archive, "unit-preview.png", "unit-preview.json");
+
+                if (requireComplete)
+                {
+                    if (spritePair != Pair.Complete) problems.Add($"sprite pair incomplete ({spritePair})");
+                    if (maskPair != Pair.Complete) problems.Add($"part-mask pair incomplete ({maskPair})");
+                    if (previewPair != Pair.Complete) problems.Add($"preview pair incomplete ({previewPair})");
+                }
+
+                stream.Position = 0;
+                var package = await new MmuxUnitPackageReader().Read(stream);
+
+                unitId = package.Data.Model;
+                chassis = package.Data.Chassis;
+                mass = package.Data.Mass;
+                imageBytes = package.Image.LongLength;
+                animationLoaded = package.Animation is not null;
+                spriteError = package.SpriteError;
+                partMasksLoaded = package.PartMasks is not null;
+                partMaskError = package.PartMaskError;
+                previewLoaded = package.Preview is not null;
+                previewError = package.PreviewError;
+
+                if (package.Animation is not null)
+                {
+                    spriteCellWidth = package.Animation.Sheet.CellWidth;
+                    spriteCellHeight = package.Animation.Sheet.CellHeight;
+                    spriteClipCount = package.Animation.Sheet.Animations.Count;
+                }
+
+                if (package.PartMasks is not null)
+                {
+                    maskCellWidth = package.PartMasks.Sheet.CellWidth;
+                    maskCellHeight = package.PartMasks.Sheet.CellHeight;
+                    maskPartCount = package.PartMasks.Sheet.Palette.Count;
+                }
+
+                if (package.Preview?.Sheet is not null)
+                {
+                    previewWidth = package.Preview.Sheet.Canvas?.Width;
+                    previewHeight = package.Preview.Sheet.Canvas?.Height;
+                    previewRectWidth = package.Preview.Sheet.UnitRect?.Width;
+                    previewRectHeight = package.Preview.Sheet.UnitRect?.Height;
+                }
+
+                if (package.Image.Length == 0) problems.Add("unit.png is empty");
+                if (package.SpriteError is not null) problems.Add($"sprite error: {package.SpriteError}");
+                if (package.PartMaskError is not null) problems.Add($"part-mask error: {package.PartMaskError}");
+                if (package.PreviewError is not null) problems.Add($"preview error: {package.PreviewError}");
+
+                if (requireComplete)
+                {
+                    if (package.Animation is null) problems.Add("sprites did not load");
+                    if (package.PartMasks is null) problems.Add("part masks did not load");
+                    if (package.Preview is null) problems.Add("preview did not load");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException
+                                       or UnauthorizedAccessException)
+        {
+            problems.Add($"package unreadable: {ex.Message}");
+        }
+
+        if (manifestVersion is not "2.0" && requireComplete)
+        {
+            problems.Add($"manifest version is '{manifestVersion}', expected 2.0 for a complete package");
+        }
+
+        return new VerificationResult(
+            Path: Path.GetFullPath(file),
+            Ok: problems.Count == 0,
+            UnitId: unitId,
+            Chassis: chassis,
+            Mass: mass,
+            ManifestVersion: manifestVersion,
+            Bytes: new FileInfo(file).Length,
+            Entries: entries,
+            ImageBytes: imageBytes,
+            HasProneImage: hasProneImage,
+            Animation: new PayloadState(animationLoaded, spriteError, spriteCellWidth, spriteCellHeight, spriteClipCount),
+            PartMasks: new PayloadState(partMasksLoaded, partMaskError, maskCellWidth, maskCellHeight, maskPartCount),
+            Preview: new PreviewState(previewLoaded, previewError, previewWidth, previewHeight, previewRectWidth,
+                previewRectHeight),
+            Problems: problems);
+    }
+
+    private static string ReadManifestVersion(ZipArchive archive)
+    {
+        var entry = archive.GetEntry("manifest.json");
+        if (entry is null)
+        {
+            return "none";
+        }
+
+        using var stream = entry.Open();
+        using var document = JsonDocument.Parse(stream);
+        return document.RootElement.TryGetProperty("version", out var version) &&
+               version.ValueKind == JsonValueKind.String
+            ? version.GetString() ?? "none"
+            : "none";
+    }
+
+    private enum Pair
+    {
+        Absent,
+        Complete,
+        ImageOnly,
+        MetadataOnly
+    }
+
+    private static Pair PairState(ZipArchive archive, string imageName, string metadataName)
+    {
+        var image = archive.GetEntry(imageName) is not null;
+        var metadata = archive.GetEntry(metadataName) is not null;
+        return (image, metadata) switch
+        {
+            (false, false) => Pair.Absent,
+            (true, true) => Pair.Complete,
+            (true, false) => Pair.ImageOnly,
+            _ => Pair.MetadataOnly
+        };
+    }
+
+    private static void WriteHuman(VerificationResult result)
+    {
+        var status = result.Ok ? "ok" : "FAILED";
+        Console.WriteLine($"{status} {Path.GetFileName(result.Path)}  ({result.ManifestVersion}, {result.Bytes} B)");
+        Console.WriteLine($"  unit      {result.UnitId} ({result.Chassis}, {result.Mass} t)");
+        Console.WriteLine($"  image     {result.ImageBytes} B, prone {(result.HasProneImage ? "yes" : "no")}");
+        Console.WriteLine($"  sprites   {Describe(result.Animation)}");
+        Console.WriteLine($"  parts     {Describe(result.PartMasks)}");
+        Console.WriteLine($"  preview   {DescribePreview(result.Preview)}");
+        foreach (var problem in result.Problems)
+        {
+            Console.WriteLine($"  problem   {problem}");
+        }
+    }
+
+    private static string Describe(PayloadState payload) =>
+        payload.Loaded
+            ? $"loaded {payload.CellWidth}x{payload.CellHeight}, {payload.Count} item(s)"
+            : payload.Error is null ? "absent" : $"error: {payload.Error}";
+
+    private static string DescribePreview(PreviewState preview) =>
+        preview.Loaded
+            ? $"loaded {preview.Width}x{preview.Height}, rect {preview.RectWidth}x{preview.RectHeight}"
+            : preview.Error is null ? "absent" : $"error: {preview.Error}";
+
+    internal sealed record VerificationResult(
+        string Path,
+        bool Ok,
+        string? UnitId,
+        string? Chassis,
+        int? Mass,
+        string ManifestVersion,
+        long Bytes,
+        IReadOnlyList<string> Entries,
+        long ImageBytes,
+        bool HasProneImage,
+        PayloadState Animation,
+        PayloadState PartMasks,
+        PreviewState Preview,
+        IReadOnlyList<string> Problems);
+
+    internal sealed record PayloadState(bool Loaded, string? Error, int? CellWidth, int? CellHeight, int Count);
+
+    internal sealed record PreviewState(bool Loaded, string? Error, int? Width, int? Height, int? RectWidth,
+        int? RectHeight);
+}

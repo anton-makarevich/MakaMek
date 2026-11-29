@@ -234,8 +234,10 @@ Rules the tools enforce:
   the canvas edge fails the run with the offending margins (rendered alpha, not bbox corners);
 - `unitRect` is measured from the alpha channel **after** downsampling and must be inside the canvas;
 - `preview.py` converts to `L = 0.2126R + 0.7152G + 0.0722B` and writes `R = G = B`, so the UI keeps
-  applying the owner tint at 0.7 opacity; a frame whose pre-conversion R/G/B spread exceeds `1/255`
-  fails the run (a coloured render means the material override or view transform was skipped).
+  applying the owner tint at 0.7 opacity; a frame with more than 1 % of its silhouette pixels above a
+  `1/255` pre-conversion R/G/B spread fails the run (edge anti-aliasing and the denoiser leave a
+  sub-percent fringe with a 3…7/255 spread; a coloured render means the material override or view
+  transform was skipped and shows up as a strong hue on most pixels).
 
 Calibration for the pilot pair (Atlas reference; the tonnage-volume correction is measured at import
 in the full pipeline and is still manual in this interim path):

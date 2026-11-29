@@ -19,14 +19,12 @@ public class Program
     {
         var dataSourceOption = new Option<string>("--data-source", "-d")
         {
-            Description = "Path to folder containing unit JSON files",
-            Required = true
+            Description = "Path to folder containing unit JSON files (required unless --verify is used)"
         };
 
         var imageSourceOption = new Option<string>("--image-source", "-i")
         {
-            Description = "Path to folder containing unit PNG images",
-            Required = true
+            Description = "Path to folder containing unit PNG images (required unless --verify is used)"
         };
 
         var spritesSourceOption = new Option<string?>("--sprites-source", "-s")
@@ -40,24 +38,61 @@ public class Program
 
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Path to output folder for generated .mmux files",
-            Required = true
+            Description = "Path to output folder for generated .mmux files (required unless --verify is used)"
         };
 
-        var rootCommand = new RootCommand("MakaMek Unit Packager - Creates .mmux packages from unit data and images")
+        var verifyOption = new Option<string?>("--verify")
+        {
+            Description = "Read a .mmux file (or every .mmux under a directory) back through " +
+                          "MmuxUnitPackageReader and report whether it loads without a sprite, part-mask or " +
+                          "preview error. Skips packaging when set."
+        };
+
+        var requireCompleteOption = new Option<bool>("--require-complete")
+        {
+            Description = "With --verify: also require manifest 2.0 plus sprite, part-mask and preview pairs."
+        };
+
+        var jsonOption = new Option<bool>("--json")
+        {
+            Description = "With --verify: print one JSON line per package."
+        };
+
+        var rootCommand = new RootCommand("MakaMek Unit Packager - Creates and verifies .mmux packages")
         {
             dataSourceOption,
             imageSourceOption,
             spritesSourceOption,
-            outputOption
+            outputOption,
+            verifyOption,
+            requireCompleteOption,
+            jsonOption
         };
 
         rootCommand.SetAction(async (parseResult, _) =>
         {
-            var dataSourcePath = parseResult.GetValue(dataSourceOption)!;
-            var imageSourcePath = parseResult.GetValue(imageSourceOption)!;
+            var verifyPath = parseResult.GetValue(verifyOption);
+            if (!string.IsNullOrWhiteSpace(verifyPath))
+            {
+                return await MmuxVerifier.RunAsync(
+                    verifyPath,
+                    parseResult.GetValue(requireCompleteOption),
+                    parseResult.GetValue(jsonOption));
+            }
+
+            var dataSourcePath = parseResult.GetValue(dataSourceOption);
+            var imageSourcePath = parseResult.GetValue(imageSourceOption);
             var spritesSourcePath = parseResult.GetValue(spritesSourceOption);
-            var outputPath = parseResult.GetValue(outputOption)!;
+            var outputPath = parseResult.GetValue(outputOption);
+            if (string.IsNullOrWhiteSpace(dataSourcePath) || string.IsNullOrWhiteSpace(imageSourcePath) ||
+                string.IsNullOrWhiteSpace(outputPath))
+            {
+                await Console.Error.WriteLineAsync(
+                    "Missing required option: --data-source, --image-source and --output are required " +
+                    "unless --verify is used.");
+                return 2;
+            }
+
             try
             {
                 await PackageUnits(dataSourcePath, imageSourcePath, outputPath, spritesSourcePath);
@@ -65,18 +100,20 @@ public class Program
             catch (ArgumentException ex)
             {
                 await Console.Error.WriteLineAsync($"Invalid argument: {ex.Message}");
-                Environment.Exit(2);
+                return 2;
             }
             catch (DirectoryNotFoundException ex)
             {
                 await Console.Error.WriteLineAsync($"Directory not found: {ex.Message}");
-                Environment.Exit(3);
+                return 3;
             }
             catch (Exception ex)
             {
                 await Console.Error.WriteLineAsync($"Error: {ex.Message}");
-                Environment.Exit(1);
+                return 1;
             }
+
+            return 0;
         });
 
         var parseResult = rootCommand.Parse(args);
