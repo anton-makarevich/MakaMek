@@ -603,7 +603,9 @@ namespace Sanet.MakaMek.Avalonia.Controls
                 _tintBorder.Height = _unitImage.Height;
             }
 
-            if (image != null && !_isPlaying)
+            // The prone still is independent of unit.png: a failed static decode must not suppress it.
+            // ShowStaticImage() no-ops on a null static bitmap, so the call is safe either way.
+            if (!_isPlaying)
             {
                 ShowAuthoritativeVisual();
             }
