@@ -30,6 +30,7 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
 
         public ConcurrentDictionary<string, UnitData> UnitDataCache { get; } = new();
         public ConcurrentDictionary<string, byte[]> ImageCache { get; } = new();
+        public ConcurrentDictionary<string, byte[]> ProneImageCache { get; } = new();
         public ConcurrentDictionary<string, UnitAnimationData> AnimationCache { get; } = new();
         public ConcurrentDictionary<string, UnitPartMaskData> PartMaskCache { get; } = new();
         public ConcurrentDictionary<string, UnitPreviewData> PreviewCache { get; } = new();
@@ -81,6 +82,17 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
     {
         var state = await EnsureInitialized();
         return state.ImageCache.GetValueOrDefault(model);
+    }
+
+    /// <summary>
+    /// Gets the optional standalone prone image for a unit model
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>PNG bytes if present, null otherwise</returns>
+    public async Task<byte[]?> GetUnitProneImage(string model)
+    {
+        var state = await EnsureInitialized();
+        return state.ProneImageCache.GetValueOrDefault(model);
     }
 
     /// <summary>
@@ -164,6 +176,17 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
             var model = package.Data.Model;
             TryCache(state.UnitDataCache, model, package.Data);
             TryCache(state.ImageCache, model, package.Image);
+
+            // The prone token is optional in every version; a package without it must not keep showing
+            // an older package's prone art for the same model.
+            if (package.ProneImage is null)
+            {
+                state.ProneImageCache.TryRemove(model, out _);
+            }
+            else
+            {
+                TryCache(state.ProneImageCache, model, package.ProneImage);
+            }
 
             // A v1 package overwriting a v2 one must also drop the stale atlas, so the unit never shows
             // animation data that belongs to a package that is no longer authoritative.

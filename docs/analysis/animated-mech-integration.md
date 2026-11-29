@@ -125,19 +125,19 @@ manifest `version` selects the behaviour.
 
 | Manifest | Reader behaviour |
 |---|---|
-| missing or `1.x` | v1 exactly as before; no sprite payload |
-| `2.x` | v1 content plus optional `unit-sprites.png` / `unit-sprites.json` |
+| missing or `1.x` | v1 exactly as before; optional `unit-preview.*` and `unit-prone.png` are still read |
+| `2.x` | v1 content plus optional sprite, mask and preview/prone payloads |
 | other major | throws a clear unsupported-version error; the cache logs it and skips the unit |
 
 A broken or incomplete sprite pair never drops the unit: the reader reports the problem through
 `UnitPackage.SpriteError`, the cache logs it, and the static image is used.
 
-**Per-clip views (planned, not consumed by the runtime yet).** The proposed sheet schema adds
-`cellWidth`/`cellHeight` and `viewYawDegrees` per animation (both optional; absent = sheet cell and 0) so the
-prone rows can be rendered from a rear view (`yaw 180`, `viewYawDegrees = 180`) without forcing a shared
-atlas cell. **Current runtime:** `UnitSpriteService` crops every clip with the sheet-level
-`CellWidth`/`CellHeight` and no code reads `viewYawDegrees`, so those per-clip fields have no effect yet. A
-sheet without them loads exactly as today. The render-side decision and measured cells are in
+**Standalone prone token (`unit-prone.png`).** The prone visual is not an atlas row. A package may ship one
+optional root-level still image, `unit-prone.png`, rendered from the accepted rear view and saved in the
+same board orientation as `unit.png`. **Current runtime:** `UnitCachingService` caches it, `CachedImageService.GetUnitProneImage`
+decodes it, and `UnitControl` draws it with the same `facing × 60` rotation as `unit.png` for a prone, living
+'Mech; packages without it keep `unit.png` + the downed marker. The sheet schema is unchanged and only holds
+Walk/Run. The render-side decision and measured cells are in
 [prone-rear-view-render-spike.md](prone-rear-view-render-spike.md).
 
 ```bash
@@ -174,9 +174,10 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
   the clip.
 - `UnitControl` keeps presentation-only position/facing while playing, restores the authoritative model
   state on completion/cancellation, and never writes display state back to the unit. Sprite units are
-  drawn 1:1 at the sheet cell; v1 units keep the historical 84% box. Planned with per-clip views: the draw
-  would use the clip's own cell and add `viewYawDegrees` to the rotation, but neither field is read today.
-  The 32 ms state poll never starts or restarts playback.
+  drawn 1:1 at the sheet cell; v1 units keep the historical 84% box. A prone 'Mech swaps `unit.png` for
+  the standalone `unit-prone.png` through `UnitStaticVisualResolver`; both use the same facing rotation,
+  and the sheet is cropped with one cell for every row. The 32 ms state poll never starts or restarts
+  playback.
 - Frame phase is `floor(±distance / distancePerCycle × frameCount) mod frameCount`. Reversed segments
   use negative distance, which plays the cycle backwards; phase is continuous across segments of one
   command. Frames are pre-cropped `CroppedBitmap`s; the tint mask reads the same sub-rectangle from the
@@ -194,11 +195,12 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
 
 - **Run loop seam.** The source Run clip closes with a `7.9°` pose mismatch, so its loop visibly jumps;
   this is recorded in the clip warnings and not corrected by the render.
-- **No Jump/Prone clips.** `Jump` and `Prone` translate with the static image; missing Walk/Run clips on
-  a package behave the same way. A prone row is planned to come from the rear view (`yaw 180`) with a
-  `viewYawDegrees = 180` draw offset, but the sheet fields and the offset are not read yet; until that
-  runtime change lands every package keeps the static image + downed marker.
-- **No idle animation.** Idle is a single static `unit.png`; the atlas only carries Walk and Run.
+- **No Jump clip.** `Jump` translates with the static image; missing Walk/Run clips on a package behave
+  the same way. A prone 'Mech uses the standalone `unit-prone.png` since the #1845 verification packages;
+  a package without it keeps `unit.png` + the downed marker. Authored `ProneEnter` / `StandUp` clips are
+  still out of scope.
+- **No idle animation.** Idle is a single static `unit.png`; the atlas carries Walk and Run. The prone
+  token is a second still image (`unit-prone.png`), not an animation row.
 - **Canvas differs from the idle art.** `--fit` sizes Walk/Run (`91 × 94`) and Idle (`84 × 44`)
   separately. Both are drawn at the same scale and centred, so the mech does not change size, but the
   idle and moving canvases are not pixel-identical.

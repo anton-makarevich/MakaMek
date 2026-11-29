@@ -115,6 +115,31 @@ public class CachedImageServiceTests
         result.ShouldBeNull("a broken preview must fall back to unit.png instead of failing the card");
     });
 
+    [Fact]
+    public Task GetUnitProneImage_ReturnsNull_WhenThePackageHasNoImage() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitProneImage(Model).Returns(Task.FromResult<byte[]?>(null));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        var result = await sut.GetUnitProneImage(Model);
+
+        result.ShouldBeNull();
+    });
+
+    [Fact]
+    public Task GetUnitProneImage_ReturnsTheBitmap_WhenThePackageHasOne() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitProneImage(Model).Returns(Task.FromResult<byte[]?>(PngBytes()));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        var result = await sut.GetUnitProneImage(Model);
+
+        result.ShouldNotBeNull();
+        result.PixelSize.Width.ShouldBe(1);
+    });
+
     private static Task DispatchAsync(Func<Task> action) =>
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(CachedImageServiceTests).Assembly)
             .Dispatch(async () =>

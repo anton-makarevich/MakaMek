@@ -21,6 +21,14 @@ public interface IUnitCachingService : IProgressReporting
     Task<byte[]?> GetUnitImage(string model);
 
     /// <summary>
+    /// Gets the optional standalone prone image for a unit model. It is a still token, not a
+    /// sprite-atlas row, and is used while a 'Mech is prone.
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>PNG bytes if the package ships <c>unit-prone.png</c>, null otherwise</returns>
+    Task<byte[]?> GetUnitProneImage(string model);
+
+    /// <summary>
     /// Gets the optional sprite atlas for a unit model. Only MMUX v2 packages with a valid
     /// <c>unit-sprites.png</c>/<c>unit-sprites.json</c> pair have one.
     /// </summary>

@@ -135,10 +135,11 @@ What is different from the static merge:
   armature-level transform on skinned meshes; the assembly report says `modelSpace = "mw5-source"` and
   `modelYawDegrees = 90`, and the driver applies `--model-yaw 90`.
 
-Full walk pipeline (after `assemble AS7-D --clips Walk`):
+Full walk pipeline (after `assemble AS7-D --clips Walk`). `blender` may not be on `PATH`; use your
+installed executable (for example via a local `BLENDER` variable) and never commit its path:
 
 ```bash
-F:/blender/blender.exe -b --factory-startup -noaudio --python-exit-code 1 \
+blender -b --factory-startup -noaudio --python-exit-code 1 \
   -P tools/blender/render.py -- \
   --model artifacts/mw5/assemble/AS7-D/AS7-D.animated.glb \
   --preset tools/blender/board-topdown.json \

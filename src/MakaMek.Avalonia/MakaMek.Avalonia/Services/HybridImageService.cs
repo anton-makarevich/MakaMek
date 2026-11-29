@@ -81,6 +81,16 @@ public class HybridImageService : IImageService<Bitmap>
         return _cachedImageService.GetUnitPreview(assetName);
     }
 
+    /// <summary>
+    /// Gets the optional standalone prone image for a unit from the MMUX-backed cache.
+    /// </summary>
+    /// <param name="assetName">The unit model identifier</param>
+    /// <returns>Prone bitmap, or null when no prone image is available</returns>
+    public Task<Bitmap?> GetUnitProneImage(string assetName)
+    {
+        return _cachedImageService.GetUnitProneImage(assetName);
+    }
+
     private async Task<Bitmap?> GetTerrainImage(string assetType, string assetName)
     {
         if (_terrainAssetService == null)
