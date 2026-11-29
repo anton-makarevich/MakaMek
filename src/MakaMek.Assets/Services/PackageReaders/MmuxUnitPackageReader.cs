@@ -191,7 +191,7 @@ public class MmuxUnitPackageReader
         {
             return (null, $"MMUX v2 package has malformed unit-sprites.json ({ex.Message}); using the static unit image.");
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidDataException ex)
         {
             return (null, $"MMUX v2 package sprite atlas is unreadable ({ex.Message}); using the static unit image.");
         }
@@ -242,7 +242,7 @@ public class MmuxUnitPackageReader
         {
             return (null, $"MMUX v2 package has malformed unit-parts.json ({ex.Message}); using the unmasked unit image.");
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidDataException ex)
         {
             return (null, $"MMUX v2 package part mask atlas is unreadable ({ex.Message}); using the unmasked unit image.");
         }

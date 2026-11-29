@@ -1,3 +1,4 @@
+using NSubstitute;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Presentation.Models.Assets;
@@ -95,6 +96,20 @@ public class DestroyedPartMaskResolverTests
 
         // The arm reports IsDestroyed through its DamageTransferPart; the torso itself is never erased.
         result.HiddenPartIds.ShouldBe([102]);
+    }
+
+    [Fact]
+    public void Resolve_ReturnsNone_WhenUnitHasNoErasableParts()
+    {
+        // Non-mech units (and partial part sets) have no arm/leg entries, so an otherwise valid
+        // palette must not make the resolver report a destruction.
+        var unit = Substitute.For<IUnit>();
+        unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>());
+
+        var result = DestroyedPartMaskResolver.Resolve(unit, Palette);
+
+        result.ShouldBe(DestroyedPartMaskState.None);
+        DestroyedPartMaskResolver.GetSignature(unit, Palette).ShouldBe(0);
     }
 
     [Fact]

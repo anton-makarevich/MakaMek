@@ -401,6 +401,29 @@ public class UnitCachingServiceTests
     }
 
     [Fact]
+    public async Task GetUnitPartMasks_ShouldLogWarning_WhenMaskPairIsIncomplete()
+    {
+        // A v2 package with only half of the optional mask pair keeps the unit loadable but must
+        // report the unusable mask data so the packaging error is visible in the logs.
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePartMaskImage: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        // Act
+        var masks = await sut.GetUnitPartMasks("LCT-1V");
+
+        // Assert
+        masks.ShouldBeNull();
+        (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+        _logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(state => state.ToString()!.Contains("unusable destroyed-part mask data")),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
     public async Task GetUnitPartMasks_ShouldBeNull_WhenV1ManifestOverwritesV2()
     {
         // Arrange
