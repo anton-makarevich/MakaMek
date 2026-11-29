@@ -101,6 +101,10 @@ Notes that matter:
   name (`Ppc` exists under both `Audio/Events/Weapons/Energy` and `Objects/Weapons/PPC`). Resolution prefers
   the `Objects/Weapons/` package, then the only non-audio candidate, and reports the ambiguity as unmapped
   instead of guessing when neither rule is unique.
+- The hardpoint visual's mesh can be authored under a broader location token than the slot uses
+  (`Shadowhawk`: slot `Forearm_Right` → mesh `..._Arm_Right_EH1_Laser_SKM`). If the exact mesh is missing,
+  `assemble` retries the same chassis + hardpoint + weapon with the location tokens dropped (keeping the
+  Left/Right/Center side) and records the substitution as a warning; a non-unique match stays unmapped.
 - Output is deterministic: the same command twice produced a byte-identical `.glb` (verified 2026-10-27).
 
 ## Animation: canonical clips, one model

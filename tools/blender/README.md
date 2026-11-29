@@ -194,6 +194,27 @@ python tools/blender/sheet.py --frames artifacts/parts/AS7-D/frames \
         --out artifacts/parts/AS7-D/sheet --name AS7-D --model-yaw 90 --mask-dilation 2
 ```
 
+## Prone still (`unit-prone.png`)
+
+An optional standalone token, drawn like `unit.png` while the mech is prone. It is a still, not an
+atlas row:
+
+```bash
+blender -b --factory-startup -noaudio --python-exit-code 1 \
+        -P tools/blender/render.py -- \
+        --model  <VARIANT>.glb \
+        --preset tools/blender/board-topdown.json \
+        --scale  <boardScale> --view prone --model-pitch 85 \
+        --fit --supersample 4 --clips "" --static-pose Idle \
+        --out    <out> --report <out>/report.json
+```
+
+`--model-pitch 85` tips the static model face-down about its side axis **before** normalisation
+re-grounds it; `prone` is the preset's 45°/180° view. `--clips ""` renders only the static frame, so
+`<out>/frames-static/001.png` is the 4× still — box-downsample it by `--supersample` to 1× and save it
+as `unit-prone.png`. The still uses the driver's normal fit, so the footprint origin stays at the canvas
+centre exactly like `unit.png`.
+
 ## Unit preview (unit cards and squad tiles)
 
 A second, non-board product: one front elevation per chassis at **128 × 128**, luminance-only, so the
