@@ -331,10 +331,19 @@ public static class MechAssembler
             }
             catch (AmbiguousAssetException ambiguous)
             {
-                unmapped.Add(
-                    $"{weapon.SlotId}: weapon data asset '{weapon.WeaponAsset}' is ambiguous " +
-                    $"({string.Join(", ", ambiguous.Candidates.Take(3))})");
-                continue;
+                // MW5 also ships audio event packages with the same short name as a weapon data asset
+                // ('Ppc' matches both Audio/Events/Weapons/Energy/PPC and Objects/Weapons/PPC/PPC). The
+                // loadout names the data asset, so prefer the Objects/Weapons package and fall back to
+                // the only non-audio candidate; anything else stays unmapped as a fact for triage.
+                var preferred = PreferWeaponAsset(ambiguous.Candidates);
+                weaponAsset = preferred is null ? null : archive.FindFile(preferred);
+                if (weaponAsset is null)
+                {
+                    unmapped.Add(
+                        $"{weapon.SlotId}: weapon data asset '{weapon.WeaponAsset}' is ambiguous " +
+                        $"({string.Join(", ", ambiguous.Candidates.Take(3))})");
+                    continue;
+                }
             }
 
             if (weaponAsset is null)
@@ -388,6 +397,32 @@ public static class MechAssembler
                 Transform = boneMatrix
             });
         }
+    }
+
+    /// <summary>
+    /// Picks the weapon data asset when the short name resolves to several packages.
+    /// </summary>
+    /// <remarks>
+    /// A loadout stores the weapon's <c>MWTraceWeaponDataAsset</c> by short name. MW5 ships unrelated
+    /// packages under the same name (audio events are the common collision: <c>Ppc</c> is both
+    /// <c>Audio/Events/Weapons/Energy/PPC</c> and <c>Objects/Weapons/PPC/PPC</c>), so an exact-name lookup
+    /// is ambiguous. Weapon data assets live under <c>Objects/Weapons/</c>; accept a single such candidate,
+    /// else a single non-audio candidate, and otherwise report the ambiguity instead of guessing.
+    /// </remarks>
+    internal static string? PreferWeaponAsset(IReadOnlyList<string> candidates)
+    {
+        var inWeaponsFolder = candidates
+            .Where(path => path.Contains("/Objects/Weapons/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (inWeaponsFolder.Count == 1)
+        {
+            return inWeaponsFolder[0];
+        }
+
+        var outsideAudio = candidates
+            .Where(path => !path.Contains("/Audio/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return outsideAudio.Count == 1 ? outsideAudio[0] : null;
     }
 
     private static string? ResolveVisual(

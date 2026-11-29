@@ -1,0 +1,2083 @@
+{
+  "schema": 1,
+  "source": {
+    "units": "data/units/mechs",
+    "discovery": "MW5Extractor discovery-report (MW5 Mercs + DLC, UE 4.26)"
+  },
+  "summary": {
+    "chassis": 53,
+    "variants": 137
+  },
+  "chassis": [
+    {
+      "chassis": "ARC",
+      "name": "Archer",
+      "mw5Folder": "Archer",
+      "variants": [
+        {
+          "variant": "ARC-2K",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/ARC-2K.mmux"
+        },
+        {
+          "variant": "ARC-2W",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/ARC-2W.mmux"
+        }
+      ],
+      "canonicalVariant": "ARC-2K"
+    },
+    {
+      "chassis": "AS7",
+      "name": "Atlas",
+      "mw5Folder": "Atlas",
+      "variants": [
+        {
+          "variant": "AS7-D",
+          "tonnage": 100,
+          "unitPackage": "data/units/mechs/AS7-D.mmux"
+        },
+        {
+          "variant": "AS7-RS",
+          "tonnage": 100,
+          "unitPackage": "data/units/mechs/AS7-RS.mmux"
+        }
+      ],
+      "canonicalVariant": "AS7-D"
+    },
+    {
+      "chassis": "ASN",
+      "name": "Assassin",
+      "mw5Folder": "Assassin",
+      "variants": [
+        {
+          "variant": "ASN-101",
+          "tonnage": 40,
+          "unitPackage": "data/units/mechs/ASN-101.mmux"
+        },
+        {
+          "variant": "ASN-21",
+          "tonnage": 40,
+          "unitPackage": "data/units/mechs/ASN-21.mmux"
+        }
+      ],
+      "canonicalVariant": "ASN-101"
+    },
+    {
+      "chassis": "AWS",
+      "name": "Awesome",
+      "mw5Folder": "Awesome",
+      "variants": [
+        {
+          "variant": "AWS-8Q",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/AWS-8Q.mmux"
+        },
+        {
+          "variant": "AWS-8R",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/AWS-8R.mmux"
+        },
+        {
+          "variant": "AWS-8T",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/AWS-8T.mmux"
+        },
+        {
+          "variant": "AWS-8V",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/AWS-8V.mmux"
+        }
+      ],
+      "canonicalVariant": "AWS-8Q"
+    },
+    {
+      "chassis": "BJ",
+      "name": "Blackjack",
+      "mw5Folder": "Blackjack",
+      "variants": [
+        {
+          "variant": "BJ-1",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/BJ-1.mmux"
+        },
+        {
+          "variant": "BJ-1DB",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/BJ-1DB.mmux"
+        },
+        {
+          "variant": "BJ-1DC",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/BJ-1DC.mmux"
+        },
+        {
+          "variant": "BJ-1X",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/BJ-1X.mmux"
+        }
+      ],
+      "canonicalVariant": "BJ-1"
+    },
+    {
+      "chassis": "BL",
+      "name": "Black Knight",
+      "mw5Folder": "Blackknight",
+      "variants": [
+        {
+          "variant": "BL-7-KNT",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/BL-7-KNT.mmux"
+        },
+        {
+          "variant": "BL-7-KNT-L",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/BL-7-KNT-L.mmux"
+        }
+      ],
+      "canonicalVariant": "BL-7-KNT"
+    },
+    {
+      "chassis": "BLR",
+      "name": "BattleMaster",
+      "mw5Folder": "Battlemaster",
+      "variants": [
+        {
+          "variant": "BLR-1D",
+          "tonnage": 85,
+          "unitPackage": "data/units/mechs/BLR-1D.mmux"
+        },
+        {
+          "variant": "BLR-1G",
+          "tonnage": 85,
+          "unitPackage": "data/units/mechs/BLR-1G.mmux"
+        },
+        {
+          "variant": "BLR-1S",
+          "tonnage": 85,
+          "unitPackage": "data/units/mechs/BLR-1S.mmux"
+        }
+      ],
+      "canonicalVariant": "BLR-1D"
+    },
+    {
+      "chassis": "BNC",
+      "name": "Banshee",
+      "mw5Folder": "Banshee",
+      "variants": [
+        {
+          "variant": "BNC-3E",
+          "tonnage": 95,
+          "unitPackage": "data/units/mechs/BNC-3E.mmux"
+        },
+        {
+          "variant": "BNC-3M",
+          "tonnage": 95,
+          "unitPackage": "data/units/mechs/BNC-3M.mmux"
+        },
+        {
+          "variant": "BNC-3S",
+          "tonnage": 95,
+          "unitPackage": "data/units/mechs/BNC-3S.mmux"
+        }
+      ],
+      "canonicalVariant": "BNC-3E"
+    },
+    {
+      "chassis": "CDA",
+      "name": "Cicada",
+      "mw5Folder": "Cicada",
+      "variants": [
+        {
+          "variant": "CDA-2A",
+          "tonnage": 40,
+          "unitPackage": "data/units/mechs/CDA-2A.mmux"
+        },
+        {
+          "variant": "CDA-2B",
+          "tonnage": 40,
+          "unitPackage": "data/units/mechs/CDA-2B.mmux"
+        },
+        {
+          "variant": "CDA-3C",
+          "tonnage": 40,
+          "unitPackage": "data/units/mechs/CDA-3C.mmux"
+        }
+      ],
+      "canonicalVariant": "CDA-2A"
+    },
+    {
+      "chassis": "CGR",
+      "name": "Charger",
+      "mw5Folder": "Charger",
+      "variants": [
+        {
+          "variant": "CGR-1A1",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/CGR-1A1.mmux"
+        },
+        {
+          "variant": "CGR-1A5",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/CGR-1A5.mmux"
+        }
+      ],
+      "canonicalVariant": "CGR-1A1"
+    },
+    {
+      "chassis": "CHP",
+      "name": "Champion",
+      "mw5Folder": "Champion",
+      "variants": [
+        {
+          "variant": "CHP-2N",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/CHP-2N.mmux"
+        }
+      ],
+      "canonicalVariant": "CHP-2N"
+    },
+    {
+      "chassis": "CN9",
+      "name": "Centurion",
+      "mw5Folder": "Centurion",
+      "variants": [
+        {
+          "variant": "CN9-A",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/CN9-A.mmux"
+        },
+        {
+          "variant": "CN9-AH",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/CN9-AH.mmux"
+        },
+        {
+          "variant": "CN9-AL",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/CN9-AL.mmux"
+        }
+      ],
+      "canonicalVariant": "CN9-A"
+    },
+    {
+      "chassis": "COM",
+      "name": "Commando",
+      "mw5Folder": "Commando",
+      "variants": [
+        {
+          "variant": "COM-1D",
+          "tonnage": 25,
+          "unitPackage": "data/units/mechs/COM-1D.mmux"
+        },
+        {
+          "variant": "COM-2D",
+          "tonnage": 25,
+          "unitPackage": "data/units/mechs/COM-2D.mmux"
+        },
+        {
+          "variant": "COM-3A",
+          "tonnage": 25,
+          "unitPackage": "data/units/mechs/COM-3A.mmux"
+        }
+      ],
+      "canonicalVariant": "COM-1D"
+    },
+    {
+      "chassis": "CP",
+      "name": "Cyclops",
+      "mw5Folder": "Cyclops",
+      "variants": [
+        {
+          "variant": "CP-10-Q",
+          "tonnage": 90,
+          "unitPackage": "data/units/mechs/CP-10-Q.mmux"
+        },
+        {
+          "variant": "CP-10-Z",
+          "tonnage": 90,
+          "unitPackage": "data/units/mechs/CP-10-Z.mmux"
+        }
+      ],
+      "canonicalVariant": "CP-10-Q"
+    },
+    {
+      "chassis": "CPLT",
+      "name": "Catapult",
+      "mw5Folder": "Catapult",
+      "variants": [
+        {
+          "variant": "CPLT-A1",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/CPLT-A1.mmux"
+        },
+        {
+          "variant": "CPLT-C1",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/CPLT-C1.mmux"
+        },
+        {
+          "variant": "CPLT-C4",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/CPLT-C4.mmux"
+        },
+        {
+          "variant": "CPLT-K2",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/CPLT-K2.mmux"
+        }
+      ],
+      "canonicalVariant": "CPLT-A1"
+    },
+    {
+      "chassis": "CRB",
+      "name": "Crab",
+      "mw5Folder": "Crab",
+      "variants": [
+        {
+          "variant": "CRB-20",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/CRB-20.mmux"
+        }
+      ],
+      "canonicalVariant": "CRB-20"
+    },
+    {
+      "chassis": "CRD",
+      "name": "Crusader",
+      "mw5Folder": "Crusader",
+      "variants": [
+        {
+          "variant": "CRD-3D",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/CRD-3D.mmux"
+        },
+        {
+          "variant": "CRD-3K",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/CRD-3K.mmux"
+        },
+        {
+          "variant": "CRD-3L",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/CRD-3L.mmux"
+        },
+        {
+          "variant": "CRD-3R",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/CRD-3R.mmux"
+        }
+      ],
+      "canonicalVariant": "CRD-3D"
+    },
+    {
+      "chassis": "CTF",
+      "name": "Cataphract",
+      "mw5Folder": "Cataphract",
+      "variants": [
+        {
+          "variant": "CTF-1X",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/CTF-1X.mmux"
+        },
+        {
+          "variant": "CTF-2X",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/CTF-2X.mmux"
+        }
+      ],
+      "canonicalVariant": "CTF-1X"
+    },
+    {
+      "chassis": "DRG",
+      "name": "Dragon",
+      "mw5Folder": "Dragon",
+      "variants": [
+        {
+          "variant": "DRG-1C",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/DRG-1C.mmux"
+        },
+        {
+          "variant": "DRG-1N",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/DRG-1N.mmux"
+        }
+      ],
+      "canonicalVariant": "DRG-1C"
+    },
+    {
+      "chassis": "DV",
+      "name": "Dervish",
+      "mw5Folder": "Dervish",
+      "variants": [
+        {
+          "variant": "DV-6M",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/DV-6M.mmux"
+        }
+      ],
+      "canonicalVariant": "DV-6M"
+    },
+    {
+      "chassis": "ENF",
+      "name": "Enforcer",
+      "mw5Folder": "Enforcer",
+      "variants": [
+        {
+          "variant": "ENF-4R",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/ENF-4R.mmux"
+        }
+      ],
+      "canonicalVariant": "ENF-4R"
+    },
+    {
+      "chassis": "FLE",
+      "name": "Flea",
+      "mw5Folder": "Flea",
+      "variants": [
+        {
+          "variant": "FLE-15",
+          "tonnage": 20,
+          "unitPackage": "data/units/mechs/FLE-15.mmux"
+        }
+      ],
+      "canonicalVariant": "FLE-15"
+    },
+    {
+      "chassis": "FS9",
+      "name": "Firestarter",
+      "mw5Folder": "Firestarter",
+      "variants": [
+        {
+          "variant": "FS9-A",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/FS9-A.mmux"
+        },
+        {
+          "variant": "FS9-H",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/FS9-H.mmux"
+        },
+        {
+          "variant": "FS9-K",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/FS9-K.mmux"
+        },
+        {
+          "variant": "FS9-M",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/FS9-M.mmux"
+        }
+      ],
+      "canonicalVariant": "FS9-A"
+    },
+    {
+      "chassis": "GHR",
+      "name": "Grasshopper",
+      "mw5Folder": "Grasshopper",
+      "variants": [
+        {
+          "variant": "GHR-5H",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/GHR-5H.mmux"
+        }
+      ],
+      "canonicalVariant": "GHR-5H"
+    },
+    {
+      "chassis": "GRF",
+      "name": "Griffin",
+      "mw5Folder": "Griffin",
+      "variants": [
+        {
+          "variant": "GRF-1E",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/GRF-1E.mmux"
+        },
+        {
+          "variant": "GRF-1N",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/GRF-1N.mmux"
+        },
+        {
+          "variant": "GRF-1S",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/GRF-1S.mmux"
+        }
+      ],
+      "canonicalVariant": "GRF-1E"
+    },
+    {
+      "chassis": "HBK",
+      "name": "Hunchback",
+      "mw5Folder": "Hunchback",
+      "variants": [
+        {
+          "variant": "HBK-4G",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/HBK-4G.mmux"
+        },
+        {
+          "variant": "HBK-4H",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/HBK-4H.mmux"
+        },
+        {
+          "variant": "HBK-4J",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/HBK-4J.mmux"
+        },
+        {
+          "variant": "HBK-4P",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/HBK-4P.mmux"
+        },
+        {
+          "variant": "HBK-4SP",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/HBK-4SP.mmux"
+        }
+      ],
+      "canonicalVariant": "HBK-4G"
+    },
+    {
+      "chassis": "HGN",
+      "name": "Highlander",
+      "mw5Folder": "Highlander",
+      "variants": [
+        {
+          "variant": "HGN-733",
+          "tonnage": 90,
+          "unitPackage": "data/units/mechs/HGN-733.mmux"
+        },
+        {
+          "variant": "HGN-733C",
+          "tonnage": 90,
+          "unitPackage": "data/units/mechs/HGN-733C.mmux"
+        },
+        {
+          "variant": "HGN-733P",
+          "tonnage": 90,
+          "unitPackage": "data/units/mechs/HGN-733P.mmux"
+        }
+      ],
+      "canonicalVariant": "HGN-733"
+    },
+    {
+      "chassis": "JM6",
+      "name": "JagerMech",
+      "mw5Folder": "Jagermech",
+      "variants": [
+        {
+          "variant": "JM6-A",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/JM6-A.mmux"
+        },
+        {
+          "variant": "JM6-S",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/JM6-S.mmux"
+        }
+      ],
+      "canonicalVariant": "JM6-A"
+    },
+    {
+      "chassis": "JR7",
+      "name": "Jenner",
+      "mw5Folder": "Jenner",
+      "variants": [
+        {
+          "variant": "JR7-D",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/JR7-D.mmux"
+        },
+        {
+          "variant": "JR7-F",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/JR7-F.mmux"
+        }
+      ],
+      "canonicalVariant": "JR7-D"
+    },
+    {
+      "chassis": "JVN",
+      "name": "Javelin",
+      "mw5Folder": "Javelin",
+      "variants": [
+        {
+          "variant": "JVN-10F",
+          "tonnage": 30,
+          "unitPackage": "data/units/mechs/JVN-10F.mmux"
+        },
+        {
+          "variant": "JVN-10N",
+          "tonnage": 30,
+          "unitPackage": "data/units/mechs/JVN-10N.mmux"
+        }
+      ],
+      "canonicalVariant": "JVN-10F"
+    },
+    {
+      "chassis": "KTO",
+      "name": "Kintaro",
+      "mw5Folder": "Kintaro",
+      "variants": [
+        {
+          "variant": "KTO-18",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/KTO-18.mmux"
+        }
+      ],
+      "canonicalVariant": "KTO-18"
+    },
+    {
+      "chassis": "LCT",
+      "name": "Locust",
+      "mw5Folder": "Locust",
+      "variants": [
+        {
+          "variant": "LCT-1E",
+          "tonnage": 20,
+          "unitPackage": "data/units/mechs/LCT-1E.mmux"
+        },
+        {
+          "variant": "LCT-1M",
+          "tonnage": 20,
+          "unitPackage": "data/units/mechs/LCT-1M.mmux"
+        },
+        {
+          "variant": "LCT-1S",
+          "tonnage": 20,
+          "unitPackage": "data/units/mechs/LCT-1S.mmux"
+        },
+        {
+          "variant": "LCT-1V",
+          "tonnage": 20,
+          "unitPackage": "data/units/mechs/LCT-1V.mmux"
+        },
+        {
+          "variant": "LCT-3V",
+          "tonnage": 20,
+          "unitPackage": "data/units/mechs/LCT-3V.mmux"
+        }
+      ],
+      "canonicalVariant": "LCT-1E"
+    },
+    {
+      "chassis": "LGB",
+      "name": "Longbow",
+      "mw5Folder": "Longbow",
+      "variants": [
+        {
+          "variant": "LGB-0W",
+          "tonnage": 85,
+          "unitPackage": "data/units/mechs/LGB-0W.mmux"
+        }
+      ],
+      "canonicalVariant": "LGB-0W"
+    },
+    {
+      "chassis": "MAD",
+      "name": "Marauder",
+      "mw5Folder": "Marauder",
+      "variants": [
+        {
+          "variant": "MAD-3D",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/MAD-3D.mmux"
+        },
+        {
+          "variant": "MAD-3L",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/MAD-3L.mmux"
+        },
+        {
+          "variant": "MAD-3M",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/MAD-3M.mmux"
+        },
+        {
+          "variant": "MAD-3R",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/MAD-3R.mmux"
+        }
+      ],
+      "canonicalVariant": "MAD-3D"
+    },
+    {
+      "chassis": "ON1",
+      "name": "Orion",
+      "mw5Folder": "Orion",
+      "variants": [
+        {
+          "variant": "ON1-K",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/ON1-K.mmux"
+        },
+        {
+          "variant": "ON1-V",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/ON1-V.mmux"
+        },
+        {
+          "variant": "ON1-VA",
+          "tonnage": 75,
+          "unitPackage": "data/units/mechs/ON1-VA.mmux"
+        }
+      ],
+      "canonicalVariant": "ON1-K"
+    },
+    {
+      "chassis": "PNT",
+      "name": "Panther",
+      "mw5Folder": "Panther",
+      "variants": [
+        {
+          "variant": "PNT-8Z",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/PNT-8Z.mmux"
+        },
+        {
+          "variant": "PNT-9R",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/PNT-9R.mmux"
+        }
+      ],
+      "canonicalVariant": "PNT-8Z"
+    },
+    {
+      "chassis": "PXH",
+      "name": "Phoenix Hawk",
+      "mw5Folder": "Phoenixhawk",
+      "variants": [
+        {
+          "variant": "PXH-1",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/PXH-1.mmux"
+        },
+        {
+          "variant": "PXH-1K",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/PXH-1K.mmux"
+        }
+      ],
+      "canonicalVariant": "PXH-1"
+    },
+    {
+      "chassis": "QKD",
+      "name": "Quickdraw",
+      "mw5Folder": "Quickdraw",
+      "variants": [
+        {
+          "variant": "QKD-4G",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/QKD-4G.mmux"
+        },
+        {
+          "variant": "QKD-4H",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/QKD-4H.mmux"
+        },
+        {
+          "variant": "QKD-5A",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/QKD-5A.mmux"
+        }
+      ],
+      "canonicalVariant": "QKD-4G"
+    },
+    {
+      "chassis": "RFL",
+      "name": "Rifleman",
+      "mw5Folder": "Rifleman",
+      "variants": [
+        {
+          "variant": "RFL-3C",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/RFL-3C.mmux"
+        },
+        {
+          "variant": "RFL-3N",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/RFL-3N.mmux"
+        },
+        {
+          "variant": "RFL-4D",
+          "tonnage": 60,
+          "unitPackage": "data/units/mechs/RFL-4D.mmux"
+        }
+      ],
+      "canonicalVariant": "RFL-3C"
+    },
+    {
+      "chassis": "RVN",
+      "name": "Raven",
+      "mw5Folder": "Raven",
+      "variants": [
+        {
+          "variant": "RVN-2X",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/RVN-2X.mmux"
+        },
+        {
+          "variant": "RVN-4X",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/RVN-4X.mmux"
+        }
+      ],
+      "canonicalVariant": "RVN-2X"
+    },
+    {
+      "chassis": "SDR",
+      "name": "Spider",
+      "mw5Folder": "Spider",
+      "variants": [
+        {
+          "variant": "SDR-5D",
+          "tonnage": 30,
+          "unitPackage": "data/units/mechs/SDR-5D.mmux"
+        },
+        {
+          "variant": "SDR-5K",
+          "tonnage": 30,
+          "unitPackage": "data/units/mechs/SDR-5K.mmux"
+        },
+        {
+          "variant": "SDR-5V",
+          "tonnage": 30,
+          "unitPackage": "data/units/mechs/SDR-5V.mmux"
+        }
+      ],
+      "canonicalVariant": "SDR-5D"
+    },
+    {
+      "chassis": "SHD",
+      "name": "Shadow Hawk",
+      "mw5Folder": "Shadowhawk",
+      "variants": [
+        {
+          "variant": "SHD-2D",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/SHD-2D.mmux"
+        },
+        {
+          "variant": "SHD-2H",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/SHD-2H.mmux"
+        },
+        {
+          "variant": "SHD-2K",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/SHD-2K.mmux"
+        }
+      ],
+      "canonicalVariant": "SHD-2D"
+    },
+    {
+      "chassis": "STK",
+      "name": "Stalker",
+      "mw5Folder": "Stalker",
+      "variants": [
+        {
+          "variant": "STK-3F",
+          "tonnage": 85,
+          "unitPackage": "data/units/mechs/STK-3F.mmux"
+        },
+        {
+          "variant": "STK-3H",
+          "tonnage": 85,
+          "unitPackage": "data/units/mechs/STK-3H.mmux"
+        },
+        {
+          "variant": "STK-4N",
+          "tonnage": 85,
+          "unitPackage": "data/units/mechs/STK-4N.mmux"
+        }
+      ],
+      "canonicalVariant": "STK-3F"
+    },
+    {
+      "chassis": "TBT",
+      "name": "Trebuchet",
+      "mw5Folder": "Trebuchet",
+      "variants": [
+        {
+          "variant": "TBT-5J",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/TBT-5J.mmux"
+        },
+        {
+          "variant": "TBT-5N",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/TBT-5N.mmux"
+        },
+        {
+          "variant": "TBT-7K",
+          "tonnage": 50,
+          "unitPackage": "data/units/mechs/TBT-7K.mmux"
+        }
+      ],
+      "canonicalVariant": "TBT-5J"
+    },
+    {
+      "chassis": "TDR",
+      "name": "Thunderbolt",
+      "mw5Folder": "Thunderbolt",
+      "variants": [
+        {
+          "variant": "TDR-5S",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/TDR-5S.mmux"
+        },
+        {
+          "variant": "TDR-5SE",
+          "tonnage": 65,
+          "unitPackage": "data/units/mechs/TDR-5SE.mmux"
+        }
+      ],
+      "canonicalVariant": "TDR-5S"
+    },
+    {
+      "chassis": "UM",
+      "name": "UrbanMech",
+      "mw5Folder": "Urbanmech",
+      "variants": [
+        {
+          "variant": "UM-R60",
+          "tonnage": 30,
+          "unitPackage": "data/units/mechs/UM-R60.mmux"
+        },
+        {
+          "variant": "UM-R60L",
+          "tonnage": 30,
+          "unitPackage": "data/units/mechs/UM-R60L.mmux"
+        }
+      ],
+      "canonicalVariant": "UM-R60"
+    },
+    {
+      "chassis": "VL",
+      "name": "Vulcan",
+      "mw5Folder": "Vulcan",
+      "variants": [
+        {
+          "variant": "VL-2T",
+          "tonnage": 40,
+          "unitPackage": "data/units/mechs/VL-2T.mmux"
+        },
+        {
+          "variant": "VL-5T",
+          "tonnage": 40,
+          "unitPackage": "data/units/mechs/VL-5T.mmux"
+        }
+      ],
+      "canonicalVariant": "VL-2T"
+    },
+    {
+      "chassis": "VND",
+      "name": "Vindicator",
+      "mw5Folder": "Vindicator",
+      "variants": [
+        {
+          "variant": "VND-1AA",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/VND-1AA.mmux"
+        },
+        {
+          "variant": "VND-1R",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/VND-1R.mmux"
+        },
+        {
+          "variant": "VND-1SIC",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/VND-1SIC.mmux"
+        },
+        {
+          "variant": "VND-1X",
+          "tonnage": 45,
+          "unitPackage": "data/units/mechs/VND-1X.mmux"
+        }
+      ],
+      "canonicalVariant": "VND-1AA"
+    },
+    {
+      "chassis": "VTR",
+      "name": "Victor",
+      "mw5Folder": "Victor",
+      "variants": [
+        {
+          "variant": "VTR-9A1",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/VTR-9A1.mmux"
+        },
+        {
+          "variant": "VTR-9B",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/VTR-9B.mmux"
+        },
+        {
+          "variant": "VTR-9S",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/VTR-9S.mmux"
+        }
+      ],
+      "canonicalVariant": "VTR-9A1"
+    },
+    {
+      "chassis": "WHM",
+      "name": "Warhammer",
+      "mw5Folder": "Warhammer",
+      "variants": [
+        {
+          "variant": "WHM-6D",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/WHM-6D.mmux"
+        },
+        {
+          "variant": "WHM-6K",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/WHM-6K.mmux"
+        },
+        {
+          "variant": "WHM-6L",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/WHM-6L.mmux"
+        },
+        {
+          "variant": "WHM-6R",
+          "tonnage": 70,
+          "unitPackage": "data/units/mechs/WHM-6R.mmux"
+        }
+      ],
+      "canonicalVariant": "WHM-6D"
+    },
+    {
+      "chassis": "WLF",
+      "name": "Wolfhound",
+      "mw5Folder": "Wolfhound",
+      "variants": [
+        {
+          "variant": "WLF-1",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/WLF-1.mmux"
+        },
+        {
+          "variant": "WLF-1A",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/WLF-1A.mmux"
+        },
+        {
+          "variant": "WLF-1B",
+          "tonnage": 35,
+          "unitPackage": "data/units/mechs/WLF-1B.mmux"
+        }
+      ],
+      "canonicalVariant": "WLF-1"
+    },
+    {
+      "chassis": "WVR",
+      "name": "Wolverine",
+      "mw5Folder": "Wolverine",
+      "variants": [
+        {
+          "variant": "WVR-6K",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/WVR-6K.mmux"
+        },
+        {
+          "variant": "WVR-6M",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/WVR-6M.mmux"
+        },
+        {
+          "variant": "WVR-6R",
+          "tonnage": 55,
+          "unitPackage": "data/units/mechs/WVR-6R.mmux"
+        }
+      ],
+      "canonicalVariant": "WVR-6K"
+    },
+    {
+      "chassis": "ZEU",
+      "name": "Zeus",
+      "mw5Folder": "Zeus",
+      "variants": [
+        {
+          "variant": "ZEU-6S",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/ZEU-6S.mmux"
+        },
+        {
+          "variant": "ZEU-6T",
+          "tonnage": 80,
+          "unitPackage": "data/units/mechs/ZEU-6T.mmux"
+        }
+      ],
+      "canonicalVariant": "ZEU-6S"
+    }
+  ],
+  "variants": {
+    "ARC-2K": {
+      "variant": "ARC-2K",
+      "chassis": "ARC",
+      "mw5Folder": "Archer",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/ARC-2K.mmux"
+    },
+    "ARC-2W": {
+      "variant": "ARC-2W",
+      "chassis": "ARC",
+      "mw5Folder": "Archer",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/ARC-2W.mmux"
+    },
+    "AS7-D": {
+      "variant": "AS7-D",
+      "chassis": "AS7",
+      "mw5Folder": "Atlas",
+      "tonnage": 100,
+      "unitPackage": "data/units/mechs/AS7-D.mmux"
+    },
+    "AS7-RS": {
+      "variant": "AS7-RS",
+      "chassis": "AS7",
+      "mw5Folder": "Atlas",
+      "tonnage": 100,
+      "unitPackage": "data/units/mechs/AS7-RS.mmux"
+    },
+    "ASN-101": {
+      "variant": "ASN-101",
+      "chassis": "ASN",
+      "mw5Folder": "Assassin",
+      "tonnage": 40,
+      "unitPackage": "data/units/mechs/ASN-101.mmux"
+    },
+    "ASN-21": {
+      "variant": "ASN-21",
+      "chassis": "ASN",
+      "mw5Folder": "Assassin",
+      "tonnage": 40,
+      "unitPackage": "data/units/mechs/ASN-21.mmux"
+    },
+    "AWS-8Q": {
+      "variant": "AWS-8Q",
+      "chassis": "AWS",
+      "mw5Folder": "Awesome",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/AWS-8Q.mmux"
+    },
+    "AWS-8R": {
+      "variant": "AWS-8R",
+      "chassis": "AWS",
+      "mw5Folder": "Awesome",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/AWS-8R.mmux"
+    },
+    "AWS-8T": {
+      "variant": "AWS-8T",
+      "chassis": "AWS",
+      "mw5Folder": "Awesome",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/AWS-8T.mmux"
+    },
+    "AWS-8V": {
+      "variant": "AWS-8V",
+      "chassis": "AWS",
+      "mw5Folder": "Awesome",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/AWS-8V.mmux"
+    },
+    "BJ-1": {
+      "variant": "BJ-1",
+      "chassis": "BJ",
+      "mw5Folder": "Blackjack",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/BJ-1.mmux"
+    },
+    "BJ-1DB": {
+      "variant": "BJ-1DB",
+      "chassis": "BJ",
+      "mw5Folder": "Blackjack",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/BJ-1DB.mmux"
+    },
+    "BJ-1DC": {
+      "variant": "BJ-1DC",
+      "chassis": "BJ",
+      "mw5Folder": "Blackjack",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/BJ-1DC.mmux"
+    },
+    "BJ-1X": {
+      "variant": "BJ-1X",
+      "chassis": "BJ",
+      "mw5Folder": "Blackjack",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/BJ-1X.mmux"
+    },
+    "BL-7-KNT": {
+      "variant": "BL-7-KNT",
+      "chassis": "BL",
+      "mw5Folder": "Blackknight",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/BL-7-KNT.mmux"
+    },
+    "BL-7-KNT-L": {
+      "variant": "BL-7-KNT-L",
+      "chassis": "BL",
+      "mw5Folder": "Blackknight",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/BL-7-KNT-L.mmux"
+    },
+    "BLR-1D": {
+      "variant": "BLR-1D",
+      "chassis": "BLR",
+      "mw5Folder": "Battlemaster",
+      "tonnage": 85,
+      "unitPackage": "data/units/mechs/BLR-1D.mmux"
+    },
+    "BLR-1G": {
+      "variant": "BLR-1G",
+      "chassis": "BLR",
+      "mw5Folder": "Battlemaster",
+      "tonnage": 85,
+      "unitPackage": "data/units/mechs/BLR-1G.mmux"
+    },
+    "BLR-1S": {
+      "variant": "BLR-1S",
+      "chassis": "BLR",
+      "mw5Folder": "Battlemaster",
+      "tonnage": 85,
+      "unitPackage": "data/units/mechs/BLR-1S.mmux"
+    },
+    "BNC-3E": {
+      "variant": "BNC-3E",
+      "chassis": "BNC",
+      "mw5Folder": "Banshee",
+      "tonnage": 95,
+      "unitPackage": "data/units/mechs/BNC-3E.mmux"
+    },
+    "BNC-3M": {
+      "variant": "BNC-3M",
+      "chassis": "BNC",
+      "mw5Folder": "Banshee",
+      "tonnage": 95,
+      "unitPackage": "data/units/mechs/BNC-3M.mmux"
+    },
+    "BNC-3S": {
+      "variant": "BNC-3S",
+      "chassis": "BNC",
+      "mw5Folder": "Banshee",
+      "tonnage": 95,
+      "unitPackage": "data/units/mechs/BNC-3S.mmux"
+    },
+    "CDA-2A": {
+      "variant": "CDA-2A",
+      "chassis": "CDA",
+      "mw5Folder": "Cicada",
+      "tonnage": 40,
+      "unitPackage": "data/units/mechs/CDA-2A.mmux"
+    },
+    "CDA-2B": {
+      "variant": "CDA-2B",
+      "chassis": "CDA",
+      "mw5Folder": "Cicada",
+      "tonnage": 40,
+      "unitPackage": "data/units/mechs/CDA-2B.mmux"
+    },
+    "CDA-3C": {
+      "variant": "CDA-3C",
+      "chassis": "CDA",
+      "mw5Folder": "Cicada",
+      "tonnage": 40,
+      "unitPackage": "data/units/mechs/CDA-3C.mmux"
+    },
+    "CGR-1A1": {
+      "variant": "CGR-1A1",
+      "chassis": "CGR",
+      "mw5Folder": "Charger",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/CGR-1A1.mmux"
+    },
+    "CGR-1A5": {
+      "variant": "CGR-1A5",
+      "chassis": "CGR",
+      "mw5Folder": "Charger",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/CGR-1A5.mmux"
+    },
+    "CHP-2N": {
+      "variant": "CHP-2N",
+      "chassis": "CHP",
+      "mw5Folder": "Champion",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/CHP-2N.mmux"
+    },
+    "CN9-A": {
+      "variant": "CN9-A",
+      "chassis": "CN9",
+      "mw5Folder": "Centurion",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/CN9-A.mmux"
+    },
+    "CN9-AH": {
+      "variant": "CN9-AH",
+      "chassis": "CN9",
+      "mw5Folder": "Centurion",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/CN9-AH.mmux"
+    },
+    "CN9-AL": {
+      "variant": "CN9-AL",
+      "chassis": "CN9",
+      "mw5Folder": "Centurion",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/CN9-AL.mmux"
+    },
+    "COM-1D": {
+      "variant": "COM-1D",
+      "chassis": "COM",
+      "mw5Folder": "Commando",
+      "tonnage": 25,
+      "unitPackage": "data/units/mechs/COM-1D.mmux"
+    },
+    "COM-2D": {
+      "variant": "COM-2D",
+      "chassis": "COM",
+      "mw5Folder": "Commando",
+      "tonnage": 25,
+      "unitPackage": "data/units/mechs/COM-2D.mmux"
+    },
+    "COM-3A": {
+      "variant": "COM-3A",
+      "chassis": "COM",
+      "mw5Folder": "Commando",
+      "tonnage": 25,
+      "unitPackage": "data/units/mechs/COM-3A.mmux"
+    },
+    "CP-10-Q": {
+      "variant": "CP-10-Q",
+      "chassis": "CP",
+      "mw5Folder": "Cyclops",
+      "tonnage": 90,
+      "unitPackage": "data/units/mechs/CP-10-Q.mmux"
+    },
+    "CP-10-Z": {
+      "variant": "CP-10-Z",
+      "chassis": "CP",
+      "mw5Folder": "Cyclops",
+      "tonnage": 90,
+      "unitPackage": "data/units/mechs/CP-10-Z.mmux"
+    },
+    "CPLT-A1": {
+      "variant": "CPLT-A1",
+      "chassis": "CPLT",
+      "mw5Folder": "Catapult",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/CPLT-A1.mmux"
+    },
+    "CPLT-C1": {
+      "variant": "CPLT-C1",
+      "chassis": "CPLT",
+      "mw5Folder": "Catapult",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/CPLT-C1.mmux"
+    },
+    "CPLT-C4": {
+      "variant": "CPLT-C4",
+      "chassis": "CPLT",
+      "mw5Folder": "Catapult",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/CPLT-C4.mmux"
+    },
+    "CPLT-K2": {
+      "variant": "CPLT-K2",
+      "chassis": "CPLT",
+      "mw5Folder": "Catapult",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/CPLT-K2.mmux"
+    },
+    "CRB-20": {
+      "variant": "CRB-20",
+      "chassis": "CRB",
+      "mw5Folder": "Crab",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/CRB-20.mmux"
+    },
+    "CRD-3D": {
+      "variant": "CRD-3D",
+      "chassis": "CRD",
+      "mw5Folder": "Crusader",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/CRD-3D.mmux"
+    },
+    "CRD-3K": {
+      "variant": "CRD-3K",
+      "chassis": "CRD",
+      "mw5Folder": "Crusader",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/CRD-3K.mmux"
+    },
+    "CRD-3L": {
+      "variant": "CRD-3L",
+      "chassis": "CRD",
+      "mw5Folder": "Crusader",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/CRD-3L.mmux"
+    },
+    "CRD-3R": {
+      "variant": "CRD-3R",
+      "chassis": "CRD",
+      "mw5Folder": "Crusader",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/CRD-3R.mmux"
+    },
+    "CTF-1X": {
+      "variant": "CTF-1X",
+      "chassis": "CTF",
+      "mw5Folder": "Cataphract",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/CTF-1X.mmux"
+    },
+    "CTF-2X": {
+      "variant": "CTF-2X",
+      "chassis": "CTF",
+      "mw5Folder": "Cataphract",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/CTF-2X.mmux"
+    },
+    "DRG-1C": {
+      "variant": "DRG-1C",
+      "chassis": "DRG",
+      "mw5Folder": "Dragon",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/DRG-1C.mmux"
+    },
+    "DRG-1N": {
+      "variant": "DRG-1N",
+      "chassis": "DRG",
+      "mw5Folder": "Dragon",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/DRG-1N.mmux"
+    },
+    "DV-6M": {
+      "variant": "DV-6M",
+      "chassis": "DV",
+      "mw5Folder": "Dervish",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/DV-6M.mmux"
+    },
+    "ENF-4R": {
+      "variant": "ENF-4R",
+      "chassis": "ENF",
+      "mw5Folder": "Enforcer",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/ENF-4R.mmux"
+    },
+    "FLE-15": {
+      "variant": "FLE-15",
+      "chassis": "FLE",
+      "mw5Folder": "Flea",
+      "tonnage": 20,
+      "unitPackage": "data/units/mechs/FLE-15.mmux"
+    },
+    "FS9-A": {
+      "variant": "FS9-A",
+      "chassis": "FS9",
+      "mw5Folder": "Firestarter",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/FS9-A.mmux"
+    },
+    "FS9-H": {
+      "variant": "FS9-H",
+      "chassis": "FS9",
+      "mw5Folder": "Firestarter",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/FS9-H.mmux"
+    },
+    "FS9-K": {
+      "variant": "FS9-K",
+      "chassis": "FS9",
+      "mw5Folder": "Firestarter",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/FS9-K.mmux"
+    },
+    "FS9-M": {
+      "variant": "FS9-M",
+      "chassis": "FS9",
+      "mw5Folder": "Firestarter",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/FS9-M.mmux"
+    },
+    "GHR-5H": {
+      "variant": "GHR-5H",
+      "chassis": "GHR",
+      "mw5Folder": "Grasshopper",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/GHR-5H.mmux"
+    },
+    "GRF-1E": {
+      "variant": "GRF-1E",
+      "chassis": "GRF",
+      "mw5Folder": "Griffin",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/GRF-1E.mmux"
+    },
+    "GRF-1N": {
+      "variant": "GRF-1N",
+      "chassis": "GRF",
+      "mw5Folder": "Griffin",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/GRF-1N.mmux"
+    },
+    "GRF-1S": {
+      "variant": "GRF-1S",
+      "chassis": "GRF",
+      "mw5Folder": "Griffin",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/GRF-1S.mmux"
+    },
+    "HBK-4G": {
+      "variant": "HBK-4G",
+      "chassis": "HBK",
+      "mw5Folder": "Hunchback",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/HBK-4G.mmux"
+    },
+    "HBK-4H": {
+      "variant": "HBK-4H",
+      "chassis": "HBK",
+      "mw5Folder": "Hunchback",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/HBK-4H.mmux"
+    },
+    "HBK-4J": {
+      "variant": "HBK-4J",
+      "chassis": "HBK",
+      "mw5Folder": "Hunchback",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/HBK-4J.mmux"
+    },
+    "HBK-4P": {
+      "variant": "HBK-4P",
+      "chassis": "HBK",
+      "mw5Folder": "Hunchback",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/HBK-4P.mmux"
+    },
+    "HBK-4SP": {
+      "variant": "HBK-4SP",
+      "chassis": "HBK",
+      "mw5Folder": "Hunchback",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/HBK-4SP.mmux"
+    },
+    "HGN-733": {
+      "variant": "HGN-733",
+      "chassis": "HGN",
+      "mw5Folder": "Highlander",
+      "tonnage": 90,
+      "unitPackage": "data/units/mechs/HGN-733.mmux"
+    },
+    "HGN-733C": {
+      "variant": "HGN-733C",
+      "chassis": "HGN",
+      "mw5Folder": "Highlander",
+      "tonnage": 90,
+      "unitPackage": "data/units/mechs/HGN-733C.mmux"
+    },
+    "HGN-733P": {
+      "variant": "HGN-733P",
+      "chassis": "HGN",
+      "mw5Folder": "Highlander",
+      "tonnage": 90,
+      "unitPackage": "data/units/mechs/HGN-733P.mmux"
+    },
+    "JM6-A": {
+      "variant": "JM6-A",
+      "chassis": "JM6",
+      "mw5Folder": "Jagermech",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/JM6-A.mmux"
+    },
+    "JM6-S": {
+      "variant": "JM6-S",
+      "chassis": "JM6",
+      "mw5Folder": "Jagermech",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/JM6-S.mmux"
+    },
+    "JR7-D": {
+      "variant": "JR7-D",
+      "chassis": "JR7",
+      "mw5Folder": "Jenner",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/JR7-D.mmux"
+    },
+    "JR7-F": {
+      "variant": "JR7-F",
+      "chassis": "JR7",
+      "mw5Folder": "Jenner",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/JR7-F.mmux"
+    },
+    "JVN-10F": {
+      "variant": "JVN-10F",
+      "chassis": "JVN",
+      "mw5Folder": "Javelin",
+      "tonnage": 30,
+      "unitPackage": "data/units/mechs/JVN-10F.mmux"
+    },
+    "JVN-10N": {
+      "variant": "JVN-10N",
+      "chassis": "JVN",
+      "mw5Folder": "Javelin",
+      "tonnage": 30,
+      "unitPackage": "data/units/mechs/JVN-10N.mmux"
+    },
+    "KTO-18": {
+      "variant": "KTO-18",
+      "chassis": "KTO",
+      "mw5Folder": "Kintaro",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/KTO-18.mmux"
+    },
+    "LCT-1E": {
+      "variant": "LCT-1E",
+      "chassis": "LCT",
+      "mw5Folder": "Locust",
+      "tonnage": 20,
+      "unitPackage": "data/units/mechs/LCT-1E.mmux"
+    },
+    "LCT-1M": {
+      "variant": "LCT-1M",
+      "chassis": "LCT",
+      "mw5Folder": "Locust",
+      "tonnage": 20,
+      "unitPackage": "data/units/mechs/LCT-1M.mmux"
+    },
+    "LCT-1S": {
+      "variant": "LCT-1S",
+      "chassis": "LCT",
+      "mw5Folder": "Locust",
+      "tonnage": 20,
+      "unitPackage": "data/units/mechs/LCT-1S.mmux"
+    },
+    "LCT-1V": {
+      "variant": "LCT-1V",
+      "chassis": "LCT",
+      "mw5Folder": "Locust",
+      "tonnage": 20,
+      "unitPackage": "data/units/mechs/LCT-1V.mmux"
+    },
+    "LCT-3V": {
+      "variant": "LCT-3V",
+      "chassis": "LCT",
+      "mw5Folder": "Locust",
+      "tonnage": 20,
+      "unitPackage": "data/units/mechs/LCT-3V.mmux"
+    },
+    "LGB-0W": {
+      "variant": "LGB-0W",
+      "chassis": "LGB",
+      "mw5Folder": "Longbow",
+      "tonnage": 85,
+      "unitPackage": "data/units/mechs/LGB-0W.mmux"
+    },
+    "MAD-3D": {
+      "variant": "MAD-3D",
+      "chassis": "MAD",
+      "mw5Folder": "Marauder",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/MAD-3D.mmux"
+    },
+    "MAD-3L": {
+      "variant": "MAD-3L",
+      "chassis": "MAD",
+      "mw5Folder": "Marauder",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/MAD-3L.mmux"
+    },
+    "MAD-3M": {
+      "variant": "MAD-3M",
+      "chassis": "MAD",
+      "mw5Folder": "Marauder",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/MAD-3M.mmux"
+    },
+    "MAD-3R": {
+      "variant": "MAD-3R",
+      "chassis": "MAD",
+      "mw5Folder": "Marauder",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/MAD-3R.mmux"
+    },
+    "ON1-K": {
+      "variant": "ON1-K",
+      "chassis": "ON1",
+      "mw5Folder": "Orion",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/ON1-K.mmux"
+    },
+    "ON1-V": {
+      "variant": "ON1-V",
+      "chassis": "ON1",
+      "mw5Folder": "Orion",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/ON1-V.mmux"
+    },
+    "ON1-VA": {
+      "variant": "ON1-VA",
+      "chassis": "ON1",
+      "mw5Folder": "Orion",
+      "tonnage": 75,
+      "unitPackage": "data/units/mechs/ON1-VA.mmux"
+    },
+    "PNT-8Z": {
+      "variant": "PNT-8Z",
+      "chassis": "PNT",
+      "mw5Folder": "Panther",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/PNT-8Z.mmux"
+    },
+    "PNT-9R": {
+      "variant": "PNT-9R",
+      "chassis": "PNT",
+      "mw5Folder": "Panther",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/PNT-9R.mmux"
+    },
+    "PXH-1": {
+      "variant": "PXH-1",
+      "chassis": "PXH",
+      "mw5Folder": "Phoenixhawk",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/PXH-1.mmux"
+    },
+    "PXH-1K": {
+      "variant": "PXH-1K",
+      "chassis": "PXH",
+      "mw5Folder": "Phoenixhawk",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/PXH-1K.mmux"
+    },
+    "QKD-4G": {
+      "variant": "QKD-4G",
+      "chassis": "QKD",
+      "mw5Folder": "Quickdraw",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/QKD-4G.mmux"
+    },
+    "QKD-4H": {
+      "variant": "QKD-4H",
+      "chassis": "QKD",
+      "mw5Folder": "Quickdraw",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/QKD-4H.mmux"
+    },
+    "QKD-5A": {
+      "variant": "QKD-5A",
+      "chassis": "QKD",
+      "mw5Folder": "Quickdraw",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/QKD-5A.mmux"
+    },
+    "RFL-3C": {
+      "variant": "RFL-3C",
+      "chassis": "RFL",
+      "mw5Folder": "Rifleman",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/RFL-3C.mmux"
+    },
+    "RFL-3N": {
+      "variant": "RFL-3N",
+      "chassis": "RFL",
+      "mw5Folder": "Rifleman",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/RFL-3N.mmux"
+    },
+    "RFL-4D": {
+      "variant": "RFL-4D",
+      "chassis": "RFL",
+      "mw5Folder": "Rifleman",
+      "tonnage": 60,
+      "unitPackage": "data/units/mechs/RFL-4D.mmux"
+    },
+    "RVN-2X": {
+      "variant": "RVN-2X",
+      "chassis": "RVN",
+      "mw5Folder": "Raven",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/RVN-2X.mmux"
+    },
+    "RVN-4X": {
+      "variant": "RVN-4X",
+      "chassis": "RVN",
+      "mw5Folder": "Raven",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/RVN-4X.mmux"
+    },
+    "SDR-5D": {
+      "variant": "SDR-5D",
+      "chassis": "SDR",
+      "mw5Folder": "Spider",
+      "tonnage": 30,
+      "unitPackage": "data/units/mechs/SDR-5D.mmux"
+    },
+    "SDR-5K": {
+      "variant": "SDR-5K",
+      "chassis": "SDR",
+      "mw5Folder": "Spider",
+      "tonnage": 30,
+      "unitPackage": "data/units/mechs/SDR-5K.mmux"
+    },
+    "SDR-5V": {
+      "variant": "SDR-5V",
+      "chassis": "SDR",
+      "mw5Folder": "Spider",
+      "tonnage": 30,
+      "unitPackage": "data/units/mechs/SDR-5V.mmux"
+    },
+    "SHD-2D": {
+      "variant": "SHD-2D",
+      "chassis": "SHD",
+      "mw5Folder": "Shadowhawk",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/SHD-2D.mmux"
+    },
+    "SHD-2H": {
+      "variant": "SHD-2H",
+      "chassis": "SHD",
+      "mw5Folder": "Shadowhawk",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/SHD-2H.mmux"
+    },
+    "SHD-2K": {
+      "variant": "SHD-2K",
+      "chassis": "SHD",
+      "mw5Folder": "Shadowhawk",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/SHD-2K.mmux"
+    },
+    "STK-3F": {
+      "variant": "STK-3F",
+      "chassis": "STK",
+      "mw5Folder": "Stalker",
+      "tonnage": 85,
+      "unitPackage": "data/units/mechs/STK-3F.mmux"
+    },
+    "STK-3H": {
+      "variant": "STK-3H",
+      "chassis": "STK",
+      "mw5Folder": "Stalker",
+      "tonnage": 85,
+      "unitPackage": "data/units/mechs/STK-3H.mmux"
+    },
+    "STK-4N": {
+      "variant": "STK-4N",
+      "chassis": "STK",
+      "mw5Folder": "Stalker",
+      "tonnage": 85,
+      "unitPackage": "data/units/mechs/STK-4N.mmux"
+    },
+    "TBT-5J": {
+      "variant": "TBT-5J",
+      "chassis": "TBT",
+      "mw5Folder": "Trebuchet",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/TBT-5J.mmux"
+    },
+    "TBT-5N": {
+      "variant": "TBT-5N",
+      "chassis": "TBT",
+      "mw5Folder": "Trebuchet",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/TBT-5N.mmux"
+    },
+    "TBT-7K": {
+      "variant": "TBT-7K",
+      "chassis": "TBT",
+      "mw5Folder": "Trebuchet",
+      "tonnage": 50,
+      "unitPackage": "data/units/mechs/TBT-7K.mmux"
+    },
+    "TDR-5S": {
+      "variant": "TDR-5S",
+      "chassis": "TDR",
+      "mw5Folder": "Thunderbolt",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/TDR-5S.mmux"
+    },
+    "TDR-5SE": {
+      "variant": "TDR-5SE",
+      "chassis": "TDR",
+      "mw5Folder": "Thunderbolt",
+      "tonnage": 65,
+      "unitPackage": "data/units/mechs/TDR-5SE.mmux"
+    },
+    "UM-R60": {
+      "variant": "UM-R60",
+      "chassis": "UM",
+      "mw5Folder": "Urbanmech",
+      "tonnage": 30,
+      "unitPackage": "data/units/mechs/UM-R60.mmux"
+    },
+    "UM-R60L": {
+      "variant": "UM-R60L",
+      "chassis": "UM",
+      "mw5Folder": "Urbanmech",
+      "tonnage": 30,
+      "unitPackage": "data/units/mechs/UM-R60L.mmux"
+    },
+    "VL-2T": {
+      "variant": "VL-2T",
+      "chassis": "VL",
+      "mw5Folder": "Vulcan",
+      "tonnage": 40,
+      "unitPackage": "data/units/mechs/VL-2T.mmux"
+    },
+    "VL-5T": {
+      "variant": "VL-5T",
+      "chassis": "VL",
+      "mw5Folder": "Vulcan",
+      "tonnage": 40,
+      "unitPackage": "data/units/mechs/VL-5T.mmux"
+    },
+    "VND-1AA": {
+      "variant": "VND-1AA",
+      "chassis": "VND",
+      "mw5Folder": "Vindicator",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/VND-1AA.mmux"
+    },
+    "VND-1R": {
+      "variant": "VND-1R",
+      "chassis": "VND",
+      "mw5Folder": "Vindicator",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/VND-1R.mmux"
+    },
+    "VND-1SIC": {
+      "variant": "VND-1SIC",
+      "chassis": "VND",
+      "mw5Folder": "Vindicator",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/VND-1SIC.mmux"
+    },
+    "VND-1X": {
+      "variant": "VND-1X",
+      "chassis": "VND",
+      "mw5Folder": "Vindicator",
+      "tonnage": 45,
+      "unitPackage": "data/units/mechs/VND-1X.mmux"
+    },
+    "VTR-9A1": {
+      "variant": "VTR-9A1",
+      "chassis": "VTR",
+      "mw5Folder": "Victor",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/VTR-9A1.mmux"
+    },
+    "VTR-9B": {
+      "variant": "VTR-9B",
+      "chassis": "VTR",
+      "mw5Folder": "Victor",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/VTR-9B.mmux"
+    },
+    "VTR-9S": {
+      "variant": "VTR-9S",
+      "chassis": "VTR",
+      "mw5Folder": "Victor",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/VTR-9S.mmux"
+    },
+    "WHM-6D": {
+      "variant": "WHM-6D",
+      "chassis": "WHM",
+      "mw5Folder": "Warhammer",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/WHM-6D.mmux"
+    },
+    "WHM-6K": {
+      "variant": "WHM-6K",
+      "chassis": "WHM",
+      "mw5Folder": "Warhammer",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/WHM-6K.mmux"
+    },
+    "WHM-6L": {
+      "variant": "WHM-6L",
+      "chassis": "WHM",
+      "mw5Folder": "Warhammer",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/WHM-6L.mmux"
+    },
+    "WHM-6R": {
+      "variant": "WHM-6R",
+      "chassis": "WHM",
+      "mw5Folder": "Warhammer",
+      "tonnage": 70,
+      "unitPackage": "data/units/mechs/WHM-6R.mmux"
+    },
+    "WLF-1": {
+      "variant": "WLF-1",
+      "chassis": "WLF",
+      "mw5Folder": "Wolfhound",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/WLF-1.mmux"
+    },
+    "WLF-1A": {
+      "variant": "WLF-1A",
+      "chassis": "WLF",
+      "mw5Folder": "Wolfhound",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/WLF-1A.mmux"
+    },
+    "WLF-1B": {
+      "variant": "WLF-1B",
+      "chassis": "WLF",
+      "mw5Folder": "Wolfhound",
+      "tonnage": 35,
+      "unitPackage": "data/units/mechs/WLF-1B.mmux"
+    },
+    "WVR-6K": {
+      "variant": "WVR-6K",
+      "chassis": "WVR",
+      "mw5Folder": "Wolverine",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/WVR-6K.mmux"
+    },
+    "WVR-6M": {
+      "variant": "WVR-6M",
+      "chassis": "WVR",
+      "mw5Folder": "Wolverine",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/WVR-6M.mmux"
+    },
+    "WVR-6R": {
+      "variant": "WVR-6R",
+      "chassis": "WVR",
+      "mw5Folder": "Wolverine",
+      "tonnage": 55,
+      "unitPackage": "data/units/mechs/WVR-6R.mmux"
+    },
+    "ZEU-6S": {
+      "variant": "ZEU-6S",
+      "chassis": "ZEU",
+      "mw5Folder": "Zeus",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/ZEU-6S.mmux"
+    },
+    "ZEU-6T": {
+      "variant": "ZEU-6T",
+      "chassis": "ZEU",
+      "mw5Folder": "Zeus",
+      "tonnage": 80,
+      "unitPackage": "data/units/mechs/ZEU-6T.mmux"
+    }
+  }
+}
