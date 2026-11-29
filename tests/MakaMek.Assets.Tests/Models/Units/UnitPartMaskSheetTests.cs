@@ -113,4 +113,34 @@ public class UnitPartMaskSheetTests
     {
         CreateSheet(palette: []).IsValid.ShouldBeFalse();
     }
+
+    [Fact]
+    public void IsValid_IsFalse_WhenThePaletteIsNull()
+    {
+        var sheet = CreateSheet() with { Palette = null! };
+
+        sheet.IsValid.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsValid_IsFalse_WhenTheAnimationsAreNull()
+    {
+        var sheet = CreateSheet() with { Animations = null! };
+
+        sheet.IsValid.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsValid_IsFalse_WhenTwoPartsShareAPaletteId()
+    {
+        var palette = new Dictionary<string, int>
+        {
+            ["LeftArm"] = 102,
+            ["RightArm"] = 102,
+            ["LeftLeg"] = 153,
+            ["RightLeg"] = 170
+        };
+
+        CreateSheet(palette: palette).IsValid.ShouldBeFalse();
+    }
 }

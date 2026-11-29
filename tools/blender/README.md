@@ -44,7 +44,8 @@ blender -b --factory-startup -noaudio \
         --fit \
         --supersample 4 \
         --out    artifacts/sprites/AS7 \
-        --clips  Idle \
+        --clips  Walk \
+        --static-pose Idle \
         --report artifacts/sprites/AS7/render-report.json
 ```
 
@@ -68,7 +69,7 @@ output, so the driver verifies every expected frame exists before exiting.
 | `--preset` | preset JSON (required) |
 | `--scale` | **required**, pixel space: after it, 1 model unit = 1 px, so `ortho_scale` is simply the larger cell dimension and frames the sprite directly |
 | `--out` | output directory (required) |
-| `--clips` | comma-separated clip names from the preset (default `Idle`). On an animated model each name resolves to the glTF animation of the same name; a missing clip fails the run instead of rendering a static pose |
+| `--clips` | comma-separated clip names from the preset (default `Walk`). On an animated model each name resolves to the glTF animation of the same name; a missing clip fails the run instead of rendering a static pose |
 | `--report` | write the JSON report to this path as well |
 | `--frame N` | render a single output frame per clip (static sprite / smoke test) |
 | `--samples N` | override the preset sample count |
@@ -162,7 +163,7 @@ sample, a 0.01 px box filter, no denoise and no Freestyle, and renders `(partId,
 `sheet.py --frames-parts …` turns those frames into `unit-parts.png` (same cell grid as the sprite
 sheet plus one static row, both padded to a common power-of-two size) and `unit-parts.json` (palette,
 per-part **rects** in static-cell coordinates, rows, static cell). It mode-downsamples 4× blocks (never
-averages ids) and dilates each limb by `--mask-dilation` pixels (default 2) into the background and the
+averages ids) and dilates each limb by `--mask-dilation` pixels (default 1) into the background and the
 adjacent torso seam, because the Freestyle stroke and AA fringe live outside the flat id.
 
 Arms are restricted to the **outside** of the torso: `Clavicle_*` (the shoulder) maps to the side torso,

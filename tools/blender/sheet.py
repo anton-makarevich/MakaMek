@@ -125,6 +125,37 @@ def clip_directories(root, preset):
     return clips
 
 
+def clips_from_report(paths, preset):
+    """Group a render report's absolute frame paths by clip, newest run only.
+
+    Directory scans also see frames a previous run left behind; the report records exactly what the
+    current render produced, so a shorter rerender cannot pack stale frames.
+    """
+    grouped = {}
+    for path in paths or []:
+        clip = os.path.basename(os.path.dirname(path))
+        grouped.setdefault(clip, []).append(path)
+
+    clips = [(name, sorted(frames)) for name, frames in grouped.items()]
+    clips.sort(key=lambda clip: ((preset["clips"].get(clip[0]) or {}).get("row", 999), clip[0]))
+    return clips
+
+
+def clips_correspond(sprite_clips, mask_clips):
+    """True when both sides have the same clips, frame counts and frame identities per clip."""
+    if [name for name, _ in sprite_clips] != [name for name, _ in mask_clips]:
+        return False
+
+    for (_, sprite_paths), (_, mask_paths) in zip(sprite_clips, mask_clips):
+        if len(sprite_paths) != len(mask_paths):
+            return False
+        if [os.path.basename(path) for path in sprite_paths] != \
+                [os.path.basename(path) for path in mask_paths]:
+            return False
+
+    return True
+
+
 def load_frames(clips, downsample=1):
     loaded = []
     for name, paths in clips:
@@ -639,11 +670,17 @@ def main(argv):
         print(f"invalid JSON input: {error}", file=sys.stderr)
         return EXIT_INVALID
 
-    clips = clip_directories(args.frames, preset)
     rendered_clips = set((report or {}).get("clips") or [])
-    if rendered_clips:
-        # Stale clip folders from an earlier run must not leak into the atlas (e.g. a removed Idle row).
-        clips = [clip for clip in clips if clip[0] in rendered_clips]
+    report_frames = (report or {}).get("frames") or []
+    if report_frames:
+        # The report is the only record of what the current run rendered; a directory scan also picks
+        # up stale frames from an earlier, longer run.
+        clips = clips_from_report(report_frames, preset)
+    else:
+        clips = clip_directories(args.frames, preset)
+        if rendered_clips:
+            # Stale clip folders from an earlier run must not leak into the atlas (e.g. a removed Idle row).
+            clips = [clip for clip in clips if clip[0] in rendered_clips]
     if not clips:
         print(f"no frames found under {args.frames}", file=sys.stderr)
         return EXIT_MISSING_INPUT
@@ -670,11 +707,28 @@ def main(argv):
     loaded = load_frames(clips, downsample)
     width, height = cell_size(loaded)
 
-    static_frame_path = args.static_frame or default_static_frame(args.frames)
-    if not os.path.isfile(static_frame_path):
-        print(f"static frame not found: {static_frame_path} "
-              "(render one with the driver's --static-pose)", file=sys.stderr)
-        return EXIT_MISSING_INPUT
+    if args.static_frame:
+        static_frame_path = args.static_frame
+    elif report is not None:
+        # The report is authoritative: a null staticFrame means this run rendered no static pose, even
+        # if an earlier run left one next to the frames.
+        static_frame_path = report.get("staticFrame")
+    else:
+        static_frame_path = default_static_frame(args.frames)
+
+    # An explicit path or one recorded by the report must exist; only a default path that was never
+    # requested may fall back to the first clip frame.
+    static_was_rendered = bool(args.static_frame or (report is not None and static_frame_path))
+    if not static_frame_path or not os.path.isfile(static_frame_path):
+        if static_was_rendered:
+            print(f"static frame not found: {static_frame_path} "
+                  "(render one with the driver's --static-pose)", file=sys.stderr)
+            return EXIT_MISSING_INPUT
+        # Animation-only renders have no --static-pose output. Fall back to the first clip frame so the
+        # atlas can still ship.
+        static_frame_path = clips[0][1][0]
+        print(f"static frame not found; using the first {clips[0][0]} frame as unit.png: "
+              f"{static_frame_path}", file=sys.stderr)
 
     static_image = load_static_frame(static_frame_path, downsample)
     if static_image.size != (width, height):
@@ -694,62 +748,93 @@ def main(argv):
 
     part_document = None
     if args.frames_parts:
-        palette = ((report or {}).get("partMasks") or {}).get("palette")
-        if not palette:
-            print("--frames-parts needs a render report with a partMasks.palette", file=sys.stderr)
-            return EXIT_INVALID
-        required = ((report or {}).get("partMasks") or {}).get("required") or []
-        growable_ids = {palette[name] for name in required if name in palette}
-        lookup = part_id_lookup(palette)
+        mask_report = (report or {}).get("partMasks") or {}
+        if mask_report.get("skipped"):
+            # This run produced no masks. Earlier files may still sit in the output directory, so drop
+            # them instead of packaging them with the new sprite frames.
+            print(f"render report skipped the part mask pass ({mask_report['skipped']}); "
+                  "shipping no mask sheet", file=sys.stderr)
+            for stale_name in ("unit-parts.png", "unit-parts.json"):
+                stale_path = os.path.join(args.out, stale_name)
+                if os.path.exists(stale_path):
+                    os.remove(stale_path)
+        else:
+            palette = mask_report.get("palette")
+            if not palette:
+                print("--frames-parts needs a render report with a partMasks.palette", file=sys.stderr)
+                return EXIT_INVALID
+            required = mask_report.get("required") or []
+            growable_ids = {palette[name] for name in required if name in palette}
+            lookup = part_id_lookup(palette)
 
-        mask_clips = clip_directories(args.frames_parts, preset)
-        if rendered_clips:
-            mask_clips = [clip for clip in mask_clips if clip[0] in rendered_clips]
-        if [name for name, _ in mask_clips] != [name for name, _ in clips]:
-            print("part mask clips do not match the sprite clips; "
-                  f"sprites={[name for name, _ in clips]} masks={[name for name, _ in mask_clips]}",
-                  file=sys.stderr)
-            return EXIT_INVALID
+            mask_report_frames = mask_report.get("frames") or []
+            if mask_report_frames:
+                mask_clips = clips_from_report(mask_report_frames, preset)
+            else:
+                mask_clips = clip_directories(args.frames_parts, preset)
+                if rendered_clips:
+                    mask_clips = [clip for clip in mask_clips if clip[0] in rendered_clips]
+            if not clips_correspond(clips, mask_clips):
+                print("part mask frames do not match the sprite frames; "
+                      f"sprites={[(name, len(paths)) for name, paths in clips]} "
+                      f"masks={[(name, len(paths)) for name, paths in mask_clips]}",
+                      file=sys.stderr)
+                return EXIT_INVALID
 
-        static_mask_path = args.static_mask_frame or default_static_mask_frame(args.frames_parts)
-        if not os.path.isfile(static_mask_path):
-            print(f"static mask frame not found: {static_mask_path}", file=sys.stderr)
-            return EXIT_MISSING_INPUT
+            if args.static_mask_frame:
+                static_mask_path = args.static_mask_frame
+            elif mask_report:
+                # A report without a staticFrame means this run rendered no static mask; ignore a stale
+                # file an earlier run may have left in the output tree.
+                static_mask_path = mask_report.get("staticFrame")
+            else:
+                static_mask_path = default_static_mask_frame(args.frames_parts)
 
-        mask_loaded = load_part_mask_frames(mask_clips, downsample, palette)
-        mask_cell = cell_size(mask_loaded)
-        if mask_cell != (width, height):
-            print(f"part mask cells are {mask_cell[0]}x{mask_cell[1]} but sprite cells are "
-                  f"{width}x{height}; refusing to ship misaligned masks", file=sys.stderr)
-            return EXIT_INVALID
+            static_mask_was_rendered = bool(args.static_mask_frame or static_mask_path)
+            if not static_mask_path or not os.path.isfile(static_mask_path):
+                if static_mask_was_rendered:
+                    print(f"static mask frame not found: {static_mask_path}", file=sys.stderr)
+                    return EXIT_MISSING_INPUT
+                # Animation-only renders have no static mask; mirror the sprite fallback so the static
+                # cell matches the frame used for unit.png.
+                static_mask_path = mask_clips[0][1][0]
+                print(f"static mask frame not found; using the first {mask_clips[0][0]} mask as the "
+                      f"static cell: {static_mask_path}", file=sys.stderr)
 
-        mask_loaded = [
-            (clip_name, [dilate_part_ids(image, args.mask_dilation, growable_ids) for image in images])
-            for clip_name, images in mask_loaded
-        ]
+            mask_loaded = load_part_mask_frames(mask_clips, downsample, palette)
+            mask_cell = cell_size(mask_loaded)
+            if mask_cell != (width, height):
+                print(f"part mask cells are {mask_cell[0]}x{mask_cell[1]} but sprite cells are "
+                      f"{width}x{height}; refusing to ship misaligned masks", file=sys.stderr)
+                return EXIT_INVALID
 
-        static_mask = decode_mask_image(Image.open(static_mask_path).convert("RGBA"), downsample, lookup)
-        if static_mask.size != (width, height):
-            print(f"static mask is {static_mask.size[0]}x{static_mask.size[1]} but the cell is "
-                  f"{width}x{height}; the static pose must use the same --fit cell", file=sys.stderr)
-            return EXIT_INVALID
-        static_mask = dilate_part_ids(static_mask, args.mask_dilation, growable_ids)
-        rects = part_rects(static_mask, palette)
+            mask_loaded = [
+                (clip_name, [dilate_part_ids(image, args.mask_dilation, growable_ids) for image in images])
+                for clip_name, images in mask_loaded
+            ]
 
-        # One extra row holds the static cell; it is addressed by `static`, not by an animation.
-        mask_atlas = build_mask_atlas(mask_loaded + [("__static__", [static_mask])],
-                                      width, height, args.padding)
-        static_row = len(mask_loaded)
-        static_rect = dict(zip(("x", "y", "width", "height"),
-                               cell_rect(static_row, 0, width, height, args.padding)))
+            static_mask = decode_mask_image(Image.open(static_mask_path).convert("RGBA"), downsample, lookup)
+            if static_mask.size != (width, height):
+                print(f"static mask is {static_mask.size[0]}x{static_mask.size[1]} but the cell is "
+                      f"{width}x{height}; the static pose must use the same --fit cell", file=sys.stderr)
+                return EXIT_INVALID
+            static_mask = dilate_part_ids(static_mask, args.mask_dilation, growable_ids)
+            rects = part_rects(static_mask, palette)
 
-        # Both atlases address the same coordinates; padding to one size keeps that true after the
-        # mask grows a row the sprite sheet does not have.
-        atlas, mask_atlas = pad_to_common_size(atlas, mask_atlas)
+            # One extra row holds the static cell; it is addressed by `static`, not by an animation.
+            mask_atlas = build_mask_atlas(mask_loaded + [("__static__", [static_mask])],
+                                          width, height, args.padding)
+            static_row = len(mask_loaded)
+            static_rect = dict(zip(("x", "y", "width", "height"),
+                                   cell_rect(static_row, 0, width, height, args.padding)))
 
-        mask_atlas.save(os.path.join(args.out, "unit-parts.png"))
-        part_document = write_part_metadata(
-            args.out, name, mask_loaded, width, height, args.padding, palette, static_rect, rects)
+            # Both atlases address the same coordinates; padding to one size keeps that true after the
+            # mask grows a row the sprite sheet does not have.
+            atlas, mask_atlas = pad_to_common_size(atlas, mask_atlas)
+
+            mask_atlas.save(os.path.join(args.out, "unit-parts.png"))
+            part_document = write_part_metadata(
+                args.out, name, mask_loaded, width, height, args.padding, palette, static_rect, rects)
 
     atlas.save(os.path.join(args.out, "unit-sprites.png"))
 
