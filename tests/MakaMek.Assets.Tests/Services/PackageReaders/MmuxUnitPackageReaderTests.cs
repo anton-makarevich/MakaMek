@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
@@ -87,7 +89,8 @@ public class MmuxUnitPackageReaderTests
         string? spriteMetadataJson = null,
         bool includePartMaskImage = false,
         bool includePartMaskMetadata = false,
-        string? partMaskMetadataJson = null)
+        string? partMaskMetadataJson = null,
+        bool storeAtlasesUncompressed = false)
     {
         var memoryStream = new MemoryStream();
 
@@ -110,7 +113,7 @@ public class MmuxUnitPackageReaderTests
 
             if (includeSpriteImage)
             {
-                AddBinaryEntry(archive, "unit-sprites.png", DefaultAtlas);
+                AddBinaryEntry(archive, "unit-sprites.png", DefaultAtlas, storeAtlasesUncompressed);
             }
 
             if (includeSpriteMetadata)
@@ -120,7 +123,7 @@ public class MmuxUnitPackageReaderTests
 
             if (includePartMaskImage)
             {
-                AddBinaryEntry(archive, "unit-parts.png", DefaultAtlas);
+                AddBinaryEntry(archive, "unit-parts.png", DefaultAtlas, storeAtlasesUncompressed);
             }
 
             if (includePartMaskMetadata)
@@ -141,11 +144,37 @@ public class MmuxUnitPackageReaderTests
         writer.Write(content);
     }
 
-    private static void AddBinaryEntry(ZipArchive archive, string name, byte[] content)
+    private static void AddBinaryEntry(
+        ZipArchive archive,
+        string name,
+        byte[] content,
+        bool stored = false)
     {
-        var entry = archive.CreateEntry(name);
+        var entry = archive.CreateEntry(
+            name,
+            stored ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
         using var stream = entry.Open();
         stream.Write(content, 0, content.Length);
+    }
+
+    /// <summary>
+    /// Flips one byte inside a stored entry's payload so the archive's CRC no longer matches,
+    /// which is how a damaged optional atlas reaches the reader in the wild.
+    /// </summary>
+    private static MemoryStream CorruptEntryPayload(MemoryStream package, string entryName)
+    {
+        var bytes = package.ToArray();
+        var nameBytes = Encoding.UTF8.GetBytes(entryName);
+        var nameIndex = bytes.AsSpan().IndexOf(nameBytes);
+        nameIndex.ShouldBeGreaterThanOrEqualTo(0, $"'{entryName}' must be present in the package");
+
+        // Local file header: 30 fixed bytes (the last two are the extra-field length), then the
+        // entry name, then the optional extra field, then the payload.
+        var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(nameIndex - 2, 2));
+        var payloadIndex = nameIndex + nameBytes.Length + extraLength;
+        bytes[payloadIndex] ^= 0xFF;
+
+        return new MemoryStream(bytes);
     }
 
     private static string Manifest(string version) => $$"""{"version":"{{version}}","unitId":"LCT-1V"}""";
@@ -252,6 +281,26 @@ public class MmuxUnitPackageReaderTests
         result.Data.Model.ShouldBe("LCT-1V");
     }
 
+    [Fact]
+    public async Task Read_WithCorruptSpriteAtlas_ReportsErrorAndKeepsUnit()
+    {
+        // A CRC-damaged optional atlas must not take the unit down: the static image stays usable.
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includeSpriteImage: true,
+            includeSpriteMetadata: true,
+            storeAtlasesUncompressed: true);
+        using var corrupt = CorruptEntryPayload(package, "unit-sprites.png");
+
+        var result = await _sut.Read(corrupt);
+
+        result.Animation.ShouldBeNull();
+        result.SpriteError.ShouldNotBeNull();
+        result.SpriteError.ShouldContain("sprite atlas is unreadable");
+        result.Image.ShouldBe(DefaultImage);
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
     [Theory]
     [InlineData("""{ "cellWidth": 0, "cellHeight": 18, "animations": { "Walk": { "frames": 2 } } }""")]
     [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "padding": -1, "animations": { "Walk": { "frames": 2 } } }""")]
@@ -355,6 +404,26 @@ public class MmuxUnitPackageReaderTests
         result.PartMasks.ShouldBeNull();
         result.PartMaskError.ShouldNotBeNull();
         result.PartMaskError.ShouldContain("malformed unit-parts.json");
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Fact]
+    public async Task Read_WithCorruptMaskAtlas_ReportsErrorAndKeepsUnit()
+    {
+        // A CRC-damaged mask atlas is optional: report it and keep the unmasked unit.
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePartMaskImage: true,
+            includePartMaskMetadata: true,
+            storeAtlasesUncompressed: true);
+        using var corrupt = CorruptEntryPayload(package, "unit-parts.png");
+
+        var result = await _sut.Read(corrupt);
+
+        result.PartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldNotBeNull();
+        result.PartMaskError.ShouldContain("part mask atlas is unreadable");
+        result.Image.ShouldBe(DefaultImage);
         result.Data.Model.ShouldBe("LCT-1V");
     }
 
