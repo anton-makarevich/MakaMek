@@ -449,18 +449,131 @@ def _flat_part_material(material_name, part_id):
     return material
 
 
+def _point_in_triangle(px, py, a, b, c):
+    """2D point-in-triangle test (sign of the three edge cross products)."""
+    def cross(origin, first, second):
+        return (first[0] - origin[0]) * (second[1] - origin[1]) \
+               - (first[1] - origin[1]) * (second[0] - origin[0])
+
+    d1 = cross(a, b, (px, py))
+    d2 = cross(b, c, (px, py))
+    d3 = cross(c, a, (px, py))
+    has_negative = d1 < 0 or d2 < 0 or d3 < 0
+    has_positive = d1 > 0 or d2 > 0 or d3 > 0
+    return not (has_negative and has_positive)
+
+
+def _restrict_arms_to_outside_torso(face_records, torso_ids, arm_ids):
+    """Reclassify arm faces that project inside the torso silhouette as torso.
+
+    A shoulder cap is physically part of the arm mesh but reads as torso from the board camera; keeping
+    it in the arm id makes the erased limb swallow a torso-sized bite. The rule is geometric and general:
+    an arm face belongs to the arm only when most of its projected vertices are *outside* the torso
+    silhouette; otherwise it inherits the torso id under it. The torso footprint is rasterised once
+    from the torso-classified faces in the same bind pose.
+    """
+    from collections import Counter
+
+    if not torso_ids or not arm_ids:
+        return []
+
+    xs = []
+    ys = []
+    for record in face_records:
+        for x, y in record["points"]:
+            xs.append(x)
+            ys.append(y)
+    if not xs:
+        return []
+
+    cell = 1.0
+    min_x = min(xs) - cell
+    min_y = min(ys) - cell
+    extent = max(max(xs) - min_x, max(ys) - min_y)
+    # A 160-cell silhouette is plenty for a shoulder test; a per-pixel grid makes the raster pass
+    # dominate a model's render time for no accuracy a 2-3 px arm cut can see.
+    cell = max(1.0, extent / 160.0)
+    width = int(math.ceil((max(xs) - min_x) / cell)) + 1
+    height = int(math.ceil((max(ys) - min_y) / cell)) + 1
+    while width * height > 2_000_000:
+        cell *= 2.0
+        width = int(math.ceil((max(xs) - min_x) / cell)) + 1
+        height = int(math.ceil((max(ys) - min_y) / cell)) + 1
+
+    occupancy = [0] * (width * height)
+
+    def _index(px, py):
+        ix = int((px - min_x) / cell)
+        iy = int((py - min_y) / cell)
+        if ix < 0 or iy < 0 or ix >= width or iy >= height:
+            return -1
+        return iy * width + ix
+
+    def _id_at(px, py):
+        index = _index(px, py)
+        return occupancy[index] if index >= 0 else 0
+
+    def _rasterise_triangle(a, b, c, part_id):
+        min_tx = min(a[0], b[0], c[0])
+        max_tx = max(a[0], b[0], c[0])
+        min_ty = min(a[1], b[1], c[1])
+        max_ty = max(a[1], b[1], c[1])
+        start_x = max(0, int((min_tx - min_x) / cell))
+        end_x = min(width - 1, int((max_tx - min_x) / cell) + 1)
+        start_y = max(0, int((min_ty - min_y) / cell))
+        end_y = min(height - 1, int((max_ty - min_y) / cell) + 1)
+        for iy in range(start_y, end_y + 1):
+            py = min_y + (iy + 0.5) * cell
+            for ix in range(start_x, end_x + 1):
+                px = min_x + (ix + 0.5) * cell
+                if _point_in_triangle(px, py, a, b, c):
+                    occupancy[iy * width + ix] = part_id
+
+    for record in face_records:
+        if record["part_id"] not in torso_ids:
+            continue
+        points = record["points"]
+        for index in range(1, len(points) - 1):
+            _rasterise_triangle(points[0], points[index], points[index + 1], record["part_id"])
+
+    reclassified = []
+    for record in face_records:
+        if record["part_id"] not in arm_ids:
+            continue
+        points = record["points"]
+        if not points:
+            continue
+        samples = list(points)
+        if len(points) >= 3:
+            samples.append((sum(point[0] for point in points) / len(points),
+                            sum(point[1] for point in points) / len(points)))
+
+        hits = Counter(part_id for part_id in (_id_at(x, y) for x, y in samples) if part_id)
+        if not hits or sum(hits.values()) < (len(samples) + 1) // 2:
+            continue
+
+        torso_id = min(hits.items(), key=lambda item: (-item[1], item[0]))[0]
+        reclassified.append((record, record["part_id"], torso_id))
+        record["part_id"] = torso_id
+
+    return reclassified
+
+
 def setup_part_materials(objects, palette):
     """Classify every face by its dominant vertex group and give it that part's flat id material.
 
     Attachments are skinned rigidly to their mount joint (one bone at 100 %), so the same rule places
-    a forearm weapon with the arm and a torso hardpoint with the torso. Returns per-part face counts
-    and the vertex groups that matched no part, so an incomplete classification is visible in the report
-    instead of silently shipping a wrong mask.
+    a forearm weapon with the arm and a torso hardpoint with the torso. Arm faces that project inside
+    the torso silhouette are then reclassified as torso, so erasing an arm never removes shoulder
+    pixels that read as part of the body. Returns per-part face counts and the vertex groups that
+    matched no part, so an incomplete classification is visible in the report.
     """
     from collections import Counter
 
     stats = Counter()
     unmapped_groups = set()
+    face_records = []
+    palette_ids = sorted({part["id"] for part in palette["parts"].values()} | {0})
 
     for obj in _mesh_objects(objects):
         mesh = obj.data
@@ -480,19 +593,38 @@ def setup_part_materials(objects, palette):
                         unmapped_groups.add(group_ids[assignment.group])
             vertex_part[vertex.index] = best_id
 
-        part_ids = sorted({part_id for part_id in vertex_part})
+        # Every mesh gets a slot for every id so the outside-torso pass can reassign a face without
+        # adding a material after the fact.
         mesh.materials.clear()
         slot_for_part = {}
-        for slot, part_id in enumerate(part_ids):
+        for slot, part_id in enumerate(palette_ids):
             mesh.materials.append(_flat_part_material(f"part-{part_id}", part_id))
             slot_for_part[part_id] = slot
 
+        matrix = obj.matrix_world
+        world_points = [(matrix @ vertex.co).to_2d().to_tuple() for vertex in mesh.vertices]
         for polygon in mesh.polygons:
             votes = Counter(vertex_part[index] for index in polygon.vertices)
             # Majority of the face's vertices; a tie keeps the lowest id so the output is deterministic.
             part_id = min(votes.items(), key=lambda item: (-item[1], item[0]))[0]
             polygon.material_index = slot_for_part[part_id]
             stats[part_id] += 1
+
+            face_records.append({
+                "polygon": polygon,
+                "slots": slot_for_part,
+                "part_id": part_id,
+                "points": [world_points[vertex_index] for vertex_index in polygon.vertices],
+            })
+
+    torso_ids = {part["id"] for name, part in palette["parts"].items()
+                 if name in ("LeftTorso", "CenterTorso", "RightTorso")}
+    arm_ids = {part["id"] for name, part in palette["parts"].items()
+               if name in ("LeftArm", "RightArm")}
+    for record, old_id, new_id in _restrict_arms_to_outside_torso(face_records, torso_ids, arm_ids):
+        record["polygon"].material_index = record["slots"][new_id]
+        stats[old_id] -= 1
+        stats[new_id] += 1
 
     return dict(stats), sorted(unmapped_groups)
 

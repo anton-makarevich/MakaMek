@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
 using Sanet.MakaMek.Core.Data.Serialization.Converters;
 using Sanet.MakaMek.Core.Data.Units;
@@ -51,6 +52,12 @@ public class MmuxUnitPackageReaderTests
           "cellHeight": 18,
           "padding": 2,
           "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
+          "rects": {
+            "LeftArm": { "x": 1, "y": 2, "width": 4, "height": 5 },
+            "RightArm": { "x": 6, "y": 2, "width": 4, "height": 5 },
+            "LeftLeg": { "x": 2, "y": 8, "width": 4, "height": 6 },
+            "RightLeg": { "x": 7, "y": 8, "width": 4, "height": 6 }
+          },
           "animations": { "Walk": { "row": 0, "frames": 2 } },
           "static": { "x": 2, "y": 2, "width": 16, "height": 18 }
         }
@@ -283,6 +290,8 @@ public class MmuxUnitPackageReaderTests
         result.PartMasks.Sheet.Palette["LeftArm"].ShouldBe(102);
         result.PartMasks.Sheet.Animations["Walk"].Frames.ShouldBe(2);
         result.PartMasks.Sheet.Static!.Width.ShouldBe(16);
+        result.PartMasks.Sheet.Rects["LeftArm"].ShouldBe(
+            new UnitPartMaskCell { X = 1, Y = 2, Width = 4, Height = 5 });
         result.PartMaskError.ShouldBeNull();
     }
 

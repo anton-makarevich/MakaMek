@@ -33,6 +33,13 @@ public sealed record UnitPartMaskSheet
     public Dictionary<string, UnitPartMaskAnimation> Animations { get; init; } = [];
 
     /// <summary>
+    /// Bounding box per part name in cell coordinates of the static pose (the same space as
+    /// <c>unit.png</c> and every sprite frame). Effects such as weapon-fire origins can use these without
+    /// reading mask pixels at runtime.
+    /// </summary>
+    public Dictionary<string, UnitPartMaskCell> Rects { get; init; } = [];
+
+    /// <summary>
     /// Rect of the mask cell that belongs to the static <c>unit.png</c>, when the package ships one.
     /// <c>null</c> means the static image cannot be masked and keeps today's art.
     /// </summary>
