@@ -1,0 +1,616 @@
+"""Render, sheet, preview and pack one variant through the exact MW5 sprite pipeline.
+
+One variant, start to finish, with every step logged and every failure recorded as facts (step, exit
+code, tool message, log path). The script never repairs an artefact and never touches a tracked file:
+a failed step is written to `status.json` and the variant is abandoned for the coordinator to triage.
+
+Pipeline (issue #1830 section 4.3):
+
+    assemble (static + animated Walk/Run) -> render (board sprite + part masks) -> sheet
+    -> preview render -> preview.py -> stage -> MmuxPackager -> verify-package.py
+
+Usage:
+
+    python tools/mw5-batch/run-variant.py --variant AS7-D --scale 5.098
+    python tools/mw5-batch/run-variant.py --variant LCT-1E --scale 7.217 --force
+
+Exit codes: 0 the variant is verified, 1 a step failed (recorded in status.json), 2 bad arguments,
+3 the environment is unusable (missing Blender, paks or a built tool).
+"""
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+BOARD_REF_SCALE = 5.098
+PREVIEW_REF_SCALE = 5.39
+PREVIEW_FACTOR = PREVIEW_REF_SCALE / BOARD_REF_SCALE
+
+EXTRACTOR = Path("src/MakaMek.Tools/MW5Extractor/MW5Extractor.Cli/bin/Release/net11.0/MW5Extractor.Cli.dll")
+PACKAGER = Path("src/MakaMek.Tools/MmuxPackager/bin/Release/net11.0/MmuxPackager.dll")
+SHEET = Path("tools/blender/sheet.py")
+PREVIEW_TOOL = Path("tools/blender/preview.py")
+RENDER = Path("tools/blender/render.py")
+VERIFY = Path("tools/mw5-batch/verify-package.py")
+
+BOARD_PRESET = Path("tools/blender/board-topdown.json")
+PREVIEW_PRESET = Path("tools/blender/unit-preview.json")
+
+# The preview product has a fixed canvas and an 8 px margin, so a tall chassis at its volume-corrected
+# px/m can push the silhouette through the top edge. The preset has a readability *floor*
+# (`minimumHeightCoverage`); this is the matching canvas *ceiling*: the preview scale is reduced just
+# enough for the model's front projection to fit the usable height, and the reduction is recorded.
+PREVIEW_MARGIN_PX = 8
+
+CLIPS = ("Walk", "Run")
+STATIC_POSE = "Idle"
+SUPERSAMPLE = 4
+MASK_DILATION = 2
+
+DEFAULT_TIMEOUTS = {
+    "assemble-static": 600,
+    "assemble-animated": 600,
+    "render": 3600,
+    "sheet": 900,
+    "preview-render": 900,
+    "preview": 300,
+    "stage": 120,
+    "pack": 300,
+    "verify": 600,
+}
+
+FAILURE_CODES = {
+    "assemble-static": "E_ASSEMBLE",
+    "assemble-animated": "E_ASSEMBLE",
+    "render": "E_RENDER",
+    "sheet": "E_SHEET",
+    "preview-render": "E_PREVIEW",
+    "preview": "E_PREVIEW",
+    "stage": "E_STAGE",
+    "pack": "E_PACK",
+    "verify": "E_VERIFY_STRUCTURE",
+}
+
+
+class StepFailed(Exception):
+    def __init__(self, step: str, code: str, message: str, exit_code: int | None = None):
+        super().__init__(message)
+        self.step = step
+        self.code = code
+        self.message = message
+        self.exit_code = exit_code
+
+
+class EnvironmentProblem(Exception):
+    pass
+
+
+def utc_now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+class Runner:
+    def __init__(self, args: argparse.Namespace):
+        self.args = args
+        self.repo = Path(args.repo).resolve()
+        self.batch_root = (self.repo / args.batch_root).resolve()
+        self.packages_root = (self.repo / args.packages_root).resolve()
+        self.work = self.batch_root / args.variant
+        self.logs = self.work / "logs"
+        self.scale = float(args.scale)
+        self.preview_scale = round(self.scale * PREVIEW_FACTOR, 4)
+        self.preview_scale_applied = self.preview_scale
+        self.preview_ceiling_applied = False
+        self.correction = round(self.scale / BOARD_REF_SCALE, 6)
+        self.steps: list[dict] = []
+        preset = json.loads((self.repo / PREVIEW_PRESET).read_text(encoding="utf-8"))
+        preview_view = preset.get("preview", {})
+        view = preset.get("views", {}).get(preview_view.get("view", ""), {})
+        self.preview_pitch = float(view.get("pitchDegrees", 10))
+        self.preview_canvas = int(preset.get("output", {}).get("cellWidth", 128))
+        self.preview_margin = int(preview_view.get("marginPx", PREVIEW_MARGIN_PX))
+
+    # -- helpers ---------------------------------------------------------------------------------
+
+    def log(self, message: str) -> None:
+        print(f"[{self.args.variant}] {message}", flush=True)
+
+    def run_command(self, step: str, command: list[str], timeout: int, env: dict | None = None) -> int:
+        self.logs.mkdir(parents=True, exist_ok=True)
+        log_path = self.logs / f"{step}.log"
+        started = time.perf_counter()
+        with log_path.open("w", encoding="utf-8", errors="replace") as handle:
+            handle.write("$ " + " ".join(command) + "\n\n")
+            handle.flush()
+            try:
+                completed = subprocess.run(
+                    command,
+                    cwd=self.repo,
+                    stdout=handle,
+                    stderr=subprocess.STDOUT,
+                    timeout=timeout,
+                    env=env,
+                    text=True,
+                )
+                exit_code = completed.returncode
+            except subprocess.TimeoutExpired:
+                handle.write(f"\n[timeout after {timeout}s]\n")
+                exit_code = 124
+            except OSError as ex:
+                handle.write(f"\n[could not start: {ex}]\n")
+                exit_code = 127
+        duration = round(time.perf_counter() - started, 1)
+        self.steps.append({"name": step, "status": "ok" if exit_code == 0 else "failed",
+                           "durationS": duration, "exitCode": exit_code, "log": str(log_path)})
+        self.log(f"{step}: exit {exit_code} in {duration}s")
+        return exit_code
+
+    def require(self, step: str, condition: bool, code: str, message: str) -> None:
+        if not condition:
+            raise StepFailed(step, code, message)
+
+    def step(self, name: str, command: list[str], env: dict | None = None) -> None:
+        code = self.run_command(name, command, int(DEFAULT_TIMEOUTS[name] * self.args.timeout_scale), env)
+        if code != 0:
+            raise StepFailed(name, FAILURE_CODES[name], f"command exited {code}", code)
+
+    def blender(self, script: Path) -> list[str]:
+        """Blender headless invocation; `-t N` caps threads so five agents can share one host."""
+        command = [self.args.blender, "-b"]
+        if self.args.blender_threads > 0:
+            command += ["-t", str(self.args.blender_threads)]
+        return command + ["--factory-startup", "-noaudio", "--python-exit-code", "1", "-P", str(self.repo / script), "--"]
+
+    def paths(self) -> dict:
+        return {
+            "assemble": self.work / "assemble",
+            "render": self.work / "render",
+            "sheet": self.work / "sheet",
+            "preview": self.work / "preview",
+            "stage": self.work / "stage",
+            "package": self.packages_root / "units" / "mechs" / f"{self.args.variant}.mmux",
+        }
+
+    # -- pipeline --------------------------------------------------------------------------------
+
+    def check_environment(self) -> None:
+        if not (self.repo / EXTRACTOR).is_file():
+            raise EnvironmentProblem(f"missing extractor build: {EXTRACTOR} (build it in Release)")
+        if not (self.repo / PACKAGER).is_file():
+            raise EnvironmentProblem(f"missing packager build: {PACKAGER} (build it in Release)")
+        if not self.args.blender:
+            raise EnvironmentProblem("Blender not found; pass --blender or set BLENDER")
+        paks = self.args.pak_path or os.environ.get("MW5_PAKS_PATH")
+        if not paks or not Path(paks).is_dir():
+            raise EnvironmentProblem("MW5_PAKS_PATH / --pak-path does not point at the paks directory")
+        self.paks = paks
+
+    def step_assemble_static(self, paths: dict) -> None:
+        variant = self.args.variant
+        glb = paths["assemble"] / f"{variant}.glb"
+        report = paths["assemble"] / f"{variant}.assembly.json"
+        if glb.is_file() and report.is_file() and glb.stat().st_size > 0:
+            assembly = json.loads(report.read_text(encoding="utf-8"))
+            if assembly.get("variant") == variant and assembly.get("modelSpace") == "canonical":
+                self.steps.append({"name": "assemble-static", "status": "skipped", "durationS": 0})
+                return
+        self.step("assemble-static", [
+            "dotnet", str(self.repo / EXTRACTOR), "assemble", variant,
+            "--out", str(paths["assemble"]), "--paks", self.paks,
+        ])
+        self.require("assemble-static", glb.is_file() and glb.stat().st_size > 0, "E_ASSEMBLE",
+                     f"{glb.name} was not written")
+        assembly = json.loads(report.read_text(encoding="utf-8"))
+        self.require("assemble-static", assembly.get("variant") == variant, "E_ASSEMBLE",
+                     f"assembly variant is {assembly.get('variant')!r}")
+        self.require("assemble-static", assembly.get("modelSpace") == "canonical", "E_ASSEMBLE",
+                     f"static assembly is in {assembly.get('modelSpace')!r} space")
+        self.check_unmapped("assemble-static", assembly)
+
+    def step_assemble_animated(self, paths: dict) -> None:
+        variant = self.args.variant
+        glb = paths["assemble"] / f"{variant}.animated.glb"
+        report = paths["assemble"] / f"{variant}.animated.assembly.json"
+        if glb.is_file() and report.is_file() and glb.stat().st_size > 0:
+            assembly = json.loads(report.read_text(encoding="utf-8"))
+            names = {clip.get("name") for clip in assembly.get("animations", [])}
+            if names >= set(CLIPS):
+                self.steps.append({"name": "assemble-animated", "status": "skipped", "durationS": 0})
+                return
+        self.step("assemble-animated", [
+            "dotnet", str(self.repo / EXTRACTOR), "assemble", variant,
+            "--clips", *CLIPS,
+            "--out", str(paths["assemble"]), "--paks", self.paks,
+        ])
+        self.require("assemble-animated", glb.is_file() and glb.stat().st_size > 0, "E_CLIPS",
+                     f"{glb.name} was not written")
+        assembly = json.loads(report.read_text(encoding="utf-8"))
+        names = {clip.get("name") for clip in assembly.get("animations", [])}
+        missing = sorted(set(CLIPS) - names)
+        self.require("assemble-animated", not missing, "E_CLIPS",
+                     f"animated assembly is missing clips: {', '.join(missing)}")
+        for clip in assembly["animations"]:
+            if clip.get("name") in CLIPS:
+                self.require("assemble-animated", int(clip.get("sampledFrames") or 0) > 0, "E_CLIPS",
+                             f"clip {clip['name']} sampled no frames")
+        self.check_unmapped("assemble-animated", assembly)
+
+    def check_unmapped(self, step: str, assembly: dict) -> None:
+        unexpected = []
+        for entry in assembly.get("unmapped", []):
+            text = json.dumps(entry) if not isinstance(entry, str) else entry
+            lowered = text.lower()
+            if "melee" in lowered or "empty" in lowered or "no visual" in lowered:
+                continue
+            unexpected.append(text)
+        self.require(step, not unexpected, "E_ASSEMBLE",
+                     f"unexpected unmapped weapons: {'; '.join(unexpected)}")
+
+    def step_render(self, paths: dict) -> None:
+        report_path = paths["render"] / "report.json"
+        if report_path.is_file() and self._render_outputs_ok(report_path):
+            self.steps.append({"name": "render", "status": "skipped", "durationS": 0})
+            return
+        variant = self.args.variant
+        self.step("render", [
+            *self.blender(RENDER),
+            "--model", str(paths["assemble"] / f"{variant}.animated.glb"),
+            "--preset", str(self.repo / BOARD_PRESET),
+            "--scale", f"{self.scale:g}",
+            "--model-yaw", "90",
+            "--fit", "--supersample", str(SUPERSAMPLE),
+            "--clips", ",".join(CLIPS),
+            "--static-pose", STATIC_POSE,
+            "--part-masks",
+            "--out", str(paths["render"]),
+            "--report", str(report_path),
+        ])
+        self.require("render", report_path.is_file(), "E_RENDER", "render.py wrote no report")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        applied = report.get("appliedScale")
+        self.require("render", applied is not None and abs(float(applied) - self.scale) <= 1e-6, "E_RENDER",
+                     f"appliedScale {applied!r} != requested {self.scale:g}")
+        missing = self.missing_frames(report)
+        self.require("render", not missing, "E_FRAMES", f"{len(missing)} frame(s) missing: {missing[:5]}")
+
+    def missing_frames(self, report: dict) -> list[str]:
+        missing = []
+        frames = report.get("frames") or []
+        frames_root = Path(frames[0]).parent.parent if frames else None
+        for animation in report.get("animations", []):
+            clip = animation["clip"]
+            count = int(animation["frames"])
+            for index in range(1, count + 1):
+                candidate = frames_root / clip / f"{index:03d}.png" if frames_root else None
+                if candidate is None or not candidate.is_file() or candidate.stat().st_size == 0:
+                    missing.append(str(candidate))
+        if report.get("staticFrame"):
+            static = Path(report["staticFrame"])
+            if not static.is_file() or static.stat().st_size == 0:
+                missing.append(str(static))
+        for frame in (report.get("partMasks") or {}).get("frames", []):
+            candidate = Path(frame)
+            if not candidate.is_file() or candidate.stat().st_size == 0:
+                missing.append(str(candidate))
+        static_mask = (report.get("partMasks") or {}).get("staticFrame")
+        if static_mask and (not Path(static_mask).is_file() or Path(static_mask).stat().st_size == 0):
+            missing.append(str(static_mask))
+        return missing
+
+    def _render_outputs_ok(self, report_path: Path) -> bool:
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return False
+        if report.get("appliedScale") is None or abs(float(report["appliedScale"]) - self.scale) > 1e-6:
+            return False
+        return not self.missing_frames(report)
+
+    def step_sheet(self, paths: dict) -> None:
+        sheet = paths["sheet"]
+        required = ["unit.png", "unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json"]
+        if all((sheet / name).is_file() and (sheet / name).stat().st_size > 0 for name in required):
+            self.steps.append({"name": "sheet", "status": "skipped", "durationS": 0})
+            return
+        variant = self.args.variant
+        self.step("sheet", [
+            sys.executable, str(self.repo / SHEET),
+            "--frames", str(paths["render"] / "frames"),
+            "--frames-parts", str(paths["render"] / "frames-parts"),
+            "--report", str(paths["render"] / "report.json"),
+            "--assembly", str(paths["assemble"] / f"{variant}.animated.assembly.json"),
+            "--preset", str(self.repo / BOARD_PRESET),
+            "--out", str(sheet),
+            "--frames-out", str(paths["render"] / "frames-1x"),
+            "--name", variant,
+            "--model-yaw", "90",
+            "--mask-dilation", str(MASK_DILATION),
+        ])
+        for name in required:
+            target = sheet / name
+            self.require("sheet", target.is_file() and target.stat().st_size > 0, "E_SHEET",
+                         f"{name} was not written")
+
+    def stage_preview(self, paths: dict) -> None:
+        """Decide the preview px/m: nominal correction, reduced only if the model would clip the canvas.
+
+        The front projection is estimated as `height * cos(pitch) + 0.5 * depth * sin(pitch)`: the
+        silhouette is dominated by height, and the half-depth term still keeps a deep torso from
+        clipping the top without over-clamping (measured on AS7-D: 20.36 m estimated vs 19.86 m actual
+        projection, so the Atlas keeps its reference 5.39 px/m).
+        """
+        assembly = json.loads((paths["assemble"] / f"{self.args.variant}.assembly.json").read_text(
+            encoding="utf-8"))
+        extent = (assembly.get("bounds") or {}).get("extent") or {}
+        height = float(extent.get("y") or 0)
+        depth = float(extent.get("z") or 0)
+        if height <= 0:
+            return
+        pitch = math.radians(self.preview_pitch)
+        projected = 2.0 * (height * math.cos(pitch) + 0.5 * depth * math.sin(pitch))
+        usable = self.preview_canvas - 2 * self.preview_margin
+        if projected <= 0 or usable <= 0:
+            return
+        ceiling = usable / projected
+        if ceiling < self.preview_scale:
+            self.preview_scale_applied = round(ceiling, 4)
+            self.preview_ceiling_applied = True
+
+    def step_preview(self, paths: dict) -> None:
+        preview = paths["preview"]
+        png, metadata = preview / "unit-preview.png", preview / "unit-preview.json"
+        self.stage_preview(paths)
+        if png.is_file() and metadata.is_file() and png.stat().st_size > 0:
+            try:
+                sheet = json.loads(metadata.read_text(encoding="utf-8"))
+                recorded = float((sheet.get("scale") or {}).get("pxPerMetre") or 0)
+            except (json.JSONDecodeError, TypeError, ValueError):
+                recorded = 0
+            if abs(recorded - self.preview_scale_applied) <= 1e-3:
+                self.steps.append({"name": "preview-render", "status": "skipped", "durationS": 0})
+                self.steps.append({"name": "preview", "status": "skipped", "durationS": 0})
+                return
+        variant = self.args.variant
+        report_path = preview / "render-report.json"
+        self.step("preview-render", [
+            *self.blender(RENDER),
+            "--model", str(paths["assemble"] / f"{variant}.glb"),
+            "--preset", str(self.repo / PREVIEW_PRESET),
+            "--scale", f"{self.preview_scale_applied:g}",
+            "--supersample", str(SUPERSAMPLE),
+            "--preview",
+            "--out", str(preview),
+            "--report", str(report_path),
+        ])
+        frame = preview / "frames-preview" / "001.png"
+        self.require("preview-render", frame.is_file() and frame.stat().st_size > 0, "E_PREVIEW",
+                     "preview frame was not rendered")
+        self.step("preview", [
+            sys.executable, str(self.repo / PREVIEW_TOOL),
+            "--frame", str(frame),
+            "--report", str(report_path),
+            "--preset", str(self.repo / PREVIEW_PRESET),
+            "--out", str(preview),
+            "--name", variant,
+            "--correction-scale", f"{self.correction:g}",
+            "--px-per-metre", f"{self.preview_scale_applied:g}",
+        ])
+        self.require("preview", png.is_file() and metadata.is_file(), "E_PREVIEW",
+                     "unit-preview pair was not written")
+
+    def step_stage(self, paths: dict) -> None:
+        variant = self.args.variant
+        stage = paths["stage"]
+        unit_json = stage / "data" / f"{variant}.json"
+        image = stage / "images" / f"{variant}.png"
+        sprites = stage / "sprites" / variant
+        required = [unit_json, image, sprites / "unit-sprites.png", sprites / "unit-sprites.json",
+                    sprites / "unit-parts.png", sprites / "unit-parts.json",
+                    sprites / "unit-preview.png", sprites / "unit-preview.json"]
+        if all(path.is_file() and path.stat().st_size > 0 for path in required):
+            self.steps.append({"name": "stage", "status": "skipped", "durationS": 0})
+            return
+
+        import zipfile
+
+        source = self.repo / "data" / "units" / "mechs" / f"{variant}.mmux"
+        self.require("stage", source.is_file(), "E_STAGE", f"shipped unit package not found: {source}")
+        unit_json.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(source) as archive:
+            unit_json.write_bytes(archive.read("unit.json"))
+        unit = json.loads(unit_json.read_text(encoding="utf-8"))
+        self.require("stage", unit.get("model") == variant, "E_STAGE",
+                     f"unit.json model is {unit.get('model')!r}, expected {variant}")
+
+        image.parent.mkdir(parents=True, exist_ok=True)
+        sheet = paths["sheet"]
+        shutil.copy2(sheet / "unit.png", image)
+        sprites.mkdir(parents=True, exist_ok=True)
+        for name in ("unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json"):
+            shutil.copy2(sheet / name, sprites / name)
+        for name in ("unit-preview.png", "unit-preview.json"):
+            shutil.copy2(paths["preview"] / name, sprites / name)
+        self.steps.append({"name": "stage", "status": "ok", "durationS": 0})
+
+    def step_pack(self, paths: dict) -> None:
+        stage = paths["stage"]
+        package = paths["package"]
+        if package.is_file() and package.stat().st_size > 0:
+            result = self.verify(package)
+            if result.get("ok"):
+                self.steps.append({"name": "pack", "status": "skipped", "durationS": 0})
+                self.steps.append({"name": "verify", "status": "skipped", "durationS": 0})
+                return
+        package.parent.mkdir(parents=True, exist_ok=True)
+        self.step("pack", [
+            "dotnet", str(self.repo / PACKAGER),
+            "--data-source", str(stage / "data"),
+            "--image-source", str(stage / "images"),
+            "--sprites-source", str(stage / "sprites"),
+            "--output", str(package.parent),
+        ])
+        self.require("pack", package.is_file() and package.stat().st_size > 0, "E_PACK",
+                     f"{package.name} was not written")
+
+        manifest = self.read_manifest(package)
+        self.require("pack", manifest.get("version") == "2.0", "E_PACK",
+                     f"manifest version is {manifest.get('version')!r}, expected 2.0")
+        self.require("pack", manifest.get("unitId") == self.args.variant, "E_PACK",
+                     f"manifest unitId is {manifest.get('unitId')!r}")
+
+    def step_verify(self, paths: dict) -> None:
+        if any(step["name"] == "verify" and step["status"] == "skipped" for step in self.steps):
+            return
+        result = self.verify(paths["package"])
+        self.steps.append({"name": "verify", "status": "ok" if result.get("ok") else "failed",
+                           "durationS": 0})
+        if not result.get("ok"):
+            message = "; ".join(f"{item['code']}: {item['message']}" for item in result.get("problems", []))
+            raise StepFailed("verify", "E_VERIFY_STRUCTURE", message or "verification failed")
+
+    def verify(self, package: Path) -> dict:
+        command = [sys.executable, str(self.repo / VERIFY), "--package", str(package), "--json"]
+        completed = subprocess.run(command, cwd=self.repo, capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace")
+        for line in reversed(completed.stdout.splitlines()):
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    return json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+        return {"ok": False, "problems": [{"code": "E_VERIFY_STRUCTURE",
+                                           "message": "verify-package.py produced no JSON"}]}
+
+    @staticmethod
+    def read_manifest(package: Path) -> dict:
+        import zipfile
+
+        with zipfile.ZipFile(package) as archive:
+            return json.loads(archive.read("manifest.json"))
+
+    # -- orchestration ---------------------------------------------------------------------------
+
+    def already_done(self) -> bool:
+        status_path = self.work / "status.json"
+        package = self.paths()["package"]
+        if not status_path.is_file() or not package.is_file():
+            return False
+        try:
+            status = json.loads(status_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return False
+        return status.get("status") == "ok" and self.verify(package).get("ok")
+
+    def execute(self) -> int:
+        paths = self.paths()
+        if self.args.force and self.work.exists():
+            shutil.rmtree(self.work)
+        self.check_environment()
+
+        if self.already_done():
+            self.log("already done and still verifies; skipping (use --force to redo)")
+            return 0
+
+        self.work.mkdir(parents=True, exist_ok=True)
+        started = utc_now()
+        clock = time.perf_counter()
+        failure = None
+        try:
+            self.step_assemble_static(paths)
+            self.step_assemble_animated(paths)
+            self.step_render(paths)
+            self.step_sheet(paths)
+            self.step_preview(paths)
+            self.step_stage(paths)
+            self.step_pack(paths)
+            self.step_verify(paths)
+        except StepFailed as ex:
+            failure = {"step": ex.step, "code": ex.code, "exitCode": ex.exit_code,
+                       "message": ex.message,
+                       "log": str(self.logs / f"{ex.step}.log")}
+        except EnvironmentProblem:
+            raise
+
+        duration = round(time.perf_counter() - clock, 1)
+        package = paths["package"]
+        success = failure is None
+        report = {
+            "schema": 1,
+            "variant": self.args.variant,
+            "scale": self.scale,
+            "previewScale": self.preview_scale_applied,
+            "previewScaleNominal": self.preview_scale,
+            "previewCeilingApplied": self.preview_ceiling_applied,
+            "correctionScale": self.correction,
+            "status": "ok" if success else "failed",
+            "startedAt": started,
+            "finishedAt": utc_now(),
+            "durationS": duration,
+            "steps": self.steps,
+            "failure": failure,
+            "package": {
+                "path": str(package),
+                "bytes": package.stat().st_size if package.is_file() else 0,
+                "sha256": sha256(package) if success and package.is_file() else None,
+            },
+        }
+        (self.work / "status.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        if success:
+            self.log(f"verified {package} in {duration}s")
+            return 0
+        self.log(f"FAILED at {failure['step']} ({failure['code']}): {failure['message']}")
+        return 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--variant", required=True, help="variant id, e.g. AS7-D")
+    parser.add_argument("--scale", required=True, type=float, help="board sprite px/metre from scales.json")
+    parser.add_argument("--repo", default=".", help="repository root (default: current directory)")
+    parser.add_argument("--batch-root", default="artifacts/mw5/batch", help="batch work root")
+    parser.add_argument("--packages-root", default="artifacts/mw5/packages/v2-root", help="package root")
+    parser.add_argument("--blender", default=os.environ.get("BLENDER") or shutil.which("blender"),
+                        help="Blender executable (default: $BLENDER, then PATH)")
+    parser.add_argument("--pak-path", default=None, help="MW5 paks directory (default: $MW5_PAKS_PATH)")
+    parser.add_argument("--blender-threads", type=int, default=0,
+                        help="cap Blender threads with -t N (0 = all cores; use 3 with five agents)")
+    parser.add_argument("--timeout-scale", type=float, default=1.0, help="multiply every step timeout")
+    parser.add_argument("--force", action="store_true", help="delete this variant's work tree and redo it")
+    args = parser.parse_args()
+
+    runner = Runner(args)
+    try:
+        return runner.execute()
+    except EnvironmentProblem as ex:
+        print(f"environment: {ex}", file=sys.stderr)
+        status_dir = Path(args.repo).resolve() / args.batch_root / args.variant
+        status_dir.mkdir(parents=True, exist_ok=True)
+        (status_dir / "status.json").write_text(json.dumps({
+            "schema": 1,
+            "variant": args.variant,
+            "status": "failed",
+            "failure": {"step": "environment", "code": "E_ENVIRONMENT", "exitCode": None,
+                        "message": str(ex), "log": None},
+            "steps": [],
+        }, indent=2) + "\n", encoding="utf-8")
+        return 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

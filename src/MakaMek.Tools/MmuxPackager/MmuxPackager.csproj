@@ -16,6 +16,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\MakaMek.Core\MakaMek.Core.csproj" />
+        <ProjectReference Include="..\..\MakaMek.Assets\MakaMek.Assets.csproj" />
     </ItemGroup>
 
 </Project>

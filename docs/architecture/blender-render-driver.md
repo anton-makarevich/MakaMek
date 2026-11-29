@@ -80,7 +80,7 @@ Sprites are **luminance-only** — no hue — because `UnitControl` tints them a
 Therefore:
 
 - Render as greyscale by construction (`board-look` override, `Standard` view transform).
-- The pipeline converts each frame to `L = 0.2126R + 0.7152G + 0.0722B` and writes `R = G = B = L`, then **fails the frame** if the pre-conversion channel delta exceeds 1/255 — a coloured render means the material override or the view transform was not applied.
+- The pipeline converts each frame to `L = 0.2126R + 0.7152G + 0.0722B` and writes `R = G = B = L`, then **fails the frame** when the pre-conversion R/G/B spread exceeds 1/255 on more than 1 % of the silhouette pixels — a coloured render means the material override or the view transform was not applied, while edge anti-aliasing and denoising legitimately leave a sub-percent fringe (measured 0.13–0.40 %, worst spread 4/255).
 - The current art already satisfies this (~98% neutral pixels, full 4…255 range), so the tint path needs no change.
 
 ### 3.2 Scale handoff

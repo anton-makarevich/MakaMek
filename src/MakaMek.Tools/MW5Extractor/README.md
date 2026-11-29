@@ -97,6 +97,10 @@ Notes that matter:
 - **Weapon meshes are authored relative to their mount**, so the mount bone (not the slot id) places them; the
   torso hardpoints all share `Torso_Weapon` (`Torso_Pitch`) and differ by their baked local geometry.
 - Weapons that have no visual (melee actuators, empty slots) are listed under `unmapped` with a reason.
+- A loadout stores the weapon data asset by **short name**, and MW5 ships unrelated packages under the same
+  name (`Ppc` exists under both `Audio/Events/Weapons/Energy` and `Objects/Weapons/PPC`). Resolution prefers
+  the `Objects/Weapons/` package, then the only non-audio candidate, and reports the ambiguity as unmapped
+  instead of guessing when neither rule is unique.
 - Output is deterministic: the same command twice produced a byte-identical `.glb` (verified 2026-10-27).
 
 ## Animation: canonical clips, one model
