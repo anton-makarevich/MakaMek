@@ -13,6 +13,9 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 
 public partial class UnitItemControl : UserControl
 {
+    /// <summary>Side of the square card image slot declared in the AXAML.</summary>
+    private const double IconSize = 84;
+
     private int _requestVersion;
 
     public static readonly StyledProperty<ICommand?> RemoveCommandProperty =
@@ -112,7 +115,7 @@ public partial class UnitItemControl : UserControl
 
         if (DataContext is not UnitViewModel unitVm || ImageService is not { } service)
         {
-            Apply(null, null);
+            Apply(null, null, isPreview: false, metadata: null);
             return;
         }
 
@@ -128,14 +131,35 @@ public partial class UnitItemControl : UserControl
     private async Task LoadUnitImage(IImageService<Bitmap> imageService, UnitViewModel unitVm,
         string? tint, int version)
     {
-        var image = await imageService.GetImage("units/mechs", unitVm.Model.ToUpperInvariant());
+        var model = unitVm.Model.ToUpperInvariant();
+
+        // A front preview reads like a mech in a card; the top-down token is the fallback for
+        // packages that do not ship one yet.
+        var preview = await imageService.GetUnitPreview(model);
         if (version != _requestVersion) return;
-        Apply(image, tint);
+        if (preview is not null)
+        {
+            Apply(preview.Image, tint, isPreview: true, preview.Metadata);
+            return;
+        }
+
+        var image = await imageService.GetImage("units/mechs", model);
+        if (version != _requestVersion) return;
+        Apply(image, tint, isPreview: false, metadata: null);
     }
 
-    private void Apply(Bitmap? image, string? tint)
+    private void Apply(Bitmap? image, string? tint, bool isPreview, UnitPreviewMetadata? metadata)
     {
         if (UnitImage != null) UnitImage.Source = image;
+
+        // The 180° turn orients the top-down board token; a portrait preview is already upright.
+        if (IconPanel != null)
+        {
+            IconPanel.RenderTransform = image is not null && !isPreview
+                ? new RotateTransform(180)
+                : null;
+        }
+
         if (TintBorder == null) return;
 
         // The tint is cut to the shape of the image, so it only makes sense while both exist.
@@ -143,10 +167,15 @@ public partial class UnitItemControl : UserControl
         {
             TintBorder.OpacityMask = null;
             TintBorder.Background = null;
+            TintBorder.Clip = null;
             return;
         }
 
-        TintBorder.OpacityMask = new ImageBrush { Source = image, Stretch = Stretch.Fill };
+        // Uniform, like the Image, so a letterboxed board sprite keeps the tint on the silhouette.
+        TintBorder.OpacityMask = new ImageBrush { Source = image, Stretch = Stretch.Uniform };
         TintBorder.Background = new SolidColorBrush(color);
+        TintBorder.Clip = isPreview && metadata is not null
+            ? UnitPreviewLayout.TintClip(metadata, IconSize, IconSize)
+            : null;
     }
 }

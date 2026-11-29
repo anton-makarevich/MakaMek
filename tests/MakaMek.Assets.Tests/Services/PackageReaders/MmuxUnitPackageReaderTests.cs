@@ -48,6 +48,19 @@ public class MmuxUnitPackageReaderTests
         }
         """;
 
+    private const string ValidPreviewMetadataJson = """
+        {
+          "version": 1,
+          "image": "unit-preview.png",
+          "canvas": { "width": 128, "height": 128 },
+          "unitRect": { "x": 23, "y": 12, "width": 82, "height": 108 },
+          "pivot": { "x": 64, "y": 120 },
+          "colorSpace": "luminance",
+          "view": { "name": "preview", "pitchDegrees": 10, "yawDegrees": 0 },
+          "scale": { "pxPerMetre": 5.39, "correctionScale": 1.0 }
+        }
+        """;
+
     private const string ValidMaskMetadataJson = """
         {
           "cellWidth": 16,
@@ -90,6 +103,10 @@ public class MmuxUnitPackageReaderTests
         bool includePartMaskImage = false,
         bool includePartMaskMetadata = false,
         string? partMaskMetadataJson = null,
+        bool includePreviewImage = false,
+        bool includePreviewMetadata = false,
+        string? previewMetadataJson = null,
+        byte[]? previewImageBytes = null,
         bool storeAtlasesUncompressed = false)
     {
         var memoryStream = new MemoryStream();
@@ -129,6 +146,17 @@ public class MmuxUnitPackageReaderTests
             if (includePartMaskMetadata)
             {
                 AddTextEntry(archive, "unit-parts.json", partMaskMetadataJson ?? ValidMaskMetadataJson);
+            }
+
+            if (includePreviewImage)
+            {
+                AddBinaryEntry(archive, "unit-preview.png",
+                    previewImageBytes ?? DefaultImage, storeAtlasesUncompressed);
+            }
+
+            if (includePreviewMetadata)
+            {
+                AddTextEntry(archive, "unit-preview.json", previewMetadataJson ?? ValidPreviewMetadataJson);
             }
         }
 
@@ -549,6 +577,125 @@ public class MmuxUnitPackageReaderTests
         var exception = await Should.ThrowAsync<InvalidOperationException>(() => _sut.Read(package));
 
         exception.Message.ShouldBe("Failed to deserialize unit.json");
+    }
+
+    [Fact]
+    public async Task Read_WithPreviewPair_ReturnsPreviewForEveryManifestVersion()
+    {
+        await using var package = CreatePackage(
+            Manifest("1.0"), includePreviewImage: true, includePreviewMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldNotBeNull();
+        result.Preview.Image.ShouldBe(DefaultImage);
+        result.Preview.Sheet.ShouldNotBeNull();
+        result.Preview.Sheet.Canvas!.Height.ShouldBe(128);
+        result.Preview.Sheet.UnitRect!.X.ShouldBe(23);
+        result.PreviewError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithPreviewImageOnly_KeepsTheImageAndReportsMissingMetadata()
+    {
+        await using var package = CreatePackage(Manifest("2.0"), includePreviewImage: true);
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldNotBeNull();
+        result.Preview.Image.ShouldBe(DefaultImage);
+        result.Preview.Sheet.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("unit-preview.json");
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Fact]
+    public async Task Read_WithPreviewMetadataOnly_ReturnsNoPreview()
+    {
+        await using var package = CreatePackage(Manifest("2.0"), includePreviewMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("unit-preview.png");
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Fact]
+    public async Task Read_WithMalformedPreviewMetadata_KeepsTheImageWithAFullCanvasFallback()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            previewMetadataJson: "{ \"canvas\": { \"width\": 128, oops }");
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldNotBeNull();
+        result.Preview.Image.ShouldBe(DefaultImage);
+        result.Preview.Sheet.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("malformed unit-preview.json");
+    }
+
+    [Theory]
+    [InlineData("""{ "canvas": { "width": 0, "height": 128 }, "unitRect": { "x": 0, "y": 0, "width": 1, "height": 1 } }""")]
+    [InlineData("""{ "canvas": { "width": 128, "height": 128 }, "unitRect": { "x": 90, "y": 0, "width": 40, "height": 10 } }""")]
+    [InlineData("""{ "canvas": { "width": 128, "height": 128 }, "unitRect": { "x": 0, "y": 0, "width": 0, "height": 10 } }""")]
+    [InlineData("""{ "unitRect": { "x": 0, "y": 0, "width": 10, "height": 10 } }""")]
+    [InlineData("null")]
+    public async Task Read_WithInvalidPreviewSheet_KeepsTheImageAndReportsTheFallback(string previewMetadataJson)
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            previewMetadataJson: previewMetadataJson);
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldNotBeNull();
+        result.Preview.Sheet.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("invalid unit-preview.json");
+    }
+
+    [Fact]
+    public async Task Read_WithNonPngPreviewPayload_ReturnsNoPreview()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            previewImageBytes: [0x00, 0x01, 0x02, 0x03]);
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("not a PNG");
+        result.Image.ShouldBe(DefaultImage);
+    }
+
+    [Fact]
+    public async Task Read_WithCorruptPreviewPayload_ReturnsNoPreviewAndKeepsTheUnit()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            storeAtlasesUncompressed: true);
+        using var corrupt = CorruptEntryPayload(package, "unit-preview.png");
+
+        var result = await _sut.Read(corrupt);
+
+        result.Preview.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("preview image is unreadable");
+        result.Data.Model.ShouldBe("LCT-1V");
     }
 
     [Fact]

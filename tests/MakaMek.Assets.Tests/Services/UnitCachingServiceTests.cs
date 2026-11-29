@@ -116,6 +116,19 @@ public class UnitCachingServiceTests
         }
         """;
 
+    private const string ValidPreviewMetadataJson = """
+        {
+          "version": 1,
+          "image": "unit-preview.png",
+          "canvas": { "width": 128, "height": 128 },
+          "unitRect": { "x": 23, "y": 12, "width": 82, "height": 108 },
+          "pivot": { "x": 64, "y": 120 },
+          "colorSpace": "luminance",
+          "view": { "name": "preview", "pitchDegrees": 10, "yawDegrees": 0 },
+          "scale": { "pxPerMetre": 5.39, "correctionScale": 1.0 }
+        }
+        """;
+
     private static Stream CreateMmuxStreamWithManifest(
         string model,
         string chassis,
@@ -124,7 +137,11 @@ public class UnitCachingServiceTests
         bool includeSpriteMetadata = false,
         string? spriteMetadataJson = null,
         bool includePartMaskImage = false,
-        bool includePartMaskMetadata = false)
+        bool includePartMaskMetadata = false,
+        bool includePreviewImage = false,
+        bool includePreviewMetadata = false,
+        string? previewMetadataJson = null,
+        byte[]? previewImageBytes = null)
     {
         var memoryStream = new MemoryStream();
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
@@ -169,6 +186,18 @@ public class UnitCachingServiceTests
             if (includePartMaskMetadata)
             {
                 AddTextEntry(archive, "unit-parts.json", ValidPartMaskMetadataJson);
+            }
+
+            if (includePreviewImage)
+            {
+                AddBinaryEntry(archive, "unit-preview.png",
+                    previewImageBytes ?? [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+            }
+
+            if (includePreviewMetadata)
+            {
+                AddTextEntry(archive, "unit-preview.json",
+                    previewMetadataJson ?? ValidPreviewMetadataJson);
             }
         }
 
@@ -1092,5 +1121,96 @@ public class UnitCachingServiceTests
         // Assert - state is consistent after concurrent operations
         var models = (await sut.GetAvailableModels()).ToList();
         models.Count.ShouldBe(unitCount);
+    }
+
+    [Fact]
+    public async Task GetUnitPreview_ShouldReturnPreviewAndMetadata_WhenPackageHasThePair()
+    {
+        // A preview is optional in a v1 package too, so it must not require a manifest bump.
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", manifestVersion: null,
+            includePreviewImage: true, includePreviewMetadata: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var preview = await sut.GetUnitPreview("LCT-1V");
+
+        preview.ShouldNotBeNull();
+        preview.Image.ShouldNotBeEmpty();
+        preview.Sheet.ShouldNotBeNull();
+        preview.Sheet.IsValid.ShouldBeTrue();
+        preview.Sheet.Canvas!.Width.ShouldBe(128);
+        preview.Sheet.UnitRect!.Width.ShouldBe(82);
+        preview.Sheet.Pivot!.Y.ShouldBe(120);
+        preview.Sheet.View!.PitchDegrees.ShouldBe(10);
+    }
+
+    [Fact]
+    public async Task GetUnitPreview_ShouldReturnNull_WhenPackageHasNoPreview()
+    {
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", manifestVersion: "2.0");
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var preview = await sut.GetUnitPreview("LCT-1V");
+
+        preview.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitPreview_ShouldKeepTheImageWithAFullCanvasFallback_WhenMetadataIsInvalid()
+    {
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", manifestVersion: "2.0",
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            previewMetadataJson: """{ "canvas": { "width": 128, "height": 128 } }""");
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var preview = await sut.GetUnitPreview("LCT-1V");
+
+        preview.ShouldNotBeNull();
+        preview.Image.ShouldNotBeEmpty();
+        preview.Sheet.ShouldBeNull();
+        (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitPreview_ShouldReturnNull_WhenThePreviewPayloadIsNotAPng()
+    {
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", manifestVersion: "2.0",
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            previewImageBytes: [0x00, 0x01, 0x02, 0x03]);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var preview = await sut.GetUnitPreview("LCT-1V");
+
+        preview.ShouldBeNull();
+        (await sut.GetUnitImage("LCT-1V")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitPreview_ShouldDropThePreviousPreview_WhenAnOverwritingPackageHasNone()
+    {
+        var provider1 = Substitute.For<IResourceStreamProvider>();
+        provider1.GetAvailableResourceIds().Returns(["LCT-1V"]);
+        provider1.GetResourceStream("LCT-1V").Returns(CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust-1", "2.0",
+            includePreviewImage: true, includePreviewMetadata: true));
+
+        var provider2 = Substitute.For<IResourceStreamProvider>();
+        provider2.GetAvailableResourceIds().Returns(["LCT-1V"]);
+        provider2.GetResourceStream("LCT-1V").Returns(CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust-2", "2.0"));
+
+        var sut = new UnitCachingService([provider1, provider2], _loggerFactory, new MmuxUnitPackageReader());
+
+        var preview = await sut.GetUnitPreview("LCT-1V");
+
+        preview.ShouldBeNull("a package without a preview must not inherit the previous package's art");
+        var unitData = await sut.GetUnitData("LCT-1V");
+        unitData.ShouldNotBeNull();
+        unitData.GetValueOrDefault().Chassis.ShouldBe("Locust-2");
     }
 }
