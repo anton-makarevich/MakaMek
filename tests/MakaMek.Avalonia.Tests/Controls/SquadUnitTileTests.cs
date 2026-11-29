@@ -7,6 +7,7 @@ using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Services;
+using Sanet.MakaMek.Services.Models.UnitPreviews;
 using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Controls;

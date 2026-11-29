@@ -61,6 +61,16 @@ Tests use **xUnit** + **Shouldly** (assertions) + **NSubstitute** (mocking). UI 
   live in `MovementPathExtensions` / `PhysicalAttackDeclarationExtensions`, not in a
   `MovementStopRule` static helper.
 
+## Code style: one public type per file
+
+- Every public type (class, record, struct, interface, enum, delegate) lives in its own file named
+  after that type (`UnitPreview.cs`, `UnitPreviewMetadata.cs`). Do not stack several public types in
+  one file.
+- Group closely related types in a folder that matches the namespace
+  (`src/MakaMek.Services/Models/UnitPreviews/` → `Sanet.MakaMek.Services.Models.UnitPreviews`).
+- Nested private/internal helper types may stay with their owner; the rule is about types consumed
+  from outside their file.
+
 ## Versioning (required for PRs)
 
 `Directory.Build.props` holds a single `<VersionPrefix>` for all packages. **Every PR that modifies files under `src/` must bump this version** — `pr-version-check.yml` fails the PR if the version is not greater than `main`. Bump it as part of your change.
