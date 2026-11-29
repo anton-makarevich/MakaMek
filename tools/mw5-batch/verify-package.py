@@ -10,6 +10,7 @@ Checks follow the checklist in issue #1830 (section 6):
     manifest | unitId = variant, 2.0 when sprites/parts are present, valid requiredMakaMekVersion
     unit.json | parses, Model = variant, tonnage matches the catalog
     unit.png | valid PNG, alpha coverage in band, luminance R=G=B within 1/255
+    unit-prone.png | required in a complete package: valid PNG, alpha coverage in band, near-luminance
     sprites | Walk + Run rows, 10 frames, fps 12/16, positive distancePerCycle, cells inside the atlas
     parts | palette ids 1..255 and unique, four limbs, rows aligned with the sprites, static cell present
     preview | canvas matches the PNG, luminance, unitRect and pivot inside the canvas
@@ -51,6 +52,7 @@ KNOWN_ENTRIES = {
 }
 
 REQUIRED_COMPLETE_ENTRIES = {
+    "unit-prone.png",
     "unit-sprites.png",
     "unit-sprites.json",
     "unit-parts.png",
