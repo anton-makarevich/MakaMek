@@ -129,8 +129,11 @@ def _diagnostic_volumes(vertices: list[Vector], polygons: list[list[int]]) -> di
     filled_volume = _mesh_volume(filled_bm)
     filled_bm.free()
 
-    hull_bm = bm.copy()
-    bmesh.ops.convex_hull(hull_bm, input=list(hull_bm.verts), use_existing_faces=False)
+    hull_bm = bmesh.new()
+    # Vertices only: copying the source mesh would keep its faces and make the hull volume count the
+    # original shells as well (Blender's convex_hull adds the hull without removing existing geometry).
+    hull_verts = [hull_bm.verts.new(vertex) for vertex in vertices]
+    bmesh.ops.convex_hull(hull_bm, input=hull_verts, use_existing_faces=False)
     hull_volume = _mesh_volume(hull_bm)
     hull_bm.free()
     bm.free()
@@ -174,10 +177,10 @@ def _voxel_volume(
             if not hits:
                 continue
             filled_columns += 1
-            if len(hits) < 2:
-                continue
             if len(hits) % 2:
                 unpaired += 1
+            if len(hits) < 2:
+                continue
             for index in range(0, len(hits) - 1, 2):
                 span = hits[index + 1] - hits[index]
                 if span > 0:

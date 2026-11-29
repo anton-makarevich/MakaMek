@@ -120,7 +120,7 @@ def main() -> int:
 
         if completed.returncode == 0 and status.get("status") == "ok":
             outcome = "ok"
-        elif completed.returncode == 3 or status.get("failure", {}).get("code") == "E_ENVIRONMENT":
+        elif completed.returncode == 3 or (status.get("failure") or {}).get("code") == "E_ENVIRONMENT":
             outcome = "environment"
             environment_failure = status.get("failure") or {"message": "script could not start"}
         else:
