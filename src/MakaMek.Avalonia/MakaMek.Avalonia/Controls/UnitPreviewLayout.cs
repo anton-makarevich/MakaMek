@@ -1,7 +1,7 @@
 using System;
 using Avalonia;
 using Avalonia.Media;
-using Sanet.MakaMek.Services;
+using Sanet.MakaMek.Services.Models.UnitPreviews;
 
 namespace Sanet.MakaMek.Avalonia.Controls;
 
@@ -29,29 +29,51 @@ internal static class UnitPreviewLayout
     }
 
     /// <summary>
-    /// Clip geometry for the tint overlay: the unit rect in slot coordinates. Returns <c>null</c> when
-    /// the metadata falls back to the full canvas, because the alpha mask already limits the tint.
+    /// Opacity mask for the tint overlay. The mask shows the unit rect of the preview instead of the
+    /// full letterboxed canvas, so a patterned tint can be anchored to the silhouette. A plain
+    /// <c>Uniform</c> mask is used when the metadata is unavailable (board sprites).
     /// </summary>
-    public static Geometry? TintClip(UnitPreviewMetadata metadata, double slotWidth, double slotHeight)
+    /// <remarks>
+    /// The mask is cropped with the brush's own source/destination rects rather than
+    /// <c>Visual.Clip</c>: a clip also crops the brush's destination, which shrinks the masked image
+    /// into the clip rectangle instead of cropping it.
+    /// </remarks>
+    public static IBrush CreateTintMask(
+        IImageBrushSource? image,
+        UnitPreviewMetadata? metadata,
+        double slotWidth,
+        double slotHeight)
     {
-        var image = ImageRect(metadata, slotWidth, slotHeight);
-        if (metadata.CanvasWidth <= 0 || metadata.CanvasHeight <= 0)
+        if (metadata is null ||
+            metadata.CanvasWidth <= 0 ||
+            metadata.CanvasHeight <= 0 ||
+            metadata.UnitWidth <= 0 ||
+            metadata.UnitHeight <= 0)
         {
-            return null;
+            return new ImageBrush { Source = image, Stretch = Stretch.Uniform };
         }
 
-        var scale = image.Width / metadata.CanvasWidth;
-        var unit = new Rect(
-            image.X + metadata.UnitX * scale,
-            image.Y + metadata.UnitY * scale,
-            metadata.UnitWidth * scale,
-            metadata.UnitHeight * scale);
+        var imageRect = ImageRect(metadata, slotWidth, slotHeight);
+        var scale = imageRect.Width / metadata.CanvasWidth;
+        var source = new RelativeRect(
+            metadata.UnitX / (double)metadata.CanvasWidth,
+            metadata.UnitY / (double)metadata.CanvasHeight,
+            metadata.UnitWidth / (double)metadata.CanvasWidth,
+            metadata.UnitHeight / (double)metadata.CanvasHeight,
+            RelativeUnit.Relative);
+        var destination = new RelativeRect(
+            (imageRect.X + metadata.UnitX * scale) / slotWidth,
+            (imageRect.Y + metadata.UnitY * scale) / slotHeight,
+            metadata.UnitWidth * scale / slotWidth,
+            metadata.UnitHeight * scale / slotHeight,
+            RelativeUnit.Relative);
 
-        if (unit.Width <= 0 || unit.Height <= 0)
+        return new ImageBrush
         {
-            return null;
-        }
-
-        return new RectangleGeometry(unit);
+            Source = image,
+            Stretch = Stretch.Fill,
+            SourceRect = source,
+            DestinationRect = destination,
+        };
     }
 }

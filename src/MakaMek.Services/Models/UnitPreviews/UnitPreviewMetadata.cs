@@ -1,13 +1,4 @@
-namespace Sanet.MakaMek.Services;
-
-/// <summary>
-/// A unit card/tile preview image (platform-specific object) with the metadata needed to anchor the
-/// owner tint overlay to the unit itself instead of the full preview canvas.
-/// </summary>
-public record UnitPreview(object? Image, UnitPreviewMetadata Metadata);
-
-/// <summary>Typed preview image for an <see cref="IImageService{T}"/>.</summary>
-public sealed record UnitPreview<T>(T Image, UnitPreviewMetadata Metadata);
+namespace Sanet.MakaMek.Services.Models.UnitPreviews;
 
 /// <summary>
 /// Canvas and unit geometry of a preview, in canvas pixels. The UI maps these through the same

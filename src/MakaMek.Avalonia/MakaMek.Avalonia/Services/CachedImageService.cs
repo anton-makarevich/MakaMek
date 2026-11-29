@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Services;
+using Sanet.MakaMek.Services.Models.UnitPreviews;
 
 namespace Sanet.MakaMek.Avalonia.Services;
 
@@ -123,14 +124,5 @@ public class CachedImageService : IImageService<Bitmap>
     async Task<object?> IImageService.GetImage(string assetType, string assetName)
     {
         return await GetImage(assetType, assetName);
-    }
-
-    /// <summary>
-    /// Non-generic interface implementation
-    /// </summary>
-    async Task<UnitPreview?> IImageService.GetUnitPreview(string assetName)
-    {
-        var preview = await GetUnitPreview(assetName);
-        return preview is null ? null : new UnitPreview(preview.Image, preview.Metadata);
     }
 }

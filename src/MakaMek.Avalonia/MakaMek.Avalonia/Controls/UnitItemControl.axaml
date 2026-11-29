@@ -13,104 +13,106 @@
             Width="120"
             Height="150"
             Background="{StaticResource SurfaceBrush}">
-        <Grid RowDefinitions="Auto,*,Auto"
-              RowSpacing="2">
-            <!-- Header: Action buttons -->
-            <Grid Grid.Row="0"
-                  ColumnDefinitions="*,Auto">
-                <!-- Edit button (visible when CanEditUnitName is true) -->
-                <Button
-                    Grid.Column="0"
-                    Command="{Binding #UnitItemUserControl.InfoCommand}"
-                    CommandParameter="{Binding #UnitItemUserControl.InfoCommandParameter}"
-                    ToolTip.Tip="{extensions:Localize 'UnitItem_EditName'}"
-                    Classes="cornerBadge"
-                    IsVisible="{Binding #UnitItemUserControl.CanEditUnitName}"
-                    HorizontalAlignment="Left">
-                    <TextBlock Text="&#xf304;"/>
-                </Button>
-                <!-- Info button (visible when CanEditUnitName is false) -->
-                <Button
-                    Grid.Column="0"
-                    Command="{Binding #UnitItemUserControl.InfoCommand}"
-                    CommandParameter="{Binding #UnitItemUserControl.InfoCommandParameter}"
-                    ToolTip.Tip="{extensions:Localize 'UnitItem_Info'}"
-                    Classes="cornerBadge"
-                    IsVisible="{Binding !#UnitItemUserControl.CanEditUnitName}"
-                    HorizontalAlignment="Left">
-                    <PathIcon Data="{StaticResource RecordSheetIcon}"/>
-                </Button>
-                <!-- Remove button -->
-                <Button
-                    Grid.Column="1"
-                    Command="{Binding #UnitItemUserControl.RemoveCommand}"
-                    CommandParameter="{Binding #UnitItemUserControl.RemoveCommandParameter}"
-                    IsVisible="{Binding #UnitItemUserControl.IsRemoveButtonVisible}"
-                    ToolTip.Tip="{extensions:Localize 'UnitItem_RemoveUnit'}"
-                    Classes="cornerBadge">
-                    <TextBlock Text="&#xf2ed;"/>
-                </Button>
-            </Grid>
-
-            <!-- Unit Image with Tint Overlay -->
-            <!-- The top-down board sprite is rotated 180° in code; a portrait preview is not. -->
-            <Panel x:Name="IconPanel" Grid.Row="1" Width="84" Height="84">
+        <!-- One overlay: the unit art fills the card, the controls and names sit on top of it. -->
+        <Panel>
+            <!-- Unit image with the tint overlay. The top-down board sprite is rotated 180° in code;
+                 a portrait preview is not. -->
+            <Panel x:Name="IconPanel"
+                   Width="110"
+                   Height="110"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center">
                 <Image x:Name="UnitImage"
-                       Width="84"
-                       Height="84"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center">
-                </Image>
-
+                       Stretch="Uniform"
+                       HorizontalAlignment="Stretch"
+                       VerticalAlignment="Stretch"/>
                 <!-- Tint Border - uses opacity mask to apply color only to non-transparent pixels -->
-                <Border x:Name="TintBorder"
-                        Width="84"
-                        Height="84"
-                        Opacity="0.7"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"/>
+                <Border x:Name="TintBorder" Opacity="0.7"/>
             </Panel>
 
-            <!-- Pilot + Unit names -->
-            <Grid Grid.Row="2"
-                  ColumnDefinitions="Auto,*"
-                  RowDefinitions="Auto,Auto"
-                  Margin="2,0">
-                <!-- Pilot icon -->
-                <TextBlock Grid.Row="0" Grid.Column="0"
-                           Text="&#xf007;"
-                           FontFamily="{StaticResource AwesomeFontSolid}"
-                           Classes="bodySmall"
-                           Foreground="{StaticResource TextLightBrush}"
-                           Margin="0,0,4,0"
-                           VerticalAlignment="Center"/>
-                <!-- Pilot name -->
-                <TextBlock Grid.Row="0" Grid.Column="1"
-                           Text="{Binding PilotName}"
-                           Classes="bodySmall"
-                           Foreground="{StaticResource TextLightBrush}"
-                           TextWrapping="WrapWithOverflow"
-                           TextTrimming="CharacterEllipsis"
-                           MaxHeight="36"
-                           VerticalAlignment="Center"/>
-                <!-- Unit icon -->
-                <TextBlock Grid.Row="1" Grid.Column="0"
-                           Text="&#xf3ed;"
-                           FontFamily="{StaticResource AwesomeFontSolid}"
-                           Classes="bodySmall"
-                           Foreground="{StaticResource TextLightBrush}"
-                           Margin="0,0,4,0"
-                           VerticalAlignment="Center"/>
-                <!-- Unit name -->
-                <TextBlock Grid.Row="1" Grid.Column="1"
-                           Text="{Binding DisplayName}"
-                           Classes="bodySmall"
-                           Foreground="{StaticResource TextLightBrush}"
-                           TextWrapping="WrapWithOverflow"
-                           TextTrimming="CharacterEllipsis"
-                           MaxHeight="36"
-                           VerticalAlignment="Center"/>
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="2">
+                <!-- Header: Action buttons -->
+                <Grid Grid.Row="0"
+                      ColumnDefinitions="*,Auto">
+                    <!-- Edit button (visible when CanEditUnitName is true) -->
+                    <Button
+                        Grid.Column="0"
+                        Command="{Binding #UnitItemUserControl.InfoCommand}"
+                        CommandParameter="{Binding #UnitItemUserControl.InfoCommandParameter}"
+                        ToolTip.Tip="{extensions:Localize 'UnitItem_EditName'}"
+                        Classes="cornerBadge"
+                        IsVisible="{Binding #UnitItemUserControl.CanEditUnitName}"
+                        HorizontalAlignment="Left">
+                        <TextBlock Text="&#xf304;"/>
+                    </Button>
+                    <!-- Info button (visible when CanEditUnitName is false) -->
+                    <Button
+                        Grid.Column="0"
+                        Command="{Binding #UnitItemUserControl.InfoCommand}"
+                        CommandParameter="{Binding #UnitItemUserControl.InfoCommandParameter}"
+                        ToolTip.Tip="{extensions:Localize 'UnitItem_Info'}"
+                        Classes="cornerBadge"
+                        IsVisible="{Binding !#UnitItemUserControl.CanEditUnitName}"
+                        HorizontalAlignment="Left">
+                        <PathIcon Data="{StaticResource RecordSheetIcon}"/>
+                    </Button>
+                    <!-- Remove button -->
+                    <Button
+                        Grid.Column="1"
+                        Command="{Binding #UnitItemUserControl.RemoveCommand}"
+                        CommandParameter="{Binding #UnitItemUserControl.RemoveCommandParameter}"
+                        IsVisible="{Binding #UnitItemUserControl.IsRemoveButtonVisible}"
+                        ToolTip.Tip="{extensions:Localize 'UnitItem_RemoveUnit'}"
+                        Classes="cornerBadge">
+                        <TextBlock Text="&#xf2ed;"/>
+                    </Button>
+                </Grid>
+
+                <!-- Pilot + Unit names, on a scrim so the text stays readable over the art -->
+                <Border Grid.Row="2"
+                        Background="#B3101010"
+                        CornerRadius="4"
+                        Padding="3,2"
+                        VerticalAlignment="Bottom">
+                    <Grid ColumnDefinitions="Auto,*"
+                          RowDefinitions="Auto,Auto">
+                        <!-- Pilot icon -->
+                        <TextBlock Grid.Row="0" Grid.Column="0"
+                                   Text="&#xf007;"
+                                   FontFamily="{StaticResource AwesomeFontSolid}"
+                                   Classes="bodySmall"
+                                   Foreground="{StaticResource TextLightBrush}"
+                                   Margin="0,0,4,0"
+                                   VerticalAlignment="Center"/>
+                        <!-- Pilot name -->
+                        <TextBlock Grid.Row="0" Grid.Column="1"
+                                   Text="{Binding PilotName}"
+                                   Classes="bodySmall"
+                                   Foreground="{StaticResource TextLightBrush}"
+                                   TextWrapping="WrapWithOverflow"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxHeight="36"
+                                   VerticalAlignment="Center"/>
+                        <!-- Unit icon -->
+                        <TextBlock Grid.Row="1" Grid.Column="0"
+                                   Text="&#xf3ed;"
+                                   FontFamily="{StaticResource AwesomeFontSolid}"
+                                   Classes="bodySmall"
+                                   Foreground="{StaticResource TextLightBrush}"
+                                   Margin="0,0,4,0"
+                                   VerticalAlignment="Center"/>
+                        <!-- Unit name -->
+                        <TextBlock Grid.Row="1" Grid.Column="1"
+                                   Text="{Binding DisplayName}"
+                                   Classes="bodySmall"
+                                   Foreground="{StaticResource TextLightBrush}"
+                                   TextWrapping="WrapWithOverflow"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxHeight="36"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
             </Grid>
-        </Grid>
+        </Panel>
     </Border>
 </UserControl>
