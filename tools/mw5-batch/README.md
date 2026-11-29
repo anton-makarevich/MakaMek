@@ -83,6 +83,12 @@ verify             verify-package.py on the produced package
 recorded as facts only — the script never retries or repairs an artefact. Use `--force` to discard a
 variant's work tree and redo it.
 
+A resumed run reuses a cached artefact only while its inputs are unchanged: a different `--scale`
+discards render, sheet, prone, preview, stage and the package, and a step that actually re-runs
+discards everything downstream of it (a fresh render rebuilds the sheet, a fresh sheet rebuilds the
+stage, and so on). Source changes to the tools themselves are not fingerprinted, so pass `--force`
+after editing the renderer, sheet builder or presets.
+
 ### Preview canvas ceiling
 
 The preview product has a fixed 128 × 128 canvas with an 8 px margin (112 px usable) and the preset's

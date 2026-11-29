@@ -190,6 +190,17 @@ class Runner:
             "package": self.packages_root / "units" / "mechs" / f"{self.args.variant}.mmux",
         }
 
+    def reused(self, name: str) -> bool:
+        """True when the step was served from cache in this run, so its outputs are still current."""
+        return any(step["name"] == name and step["status"] == "skipped" for step in self.steps)
+
+    def discard(self, paths: dict, *names: str, package: bool = False) -> None:
+        """Drop cached artefacts whose upstream inputs changed, so a resume never mixes generations."""
+        for name in names:
+            shutil.rmtree(self.work / name, ignore_errors=True)
+        if package:
+            paths["package"].unlink(missing_ok=True)
+
     # -- pipeline --------------------------------------------------------------------------------
 
     def check_environment(self) -> None:
@@ -274,6 +285,9 @@ class Runner:
                      f"unexpected unmapped weapons: {'; '.join(unexpected)}")
 
     def step_render(self, paths: dict) -> None:
+        if not self.reused("assemble-animated"):
+            # A fresh animated model invalidates the frames rendered from the previous one.
+            self.discard(paths, "render")
         report_path = paths["render"] / "report.json"
         if report_path.is_file() and self._render_outputs_ok(report_path):
             self.steps.append({"name": "render", "status": "skipped", "durationS": 0})
@@ -336,6 +350,11 @@ class Runner:
     def step_sheet(self, paths: dict) -> None:
         sheet = paths["sheet"]
         required = ["unit.png", "unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json"]
+        if not self.reused("render"):
+            # The sheet is a function of the rendered frames; a renderer that re-ran invalidates it.
+            # `unit-prone.png` lives here too and comes from the static model, so it is kept.
+            for name in required:
+                (sheet / name).unlink(missing_ok=True)
         if all((sheet / name).is_file() and (sheet / name).stat().st_size > 0 for name in required):
             self.steps.append({"name": "sheet", "status": "skipped", "durationS": 0})
             return
@@ -387,6 +406,9 @@ class Runner:
         variant = self.args.variant
         out = self.work / "prone"
         target = paths["sheet"] / "unit-prone.png"
+        if not self.reused("assemble-static"):
+            # The prone token is rendered from the static model at the current scale.
+            target.unlink(missing_ok=True)
         if target.is_file() and target.stat().st_size > 0:
             self.steps.append({"name": "prone", "status": "skipped", "durationS": 0})
             return
@@ -417,6 +439,9 @@ class Runner:
     def step_preview(self, paths: dict) -> None:
         preview = paths["preview"]
         png, metadata = preview / "unit-preview.png", preview / "unit-preview.json"
+        if not self.reused("assemble-static"):
+            # The preview scale is derived from the static model's bounds.
+            self.discard(paths, "preview")
         self.stage_preview(paths)
         if png.is_file() and metadata.is_file() and png.stat().st_size > 0:
             try:
@@ -466,6 +491,10 @@ class Runner:
                     sprites / "unit-parts.png", sprites / "unit-parts.json",
                     sprites / "unit-preview.png", sprites / "unit-preview.json",
                     sprites / "unit-prone.png"]
+        if not (self.reused("sheet") and self.reused("prone") and self.reused("preview")):
+            # The stage copies every upstream product, so any regenerated one makes it and the
+            # package built from it stale.
+            self.discard(paths, "stage", package=True)
         if all(path.is_file() and path.stat().st_size > 0 for path in required):
             self.steps.append({"name": "stage", "status": "skipped", "durationS": 0})
             return
@@ -495,7 +524,7 @@ class Runner:
     def step_pack(self, paths: dict) -> None:
         stage = paths["stage"]
         package = paths["package"]
-        if package.is_file() and package.stat().st_size > 0:
+        if self.reused("stage") and package.is_file() and package.stat().st_size > 0:
             result = self.verify(package)
             if result.get("ok"):
                 self.steps.append({"name": "pack", "status": "skipped", "durationS": 0})
