@@ -31,8 +31,9 @@ public class Program
 
         var spritesSourceOption = new Option<string?>("--sprites-source", "-s")
         {
-            Description = "Optional path to a folder containing <Model>/unit-sprites.png and " +
-                          "<Model>/unit-sprites.json. Units that have both are packaged as manifest 2.0."
+            Description = "Optional path to a folder containing <Model>/unit-sprites.png + " +
+                          "<Model>/unit-sprites.json and/or <Model>/unit-parts.png + <Model>/unit-parts.json. " +
+                          "Units with either optional pair are packaged as manifest 2.0."
         };
 
         var outputOption = new Option<string>("--output", "-o")
@@ -206,7 +207,8 @@ public class Program
 
             Console.WriteLine($"Found image: {Path.GetFileName(imageFilePath)}");
 
-            // Optional v2 sprite atlas: both files must exist for the package to advertise animations.
+            // Optional v2 payloads, each a pair: sprites animate the unit, masks erase destroyed limbs.
+            // They are independent — a static-only package can ship masks and still be v2.
             var spritesDirectory = FindSpritesDirectory(spritesSourcePath, unitData.Model);
             var spriteImagePath = spritesDirectory is null
                 ? null
@@ -220,14 +222,33 @@ public class Program
                              && File.Exists(spriteImagePath)
                              && File.Exists(spriteMetadataPath);
 
+            var partMaskImagePath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-parts.png");
+            var partMaskMetadataPath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-parts.json");
+
+            var hasPartMasks = partMaskImagePath is not null
+                               && partMaskMetadataPath is not null
+                               && File.Exists(partMaskImagePath)
+                               && File.Exists(partMaskMetadataPath);
+
             if (hasSprites)
             {
                 Console.WriteLine($"Found sprite atlas: {spriteImagePath}");
             }
 
+            if (hasPartMasks)
+            {
+                Console.WriteLine($"Found part mask atlas: {partMaskImagePath}");
+            }
+
+            var hasOptionalPayload = hasSprites || hasPartMasks;
+
             // Create manifest
             var manifest = new ManifestData(
-                version: hasSprites ? ManifestVersionWithSprites : ManifestVersion,
+                version: hasOptionalPayload ? ManifestVersionWithSprites : ManifestVersion,
                 unitId: unitData.Model,
                 requiredMakaMekVersion: RequiredMakaMekVersion,
                 author: "", // Should be provided in the future
@@ -237,10 +258,12 @@ public class Program
             // Create the .mmux package
             await CreateMmuxPackage(unitData, imageFilePath, manifest, outputPath, jsonOptions,
                 hasSprites ? spriteImagePath : null,
-                hasSprites ? spriteMetadataPath : null);
+                hasSprites ? spriteMetadataPath : null,
+                hasPartMasks ? partMaskImagePath : null,
+                hasPartMasks ? partMaskMetadataPath : null);
 
-            Console.WriteLine(hasSprites
-                ? $"Successfully created (v2, with sprites): {unitData.Model}.mmux"
+            Console.WriteLine(hasOptionalPayload
+                ? $"Successfully created (v2{(hasSprites ? ", with sprites" : "")}{(hasPartMasks ? ", with part masks" : "")}): {unitData.Model}.mmux"
                 : $"Successfully created: {unitData.Model}.mmux");
         }
         catch (UnauthorizedAccessException ex)
@@ -339,7 +362,8 @@ public class Program
 
     static async Task CreateMmuxPackage(UnitData unitData, string imageFilePath, ManifestData manifest,
         string outputPath, JsonSerializerOptions jsonOptions, string? spriteImagePath = null,
-        string? spriteMetadataPath = null)
+        string? spriteMetadataPath = null, string? partMaskImagePath = null,
+        string? partMaskMetadataPath = null)
     {
         var mmuxFileName = $"{unitData.Model}.mmux";
         var mmuxFilePath = Path.Combine(outputPath, mmuxFileName);
@@ -406,6 +430,18 @@ public class Program
                 if (spriteMetadataPath is not null)
                 {
                     await AddFileEntry(archive, "unit-sprites.json", spriteMetadataPath);
+                }
+
+                // Optional destroyed-part mask pair. Root-level siblings like the sprite pair, so old
+                // readers that ignore both still find the static unit.
+                if (partMaskImagePath is not null)
+                {
+                    await AddFileEntry(archive, "unit-parts.png", partMaskImagePath);
+                }
+
+                if (partMaskMetadataPath is not null)
+                {
+                    await AddFileEntry(archive, "unit-parts.json", partMaskMetadataPath);
                 }
             }
 

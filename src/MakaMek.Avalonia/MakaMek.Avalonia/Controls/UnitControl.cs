@@ -25,6 +25,7 @@ using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Events;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
@@ -48,6 +49,8 @@ namespace Sanet.MakaMek.Avalonia.Controls
         private readonly ImageBrush _tintMaskBrush = new();
         private Bitmap? _staticUnitImage;
         private UnitSpriteSet? _spriteSet;
+        private UnitSpriteSet? _maskedSpriteSet;
+        private int _damageSignature = -1;
         private MovementPlaybackTimeline? _activeTimeline;
         private MonacoLabs.Presto.Timer? _playbackTimer;
         private PlaybackPoint? _displayPosition;
@@ -319,7 +322,10 @@ namespace Sanet.MakaMek.Avalonia.Controls
                     Events = _unit.Notifications,
                     CurrentHeat = _unit.CurrentHeat,
                     MovementTaken = _unit.MovementTaken,
-                    HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack()
+                    HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
+                    DestroyedPartSignature = _spriteSet?.PartMasks is { } masks
+                        ? DestroyedPartMaskResolver.GetSignature(_unit, masks.Sheet.Palette)
+                        : 0
                 })
                 .DistinctUntilChanged()
                 .ObserveOn(SynchronizationContext.Current) // Ensure events are processed on the UI thread
@@ -327,6 +333,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
                 {
                     // Phase 1: Update state-based visuals (independent of positioning)
                     UpdateDestroyedState(destroyedCross);
+                    ApplyDamageVisuals(state.DestroyedPartSignature);
                     
                     if (state.Position == null) return; // unit is not deployed, no need to display
 
@@ -568,13 +575,16 @@ namespace Sanet.MakaMek.Avalonia.Controls
             if (_spriteService != null)
             {
                 _spriteSet = await _spriteService.GetSpriteSet(model);
+                // A unit can be damaged before its visuals finish loading; force the next poll to apply
+                // the current damage signature against the freshly decoded mask atlas.
+                _damageSignature = -1;
             }
 
             _staticUnitImage = image;
 
-            if (_spriteSet is null)
+            if (_spriteSet is null || _spriteSet.Atlas is null)
             {
-                // v1 units keep the historical 84% frame.
+                // v1 units keep the historical 84% frame; a mask-only package sizes its static art 1:1.
                 _unitImage.Stretch = Stretch.Fill;
                 _unitImage.Width = Width * 0.84;
                 _unitImage.Height = Height * 0.84;
@@ -594,6 +604,32 @@ namespace Sanet.MakaMek.Avalonia.Controls
         }
 
         /// <summary>
+        /// Rebuilds the sprite set when the set of destroyed limbs changes. The masked atlas is built
+        /// once per damage signature and cached by the sprite service, so this runs on destruction events,
+        /// never per frame.
+        /// </summary>
+        private void ApplyDamageVisuals(int signature)
+        {
+            if (_spriteSet?.PartMasks is null || signature == _damageSignature) return;
+
+            _damageSignature = signature;
+            _maskedSpriteSet = null;
+
+            if (signature != 0 && _spriteService is not null)
+            {
+                var hidden = DestroyedPartMaskResolver
+                    .Resolve(_unit, _spriteSet.PartMasks.Sheet.Palette)
+                    .HiddenPartIds;
+                _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(_spriteSet.Model, signature, hidden);
+            }
+
+            if (!_isPlaying)
+            {
+                ShowStaticImage();
+            }
+        }
+
+        /// <summary>
         /// Shows an image in the unit slot and uses the same bitmap as the owner-tint mask, so the tint
         /// follows the sprite frame instead of staying on the idle art.
         /// </summary>
@@ -601,12 +637,13 @@ namespace Sanet.MakaMek.Avalonia.Controls
         {
             _unitImage.Source = image;
 
-            if (_spriteSet is not null && image is CroppedBitmap cropped)
+            var set = _maskedSpriteSet ?? _spriteSet;
+            if (set?.Atlas is not null && image is CroppedBitmap cropped)
             {
                 // CroppedBitmap is not an IImageBrushSource, so the tint mask reads the same sub-rectangle
                 // from the atlas the frame was cut from.
                 var rect = cropped.SourceRect;
-                _tintMaskBrush.Source = (IImageBrushSource)_spriteSet.Atlas;
+                _tintMaskBrush.Source = (IImageBrushSource)set.Atlas;
                 _tintMaskBrush.SourceRect =
                     new RelativeRect(rect.X, rect.Y, rect.Width, rect.Height, RelativeUnit.Absolute);
             }
@@ -619,9 +656,9 @@ namespace Sanet.MakaMek.Avalonia.Controls
             _tintMaskBrush.Stretch = Stretch.Fill;
             _tintBorder.OpacityMask = _tintMaskBrush;
 
-            // A unit with an atlas is drawn 1:1: the control box is sized to the bitmap so sprite pixels
-            // equal board pixels and <c>distancePerCycle</c> can be compared with path distance directly.
-            if (_spriteSet is not null)
+            // A unit with package visuals is drawn 1:1: the control box is sized to the bitmap so sprite
+            // pixels equal board pixels and <c>distancePerCycle</c> can be compared with path distance directly.
+            if (set is not null)
             {
                 var width = image.Size.Width;
                 var height = image.Size.Height;
@@ -635,9 +672,12 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
         private void ShowStaticImage()
         {
-            if (_staticUnitImage != null)
+            // The masked static art is the same unit.png with hidden limbs erased; a package without a
+            // usable static mask cell keeps the pristine image.
+            var image = _maskedSpriteSet?.StaticImage ?? _staticUnitImage;
+            if (image != null)
             {
-                ShowImage(_staticUnitImage);
+                ShowImage(image);
             }
         }
 
@@ -715,7 +755,8 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
         private void UpdateSpriteFrame(MovementPlaybackSample sample)
         {
-            if (_spriteSet is null) return;
+            var spriteSet = _maskedSpriteSet ?? _spriteSet;
+            if (spriteSet is null) return;
 
             var clipName = sample.Clip switch
             {
@@ -724,7 +765,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
                 _ => null
             };
 
-            if (clipName is null || !_spriteSet.Clips.TryGetValue(clipName, out var clip))
+            if (clipName is null || !spriteSet.Clips.TryGetValue(clipName, out var clip))
             {
                 // Jump, prone, or a package without this clip: translate with the static art.
                 ShowStaticImage();

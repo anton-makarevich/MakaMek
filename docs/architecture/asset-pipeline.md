@@ -383,8 +383,11 @@ Rules that make the loop safe:
 ```
 artifacts/sprites/AS7/
   frames/<clip>/<frame:03>.png   # raw Blender frames (the only thing Blender produces)
+  frames-parts/<clip>/<frame:03>.png  # flat part-id pass, only with --part-masks
   unit-sprites.png               # atlas, one row per clip (packed by the pipeline, not by Blender)
   unit-sprites.json              # frame rects, fps, loop, hold, pivot, per-clip cell + view offset
+  unit-parts.png                 # part-id atlas, same cells/rows as unit-sprites.png (optional)
+  unit-parts.json                # palette, rows and the static cell for unit.png (optional)
   unit.png                       # static Idle frame, already at the 84×72 slot (no resampling)
   unit-preview.png               # non-board front preview (128×128, luminance-only)
   unit-preview.json              # canvas, unitRect, pivot, view and scale for the tint overlay
@@ -441,6 +444,57 @@ Sprites carry **no hue**. They are a white-to-dark-grey ramp plus alpha, because
 - The preset pins `output.channels = "luminance"` and `viewTransform = "Standard"`: AgX/Filmic deliberately desaturates and tone-maps, which flattens the grey ramp we are trying to control.
 - **Lights are neutral white by contract.** A coloured light would fail the pre-conversion channel check, and converting it away anyway would turn per-channel energy into arbitrary greys. Modelling comes from light intensity and direction, not hue.
 
+#### Destroyed-part masks (limb erasure)
+
+A destroyed arm or leg must disappear from the sprite. Rects alone cannot do it — from a 90° camera the
+limb is partly *under* the torso silhouette — so the optional mask pair carries one **part id per pixel
+of the visible surface**:
+
+```bash
+blender … -P tools/blender/render.py -- --model … --part-masks --out artifacts/sprites/AS7 …
+python tools/blender/sheet.py … --frames-parts artifacts/sprites/AS7/frames-parts --static-image Idle
+```
+
+- The ID pass runs in the **same driver invocation** as the beauty frames, so camera, `--fit` cell, frame
+  schedule and per-clip view are identical by construction. It is flat emission (one sample, no filter,
+  no denoise, no Freestyle) with the `Standard` view transform, so each pixel is exactly `(partId, 0, 0)`.
+- Faces are classified by **dominant vertex group** using the canonical bone→part table in
+  [`tools/blender/part-palette.json`](../../tools/blender/part-palette.json). Rigged attachments are
+  100 % weighted to their mount joint, so a forearm weapon disappears with the arm and a torso hardpoint
+  does not. A chassis whose skeleton maps no faces to a required limb gets a report warning and **no
+  mask pair** rather than a wrong cut.
+- Palette names mirror `PartLocation`; ids are data. `LeftArm`, `RightArm`, `LeftLeg`, `RightLeg` are
+  required; torsos are optional tint ids and are never erased. `0` means no part.
+- `unit-parts.png` uses the **same cell grid and atlas dimensions** as `unit-sprites.png` (asserted by
+  `sheet.py`) and adds a `static` rect that matches `unit.png` (Idle frame 0), so a static-only package
+  gets the feature before it animates.
+- Each limb id is dilated into its neighbours by 2 px: the Freestyle stroke and the anti-aliased fringe
+  sit outside the flat id, and cutting exactly on the id leaves a ghost outline. The runtime repeats a
+  1 px dilation as a safety net.
+
+```jsonc
+// unit-parts.json
+{
+  "version": 1,
+  "cellWidth": 91, "cellHeight": 94, "padding": 2,
+  "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170,
+               "LeftTorso": 17, "CenterTorso": 34, "RightTorso": 51 },
+  "animations": { "Idle": { "row": 0, "frames": 6 }, "Walk": { "row": 1, "frames": 10 } },
+  "static": { "x": 2, "y": 2, "width": 91, "height": 94 }
+}
+```
+
+At runtime `DestroyedPartMaskResolver` (`MakaMek.Presentation`) maps `IUnit.Parts[loc].IsDestroyed` to
+the hidden ids and a stable damage signature. Side-torso loss already makes the arm report destroyed via
+`DamageTransferPart`, so no rules code is added. `UnitSpriteService` builds **one masked copy of the atlas
+per signature** (cached) and `UnitControl` swaps it on the existing 32 ms poll; playback speed and the
+owner tint are unchanged. A package without the pair, a broken pair, or a mask/sprite size mismatch keeps
+today's art and the whole-unit cross.
+
+**Review gate (AS7-D, Idle/Walk/Run, left arm + right leg erased, 1× on a hex background):** the cut reads
+as "missing" without a status panel; 2 px dilation removes the outline remnant; a stump/char decal is not
+needed. Artifacts: `artifacts/parts/AS7-D/review/erase-preview.png` (local, not committed).
+
 ### 4.5 CLI
 
 ```bash
@@ -470,6 +524,24 @@ makamek-pipeline pack --model artifacts/models/AS7 --unit data/units/mechs/AS7-D
 `pack` takes the **manifest** as well as the artefacts: `model.json` is the only place `source.licenseStatus` and `volume.correctionScale` live, so without it the tool cannot enforce the §8 refusal or record what it packed. `render-report.json` copies `licenseStatus` + the source URI forward, so a sprite directory is self-describing even when the model directory is gone.
 
 For previews, `pack` copies `unit-preview.png` **only together with** `unit-preview.json`: the JSON carries the canvas, the actual `unitRect` and the pivot, which the UI needs to anchor the tint/pattern overlay. Both are optional; a package without them is valid and keeps its manifest version. A missing or corrupt JSON must fall back to the PNG with a full-canvas rect, never drop the unit.
+
+Destroyed-part masks are a **third optional root-level pair**, `unit-parts.png` + `unit-parts.json`. The
+sprite pair and the mask pair are independent: either, both or neither may be present. `MmuxPackager`
+writes manifest `2.0` when **either** optional pair exists (never `3.0`: a major bump makes older readers
+reject the whole package), and `MmuxUnitPackageReader` reports a warning and falls back for a half or
+corrupt pair without dropping the unit. `--sprites-source` carries both pairs in the per-model folder
+(`<Model>/unit-sprites.*`, `<Model>/unit-parts.*`).
+
+To test a local pack in the game:
+
+1. Build `.mmux` files into a folder (they stay out of `data/` for MW5-derived art, §8).
+2. Settings → asset providers → add a **Filesystem** provider for units pointing at that folder, ordered
+   after the shipped providers so it overrides the same model.
+3. Set `MAKAMEK_UNIT_ANIMATION=1` in the environment. The feature flag stays off by default and gates
+   both playback and masks.
+
+Then destroy one of the unit's arms or a side torso: the limb disappears while the rest of the art,
+health bars and the cross-on-destruction behaviour stay unchanged.
 
 Rule: the pipeline **writes to `artifacts/`**, never to `data/`. Promoting a pack into `data/` is a deliberate, reviewable copy — and for MW5-derived assets, never (see §8).
 

@@ -11,11 +11,14 @@ namespace Sanet.MakaMek.Assets.Services.PackageReaders;
 
 /// <summary>
 /// Format-specific reader for MMUX unit packages (<c>unit.json</c> + <c>unit.png</c>, plus the optional
-/// <c>unit-sprites.png</c> / <c>unit-sprites.json</c> pair in manifest version 2).
+/// <c>unit-sprites.png</c> / <c>unit-sprites.json</c> and <c>unit-parts.png</c> / <c>unit-parts.json</c>
+/// pairs in manifest version 2).
 /// </summary>
 /// <remarks>
 /// v2 is additive: the static entries stay authoritative and older readers can ignore the manifest and
-/// keep loading the unit. A missing manifest or a <c>1.x</c> version is read exactly as before.
+/// keep loading the unit. A missing manifest or a <c>1.x</c> version is read exactly as before. The two
+/// optional pairs are independent: either, both or neither may be present, and a broken pair only
+/// disables its own feature.
 /// </remarks>
 public class MmuxUnitPackageReader
 {
@@ -24,6 +27,8 @@ public class MmuxUnitPackageReader
     private const string UnitImageEntryName = "unit.png";
     private const string SpriteSheetImageEntryName = "unit-sprites.png";
     private const string SpriteSheetMetadataEntryName = "unit-sprites.json";
+    private const string PartMaskImageEntryName = "unit-parts.png";
+    private const string PartMaskMetadataEntryName = "unit-parts.json";
 
     /// <summary>Highest manifest major version this reader understands.</summary>
     private const int SupportedMajorVersion = 2;
@@ -84,7 +89,8 @@ public class MmuxUnitPackageReader
         }
 
         var (animation, spriteError) = await ReadSprites(archive, cancellationToken);
-        return new UnitPackage(unitData, imageBytes, animation, spriteError);
+        var (partMasks, partMaskError) = await ReadPartMasks(archive, cancellationToken);
+        return new UnitPackage(unitData, imageBytes, animation, spriteError, partMasks, partMaskError);
     }
 
     /// <summary>
@@ -188,6 +194,57 @@ public class MmuxUnitPackageReader
         catch (InvalidOperationException ex)
         {
             return (null, $"MMUX v2 package sprite atlas is unreadable ({ex.Message}); using the static unit image.");
+        }
+    }
+
+    /// <summary>
+    /// Reads the optional v2 destroyed-part mask atlas. It is independent from the sprite pair: a
+    /// static-only package can ship masks, and a broken mask pair never fails the unit — it is reported
+    /// through <see cref="UnitPackage.PartMaskError"/> and today's art is used instead.
+    /// </summary>
+    private async Task<(UnitPartMaskData? Masks, string? Error)> ReadPartMasks(
+        ZipArchive archive,
+        CancellationToken cancellationToken)
+    {
+        var imageEntry = archive.GetEntry(PartMaskImageEntryName);
+        var metadataEntry = archive.GetEntry(PartMaskMetadataEntryName);
+
+        if (imageEntry is null && metadataEntry is null)
+        {
+            return (null, null);
+        }
+
+        if (imageEntry is null || metadataEntry is null)
+        {
+            var missing = imageEntry is null ? PartMaskImageEntryName : PartMaskMetadataEntryName;
+            return (null, $"MMUX v2 package is missing {missing}; using the unmasked unit image.");
+        }
+
+        try
+        {
+            var atlas = await ReadEntryBytes(imageEntry, cancellationToken);
+
+            UnitPartMaskSheet? sheet;
+            await using (var metadataStream = await metadataEntry.OpenAsync(cancellationToken))
+            {
+                sheet = await JsonSerializer.DeserializeAsync<UnitPartMaskSheet>(metadataStream, _jsonOptions,
+                    cancellationToken);
+            }
+
+            if (sheet is null || !sheet.IsValid)
+            {
+                return (null, "MMUX v2 package has invalid unit-parts.json; using the unmasked unit image.");
+            }
+
+            return (new UnitPartMaskData(atlas, sheet), null);
+        }
+        catch (JsonException ex)
+        {
+            return (null, $"MMUX v2 package has malformed unit-parts.json ({ex.Message}); using the unmasked unit image.");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return (null, $"MMUX v2 package part mask atlas is unreadable ({ex.Message}); using the unmasked unit image.");
         }
     }
 
