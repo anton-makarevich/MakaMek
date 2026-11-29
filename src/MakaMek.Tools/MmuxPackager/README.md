@@ -13,11 +13,14 @@ Each .mmux file contains:
 Model.mmux (ZIP archive with .mmux extension)
 ├── unit.json          # Serialized UnitData
 ├── unit.png           # Unit image file
+├── unit-prone.png     # optional: standalone prone still (mechs only)
 ├── manifest.json      # Package metadata
 ├── unit-sprites.png   # optional v2: animation atlas
 ├── unit-sprites.json  # optional v2: atlas rows/frames/distance per clip
 ├── unit-parts.png     # optional v2: destroyed-part id atlas (same cells as unit-sprites.png)
-└── unit-parts.json    # optional v2: palette, rows and the static unit.png cell
+├── unit-parts.json    # optional v2: palette, rows and the static unit.png cell
+├── unit-preview.png   # optional: lobby/tile preview image
+└── unit-preview.json  # optional: preview canvas, unitRect and pivot
 ```
 
 ## Manifest Format
@@ -46,7 +49,9 @@ MmuxPackager --data-source <path> --image-source <path> --output <path> [--sprit
 - `--output` or `-o`: Path to output folder for generated .mmux files
 - `--sprites-source` or `-s`: Optional folder with `<Model>/unit-sprites.png` + `.json` and/or
   `<Model>/unit-parts.png` + `.json`. Units with either pair are written as manifest `2.0`; the two pairs
-  are independent, so a static-only unit can ship masks.
+  are independent, so a static-only unit can ship masks. The same folder may also contain
+  `<Model>/unit-preview.png` + `.json` and `<Model>/unit-prone.png`; both are optional and do not change
+  the manifest version.
 
 ### Example
 

@@ -1,6 +1,10 @@
 {
   "name": "board-topdown",
   "camera": { "projection": "ortho", "pitchDegrees": 90, "yawDegrees": 0 },
+  "views": {
+    "board": { "pitchDegrees": 90, "yawDegrees": 0 },
+    "prone": { "pitchDegrees": 45, "yawDegrees": 180 }
+  },
   "scale": {
     "mode": "tonnage-volume",
     "referenceChassis": "AS7",

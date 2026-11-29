@@ -27,6 +27,7 @@ public class MmuxUnitPackageReader
     private const string ManifestEntryName = "manifest.json";
     private const string UnitJsonEntryName = "unit.json";
     private const string UnitImageEntryName = "unit.png";
+    private const string ProneImageEntryName = "unit-prone.png";
     private const string SpriteSheetImageEntryName = "unit-sprites.png";
     private const string SpriteSheetMetadataEntryName = "unit-sprites.json";
     private const string PartMaskImageEntryName = "unit-parts.png";
@@ -85,6 +86,13 @@ public class MmuxUnitPackageReader
                              ?? throw new InvalidOperationException("MMUX package missing unit.png");
         var imageBytes = await ReadEntryBytes(unitImageEntry, cancellationToken);
 
+        // The prone token is an optional still image like unit.png, not a sprite-atlas row, so it is read
+        // for every manifest version. A missing entry is the fallback to unit.png + the downed marker.
+        var proneImageEntry = archive.GetEntry(ProneImageEntryName);
+        var proneImageBytes = proneImageEntry is null
+            ? null
+            : await ReadEntryBytes(proneImageEntry, cancellationToken);
+
         // The preview pair is optional in every supported manifest version, so it is read before the
         // v1/v2 split: a v1 package that carries only a preview still shows it in the UI.
         var (preview, previewError) =
@@ -92,13 +100,16 @@ public class MmuxUnitPackageReader
 
         if (majorVersion < 2)
         {
-            return new UnitPackage(unitData, imageBytes, Preview: preview, PreviewError: previewError);
+            return new UnitPackage(unitData, imageBytes, proneImageBytes,
+                Preview: preview, PreviewError: previewError);
         }
 
         var (animation, spriteError) = await ReadSprites(archive, cancellationToken);
         var (partMasks, partMaskError) = await ReadPartMasks(archive, cancellationToken);
-        return new UnitPackage(unitData, imageBytes, animation, spriteError, partMasks, partMaskError,
-            preview, previewError);
+        return new UnitPackage(unitData, imageBytes, proneImageBytes,
+            Animation: animation, SpriteError: spriteError,
+            PartMasks: partMasks, PartMaskError: partMaskError,
+            Preview: preview, PreviewError: previewError);
     }
 
     /// <summary>
