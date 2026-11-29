@@ -17,7 +17,20 @@ public interface IUnitSpriteService<TSpriteSet> : IUnitSpriteService
 {
     /// <summary>
     /// Gets the decoded sprite set for a model, or <c>null</c> when the package has no (valid)
-    /// animation data. Results, including "no animation", are cached per model.
+    /// animation or destroyed-part mask data. Results, including "no visuals", are cached per model.
     /// </summary>
     Task<TSpriteSet?> GetSpriteSet(string model);
+
+    /// <summary>
+    /// Gets the sprite set with the pixels of destroyed limbs erased. One masked atlas is cached per
+    /// damage <paramref name="signature"/>; a set without a mask atlas is returned unchanged and a
+    /// <c>0</c> signature returns the pristine set.
+    /// </summary>
+    /// <param name="model">Unit model identifier.</param>
+    /// <param name="signature">Stable damage signature from the presentation resolver.</param>
+    /// <param name="hiddenPartIds">Mask palette ids to erase.</param>
+    TSpriteSet? GetMaskedSpriteSet(
+        string model,
+        int signature,
+        IReadOnlyCollection<int> hiddenPartIds);
 }

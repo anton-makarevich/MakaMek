@@ -31,6 +31,7 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
         public ConcurrentDictionary<string, UnitData> UnitDataCache { get; } = new();
         public ConcurrentDictionary<string, byte[]> ImageCache { get; } = new();
         public ConcurrentDictionary<string, UnitAnimationData> AnimationCache { get; } = new();
+        public ConcurrentDictionary<string, UnitPartMaskData> PartMaskCache { get; } = new();
     }
 
     /// <summary>
@@ -93,6 +94,17 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
     }
 
     /// <summary>
+    /// Gets the optional destroyed-part mask atlas for a unit model
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>Mask atlas bytes and metadata if present, null otherwise</returns>
+    public async Task<UnitPartMaskData?> GetUnitPartMasks(string model)
+    {
+        var state = await EnsureInitialized();
+        return state.PartMaskCache.GetValueOrDefault(model);
+    }
+
+    /// <summary>
     /// Gets all available unit models
     /// </summary>
     /// <returns>Collection of unit model identifiers</returns>
@@ -152,6 +164,18 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
                 TryCache(state.AnimationCache, model, package.Animation);
             }
 
+            // The mask pair is independent from the sprite pair: a package without masks must drop the
+            // previous package's masks for the same model, and a package without sprites must not drop
+            // masks that still belong to the authoritative package.
+            if (package.PartMasks is null)
+            {
+                state.PartMaskCache.TryRemove(model, out _);
+            }
+            else
+            {
+                TryCache(state.PartMaskCache, model, package.PartMasks);
+            }
+
             if (!string.IsNullOrEmpty(providerId))
                 state.ResourceOwnership[model] = providerId;
         }
@@ -159,6 +183,11 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
         if (package.SpriteError is not null)
         {
             _logger.LogUnitHasUnusableSpriteData(package.Data.Model, package.SpriteError);
+        }
+
+        if (package.PartMaskError is not null)
+        {
+            _logger.LogUnitHasUnusablePartMaskData(package.Data.Model, package.PartMaskError);
         }
     }
 }

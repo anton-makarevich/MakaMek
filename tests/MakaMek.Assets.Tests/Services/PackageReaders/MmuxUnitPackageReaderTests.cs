@@ -45,6 +45,17 @@ public class MmuxUnitPackageReaderTests
         }
         """;
 
+    private const string ValidMaskMetadataJson = """
+        {
+          "cellWidth": 16,
+          "cellHeight": 18,
+          "padding": 2,
+          "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
+          "animations": { "Walk": { "row": 0, "frames": 2 } },
+          "static": { "x": 2, "y": 2, "width": 16, "height": 18 }
+        }
+        """;
+
     private static string UnitJson(string model = "LCT-1V", string chassis = "Locust") =>
         JsonSerializer.Serialize(new UnitData
         {
@@ -66,7 +77,10 @@ public class MmuxUnitPackageReaderTests
         bool includeImage = true,
         bool includeSpriteImage = false,
         bool includeSpriteMetadata = false,
-        string? spriteMetadataJson = null)
+        string? spriteMetadataJson = null,
+        bool includePartMaskImage = false,
+        bool includePartMaskMetadata = false,
+        string? partMaskMetadataJson = null)
     {
         var memoryStream = new MemoryStream();
 
@@ -95,6 +109,16 @@ public class MmuxUnitPackageReaderTests
             if (includeSpriteMetadata)
             {
                 AddTextEntry(archive, "unit-sprites.json", spriteMetadataJson ?? ValidSpriteMetadataJson);
+            }
+
+            if (includePartMaskImage)
+            {
+                AddBinaryEntry(archive, "unit-parts.png", DefaultAtlas);
+            }
+
+            if (includePartMaskMetadata)
+            {
+                AddTextEntry(archive, "unit-parts.json", partMaskMetadataJson ?? ValidMaskMetadataJson);
             }
         }
 
@@ -241,6 +265,123 @@ public class MmuxUnitPackageReaderTests
         result.SpriteError.ShouldNotBeNull();
         result.SpriteError.ShouldContain("invalid unit-sprites.json");
         result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndPartMasksOnly_ReturnsMasksWithoutAnimation()
+    {
+        // A static-only package (P3 art) can ship masks before it ships animations.
+        await using var package = CreatePackage(
+            Manifest("2.0"), includePartMaskImage: true, includePartMaskMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.Animation.ShouldBeNull();
+        result.SpriteError.ShouldBeNull();
+        result.PartMasks.ShouldNotBeNull();
+        result.PartMasks.Atlas.ShouldBe(DefaultAtlas);
+        result.PartMasks.Sheet.Palette["LeftArm"].ShouldBe(102);
+        result.PartMasks.Sheet.Animations["Walk"].Frames.ShouldBe(2);
+        result.PartMasks.Sheet.Static!.Width.ShouldBe(16);
+        result.PartMaskError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndBothOptionalPairs_ReturnsBoth()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includeSpriteImage: true,
+            includeSpriteMetadata: true,
+            includePartMaskImage: true,
+            includePartMaskMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.Animation.ShouldNotBeNull();
+        result.PartMasks.ShouldNotBeNull();
+        result.SpriteError.ShouldBeNull();
+        result.PartMaskError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndOnlyMaskImage_ReportsMissingMaskMetadata()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"), includePartMaskImage: true);
+
+        var result = await _sut.Read(package);
+
+        result.PartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldNotBeNull();
+        result.PartMaskError.ShouldContain("unit-parts.json");
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndOnlyMaskMetadata_ReportsMissingMaskImage()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"), includePartMaskMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.PartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldNotBeNull();
+        result.PartMaskError.ShouldContain("unit-parts.png");
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndMalformedMaskMetadata_ReportsError()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePartMaskImage: true,
+            includePartMaskMetadata: true,
+            partMaskMetadataJson: "{ \"cellWidth\": 16, oops }");
+
+        var result = await _sut.Read(package);
+
+        result.PartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldNotBeNull();
+        result.PartMaskError.ShouldContain("malformed unit-parts.json");
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Theory]
+    [InlineData("""{ "cellWidth": 0, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "padding": -1, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("null")]
+    public async Task Read_WithV2ManifestAndInvalidMaskSheet_ReportsError(string partMaskMetadataJson)
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePartMaskImage: true,
+            includePartMaskMetadata: true,
+            partMaskMetadataJson: partMaskMetadataJson);
+
+        var result = await _sut.Read(package);
+
+        result.PartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldNotBeNull();
+        result.PartMaskError.ShouldContain("invalid unit-parts.json");
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Fact]
+    public async Task Read_WithV1Manifest_IgnoresMaskEntries()
+    {
+        await using var package = CreatePackage(
+            Manifest("1.0"), includePartMaskImage: true, includePartMaskMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.Animation.ShouldBeNull();
+        result.PartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldBeNull();
     }
 
     [Fact]

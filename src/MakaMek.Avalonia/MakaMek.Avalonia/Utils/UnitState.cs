@@ -34,6 +34,12 @@ internal class UnitState : IEquatable<UnitState>
     /// </summary>
     public bool HasDeclaredMovementAttack { get; init; }
 
+    /// <summary>
+    /// Stable set of destroyed limbs resolved against the package's mask palette. Participates in change
+    /// detection so the control rebuilds its masked atlas exactly once per destruction event.
+    /// </summary>
+    public int DestroyedPartSignature { get; init; }
+
     public bool Equals(UnitState? other)
     {
         if (other == null) return false;
@@ -52,6 +58,7 @@ internal class UnitState : IEquatable<UnitState>
                Status == other.Status &&
                CurrentHeat == other.CurrentHeat &&
                HasDeclaredMovementAttack == other.HasDeclaredMovementAttack &&
+               DestroyedPartSignature == other.DestroyedPartSignature &&
                AreMovementPathsEqual(MovementTaken, other.MovementTaken) &&
                AreEventsEqual(Events, other.Events);
     }
@@ -73,7 +80,7 @@ internal class UnitState : IEquatable<UnitState>
             Status,
             HashCode.Combine(TotalCurrentArmor, TotalCurrentStructure),
             HashCode.Combine(CurrentHeat, MovementTaken?.GetHashCode() ?? 0, SelectionKind.GetHashCode(),
-                HasDeclaredMovementAttack.GetHashCode())
+                HasDeclaredMovementAttack.GetHashCode(), DestroyedPartSignature)
         );
     }
 

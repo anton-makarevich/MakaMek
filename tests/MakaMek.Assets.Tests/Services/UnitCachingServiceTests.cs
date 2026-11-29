@@ -104,13 +104,26 @@ public class UnitCachingServiceTests
         }
         """;
 
+    private const string ValidPartMaskMetadataJson = """
+        {
+          "cellWidth": 16,
+          "cellHeight": 18,
+          "padding": 2,
+          "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
+          "animations": { "Walk": { "row": 0, "frames": 2 } },
+          "static": { "x": 2, "y": 2, "width": 16, "height": 18 }
+        }
+        """;
+
     private static Stream CreateMmuxStreamWithManifest(
         string model,
         string chassis,
         string? manifestVersion,
         bool includeSpriteImage = false,
         bool includeSpriteMetadata = false,
-        string? spriteMetadataJson = null)
+        string? spriteMetadataJson = null,
+        bool includePartMaskImage = false,
+        bool includePartMaskMetadata = false)
     {
         var memoryStream = new MemoryStream();
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
@@ -145,6 +158,16 @@ public class UnitCachingServiceTests
             if (includeSpriteMetadata)
             {
                 AddTextEntry(archive, "unit-sprites.json", spriteMetadataJson ?? ValidSpriteMetadataJson);
+            }
+
+            if (includePartMaskImage)
+            {
+                AddBinaryEntry(archive, "unit-parts.png", [0x89, 0x50, 0x4E, 0x47, 0x0D]);
+            }
+
+            if (includePartMaskMetadata)
+            {
+                AddTextEntry(archive, "unit-parts.json", ValidPartMaskMetadataJson);
             }
         }
 
@@ -342,6 +365,61 @@ public class UnitCachingServiceTests
         animation.Sheet.Animations["Walk"].DistancePerCycle.ShouldBe(21.5);
         animation.Sheet.Animations["Run"].Row.ShouldBe(1);
         (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitPartMasks_ShouldReturnMaskData_WhenV2PackageHasThePair()
+    {
+        // Arrange
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePartMaskImage: true, includePartMaskMetadata: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        // Act
+        var masks = await sut.GetUnitPartMasks("LCT-1V");
+
+        // Assert
+        masks.ShouldNotBeNull();
+        masks.Atlas.ShouldNotBeEmpty();
+        masks.Sheet.CellWidth.ShouldBe(16);
+        masks.Sheet.Palette["LeftArm"].ShouldBe(102);
+        masks.Sheet.Static.ShouldNotBeNull();
+        (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitPartMasks_ShouldBeIndependent_FromSpriteEntries()
+    {
+        // A static-only package can ship masks without an animation atlas.
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePartMaskImage: true, includePartMaskMetadata: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        (await sut.GetUnitAnimation("LCT-1V")).ShouldBeNull();
+        (await sut.GetUnitPartMasks("LCT-1V")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitPartMasks_ShouldBeNull_WhenV1ManifestOverwritesV2()
+    {
+        // Arrange
+        await using var v2Stream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePartMaskImage: true, includePartMaskMetadata: true);
+        var v2Service = CreateServiceWithMockProvider("LCT-1V", v2Stream);
+        (await v2Service.GetUnitPartMasks("LCT-1V")).ShouldNotBeNull();
+
+        await using var v1Stream = CreateMmuxStreamWithManifest("LCT-1V", "Locust", "1.0");
+        var provider = Substitute.For<IResourceStreamProvider>();
+        provider.Id.Returns("test");
+        provider.GetAvailableResourceIds().Returns(Task.FromResult<IEnumerable<string>>(["LCT-1V"]));
+        provider.GetResourceStream("LCT-1V").Returns(Task.FromResult<Stream?>(v1Stream));
+
+        // Act
+        await v2Service.SetProviders([provider]);
+
+        // Assert
+        (await v2Service.GetUnitPartMasks("LCT-1V")).ShouldBeNull();
+        (await v2Service.GetUnitData("LCT-1V")).ShouldNotBeNull();
     }
 
     [Fact]
