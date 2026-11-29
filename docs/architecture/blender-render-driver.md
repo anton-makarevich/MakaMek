@@ -227,7 +227,7 @@ The preset stays renderer-agnostic in shape; the driver translates the keys it u
 | `camera.pitchDegrees`, `camera.yawDegrees` | default camera rotation (standing rows) |
 | `views.<name>` | named pitch/yaw pair; a pitched view places the camera on the view axis through the target (used by `--preview`) |
 | `clips.<clip>.view` (spike result, not implemented yet) | selects a view for that clip; absent = `camera`/`board` |
-| `preview` | `--preview` output: `view`, `file`, `marginPx`, `ambient` and a height-relative world-space `lights[]` rig; a silhouette touching the canvas edge fails the run |
+| `preview` | `--preview` output: `view`, `file` (must be `unit-preview.png`, the MMUX entry name), `marginPx`, `ambient` and a height-relative world-space `lights[]` rig; a silhouette touching the canvas edge fails the run |
 | `scale.referenceChassis`, `scale.referenceCoverage`, `scale.hexWidthPx` | **not read by the driver** — the pipeline uses them to compute `--scale` (§3.2). The driver only takes `output.cellWidth` as `ortho_scale` |
 | `output.cellWidth`, `output.cellHeight` | `render.resolution_x/y` — the board cell; `--fit` replaces it with a per-view fitted cell (standing rows keep their current size) |
 | `output.background` | `film_transparent` |

@@ -370,8 +370,9 @@ Rules:
 - The existing **solid owner tint** already works from the image alpha mask; the rect makes the anchor
   explicit and is required for a tiled/patterned tint, which cannot infer the unit bounds from transparency
   alone once the pattern ignores alpha.
-- Missing or corrupt `unit-preview.json`: use the PNG with `unitRect = full canvas` and `pivot = canvas
-  centre/bottom`, log a diagnostic, never drop the unit. Missing PNG: no preview, fall back to `unit.png`.
+- Missing or corrupt `unit-preview.json`, or a `canvas` that does not match the PNG size: use the PNG with
+  `unitRect = full canvas` and `pivot = canvas centre/bottom`, log a diagnostic, never drop the unit.
+  Missing PNG: no preview, fall back to `unit.png`.
 - `render-report.json` records the same `preview.unitRect` and `preview.pivot` so a sprite directory is
   self-describing.
 

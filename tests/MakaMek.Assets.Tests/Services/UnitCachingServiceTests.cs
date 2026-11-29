@@ -38,6 +38,12 @@ public class UnitCachingServiceTests
             new EnumConverter<WeightClass>()
         }
     };
+
+    // A complete 128x128 PNG matching ValidPreviewMetadataJson's canvas: the reader rejects payloads
+    // that are only the PNG signature and sheets whose canvas does not match the image.
+    private static readonly byte[] PreviewPng = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAAVklEQVR42u3BMQEAAADCoPVPbQwfoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOBvAI8AAYr5gj4AAAAASUVORK5CYII=");
+
     private UnitCachingService CreateServiceWithMockProvider(string unitId, Stream mmuxStream)
     {
         _resourceProvider.GetAvailableResourceIds().Returns([unitId]);
@@ -190,8 +196,7 @@ public class UnitCachingServiceTests
 
             if (includePreviewImage)
             {
-                AddBinaryEntry(archive, "unit-preview.png",
-                    previewImageBytes ?? [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+                AddBinaryEntry(archive, "unit-preview.png", previewImageBytes ?? PreviewPng);
             }
 
             if (includePreviewMetadata)

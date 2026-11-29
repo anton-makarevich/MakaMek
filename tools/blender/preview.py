@@ -24,7 +24,7 @@ import json
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -37,6 +37,10 @@ EXIT_INVALID = 4
 
 # Alpha at or below this (of 255) is AA/rounding noise, not part of the silhouette.
 ALPHA_THRESHOLD = 8
+
+# The luminance contract tolerates one 8-bit level of rounding; any larger R/G/B spread means a hue
+# survived the render (see docs/architecture/blender-render-driver.md, "luminance-only").
+MAX_CHANNEL_DELTA = 1
 
 
 def parse_args(argv):
@@ -76,6 +80,15 @@ def to_luminance(image):
     # The matrix form only accepts RGB (PIL has no RGBA matrix converter).
     luma = rgba.convert("RGB").convert("L", (0.2126, 0.7152, 0.0722, 0))
     return Image.merge("RGBA", (luma, luma, luma, alpha))
+
+
+def max_channel_delta(image):
+    """Largest per-pixel spread between the R, G and B channels, in 8-bit levels."""
+    red, green, blue = image.convert("RGB").split()
+    spread = ImageChops.difference(red, green)
+    spread = ImageChops.lighter(spread, ImageChops.difference(red, blue))
+    spread = ImageChops.lighter(spread, ImageChops.difference(green, blue))
+    return spread.getextrema()[1]
 
 
 def measure_unit_rect(image):
@@ -143,6 +156,13 @@ def main(argv):
         frame = Image.open(args.frame).convert("RGBA")
     except OSError as error:
         print(f"cannot read preview frame: {error}", file=sys.stderr)
+        return EXIT_INVALID
+
+    delta = max_channel_delta(frame)
+    if delta > MAX_CHANNEL_DELTA:
+        print(f"preview frame is not neutral (max R/G/B delta {delta}/255 > "
+              f"{MAX_CHANNEL_DELTA}/255); the material override or the view transform was not applied",
+              file=sys.stderr)
         return EXIT_INVALID
 
     if downsample > 1:
@@ -223,7 +243,7 @@ def main(argv):
             "unitRect": rect,
             "pivot": pivot,
             "margins": margins,
-            "volumeCorrection": args.correction_scale,
+            "volumeCorrection": document["scale"]["correctionScale"],
             "appliedFloor": True if args.applied_floor else None,
             "file": os.path.abspath(image_path),
         }

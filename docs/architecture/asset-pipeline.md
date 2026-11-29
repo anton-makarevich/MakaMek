@@ -560,7 +560,7 @@ makamek-pipeline pack --model artifacts/models/AS7 --unit data/units/mechs/AS7-D
 
 `pack` takes the **manifest** as well as the artefacts: `model.json` is the only place `source.licenseStatus` and `volume.correctionScale` live, so without it the tool cannot enforce the §8 refusal or record what it packed. `render-report.json` copies `licenseStatus` + the source URI forward, so a sprite directory is self-describing even when the model directory is gone.
 
-For previews, `pack` copies `unit-preview.png` **only together with** `unit-preview.json`: the JSON carries the canvas, the actual `unitRect` and the pivot, which the UI needs to anchor the tint/pattern overlay. Both are optional; a package without them is valid and keeps its manifest version. A missing or corrupt JSON must fall back to the PNG with a full-canvas rect, never drop the unit.
+For previews, `pack` copies `unit-preview.png` **only together with** `unit-preview.json`: the JSON carries the canvas, the actual `unitRect` and the pivot, which the UI needs to anchor the tint/pattern overlay. Both are optional; a package without them is valid and keeps its manifest version. A missing, corrupt or canvas-mismatched JSON must fall back to the PNG with a full-canvas rect, never drop the unit.
 
 Implemented today in `MmuxPackager`: `--sprites-source <root>` also looks for `<root>/<Model>/unit-preview.png` +
 `unit-preview.json`, copies the pair as root-level siblings, and warns (without failing) when only one half is
