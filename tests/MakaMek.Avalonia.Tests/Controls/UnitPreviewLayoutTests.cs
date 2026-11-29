@@ -39,6 +39,18 @@ public class UnitPreviewLayoutTests
     }
 
     [Fact]
+    public void ImageRect_FillsTheSlot_ForADegenerateCanvas()
+    {
+        // Defensive: a package whose canvas never measured positive must still letterbox nothing
+        // rather than divide by zero.
+        var metadata = new UnitPreviewMetadata(0, 0, 0, 0, 0, 0, 0, 0);
+
+        var rect = UnitPreviewLayout.ImageRect(metadata, 110, 90);
+
+        rect.ShouldBe(new Rect(0, 0, 110, 90));
+    }
+
+    [Fact]
     public void CreateTintMask_CropsTheUnitRectThroughTheImageScale()
     {
         var metadata = new UnitPreviewMetadata(128, 128, 22, 9, 84, 112, 64, 121);

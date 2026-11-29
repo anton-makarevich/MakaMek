@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
@@ -134,6 +135,31 @@ public class SquadUnitTileTests
         tile.FindControl<Panel>("UnitIcon")!.RenderTransform
             .ShouldBeOfType<RotateTransform>()
             .Angle.ShouldBe((int)Sanet.MakaMek.Map.Models.HexDirection.BottomRight * 60);
+    });
+
+    [Fact]
+    public Task PreviewTint_IsAnchoredToTheUnitRect() => Dispatch(() =>
+    {
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(CreateBitmap(), new UnitPreviewMetadata(128, 128, 23, 12, 82, 108, 64, 120))));
+
+        var owner = Substitute.For<IPlayer>();
+        owner.Tint.Returns("#FF0000");
+        var unit = CreateUnit(Model);
+        unit.Owner.Returns(owner);
+
+        var tile = new SquadUnitTile { DataContext = unit, ImageService = service };
+
+        var tint = tile.FindControl<Border>("UnitTint")!;
+        tint.Background.ShouldBeOfType<SolidColorBrush>().Color.ShouldBe(Color.Parse("#FF0000"));
+        var mask = tint.OpacityMask.ShouldBeOfType<ImageBrush>();
+        // The square 44 px tile is filled by the 128 px canvas, so the unit rect maps 1:1 in
+        // relative units instead of covering the whole mask.
+        mask.SourceRect.Rect.X.ShouldBe(23.0 / 128, 0.001);
+        mask.SourceRect.Rect.Y.ShouldBe(12.0 / 128, 0.001);
+        mask.SourceRect.Rect.Width.ShouldBe(82.0 / 128, 0.001);
+        mask.SourceRect.Rect.Height.ShouldBe(108.0 / 128, 0.001);
     });
 
     private static IImage? SourceOf(SquadUnitTile tile) =>
