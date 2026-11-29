@@ -114,7 +114,8 @@ public class MmuxUnitPackageReaderTests
         bool includePreviewMetadata = false,
         string? previewMetadataJson = null,
         byte[]? previewImageBytes = null,
-        bool storeAtlasesUncompressed = false)
+        bool storeAtlasesUncompressed = false,
+        bool storePreviewMetadataUncompressed = false)
     {
         var memoryStream = new MemoryStream();
 
@@ -163,7 +164,8 @@ public class MmuxUnitPackageReaderTests
 
             if (includePreviewMetadata)
             {
-                AddTextEntry(archive, "unit-preview.json", previewMetadataJson ?? ValidPreviewMetadataJson);
+                AddTextEntry(archive, "unit-preview.json", previewMetadataJson ?? ValidPreviewMetadataJson,
+                    storePreviewMetadataUncompressed);
             }
         }
 
@@ -171,9 +173,11 @@ public class MmuxUnitPackageReaderTests
         return memoryStream;
     }
 
-    private static void AddTextEntry(ZipArchive archive, string name, string content)
+    private static void AddTextEntry(ZipArchive archive, string name, string content, bool stored = false)
     {
-        var entry = archive.CreateEntry(name);
+        var entry = archive.CreateEntry(
+            name,
+            stored ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
         using var stream = entry.Open();
         using var writer = new StreamWriter(stream);
         writer.Write(content);
@@ -739,6 +743,28 @@ public class MmuxUnitPackageReaderTests
         result.Preview.ShouldBeNull();
         result.PreviewError.ShouldNotBeNull();
         result.PreviewError.ShouldContain("preview image is unreadable");
+        result.Data.Model.ShouldBe("LCT-1V");
+    }
+
+    [Fact]
+    public async Task Read_WithCorruptPreviewMetadata_KeepsTheImageAndReportsTheFallback()
+    {
+        // A CRC-damaged preview metadata entry must keep the usable PNG with a full-canvas rect:
+        // the sheet metadata is an enhancement, not a prerequisite for showing the preview.
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            storePreviewMetadataUncompressed: true);
+        using var corrupt = CorruptEntryPayload(package, "unit-preview.json");
+
+        var result = await _sut.Read(corrupt);
+
+        result.Preview.ShouldNotBeNull();
+        result.Preview.Image.ShouldBe(PreviewImage);
+        result.Preview.Sheet.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("preview metadata is unreadable");
         result.Data.Model.ShouldBe("LCT-1V");
     }
 
