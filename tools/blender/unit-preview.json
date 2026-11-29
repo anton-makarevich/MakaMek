@@ -1,0 +1,46 @@
+{
+  "name": "unit-preview",
+  "camera": { "projection": "ortho", "pitchDegrees": 10, "yawDegrees": 0 },
+  "views": {
+    "board": { "pitchDegrees": 90, "yawDegrees": 0 },
+    "preview": { "pitchDegrees": 10, "yawDegrees": 0 }
+  },
+  "scale": {
+    "mode": "tonnage-volume",
+    "referenceChassis": "AS7",
+    "referenceCoverage": 0.875,
+    "minimumHeightCoverage": 0.65
+  },
+  "output": {
+    "cellWidth": 128,
+    "cellHeight": 128,
+    "channels": "luminance",
+    "background": "transparent",
+    "viewTransform": "Standard"
+  },
+  "engine": { "name": "cycles", "device": "cpu", "samples": 48, "denoise": "openimagedenoise" },
+  "lighting": { "mode": "ambient", "color": "#F4F4F4", "strength": 0.35 },
+  "lights": [],
+  "styling": {
+    "materialOverride": "board-look",
+    "outline": { "enabled": true, "width": 1.5, "color": "#141414" },
+    "posterize": 0
+  },
+  "shading": {
+    "groundShadow": { "enabled": false, "opacity": 0.25, "blurPx": 6 }
+  },
+  "preview": {
+    "view": "preview",
+    "file": "unit-preview.png",
+    "marginPx": 8,
+    "ambient": { "color": "#F4F4F4", "strength": 0.35 },
+    "lights": [
+      { "name": "key",  "position": [-0.55, -0.80, 0.75], "size": 0.75, "intensity": 40.0, "color": "#FFFFFF" },
+      { "name": "fill", "position": [ 0.65, -0.55, 0.15], "size": 0.90, "intensity": 15.0, "color": "#FFFFFF" },
+      { "name": "rim",  "position": [ 0.10,  0.80, 0.55], "size": 0.50, "intensity": 18.0, "color": "#FFFFFF" }
+    ]
+  },
+  "clips": {
+    "Idle": { "frames": 1, "fps": 8, "row": 0, "loop": true }
+  }
+}

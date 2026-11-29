@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Services;
 
@@ -42,6 +43,55 @@ public class CachedImageService : IImageService<Bitmap>
     }
 
     /// <summary>
+    /// Gets the optional card/tile preview for a unit. A missing, unreadable or corrupt preview returns
+    /// <c>null</c> so the caller keeps using the static <c>unit.png</c>.
+    /// </summary>
+    /// <param name="assetName">The unit model identifier</param>
+    /// <returns>Preview bitmap and metadata, or null when no preview is available</returns>
+    public async Task<UnitPreview<Bitmap>?> GetUnitPreview(string assetName)
+    {
+        try
+        {
+            var preview = await _unitCachingService.GetUnitPreview(assetName);
+            if (preview == null) return null;
+
+            using var stream = new MemoryStream(preview.Image);
+            var bitmap = new Bitmap(stream);
+            return new UnitPreview<Bitmap>(bitmap, ToMetadata(preview.Sheet, bitmap));
+        }
+        catch (Exception ex)
+        {
+            // A broken preview must never take the unit down: log it and let the caller use unit.png.
+            _logger.LogError(ex, "Error loading preview for unit '{Model}'", assetName);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Maps the package metadata onto canvas pixels, falling back to the whole image when the JSON was
+    /// missing or unusable.
+    /// </summary>
+    private static UnitPreviewMetadata ToMetadata(UnitPreviewSheet? sheet, Bitmap image)
+    {
+        if (sheet is { IsValid: true } valid)
+        {
+            var canvas = valid.Canvas!;
+            var rect = valid.UnitRect!;
+            return new UnitPreviewMetadata(
+                canvas.Width,
+                canvas.Height,
+                rect.X,
+                rect.Y,
+                rect.Width,
+                rect.Height,
+                valid.Pivot?.X ?? canvas.Width / 2.0,
+                valid.Pivot?.Y ?? rect.Y + rect.Height);
+        }
+
+        return UnitPreviewMetadata.FullCanvas(image.PixelSize.Width, image.PixelSize.Height);
+    }
+
+    /// <summary>
     /// Loads a unit image from the caching service and converts it to a Bitmap
     /// </summary>
     /// <param name="model">The unit model identifier</param>
@@ -73,5 +123,14 @@ public class CachedImageService : IImageService<Bitmap>
     async Task<object?> IImageService.GetImage(string assetType, string assetName)
     {
         return await GetImage(assetType, assetName);
+    }
+
+    /// <summary>
+    /// Non-generic interface implementation
+    /// </summary>
+    async Task<UnitPreview?> IImageService.GetUnitPreview(string assetName)
+    {
+        var preview = await GetUnitPreview(assetName);
+        return preview is null ? null : new UnitPreview(preview.Image, preview.Metadata);
     }
 }

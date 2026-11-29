@@ -4,7 +4,9 @@ Pre-implementation analysis for [#1831](https://github.com/anton-makarevich/Maka
 non-board render (`unit-preview.png`) for unit cards, squad tiles and the record sheet.
 
 Date: 2026-11-28 · Status: spike verdict — **tonnage-volume scale accepted (Atlas = 100 %), front 10°/0°, 128 px** · Branch:
-`spike/1831-unit-preview-image` · Related:
+`spike/1831-unit-preview-image` · Implemented by `tools/blender/unit-preview.json` + `render.py --preview` +
+`preview.py`, with `MmuxPackager`, `MmuxUnitPackageReader`, `CachedImageService`, `UnitItemControl` and
+`SquadUnitTile` support · Related:
 [#1832](https://github.com/anton-makarevich/MakaMek/issues/1832) (rear view / `views` schema),
 [asset-pipeline.md](../architecture/asset-pipeline.md) §2.5/§4/§5,
 [blender-render-driver.md](../architecture/blender-render-driver.md) §3/§4,

@@ -101,6 +101,40 @@ public class SquadUnitTileTests
         tile.FindControl<Border>("UnitTint")!.OpacityMask.ShouldBeNull();
     });
 
+    [Fact]
+    public Task Preview_IsPreferredAndIsNotRotatedByFacing() => Dispatch(() =>
+    {
+        var previewBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, new UnitPreviewMetadata(128, 128, 23, 12, 82, 108, 64, 120))));
+
+        var unit = CreateUnit(Model);
+        unit.Facing.Returns(Sanet.MakaMek.Map.Models.HexDirection.BottomRight);
+        var tile = new SquadUnitTile { DataContext = unit, ImageService = service };
+
+        SourceOf(tile).ShouldBeSameAs(previewBitmap);
+        service.DidNotReceive().GetImage("units/mechs", Model);
+        tile.FindControl<Panel>("UnitIcon")!.RenderTransform
+            .ShouldBeNull("a portrait preview must not be turned to the board facing");
+    });
+
+    [Fact]
+    public Task PreviewWithoutAPackageFallsBackToTheRotatedBoardSprite() => Dispatch(() =>
+    {
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(null));
+        service.GetImage("units/mechs", Model).Returns(Task.FromResult<Bitmap?>(CreateBitmap()));
+
+        var unit = CreateUnit(Model);
+        unit.Facing.Returns(Sanet.MakaMek.Map.Models.HexDirection.BottomRight);
+        var tile = new SquadUnitTile { DataContext = unit, ImageService = service };
+
+        tile.FindControl<Panel>("UnitIcon")!.RenderTransform
+            .ShouldBeOfType<RotateTransform>()
+            .Angle.ShouldBe((int)Sanet.MakaMek.Map.Models.HexDirection.BottomRight * 60);
+    });
+
     private static IImage? SourceOf(SquadUnitTile tile) =>
         tile.FindControl<Image>("UnitImage")!.Source;
 

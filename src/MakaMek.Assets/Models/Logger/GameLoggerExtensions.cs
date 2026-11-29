@@ -26,6 +26,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Warning, "Unit '{Model}' has unusable destroyed-part mask data: {PartMaskError}", SkipEnabledCheck = true)]
     public static partial void LogUnitHasUnusablePartMaskData(this ILogger logger, string model, string? partMaskError);
 
+    [LoggerMessage(LogLevel.Warning, "Unit '{Model}' has unusable preview data: {PreviewError}", SkipEnabledCheck = true)]
+    public static partial void LogUnitHasUnusablePreviewData(this ILogger logger, string model, string? previewError);
+
     [LoggerMessage(LogLevel.Error, "Error loading MMTX package", SkipEnabledCheck = true)]
     public static partial void LogErrorLoadingMmtxPackage(this ILogger logger, Exception exception);
 
@@ -35,7 +38,7 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Warning, "Duplicate terrain biome '{BiomeId}' found; replacing previously loaded assets", SkipEnabledCheck = true)]
     public static partial void LogDuplicateTerrainBiome(this ILogger logger, string biomeId);
 
-    [LoggerMessage(LogLevel.Information, "Cache version mismatch for {ResourceId}: cached {CachedVersion} vs current {CurrentVersion}.", SkipEnabledCheck = true)]
+    [LoggerMessage(LogLevel.Information, "Cache version mismatch for {ResourceId}: cached {CachedVersion} vs current {CurrentVersion}", SkipEnabledCheck = true)]
     public static partial void LogCacheVersionMismatch(this ILogger logger, string resourceId, string cachedVersion, string currentVersion);
 
     [LoggerMessage(LogLevel.Warning, "Failed to download file from {ResourceId}: {StatusCode}", SkipEnabledCheck = true)]

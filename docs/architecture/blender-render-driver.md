@@ -47,7 +47,11 @@ lights|ambient|flat`, `--fit` (per-model canvas), `--supersample N` (render N× 
 downsample), `--model-yaw degrees` (source-space models; canonical models need `0`), `--part-masks`
 (also emit the flat destroyed-part id pass, §3.5), `--part-palette path` (override the bone→part table),
 `--static-pose CLIP` (render one still from that clip's first pose into `frames-static/001.png`, also
-`frames-parts-static/001.png` with `--part-masks`; it is the shipped `unit.png`, not an atlas row).
+`frames-parts-static/001.png` with `--part-masks`; it is the shipped `unit.png`, not an atlas row),
+`--preview` (one non-board UI preview into `frames-preview/001.png` from the preset's `preview` block;
+`--fit`/`--resolution` are rejected, and the idle pose is used automatically on animated models). The preview
+PNG is assembled by `tools/blender/preview.py`, which owns luminance conversion, downsampling, the measured
+alpha bbox and `unit-preview.json`.
 
 ## 3. Scene contract
 
@@ -57,7 +61,8 @@ Built by the driver, every run, from the preset:
 |---|---|
 | Model | `bpy.ops.import_scene.gltf(filepath=…)`; apply the **`--scale` value the pipeline passes** (see §3.2 — the driver never computes scale itself); position so the **footprint centre** is at the world origin, ground at `z = 0` |
 | Camera | Orthographic. Default pitch 90°, yaw 0° for the standing rows. The per-clip `views` alternative below (e.g. `prone`: pitch 45°, **yaw 180°**) is a **spike result, not implemented yet** — the shipped driver still reads only `camera`. `ortho_scale` is derived from the cell so all chassis share one scale |
-| Views (spike result, not implemented yet) | `views.<name>` is a pitch/yaw pair; `clips.<clip>.view` selects one. A pitched camera is placed **from a target** (a rotation at `(0, 0, 3 × cell)` misses the model as soon as pitch < 90°). A clip naming an undefined view is an error; a preset without `views` is unchanged. The current loader rejects a `views` key as unknown and the camera builder reads only `camera.pitchDegrees`/`yawDegrees` |
+| Views | `views.<name>` is a validated pitch/yaw pair. `--preview` reads `views[preview.view]` and places the camera **from the view direction** (a rotation at `(0, 0, 3 × cell)` misses the model as soon as pitch < 90°), then shifts it along its up axis so the lowest silhouette pixel sits on the baseline. Per-clip `clips.<clip>.view` is still a spike result and not wired; a preset without `views` is unchanged |
+| Preview lighting | `--preview` uses the preset's `preview.lights` world-space rig (or `preview.ambient`), not the camera-parented board lamps: for a front view those sit behind the camera. Positions/sizes are fractions of the rendered model height, so the rig is chassis-independent |
 | Lights | Key + fill + rim parented to the camera, fixed intensities, **neutral white** (a coloured light would break the luminance contract, §3.1) — identical for every mech and every frame (facing is a runtime rotation, so lighting must not vary with it) |
 | Materials | `board-look` override: imported textures and albedo are **discarded**, replaced by a near-white base with a tight roughness range, so all detail comes from shading rather than colour |
 | Outline | **Freestyle** line set (silhouette + crease), dark and thin — this is what replaces the current 2D line art |
@@ -220,8 +225,9 @@ The preset stays renderer-agnostic in shape; the driver translates the keys it u
 | Preset key | Blender setting |
 |---|---|
 | `camera.pitchDegrees`, `camera.yawDegrees` | default camera rotation (standing rows) |
-| `views.<name>` (spike result, not implemented yet) | named pitch/yaw pair; a pitched view places the camera on the view axis through the target |
+| `views.<name>` | named pitch/yaw pair; a pitched view places the camera on the view axis through the target (used by `--preview`) |
 | `clips.<clip>.view` (spike result, not implemented yet) | selects a view for that clip; absent = `camera`/`board` |
+| `preview` | `--preview` output: `view`, `file`, `marginPx`, `ambient` and a height-relative world-space `lights[]` rig; a silhouette touching the canvas edge fails the run |
 | `scale.referenceChassis`, `scale.referenceCoverage`, `scale.hexWidthPx` | **not read by the driver** — the pipeline uses them to compute `--scale` (§3.2). The driver only takes `output.cellWidth` as `ortho_scale` |
 | `output.cellWidth`, `output.cellHeight` | `render.resolution_x/y` — the board cell; `--fit` replaces it with a per-view fitted cell (standing rows keep their current size) |
 | `output.background` | `film_transparent` |
