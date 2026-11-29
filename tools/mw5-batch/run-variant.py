@@ -211,6 +211,9 @@ class Runner:
         if glb.is_file() and report.is_file() and glb.stat().st_size > 0:
             assembly = json.loads(report.read_text(encoding="utf-8"))
             if assembly.get("variant") == variant and assembly.get("modelSpace") == "canonical":
+                # A cached assembly is only reusable if it still passes the acceptance checks: a first
+                # attempt can write both files and fail them, and a retry must not render that model.
+                self.check_unmapped("assemble-static", assembly)
                 self.steps.append({"name": "assemble-static", "status": "skipped", "durationS": 0})
                 return
         self.step("assemble-static", [
@@ -234,6 +237,11 @@ class Runner:
             assembly = json.loads(report.read_text(encoding="utf-8"))
             names = {clip.get("name") for clip in assembly.get("animations", [])}
             if names >= set(CLIPS):
+                for clip in assembly["animations"]:
+                    if clip.get("name") in CLIPS:
+                        self.require("assemble-animated", int(clip.get("sampledFrames") or 0) > 0,
+                                     "E_CLIPS", f"clip {clip['name']} sampled no frames")
+                self.check_unmapped("assemble-animated", assembly)
                 self.steps.append({"name": "assemble-animated", "status": "skipped", "durationS": 0})
                 return
         self.step("assemble-animated", [
@@ -541,6 +549,22 @@ class Runner:
         with zipfile.ZipFile(package) as archive:
             return json.loads(archive.read("manifest.json"))
 
+    def invalidate_when_scale_changes(self, paths: dict) -> None:
+        """Every downstream artefact is a function of the board scale, so a scale change re-renders.
+
+        The scale is a frozen manifest input in the batch, but an ad-hoc `--scale` rerun must not hand a
+        new scale to `status.json` while reusing images rendered at the old one.
+        """
+        marker = self.work / ".scale"
+        current = f"{self.scale:g}"
+        previous = marker.read_text(encoding="utf-8").strip() if marker.is_file() else None
+        if previous is not None and previous != current:
+            for name in ("render", "sheet", "prone", "preview", "stage", "assemble"):
+                shutil.rmtree(self.work / name, ignore_errors=True)
+            paths["package"].unlink(missing_ok=True)
+            self.log(f"scale changed {previous} -> {current}; discarded cached artefacts")
+        marker.write_text(current + "\n", encoding="utf-8")
+
     # -- orchestration ---------------------------------------------------------------------------
 
     def already_done(self) -> bool:
@@ -556,15 +580,21 @@ class Runner:
 
     def execute(self) -> int:
         paths = self.paths()
-        if self.args.force and self.work.exists():
-            shutil.rmtree(self.work)
+        if self.args.force:
+            if self.work.exists():
+                shutil.rmtree(self.work)
+            # The package lives outside the work tree, so --force has to remove it explicitly or the
+            # reuse check in step_pack would keep the old package and hash it as the new result.
+            paths["package"].unlink(missing_ok=True)
         self.check_environment()
+
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.invalidate_when_scale_changes(paths)
 
         if self.already_done():
             self.log("already done and still verifies; skipping (use --force to redo)")
             return 0
 
-        self.work.mkdir(parents=True, exist_ok=True)
         started = utc_now()
         clock = time.perf_counter()
         failure = None
