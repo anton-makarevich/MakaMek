@@ -154,6 +154,12 @@ _LIGHTING_MODES = ("lights", "ambient", "flat")
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 _LIGHT_KEYS = ("type", "position", "size", "color", "intensity")
+_VIEW_KEYS = ("pitchDegrees", "yawDegrees")
+_PREVIEW_LIGHT_KEYS = ("name", "position", "size", "intensity", "color")
+_AMBIENT_KEYS = ("color", "strength")
+
+# The MMUX packager and the in-game reader ship this exact entry name, so the preset cannot rename it.
+_PREVIEW_FILE_NAME = "unit-preview.png"
 
 
 class PresetError(ValueError):
@@ -194,6 +200,13 @@ def _check(node, schema, path):
         raise PresetError(f"{where}: expected {expected}, got {type(node).__name__}")
 
 
+def _require_keys(node, keys, where):
+    """Reject a partial object before a caller indexes the missing key and raises a bare KeyError."""
+    missing = [key for key in keys if key not in node]
+    if missing:
+        raise PresetError(f'{where} is missing required key(s): {", ".join(missing)}')
+
+
 def _validate_views(preset, path):
     """Named camera views are optional, but an empty block or an impossible pitch is an error."""
     views = preset.get("views")
@@ -202,6 +215,7 @@ def _validate_views(preset, path):
     if not views:
         raise PresetError(f"{path}: views must not be empty when present")
     for name, view in views.items():
+        _require_keys(view, _VIEW_KEYS, f"{path}: views.{name}")
         pitch = view["pitchDegrees"]
         if not 0 <= pitch <= 90:
             raise PresetError(
@@ -220,6 +234,12 @@ def _validate_preview(preset, path):
     if missing:
         raise PresetError(f'{path}: preview is missing required key(s): {", ".join(missing)}')
 
+    if preview["file"] != _PREVIEW_FILE_NAME:
+        raise PresetError(
+            f'{path}: preview.file must be "{_PREVIEW_FILE_NAME}" (the packager and the in-game '
+            f'reader ship that entry name), got {preview["file"]!r}'
+        )
+
     views = preset.get("views") or {}
     if preview["view"] not in views:
         raise PresetError(
@@ -233,6 +253,7 @@ def _validate_preview(preset, path):
         raise PresetError(f"{path}: preview.lights must not be empty")
 
     ambient = preview["ambient"]
+    _require_keys(ambient, _AMBIENT_KEYS, f"{path}: preview.ambient")
     if not _HEX_COLOR.match(ambient["color"]):
         raise PresetError(
             f'{path}: preview.ambient.color must be a #RRGGBB colour, got {ambient["color"]!r}'
@@ -241,6 +262,7 @@ def _validate_preview(preset, path):
         raise PresetError(f"{path}: preview.ambient.strength must be >= 0")
 
     for index, light in enumerate(preview["lights"]):
+        _require_keys(light, _PREVIEW_LIGHT_KEYS, f"{path}: preview.lights[{index}]")
         if len(light["position"]) != 3:
             raise PresetError(f"{path}: preview.lights[{index}].position must have exactly 3 values")
         if light["size"] <= 0:

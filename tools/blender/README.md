@@ -230,7 +230,8 @@ Rules the tools enforce:
   the canvas edge fails the run with the offending margins (rendered alpha, not bbox corners);
 - `unitRect` is measured from the alpha channel **after** downsampling and must be inside the canvas;
 - `preview.py` converts to `L = 0.2126R + 0.7152G + 0.0722B` and writes `R = G = B`, so the UI keeps
-  applying the owner tint at 0.7 opacity.
+  applying the owner tint at 0.7 opacity; a frame whose pre-conversion R/G/B spread exceeds `1/255`
+  fails the run (a coloured render means the material override or view transform was skipped).
 
 Calibration for the pilot pair (Atlas reference; the tonnage-volume correction is measured at import
 in the full pipeline and is still manual in this interim path):
@@ -301,7 +302,7 @@ ship exactly the canvas its own projection needs:
 | `styling.posterize` | reserved (not implemented yet) |
 | `shading.groundShadow` | reserved (not implemented yet) |
 | `views` | named camera views (`pitchDegrees`, `yawDegrees`) shared by future outputs; the preview reads `views[preview.view]`, per-clip views are not wired yet |
-| `preview` | optional non-board product: `view`, `file`, `marginPx`, `ambient` and a world-space `lights[]` rig expressed as fractions of the rendered model height. Required by `--preview`, validated otherwise |
+| `preview` | optional non-board product: `view`, `file` (fixed to `unit-preview.png`, the name the packager and reader ship), `marginPx`, `ambient` and a world-space `lights[]` rig expressed as fractions of the rendered model height. Required by `--preview`, validated otherwise |
 | `clips` | `frames`, `fps`, `row` and `loop` per clip; the atlas layout stays in the pipeline |
 | `scale.*`, `atlas.*` | **not read** — they belong to the pipeline. `scale.minimumHeightCoverage` is the preview's readability floor (65 %), applied by the pipeline |
 

@@ -414,6 +414,11 @@ def main(argv):
     # when the pipeline downsamples back to 1x.
     preset["styling"]["outline"]["width"] *= supersample
 
+    # Freestyle is configured by whichever render path runs next, so apply the CLI override before the
+    # preview dispatch instead of only in the sprite path.
+    if args.no_outline:
+        preset["styling"]["outline"]["enabled"] = False
+
     scene_module.reset()
     # Pin the import rate before the glTF importer creates actions: it lays keyframes out at scene fps, so
     # source frame == seconds * SOURCE_FPS for every clip.
@@ -588,8 +593,6 @@ def main(argv):
     scene_module.override_materials(imported, preset["lighting"]["mode"])
     scene_module.setup_lighting(preset, camera)
 
-    if args.no_outline:
-        preset["styling"]["outline"]["enabled"] = False
     scene_module.setup_freestyle(preset)
     scene_module.setup_render(preset, engine=args.engine, samples=args.samples, device=args.device,
                               pixel_filter=beauty_pixel_filter)
