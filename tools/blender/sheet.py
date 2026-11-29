@@ -125,6 +125,16 @@ def clip_directories(root, preset):
     return clips
 
 
+def report_frame_parts(path):
+    """Split a render-report frame path into (clip, file name), accepting either path separator.
+
+    Reports record absolute paths from the machine that rendered them, so a Windows render read on
+    Linux still needs the clip directory and file name, not the original drive path.
+    """
+    normalized = path.replace("\\", "/")
+    return os.path.basename(os.path.dirname(normalized)), os.path.basename(normalized)
+
+
 def clips_from_report(paths, preset, root):
     """Group a render report's frame paths by clip and resolve them under `root`.
 
@@ -134,8 +144,8 @@ def clips_from_report(paths, preset, root):
     """
     grouped = {}
     for path in paths or []:
-        clip = os.path.basename(os.path.dirname(path))
-        grouped.setdefault(clip, []).append(os.path.basename(path))
+        clip, frame = report_frame_parts(path)
+        grouped.setdefault(clip, []).append(frame)
 
     clips = [
         (name, sorted(os.path.join(root, name, frame) for frame in frames))
@@ -331,20 +341,22 @@ def decode_mask_image(image, downsample, lookup):
     height = max(1, image.height // factor)
     raw = image.tobytes()
     stride = image.width * 4
-    # A factor larger than the source collapses the cell to 1x1 (matching the beauty downsample);
-    # sample only the pixels that exist instead of reading past the end of the image.
-    block_width = min(factor, image.width)
-    block_height = min(factor, image.height)
     result = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     out = []
 
     for y in range(height):
+        # Derive the bins from the full extent so non-divisible dimensions are fully covered and the
+        # oversized-factor fallback (one 1x1 cell) samples the whole image.
+        y_start = y * image.height // height
+        y_end = (y + 1) * image.height // height
         for x in range(width):
+            x_start = x * image.width // width
+            x_end = (x + 1) * image.width // width
             counts = {}
-            for block_y in range(block_height):
-                row = (y * factor + block_y) * stride
-                for block_x in range(block_width):
-                    offset = row + (x * factor + block_x) * 4
+            for source_y in range(y_start, y_end):
+                row = source_y * stride
+                for source_x in range(x_start, x_end):
+                    offset = row + source_x * 4
                     part_id = lookup[raw[offset]]
                     counts[part_id] = counts.get(part_id, 0) + 1
             part_id = min(counts.items(), key=lambda item: (-item[1], item[0]))[0]
