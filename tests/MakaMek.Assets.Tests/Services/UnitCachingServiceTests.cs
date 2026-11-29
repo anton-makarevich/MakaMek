@@ -110,6 +110,7 @@ public class UnitCachingServiceTests
           "cellHeight": 18,
           "padding": 2,
           "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
+          "rects": { "LeftArm": { "x": 1, "y": 2, "width": 4, "height": 5 } },
           "animations": { "Walk": { "row": 0, "frames": 2 } },
           "static": { "x": 2, "y": 2, "width": 16, "height": 18 }
         }

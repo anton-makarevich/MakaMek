@@ -51,8 +51,10 @@ blender -b --factory-startup -noaudio \
 Output layout:
 
 ```
-<out>/frames/<clip>/<frame:03>.png     # RGBA frames, already at output.cellWidth x cellHeight
+<out>/frames/<clip>/<frame:03>.png     # RGBA clip frames, already at output.cellWidth x cellHeight
+<out>/frames-static/001.png            # one static pose (unit.png source), with --static-pose
 <out>/frames-parts/<clip>/<frame:03>.png  # flat part-id masks, only with --part-masks
+<out>/frames-parts-static/001.png      # static part-id mask, with --static-pose --part-masks
 <out>/render-report.json               # only with --report
 ```
 
@@ -80,6 +82,7 @@ output, so the driver verifies every expected frame exists before exiting.
 | `--save-blend PATH` | keep the generated scene for inspection |
 | `--part-masks` | also render the flat destroyed-part ID pass into `frames-parts/<clip>/<frame>.png`: same camera, `--fit` cell, frame schedule and view as the beauty frames |
 | `--part-palette PATH` | bone→part table for the ID pass (default `part-palette.json` next to the driver) |
+| `--static-pose CLIP` | render one still from that clip's first pose into `frames-static/001.png` (and `frames-parts-static/001.png` with `--part-masks`); it becomes `unit.png` and is never an atlas row |
 | `--model-yaw DEG` | yaw for models exported in a different facing. Canonical static models need `0`; animated MW5 models are exported in source space and need **90** (the assembly report prints `modelYawDegrees`) |
 
 Exit codes: `0` ok, `2` bad arguments, `3` missing input, `4` invalid preset or failed verification.
@@ -96,7 +99,8 @@ blender -b --factory-startup -noaudio --python-exit-code 1 \
         --model  artifacts/mw5/assemble/AS7-D/AS7-D.animated.glb \
         --preset tools/blender/board-topdown.json \
         --scale  5.098 --model-yaw 90 --fit --supersample 4 \
-        --clips  Walk \
+        --clips  Walk,Run \
+        --static-pose Idle \
         --out    artifacts/spike/anim/AS7-D \
         --report artifacts/spike/anim/AS7-D/report.json
 
@@ -126,10 +130,10 @@ What the driver does with a clip:
 `sheet.py` (Pillow, `pip install pillow`) box-downsamples the 4× frames to 1× and writes:
 
 ```
-unit-sprites.png / .json      # one row per clip, 2 px gutters, power-of-two, cell size + clip metadata
-unit-parts.png / .json        # destroyed-part id atlas (same cells), only with --frames-parts
-unit.png                      # Idle frame 0, when --static-image Idle is given
-contact-sheet.png             # every frame labelled ("f04 src 19.7"), neutral and hex backgrounds
+unit-sprites.png / .json      # one row per animated clip, 2 px gutters, power-of-two, cell size + clip metadata
+unit-parts.png / .json        # destroyed-part id atlas (same cells + a static cell), with --frames-parts
+unit.png                      # static pose, from frames-static/001.png
+contact-sheet.png             # static pose + every clip/frame labelled, neutral and hex backgrounds
 clips.csv / clips.json        # source asset, source fps/frames, shipped fps/frames, root motion, loop closure
 preview-<clip>.gif            # 4× motion sanity check
 frames-1x/<clip>/<frame:03>.png  # the downsampled 1× frames, when --frames-out is given
@@ -155,24 +159,32 @@ per part is assigned to each face by its **dominant vertex group**, using the ca
 bone. The pass has one
 sample, a 0.01 px box filter, no denoise and no Freestyle, and renders `(partId, 0, 0)` per pixel.
 
-`sheet.py --frames-parts … --static-image Idle` turns those frames into `unit-parts.png` (same cell grid
-and atlas size as the sprite sheet) plus `unit-parts.json` (palette, rows, static cell). It mode-downsamples
-4× blocks (never averages ids) and dilates each limb by `--mask-dilation` pixels (default 2) into the
-background and the adjacent torso seam, because the Freestyle stroke and AA fringe live outside the flat id.
-The driver reports `partMasks.faceCounts` and `unmappedBones`; a required limb with zero faces skips the
-mask pass instead of rendering a wrong cut.
+`sheet.py --frames-parts …` turns those frames into `unit-parts.png` (same cell grid as the sprite
+sheet plus one static row, both padded to a common power-of-two size) and `unit-parts.json` (palette,
+per-part **rects** in static-cell coordinates, rows, static cell). It mode-downsamples 4× blocks (never
+averages ids) and dilates each limb by `--mask-dilation` pixels (default 2) into the background and the
+adjacent torso seam, because the Freestyle stroke and AA fringe live outside the flat id.
+
+Arms are restricted to the **outside** of the torso: `Clavicle_*` (the shoulder) maps to the side torso,
+and shoulder faces that project inside the torso silhouette are reclassified as that torso (the footprint
+is rasterised from the torso faces in the same bind pose). Erasing an arm therefore leaves the shoulder on
+the body, and the arm rect does not overlap the torso. The driver reports `partMasks.faceCounts` and
+`unmappedBones`; a required limb with zero faces skips the mask pass instead of rendering a wrong cut.
+
+`--static-pose Idle --clips Walk,Run` renders one still into `frames-static/001.png` (and its mask) for
+`unit.png`. Idle is never packed: its frames are identical, so it is a still, not an animation row.
 
 Worked example (local MW5-derived test packs; the output stays in `artifacts/`):
 
 ```bash
 # AS7-D (reference chassis scale), Locust is 20 t -> larger effective scale
 blender … -P tools/blender/render.py -- --model <AS7-D.animated.glb> --scale 5.098 \
-        --model-yaw 90 --fit --supersample 4 --clips Idle,Walk,Run --part-masks \
+        --model-yaw 90 --fit --supersample 4 --clips Walk,Run --static-pose Idle --part-masks \
         --out artifacts/parts/AS7-D --report artifacts/parts/AS7-D/report.json
 python tools/blender/sheet.py --frames artifacts/parts/AS7-D/frames \
         --frames-parts artifacts/parts/AS7-D/frames-parts --report artifacts/parts/AS7-D/report.json \
         --assembly <AS7-D.animated.assembly.json> --preset tools/blender/board-topdown.json \
-        --out artifacts/parts/AS7-D/sheet --name AS7-D --static-image Idle --model-yaw 90 --mask-dilation 2
+        --out artifacts/parts/AS7-D/sheet --name AS7-D --model-yaw 90 --mask-dilation 2
 ```
 
 ## Scale is not the driver's business

@@ -5,7 +5,7 @@
     {
       "name": "LeftTorso",
       "id": 17,
-      "bones": ["Torso_Left*"]
+      "bones": ["Torso_Left*", "Clavicle_Left*"]
     },
     {
       "name": "CenterTorso",
@@ -15,13 +15,12 @@
     {
       "name": "RightTorso",
       "id": 51,
-      "bones": ["Torso_Right*"]
+      "bones": ["Torso_Right*", "Clavicle_Right*"]
     },
     {
       "name": "LeftArm",
       "id": 102,
       "bones": [
-        "Clavicle_Left*",
         "Upperarm_Left*",
         "Elbow_Left*",
         "Forearm_Left*",
@@ -34,7 +33,6 @@
       "name": "RightArm",
       "id": 119,
       "bones": [
-        "Clavicle_Right*",
         "Upperarm_Right*",
         "Elbow_Right*",
         "Forearm_Right*",
