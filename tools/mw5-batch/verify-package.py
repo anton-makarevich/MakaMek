@@ -175,6 +175,16 @@ def _as_int(value, default: int = 0) -> int:
         return default
 
 
+def _as_object(value, label: str, code: str, problems: Problems) -> dict:
+    """A metadata sub-object; a wrong shape becomes a problem record, never an AttributeError."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        problems.add(code, f"{label} is not a JSON object")
+        return {}
+    return value
+
+
 def _check_manifest(archive: zipfile.ZipFile, variant: str, entries: set[str], problems: Problems) -> dict:
     manifest = _read_json_object(archive, "manifest.json", "E_MANIFEST", problems)
     if manifest is None:
@@ -237,11 +247,14 @@ def _check_sprites(archive: zipfile.ZipFile, entries: set[str], problems: Proble
     if not (isinstance(pivot, list) and len(pivot) == 2 and all(0 <= value <= 1 for value in pivot)):
         problems.add("E_SPRITES", "sprite sheet has no unit pivot in [0, 1]")
 
-    animations = sheet.get("animations") or {}
+    animations = _as_object(sheet.get("animations"), "sprite animations", "E_SPRITES", problems)
     for clip, fps in EXPECTED_CLIPS.items():
         entry = animations.get(clip)
         if entry is None:
             problems.add("E_SPRITES", f"sprite sheet has no {clip} row")
+            continue
+        if not isinstance(entry, dict):
+            problems.add("E_SPRITES", f"{clip} row is not a JSON object")
             continue
         if entry.get("frames") != FRAMES_PER_CLIP:
             problems.add("E_SPRITES", f"{clip} has {entry.get('frames')!r} frames, expected {FRAMES_PER_CLIP}")
@@ -254,16 +267,19 @@ def _check_sprites(archive: zipfile.ZipFile, entries: set[str], problems: Proble
             problems.add("E_SPRITES", f"{clip} has no positive distancePerCycle ({distance!r})")
 
     atlas = _load_png(_entry_bytes(archive, png_name, problems) or b"", png_name, problems)
-    clips = {
-        clip: {"row": _as_int(entry.get("row")), "frames": _as_int(entry.get("frames")),
-               "fps": entry.get("fps"), "distancePerCycle": entry.get("distancePerCycle")}
-        for clip, entry in animations.items()
-    }
+    clips = {}
+    for clip, entry in animations.items():
+        if not isinstance(entry, dict):
+            continue
+        clips[clip] = {"row": _as_int(entry.get("row")), "frames": _as_int(entry.get("frames")),
+                       "fps": entry.get("fps"), "distancePerCycle": entry.get("distancePerCycle")}
     if atlas is None or cell_width <= 0 or cell_height <= 0:
         return png_name, cell_width, cell_height, clips
 
     _check_near_luminance(atlas, png_name, problems)
     for clip, entry in animations.items():
+        if not isinstance(entry, dict):
+            continue
         row = _as_int(entry.get("row"))
         frames = _as_int(entry.get("frames"))
         for frame in range(frames):
@@ -317,11 +333,14 @@ def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, c
         problems.add("E_PARTS", f"mask cell {mask_cell_width}x{mask_cell_height} does not match the "
                                 f"sprite cell {cell_width}x{cell_height}")
 
-    animations = sheet.get("animations") or {}
+    animations = _as_object(sheet.get("animations"), "part-mask animations", "E_PARTS", problems)
     for clip in EXPECTED_CLIPS:
         entry = animations.get(clip)
         if entry is None:
             problems.add("E_PARTS", f"part masks have no {clip} row")
+            continue
+        if not isinstance(entry, dict):
+            problems.add("E_PARTS", f"{clip} mask row is not a JSON object")
             continue
         sprite = sprite_clips.get(clip) or {}
         expected_frames = int(sprite.get("frames") or FRAMES_PER_CLIP)
@@ -336,7 +355,7 @@ def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, c
     if not isinstance(static, dict):
         problems.add("E_PARTS", "part masks have no static cell")
     else:
-        rects = sheet.get("rects") or {}
+        rects = _as_object(sheet.get("rects"), "part-mask rects", "E_PARTS", problems)
         for name, rect in rects.items():
             if not _rect_inside(rect, mask_cell_width, mask_cell_height):
                 problems.add("E_PARTS", f"{name} rect falls outside the mask cell")
@@ -381,7 +400,7 @@ def _check_preview(archive: zipfile.ZipFile, entries: set[str], problems: Proble
     if sheet is None:
         return {}
 
-    canvas = sheet.get("canvas") or {}
+    canvas = _as_object(sheet.get("canvas"), "preview canvas", "E_PREVIEW", problems)
     width = _as_int(canvas.get("width"))
     height = _as_int(canvas.get("height"))
     if width <= 0 or height <= 0:
@@ -389,10 +408,10 @@ def _check_preview(archive: zipfile.ZipFile, entries: set[str], problems: Proble
     if sheet.get("colorSpace") != "luminance":
         problems.add("E_PREVIEW", f"preview colour space is {sheet.get('colorSpace')!r}")
 
-    unit_rect = sheet.get("unitRect") or {}
+    unit_rect = _as_object(sheet.get("unitRect"), "preview unitRect", "E_PREVIEW", problems)
     if not _rect_inside(unit_rect, width, height):
         problems.add("E_PREVIEW", "unitRect falls outside the preview canvas")
-    pivot = sheet.get("pivot") or {}
+    pivot = _as_object(sheet.get("pivot"), "preview pivot", "E_PREVIEW", problems)
     if not (isinstance(pivot.get("x"), (int, float)) and isinstance(pivot.get("y"), (int, float))):
         problems.add("E_PREVIEW", "preview has no numeric pivot")
     elif not (0 <= pivot["x"] <= width and 0 <= pivot["y"] <= height):
@@ -438,9 +457,13 @@ def _catalog_tonnage(repo: Path, variant: str) -> int | None:
     path = repo / "data/mw5/chassis-map.json"
     if not path.is_file():
         return None
-    catalog = json.loads(path.read_text(encoding="utf-8"))
-    row = catalog.get("variants", {}).get(variant)
-    return row["tonnage"] if row else None
+    try:
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    variants = catalog.get("variants") if isinstance(catalog, dict) else None
+    row = variants.get(variant) if isinstance(variants, dict) else None
+    return row.get("tonnage") if isinstance(row, dict) else None
 
 
 def verify_package(package: Path, repo: Path, expected_variant: str | None = None,
