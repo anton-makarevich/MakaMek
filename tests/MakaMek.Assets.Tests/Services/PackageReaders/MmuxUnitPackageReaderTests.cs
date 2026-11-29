@@ -41,6 +41,13 @@ public class MmuxUnitPackageReaderTests
 
     private static readonly byte[] DefaultAtlas = [0x89, 0x50, 0x4E, 0x47, 0x0D];
 
+    // Signature + IHDR chunk + IEND chunk: a structurally valid PNG datastream that carries no pixels.
+    private static byte[] PngWithoutImageData()
+    {
+        var png = PreviewImage;
+        return [.. png[..33], .. png[^12..]];
+    }
+
     private const string ValidSpriteMetadataJson = """
         {
           "cellWidth": 16,
@@ -719,6 +726,23 @@ public class MmuxUnitPackageReaderTests
             includePreviewImage: true,
             includePreviewMetadata: true,
             previewImageBytes: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+
+        var result = await _sut.Read(package);
+
+        result.Preview.ShouldBeNull();
+        result.PreviewError.ShouldNotBeNull();
+        result.PreviewError.ShouldContain("not a PNG");
+        result.Image.ShouldBe(DefaultImage);
+    }
+
+    [Fact]
+    public async Task Read_WithPreviewPayloadWithoutImageData_ReturnsNoPreview()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewImage: true,
+            includePreviewMetadata: true,
+            previewImageBytes: PngWithoutImageData());
 
         var result = await _sut.Read(package);
 
