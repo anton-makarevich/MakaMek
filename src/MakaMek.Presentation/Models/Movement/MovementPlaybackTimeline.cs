@@ -102,21 +102,19 @@ public sealed class MovementPlaybackTimeline
         if (progress >= 1) return WithClip(SampleAtPhase(Phases[^1], 1));
 
         var time = progress * DurationMilliseconds;
-        for (var index = 0; index < Phases.Count; index++)
+        var index = Phases.Count - 1;
+        for (var candidate = 0; candidate < Phases.Count - 1; candidate++)
         {
-            var phase = Phases[index];
-            if (time >= phase.EndMilliseconds && index < Phases.Count - 1)
-            {
-                continue;
-            }
-
-            var local = phase.DurationMilliseconds <= 0
-                ? 1
-                : Math.Clamp((time - phase.StartMilliseconds) / phase.DurationMilliseconds, 0, 1);
-            return WithClip(SampleAtPhase(phase, local));
+            if (time >= Phases[candidate].EndMilliseconds) continue;
+            index = candidate;
+            break;
         }
 
-        return WithClip(SampleAtPhase(Phases[^1], 1));
+        var phase = Phases[index];
+        var local = phase.DurationMilliseconds <= 0
+            ? 1
+            : Math.Clamp((time - phase.StartMilliseconds) / phase.DurationMilliseconds, 0, 1);
+        return WithClip(SampleAtPhase(phase, local));
     }
 
     private MovementPlaybackSample WithClip(MovementPlaybackSample sample) => sample with { Clip = Clip };

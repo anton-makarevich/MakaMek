@@ -114,6 +114,20 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void GameSectionLabels_ShouldReturnLocalizedStrings()
+    {
+        // Arrange
+        CreateSut();
+
+        // Assert
+        _sut.GameSectionTitle.ShouldBe("Game");
+        _sut.UnitAnimationEnabledLabel.ShouldBe("Unit animations");
+        _sut.UnitAnimationDurationLabel.ShouldBe("Animation length");
+        _sut.UnitAnimationAssetsNote.ShouldBe(
+            "Animation requires unit assets packaged with movement frames.");
+    }
+
+    [Fact]
     public void UnitAnimationSettings_ShouldDefaultToDisabledAndThreeSeconds()
     {
         // Arrange
