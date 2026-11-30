@@ -522,14 +522,15 @@ public static class MechAssembler
 
         var candidates = archive.Enumerate(folder)
             .Where(file => file.IsUePackage)
-            .Select(file => file.NameWithoutExtension)
-            .Where(name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                           && name.EndsWith("_" + tail, StringComparison.OrdinalIgnoreCase)
-                           && (side is null || name.Contains($"_{side}_", StringComparison.OrdinalIgnoreCase)))
+            .Where(file => file.NameWithoutExtension.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                           && file.NameWithoutExtension.EndsWith("_" + tail, StringComparison.OrdinalIgnoreCase)
+                           && (side is null ||
+                               file.NameWithoutExtension.Contains($"_{side}_", StringComparison.OrdinalIgnoreCase)))
+            .Select(file => file.PathWithoutExtension)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return candidates.Count == 1 ? $"{folder}/{candidates[0]}" : null;
+        return candidates.Count == 1 ? candidates[0] : null;
     }
 
     private static readonly Regex HardpointToken = new(

@@ -51,6 +51,7 @@ PREVIEW_MARGIN_PX = 8
 
 CLIPS = ("Walk", "Run")
 STATIC_POSE = "Idle"
+SHEET_OUTPUTS = ("unit.png", "unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json")
 SUPERSAMPLE = 4
 MASK_DILATION = 2
 PRONE_PITCH = 85.0
@@ -194,6 +195,20 @@ class Runner:
         """True when the step was served from cache in this run, so its outputs are still current."""
         return any(step["name"] == name and step["status"] == "skipped" for step in self.steps)
 
+    def input_changed(self, step: str, source: Path) -> bool:
+        """True when the cached output of `step` came from a different source generation."""
+        marker = self.work / f".{step}-input.sha256"
+        return not marker.is_file() or marker.read_text(encoding="utf-8").strip() != sha256(source)
+
+    def record_input(self, step: str, source: Path) -> None:
+        (self.work / f".{step}-input.sha256").write_text(sha256(source) + "\n", encoding="utf-8")
+
+    def discard_sheet(self, paths: dict) -> None:
+        """Drop the sheet outputs and everything derived from them, durably, before a rebuild."""
+        for name in SHEET_OUTPUTS:
+            (paths["sheet"] / name).unlink(missing_ok=True)
+        self.discard(paths, "stage", package=True)
+
     def discard(self, paths: dict, *names: str, package: bool = False) -> None:
         """Drop cached artefacts whose upstream inputs changed, so a resume never mixes generations."""
         for name in names:
@@ -285,9 +300,13 @@ class Runner:
                      f"unexpected unmapped weapons: {'; '.join(unexpected)}")
 
     def step_render(self, paths: dict) -> None:
-        if not self.reused("assemble-animated"):
-            # A fresh animated model invalidates the frames rendered from the previous one.
+        animated = paths["assemble"] / f"{self.args.variant}.animated.glb"
+        if self.input_changed("render", animated):
+            # Frames from a different animated assembly generation cannot be reused, and every
+            # artefact derived from those frames is stale too. The marker is only written after a
+            # successful render, so an interruption keeps the invalidation across the resume.
             self.discard(paths, "render")
+            self.discard_sheet(paths)
         report_path = paths["render"] / "report.json"
         if report_path.is_file() and self._render_outputs_ok(report_path):
             self.steps.append({"name": "render", "status": "skipped", "durationS": 0})
@@ -313,6 +332,7 @@ class Runner:
                      f"appliedScale {applied!r} != requested {self.scale:g}")
         missing = self.missing_frames(report)
         self.require("render", not missing, "E_FRAMES", f"{len(missing)} frame(s) missing: {missing[:5]}")
+        self.record_input("render", animated)
 
     def missing_frames(self, report: dict) -> list[str]:
         missing = []
@@ -349,15 +369,13 @@ class Runner:
 
     def step_sheet(self, paths: dict) -> None:
         sheet = paths["sheet"]
-        required = ["unit.png", "unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json"]
-        if not self.reused("render"):
-            # The sheet is a function of the rendered frames; a renderer that re-ran invalidates it.
-            # `unit-prone.png` lives here too and comes from the static model, so it is kept.
-            for name in required:
-                (sheet / name).unlink(missing_ok=True)
-        if all((sheet / name).is_file() and (sheet / name).stat().st_size > 0 for name in required):
+        if all((sheet / name).is_file() and (sheet / name).stat().st_size > 0 for name in SHEET_OUTPUTS):
             self.steps.append({"name": "sheet", "status": "skipped", "durationS": 0})
             return
+        # The sheet is about to be rebuilt; drop its outputs and everything derived from them before
+        # running, so a failure between the sheet and the next step cannot leave a stale stage.
+        # `unit-prone.png` lives here too and comes from the static model, so it is kept.
+        self.discard_sheet(paths)
         variant = self.args.variant
         self.step("sheet", [
             sys.executable, str(self.repo / SHEET),
@@ -372,7 +390,7 @@ class Runner:
             "--model-yaw", "90",
             "--mask-dilation", str(MASK_DILATION),
         ])
-        for name in required:
+        for name in SHEET_OUTPUTS:
             target = sheet / name
             self.require("sheet", target.is_file() and target.stat().st_size > 0, "E_SHEET",
                          f"{name} was not written")
@@ -404,11 +422,13 @@ class Runner:
 
     def step_prone(self, paths: dict) -> None:
         variant = self.args.variant
+        static = paths["assemble"] / f"{variant}.glb"
         out = self.work / "prone"
         target = paths["sheet"] / "unit-prone.png"
-        if not self.reused("assemble-static"):
+        if self.input_changed("prone", static):
             # The prone token is rendered from the static model at the current scale.
             target.unlink(missing_ok=True)
+            self.discard(paths, "stage", package=True)
         if target.is_file() and target.stat().st_size > 0:
             self.steps.append({"name": "prone", "status": "skipped", "durationS": 0})
             return
@@ -435,13 +455,16 @@ class Runner:
         size = (max(1, original.width // SUPERSAMPLE), max(1, original.height // SUPERSAMPLE))
         target.parent.mkdir(parents=True, exist_ok=True)
         original.resize(size, Image.BOX).save(target)
+        self.record_input("prone", static)
 
     def step_preview(self, paths: dict) -> None:
         preview = paths["preview"]
+        static = paths["assemble"] / f"{self.args.variant}.glb"
         png, metadata = preview / "unit-preview.png", preview / "unit-preview.json"
-        if not self.reused("assemble-static"):
+        if self.input_changed("preview", static):
             # The preview scale is derived from the static model's bounds.
             self.discard(paths, "preview")
+            self.discard(paths, "stage", package=True)
         self.stage_preview(paths)
         if png.is_file() and metadata.is_file() and png.stat().st_size > 0:
             try:
@@ -453,6 +476,7 @@ class Runner:
                 self.steps.append({"name": "preview-render", "status": "skipped", "durationS": 0})
                 self.steps.append({"name": "preview", "status": "skipped", "durationS": 0})
                 return
+        self.discard(paths, "stage", package=True)
         variant = self.args.variant
         report_path = preview / "render-report.json"
         self.step("preview-render", [
@@ -480,6 +504,7 @@ class Runner:
         ])
         self.require("preview", png.is_file() and metadata.is_file(), "E_PREVIEW",
                      "unit-preview pair was not written")
+        self.record_input("preview", static)
 
     def step_stage(self, paths: dict) -> None:
         variant = self.args.variant
