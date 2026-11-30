@@ -36,9 +36,15 @@ public sealed class GamePresentationService
     public UnitAnimationSettings UnitAnimation { get; private set; } = UnitAnimationSettings.Default;
 
     /// <summary>
-    /// Reads the persisted preferences once. A missing or unreadable entry keeps the defaults.
+    /// Reads the persisted preferences once. A missing entry keeps the defaults; a failed read keeps
+    /// any pending edit and is retried on the next call.
     /// </summary>
-    public Task EnsureLoadedAsync() => _loadTask ??= LoadAsync();
+    public Task EnsureLoadedAsync()
+    {
+        if (_isLoaded) return Task.CompletedTask;
+        if (_loadTask is { IsCompleted: true }) _loadTask = null;
+        return _loadTask ??= LoadAsync();
+    }
 
     public void SetUnitAnimationEnabled(bool isEnabled)
     {
@@ -91,7 +97,10 @@ public sealed class GamePresentationService
         }
         catch (Exception ex)
         {
+            // The stored values could not be read, so writing now would overwrite fields we never
+            // saw. Keep the pending edit for a later retry instead.
             _logger.LogFailedToLoadGamePresentationSettings(ex);
+            return;
         }
 
         // Edits made after the read started win over the loaded values and are persisted together

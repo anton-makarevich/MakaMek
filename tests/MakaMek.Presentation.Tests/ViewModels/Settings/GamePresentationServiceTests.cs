@@ -94,7 +94,7 @@ public class GamePresentationServiceTests
     }
 
     [Fact]
-    public async Task SetUnitAnimationEnabled_WhileLoadPending_ShouldPersistPendingEditWhenLoadFails()
+    public async Task SetUnitAnimationEnabled_WhileLoadPending_WhenLoadFails_ShouldKeepEditPendingWithoutSavingOverUnreadValues()
     {
         // Arrange
         var readStarted = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -109,7 +109,31 @@ public class GamePresentationServiceTests
 
         // Assert
         sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(true, UnitAnimationSettings.DefaultDurationSeconds));
-        AssertPersisted(new UnitAnimationSettings(true, UnitAnimationSettings.DefaultDurationSeconds));
+        await _cachingService.DidNotReceive().SaveToCache(
+            Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string?>());
+    }
+
+    [Fact]
+    public async Task PendingEdits_WhenLoadFails_ShouldBeMergedWithStoredValuesWhenARetrySucceeds()
+    {
+        // Arrange
+        var readStarted = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _cachingService.TryGetCachedFile(CacheKey).Returns(
+            readStarted.Task,
+            Task.FromResult<byte[]?>(Serialize(false, 5)));
+        var sut = CreateSut();
+        var load = sut.EnsureLoadedAsync();
+
+        // Act
+        sut.SetUnitAnimationEnabled(true);
+        sut.SetUnitAnimationDurationSeconds(4);
+        readStarted.SetException(new InvalidOperationException("cache is unavailable"));
+        await load;
+        await sut.EnsureLoadedAsync();
+
+        // Assert
+        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(true, 4));
+        AssertPersisted(new UnitAnimationSettings(true, 4));
     }
 
     private void AssertPersisted(UnitAnimationSettings expected)
