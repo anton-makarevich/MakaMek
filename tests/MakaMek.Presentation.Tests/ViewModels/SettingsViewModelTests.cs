@@ -126,18 +126,19 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public void IsUnitAnimationEnabled_ShouldUpdateTheSettingAndPersistIt()
+    public async Task IsUnitAnimationEnabled_ShouldUpdateTheSettingAndPersistIt()
     {
         // Arrange
         CreateSut();
 
         // Act
         _sut.IsUnitAnimationEnabled = true;
+        await _gamePresentation.EnsureLoadedAsync();
 
         // Assert
         _sut.IsUnitAnimationEnabled.ShouldBeTrue();
         _gamePresentation.UnitAnimation.IsEnabled.ShouldBeTrue();
-        _fileCachingService.Received(1).SaveToCache(
+        await _fileCachingService.Received(1).SaveToCache(
             Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string?>());
     }
 
