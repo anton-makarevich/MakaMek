@@ -521,10 +521,10 @@ public class UnitMovementPlaybackTests
             dispatcher.Scheduler.Returns(Scheduler.Immediate);
 
             // The playback tests keep their five-second clock independent of the app's default.
-            var unitAnimationSettings = new UnitAnimationSettingsService(
+            var gamePresentation = new GamePresentationService(
                 Substitute.For<IFileCachingService>(),
-                Substitute.For<ILogger<UnitAnimationSettingsService>>());
-            unitAnimationSettings.SetDurationSeconds(5);
+                Substitute.For<ILogger<GamePresentationService>>());
+            gamePresentation.SetUnitAnimationDurationSeconds(5);
 
             var viewModel = new BattleMapViewModel(
                 Substitute.For<IImageService>(),
@@ -536,7 +536,7 @@ public class UnitMovementPlaybackTests
                 Substitute.For<ICombatUiStateFactory>(),
                 Substitute.For<ICommandPublisher>(),
                 Substitute.For<ILogger<BattleMapViewModel>>(),
-                unitAnimationSettings: unitAnimationSettings);
+                gamePresentation: gamePresentation);
 
             ViewModel = viewModel;
             Control = new UnitControl(unit, imageService, viewModel, spriteService,

@@ -18,7 +18,7 @@ public class SettingsViewModel : BaseViewModel
     private readonly ILocalizationService _localizationService;
     private readonly HubSettingsService _hubSettings;
     private readonly AssetProviderSettingsService _assetProviderSettings;
-    private readonly UnitAnimationSettingsService _unitAnimationSettings;
+    private readonly GamePresentationService _gamePresentation;
     private readonly AssetCacheService _assetCache;
     private readonly AssetLoadingViewModel _assetLoadingViewModel;
     private readonly ILogger<SettingsViewModel> _logger;
@@ -34,7 +34,7 @@ public class SettingsViewModel : BaseViewModel
         AssetLoadingViewModel assetLoadingViewModel,
         HubSettingsService hubSettings,
         AssetProviderSettingsService assetProviderSettings,
-        UnitAnimationSettingsService unitAnimationSettings,
+        GamePresentationService gamePresentation,
         AssetCacheService assetCache,
         ILogger<SettingsViewModel> logger)
     {
@@ -43,7 +43,7 @@ public class SettingsViewModel : BaseViewModel
         _logger = logger;
         _hubSettings = hubSettings;
         _assetProviderSettings = assetProviderSettings;
-        _unitAnimationSettings = unitAnimationSettings;
+        _gamePresentation = gamePresentation;
         _assetCache = assetCache;
 
         ClearCacheCommand = new AsyncCommand(ClearCacheAsync);
@@ -100,19 +100,20 @@ public class SettingsViewModel : BaseViewModel
     public string GameSectionTitle => _localizationService.GetString("Settings_Game_SectionTitle");
     public string UnitAnimationEnabledLabel => _localizationService.GetString("Settings_Game_UnitAnimationEnabled");
     public string UnitAnimationDurationLabel => _localizationService.GetString("Settings_Game_UnitAnimationDuration");
+    public string UnitAnimationAssetsNote => _localizationService.GetString("Settings_Game_UnitAnimationAssetsNote");
     public string UnitAnimationDurationValue =>
         string.Format(CultureInfo.CurrentCulture,
             _localizationService.GetString("Settings_Game_UnitAnimationDurationValue"),
-            _unitAnimationSettings.DurationSeconds);
+            _gamePresentation.UnitAnimation.DurationSeconds);
 
     public bool IsUnitAnimationEnabled
     {
-        get => _unitAnimationSettings.IsEnabled;
+        get => _gamePresentation.UnitAnimation.IsEnabled;
         set
         {
-            if (_unitAnimationSettings.IsEnabled == value) return;
+            if (_gamePresentation.UnitAnimation.IsEnabled == value) return;
 
-            _unitAnimationSettings.SetEnabled(value);
+            _gamePresentation.SetUnitAnimationEnabled(value);
             NotifyPropertyChanged();
         }
     }
@@ -123,12 +124,12 @@ public class SettingsViewModel : BaseViewModel
     /// </summary>
     public double UnitAnimationDuration
     {
-        get => _unitAnimationSettings.DurationSeconds;
+        get => _gamePresentation.UnitAnimation.DurationSeconds;
         set
         {
-            var previous = _unitAnimationSettings.DurationSeconds;
-            _unitAnimationSettings.SetDurationSeconds(value);
-            if (_unitAnimationSettings.DurationSeconds == previous) return;
+            var previous = _gamePresentation.UnitAnimation.DurationSeconds;
+            _gamePresentation.SetUnitAnimationDurationSeconds(value);
+            if (_gamePresentation.UnitAnimation.DurationSeconds == previous) return;
 
             NotifyPropertyChanged();
             NotifyPropertyChanged(nameof(UnitAnimationDurationValue));
@@ -154,7 +155,7 @@ public class SettingsViewModel : BaseViewModel
 
     private async Task LoadUnitAnimationSettingsAsync()
     {
-        await _unitAnimationSettings.EnsureLoadedAsync();
+        await _gamePresentation.EnsureLoadedAsync();
         NotifyPropertyChanged(nameof(IsUnitAnimationEnabled));
         NotifyPropertyChanged(nameof(UnitAnimationDuration));
         NotifyPropertyChanged(nameof(UnitAnimationDurationValue));

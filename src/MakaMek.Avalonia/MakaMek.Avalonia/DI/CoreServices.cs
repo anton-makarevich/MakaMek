@@ -300,6 +300,6 @@ public static class CoreServices
         services.AddTransient<HubSettingsService>();
         services.AddTransient<AssetProviderSettingsService>();
         services.AddTransient<AssetCacheService>();
-        services.AddSingleton<UnitAnimationSettingsService>();
+        services.AddSingleton<GamePresentationService>();
     }
 }

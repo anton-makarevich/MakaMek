@@ -56,9 +56,9 @@ public class BattleMapViewModelTests
 {
     private readonly BattleMapViewModel _sut;
     private ClientGame _game;
-    private readonly UnitAnimationSettingsService _unitAnimationSettings =
+    private readonly GamePresentationService _gamePresentation =
         new(Substitute.For<IFileCachingService>(),
-            Substitute.For<ILogger<UnitAnimationSettingsService>>());
+            Substitute.For<ILogger<GamePresentationService>>());
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
     private readonly IBattleMapFactory _mapFactory = Substitute.For<IBattleMapFactory>();
     private readonly ICommandPublisher _commandPublisher = Substitute.For<ICommandPublisher>();
@@ -91,7 +91,7 @@ public class BattleMapViewModelTests
             TestCombatUiStateFactory.Create(_localizationService),
             Substitute.For<ICommandPublisher>(),
             Substitute.For<ILogger<BattleMapViewModel>>(),
-            unitAnimationSettings: _unitAnimationSettings);
+            gamePresentation: _gamePresentation);
         
         // Configure the dispatcher to execute actions immediately
         dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
@@ -240,7 +240,7 @@ public class BattleMapViewModelTests
     public void MoveUnitCommand_IsPublishedOnThePlaybackStream_WhenUnitAnimationsAreEnabled()
     {
         // Arrange
-        _unitAnimationSettings.SetEnabled(true);
+        _gamePresentation.SetUnitAnimationEnabled(true);
         try
         {
             var player = JoinPlayerWithUnit("Mover", "#FF0000");
@@ -260,7 +260,7 @@ public class BattleMapViewModelTests
         }
         finally
         {
-            _unitAnimationSettings.SetEnabled(false);
+            _gamePresentation.SetUnitAnimationEnabled(false);
         }
     }
 
@@ -268,7 +268,7 @@ public class BattleMapViewModelTests
     public void MoveUnitCommand_IsNotPublished_WhenUnitAnimationsAreDisabled()
     {
         // Arrange
-        _unitAnimationSettings.SetEnabled(false);
+        _gamePresentation.SetUnitAnimationEnabled(false);
         var player = JoinPlayerWithUnit("Mover", "#FF0000");
         var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
         DeployOnFreshMap(unit);

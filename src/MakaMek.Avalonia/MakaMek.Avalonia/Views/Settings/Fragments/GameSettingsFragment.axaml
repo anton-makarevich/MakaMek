@@ -29,6 +29,10 @@
                                Margin="10,0,0,0"/>
                 </Grid>
             </StackPanel>
+            <TextBlock Text="{Binding UnitAnimationAssetsNote}"
+                       Classes="bodySmall"
+                       Foreground="Gray"
+                       TextWrapping="Wrap"/>
         </StackPanel>
     </Border>
 </UserControl>
