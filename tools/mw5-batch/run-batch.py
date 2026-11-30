@@ -114,15 +114,33 @@ def main() -> int:
         print(f"[batch {batch['batch']}] {variant} ...", flush=True)
         completed = subprocess.run(command, cwd=repo)
         status_path = repo / args.batch_root / variant / "status.json"
-        status = {}
+        status: dict = {}
         if status_path.is_file():
-            status = json.loads(status_path.read_text(encoding="utf-8"))
+            try:
+                decoded = json.loads(status_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as ex:
+                print(f"[batch {batch['batch']}] {variant}: unreadable status report ({ex})",
+                      file=sys.stderr)
+            else:
+                if isinstance(decoded, dict):
+                    status = decoded
+                else:
+                    print(f"[batch {batch['batch']}] {variant}: status report is not a JSON object",
+                          file=sys.stderr)
+
+        failure = status.get("failure")
+        if not isinstance(failure, dict):
+            failure = None
+        failure_code = (failure or {}).get("code")
 
         if completed.returncode == 0 and status.get("status") == "ok":
             outcome = "ok"
-        elif completed.returncode == 3 or (status.get("failure") or {}).get("code") == "E_ENVIRONMENT":
+        elif completed.returncode == 3 or failure_code == "E_ENVIRONMENT":
             outcome = "environment"
-            environment_failure = status.get("failure") or {"message": "script could not start"}
+            environment_failure = failure if failure_code == "E_ENVIRONMENT" else {
+                "code": "E_ENVIRONMENT",
+                "message": f"script exited {completed.returncode} without an environment report",
+            }
         else:
             outcome = "failed"
 
@@ -132,7 +150,7 @@ def main() -> int:
             "scale": row["scale"],
             "durationS": status.get("durationS"),
             "steps": status.get("steps", []),
-            "failure": status.get("failure"),
+            "failure": failure,
             "package": status.get("package"),
         })
         print(f"[batch {batch['batch']}] {variant}: {outcome}", flush=True)
