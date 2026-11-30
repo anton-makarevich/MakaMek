@@ -14,14 +14,14 @@ public static class UiStateExtensions
         /// Returns false if the game is null, the active player cannot act, or the active player is not human-controlled.
         /// </summary>
         public bool CanHumanPlayerAct() 
-            => state.Game is { CanActivePlayerAct: true, PhaseStepState.ActivePlayer.ControlType: PlayerControlType.Human };
+            => state is { IsPresentationCatchingUp: false, Game: { CanActivePlayerAct: true, PhaseStepState.ActivePlayer.ControlType: PlayerControlType.Human } };
 
         /// <summary>
         /// Checks if the current active player is a local human player.
         /// This is typically used for IsActionRequired property implementations.
         /// </summary>
         public bool IsActiveHumanPlayer() 
-            => state.Game is { PhaseStepState.ActivePlayer: { Id: var playerId, ControlType: PlayerControlType.Human } }
+            => state is { IsPresentationCatchingUp: false, Game.PhaseStepState.ActivePlayer: { Id: var playerId, ControlType: PlayerControlType.Human } }
                && state.Game.LocalPlayers.Contains(playerId);
     }
 }

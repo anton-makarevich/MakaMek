@@ -31,6 +31,9 @@ public class EndState : IUiState
 
     public IClientGame? Game => _viewModel.Game;
 
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
+
     public EndState(BattleMapViewModel viewModel)
     {
         _viewModel = viewModel;

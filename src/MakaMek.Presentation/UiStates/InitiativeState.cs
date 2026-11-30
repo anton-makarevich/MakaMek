@@ -28,6 +28,9 @@ public sealed class InitiativeState : IUiState
 
     public IClientGame? Game => _viewModel.Game;
 
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
+
     public string ActionLabel => _localizationService.GetString("Initiative_WaitingLabel");
 
     public bool IsActionRequired => false;

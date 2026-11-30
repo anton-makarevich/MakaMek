@@ -31,4 +31,11 @@ public interface IUiState
     /// The game instance for this state. Null for states that don't require a game (e.g., IdleState).
     /// </summary>
     IClientGame? Game => null;
+
+    /// <summary>
+    /// True while the presentation is still catching up with the game, for example when a phase
+    /// change waits for presentation animations to finish. States must refuse input in that window
+    /// so the player cannot act for a phase that is not on screen yet.
+    /// </summary>
+    bool IsPresentationCatchingUp => false;
 }

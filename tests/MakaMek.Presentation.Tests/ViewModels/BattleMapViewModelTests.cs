@@ -40,6 +40,7 @@ using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models.Movement;
+using Sanet.MakaMek.Presentation.Models.Presentation;
 using Sanet.MakaMek.Presentation.Models.Settings;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
@@ -291,6 +292,129 @@ public class BattleMapViewModelTests
 
         // Assert
         received.ShouldBeNull();
+    }
+
+    [Fact]
+    public void PhaseChange_IsDeferredUntilEveryPresentationAnimationCompletes()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Phase_Movement").Returns("Movement");
+        _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
+        try
+        {
+            var player = JoinPlayerWithUnit("Mover", "#FF0000", 2);
+            var units = _game.Players.Single(p => p.Id == player.Id).Units.ToList();
+            DeployOnFreshMap(units[0]);
+            units[1].Deploy(
+                new HexPosition(new HexCoordinates(1, 0), HexDirection.Top),
+                _game.BattleMap!.GetHex(new HexCoordinates(1, 0)));
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(player.Id, 2);
+            _sut.CurrentState.ShouldBeOfType<MovementState>();
+
+            // A movement animation and a future weapon animation are running at the same time.
+            // The gate does not care which system owns an animation.
+            var weaponAnimationId = Guid.NewGuid();
+            _sut.NotifyPresentationAnimationStarted(units[0].Id, PresentationAnimationKind.Blocking);
+            _sut.NotifyPresentationAnimationStarted(weaponAnimationId, PresentationAnimationKind.Blocking);
+
+            // Act - the server changes the phase and the active player while they still animate.
+            SetPhase(PhaseNames.WeaponsAttack);
+            SetActivePlayerWithUnits(player.Id, 1);
+
+            // A state refresh (for example from a selection change) must not leak the new phase.
+            _sut.NotifyStateChanged();
+
+            // Assert
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+            _sut.CurrentState.ShouldBeOfType<MovementState>();
+            _sut.CurrentState.IsActionRequired.ShouldBeFalse("input is locked while the phase change waits");
+            _sut.TurnPhaseName.ShouldBe("Movement");
+            _sut.ActivePlayerName.ShouldBe("Mover");
+
+            _sut.NotifyPresentationAnimationCompleted(units[0].Id);
+            _sut.CurrentState.ShouldBeOfType<MovementState>("one animation is still running");
+
+            _sut.NotifyPresentationAnimationCompleted(weaponAnimationId);
+            _sut.IsPresentationCatchingUp.ShouldBeFalse();
+            _sut.CurrentState.ShouldBeOfType<WeaponsAttackState>();
+            _sut.TurnPhaseName.ShouldBe("Weapons Attack");
+            _sut.ActivePlayerName.ShouldBe("Mover");
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
+    public void AmbientAnimation_DoesNotDeferPhaseChange()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Phase_Movement").Returns("Movement");
+        _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
+        try
+        {
+            var player = JoinPlayerWithUnit("Mover", "#FF0000");
+            var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
+            DeployOnFreshMap(unit);
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(player.Id, 1);
+            _sut.CurrentState.ShouldBeOfType<MovementState>();
+
+            // Damage smoke keeps playing; it must not hold the next phase back.
+            _sut.NotifyPresentationAnimationStarted(
+                Guid.NewGuid(),
+                PresentationAnimationKind.Ambient);
+
+            // Act
+            SetPhase(PhaseNames.WeaponsAttack);
+            SetActivePlayerWithUnits(player.Id, 1);
+
+            // Assert
+            _sut.IsPresentationCatchingUp.ShouldBeFalse();
+            _sut.CurrentState.ShouldBeOfType<WeaponsAttackState>();
+            _sut.TurnPhaseName.ShouldBe("Weapons Attack");
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
+    public void MoveUnitCommand_IsProcessedWhileAnotherUnitIsStillAnimating()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        try
+        {
+            var player = JoinPlayerWithUnit("Mover", "#FF0000", 2);
+            var units = _game.Players.Single(p => p.Id == player.Id).Units.ToList();
+            DeployOnFreshMap(units[0]);
+            units[1].Deploy(
+                new HexPosition(new HexCoordinates(1, 0), HexDirection.Top),
+                _game.BattleMap!.GetHex(new HexCoordinates(1, 0)));
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(player.Id, 2);
+            _sut.NotifyPresentationAnimationStarted(units[0].Id, PresentationAnimationKind.Blocking);
+
+            MoveUnitCommand? received = null;
+            using var subscription = _sut.UnitMoveCommands.Subscribe(command => received = command);
+
+            // Act
+            _game.HandleCommand(CreateWalkMove(units[1].Id, player.Id));
+
+            // Assert - the second animation starts immediately instead of waiting behind the first.
+            received.ShouldNotBeNull();
+            received!.Value.UnitId.ShouldBe(units[1].Id);
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
     }
 
     private static MoveUnitCommand CreateWalkMove(Guid unitId, Guid playerId) => new()

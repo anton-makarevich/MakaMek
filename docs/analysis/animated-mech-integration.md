@@ -165,7 +165,17 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
 - `BattleMapViewModel.UnitMoveCommands` publishes received `MoveUnitCommand`s on the UI dispatcher,
   but only while the user has unit animations enabled in Settings (off by default, so units keep
   moving instantly); `UnitPlaybackInterruptions` cancels playback on displacement, skid, a fall
-  that lands, stand-up, game change, detach and disposal. `BattleMapView` always hands the sprite service
+  that lands, stand-up, game change, detach and disposal.
+  Animations are synchronized through a presentation-wide `PresentationAnimationGate`: animation
+  sources report when they start and finish and declare whether they are blocking or ambient.
+  Blocking animations (movement, weapon fire) hold commands that advance turn, phase, active player
+  or the game result; ambient animations (damage smoke and similar) may play at any time and never
+  delay the game. Effect commands keep flowing because they are what the next animation is made of,
+  and commands that start or interrupt an animation always run at once; once one state-advancing
+  command waits, every other later non-animation command waits too so the board never shows a later
+  phase out of order. The status bar, phase banner and phase-specific indicators read the last
+  presented turn/phase/player, and the UI states refuse input while the presentation is catching up.
+  `BattleMapView` always hands the sprite service
   to the unit controls, so the control follows the resolved package: a v2 static image keeps its 1:1
   framing and masks while playback is off, and only the playback commands are gated by the setting.
 - `MovementPlaybackTimeline` (Presentation, pure and unit-tested) classifies path segments into
