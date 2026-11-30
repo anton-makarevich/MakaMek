@@ -54,7 +54,11 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
         {
             animation = await _unitCachingService.GetUnitAnimation(model);
             partMasks = await _unitCachingService.GetUnitPartMasks(model);
-            imageBytes = await _unitCachingService.GetUnitImage(model);
+            // A static-only package has no package visuals: its still comes from the image service,
+            // so decoding it here would only duplicate that work on every v1 board render.
+            imageBytes = animation is null && partMasks is null
+                ? null
+                : await _unitCachingService.GetUnitImage(model);
         }
         catch (Exception ex)
         {
@@ -90,7 +94,7 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
             return cached;
         }
 
-        var masked = ComposeMasked(model, pristine, signature, hiddenPartIds);
+        var masked = ComposeMasked(model, pristine, hiddenPartIds);
         if (masked is null)
         {
             return pristine;
@@ -123,8 +127,8 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     private void DisposeSet(UnitSpriteSet? set, HashSet<Bitmap> disposed)
     {
         if (set is null) return;
-        if (disposed.Add(set.Atlas) && set.Atlas is not null) set.Atlas.Dispose();
-        if (disposed.Add(set.StaticImage) && set.StaticImage is not null) set.StaticImage.Dispose();
+        if (set.Atlas != null && disposed.Add(set.Atlas) && set.Atlas is not null) set.Atlas.Dispose();
+        if (set.StaticImage != null && disposed.Add(set.StaticImage) && set.StaticImage is not null) set.StaticImage.Dispose();
         if (set.PartMasks is not null && disposed.Add(set.PartMasks.Atlas))
         {
             set.PartMasks.Atlas.Dispose();
@@ -251,7 +255,6 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     private UnitSpriteSet? ComposeMasked(
         string model,
         UnitSpriteSet pristine,
-        int signature,
         IReadOnlyCollection<int> hiddenPartIds)
     {
         var masks = pristine.PartMasks!;
