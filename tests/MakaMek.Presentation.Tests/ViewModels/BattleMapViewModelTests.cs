@@ -40,6 +40,7 @@ using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models.Movement;
+using Sanet.MakaMek.Presentation.Models.Settings;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
@@ -262,6 +263,16 @@ public class BattleMapViewModelTests
         {
             _gamePresentation.SetUnitAnimationEnabled(false);
         }
+    }
+
+    [Fact]
+    public void UnitAnimationDuration_WithoutPresentationService_FallsBackToDefaultDuration()
+    {
+        // Arrange
+        var sut = CreateViewModel();
+
+        // Assert
+        sut.UnitAnimationDuration.ShouldBe(UnitAnimationSettings.Default.Duration);
     }
 
     [Fact]
