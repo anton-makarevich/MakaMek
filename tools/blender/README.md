@@ -194,6 +194,27 @@ python tools/blender/sheet.py --frames artifacts/parts/AS7-D/frames \
         --out artifacts/parts/AS7-D/sheet --name AS7-D --model-yaw 90 --mask-dilation 2
 ```
 
+## Prone still (`unit-prone.png`)
+
+An optional standalone token, drawn like `unit.png` while the mech is prone. It is a still, not an
+atlas row:
+
+```bash
+blender -b --factory-startup -noaudio --python-exit-code 1 \
+        -P tools/blender/render.py -- \
+        --model  <VARIANT>.glb \
+        --preset tools/blender/board-topdown.json \
+        --scale  <boardScale> --view prone --model-pitch 85 \
+        --fit --supersample 4 --clips "" --static-pose Idle \
+        --out    <out> --report <out>/report.json
+```
+
+`--model-pitch 85` tips the static model face-down about its side axis **before** normalisation
+re-grounds it; `prone` is the preset's 45°/180° view. `--clips ""` renders only the static frame, so
+`<out>/frames-static/001.png` is the 4× still — box-downsample it by `--supersample` to 1× and save it
+as `unit-prone.png`. The still uses the driver's normal fit, so the footprint origin stays at the canvas
+centre exactly like `unit.png`.
+
 ## Unit preview (unit cards and squad tiles)
 
 A second, non-board product: one front elevation per chassis at **128 × 128**, luminance-only, so the
@@ -234,8 +255,10 @@ Rules the tools enforce:
   the canvas edge fails the run with the offending margins (rendered alpha, not bbox corners);
 - `unitRect` is measured from the alpha channel **after** downsampling and must be inside the canvas;
 - `preview.py` converts to `L = 0.2126R + 0.7152G + 0.0722B` and writes `R = G = B`, so the UI keeps
-  applying the owner tint at 0.7 opacity; a frame whose pre-conversion R/G/B spread exceeds `1/255`
-  fails the run (a coloured render means the material override or view transform was skipped).
+  applying the owner tint at 0.7 opacity; a frame with more than 1 % of its silhouette pixels above a
+  `1/255` pre-conversion R/G/B spread fails the run (edge anti-aliasing and the denoiser leave a
+  sub-percent fringe with a 3…7/255 spread; a coloured render means the material override or view
+  transform was skipped and shows up as a strong hue on most pixels).
 
 Calibration for the pilot pair (Atlas reference; the tonnage-volume correction is measured at import
 in the full pipeline and is still manual in this interim path):

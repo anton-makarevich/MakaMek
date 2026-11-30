@@ -113,6 +113,10 @@ def parse_args(argv):
                         help="yaw for models exported in a different facing. Canonical static models need 0; "
                              "animated MW5 models are exported in source space and need -90 "
                              "(the assembly report prints modelYawDegrees).")
+    parser.add_argument("--model-pitch", default=0.0, type=float,
+                        help="static pose pitch about the model's side axis, applied before normalisation. "
+                             "85 is the accepted prone pose (face down); pair it with --view prone. "
+                             "This is a pose, not an authored clip.")
     return parser.parse_args(argv)
 
 
@@ -449,6 +453,7 @@ def main(argv):
     actions = scene_module.actions_by_name(imported)
     # Measure from the bind pose, not from whatever frame the importer left the action on.
     scene_module.reset_pose(imported)
+    scene_module.pitch_model(imported, args.model_pitch)
     _, metrics = scene_module.normalise(imported, render_scale, args.model_yaw)
 
     if args.preview:
@@ -743,6 +748,7 @@ def main(argv):
         "samples": scene.cycles.samples if scene.render.engine == "CYCLES" else "n/a",
         "lighting": preset["lighting"]["mode"],
         "view": args.view,
+        "modelPitchDegrees": args.model_pitch,
         "camera": {
             "pitchDegrees": preset["camera"]["pitchDegrees"],
             "yawDegrees": preset["camera"]["yawDegrees"],

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using CUE4Parse.FileProvider.Objects;
 using MakaMek.Tools.MW5Extractor.Animation;
 using MakaMek.Tools.MW5Extractor.Discovery;
@@ -331,10 +332,19 @@ public static class MechAssembler
             }
             catch (AmbiguousAssetException ambiguous)
             {
-                unmapped.Add(
-                    $"{weapon.SlotId}: weapon data asset '{weapon.WeaponAsset}' is ambiguous " +
-                    $"({string.Join(", ", ambiguous.Candidates.Take(3))})");
-                continue;
+                // MW5 also ships audio event packages with the same short name as a weapon data asset
+                // ('Ppc' matches both Audio/Events/Weapons/Energy/PPC and Objects/Weapons/PPC/PPC). The
+                // loadout names the data asset, so prefer the Objects/Weapons package and fall back to
+                // the only non-audio candidate; anything else stays unmapped as a fact for triage.
+                var preferred = PreferWeaponAsset(ambiguous.Candidates);
+                weaponAsset = preferred is null ? null : archive.FindFile(preferred);
+                if (weaponAsset is null)
+                {
+                    unmapped.Add(
+                        $"{weapon.SlotId}: weapon data asset '{weapon.WeaponAsset}' is ambiguous " +
+                        $"({string.Join(", ", ambiguous.Candidates.Take(3))})");
+                    continue;
+                }
             }
 
             if (weaponAsset is null)
@@ -366,8 +376,18 @@ public static class MechAssembler
             var meshPath = VisualToMeshPath(visual);
             if (archive.FindFile(meshPath) is null)
             {
-                unmapped.Add($"{weapon.SlotId}: visual mesh '{meshPath}' not found");
-                continue;
+                // MW5 sometimes authors the weapon mesh under a different location token than the hardpoint
+                // slot names (Shadowhawk: slot Forearm_Right/EH1_Laser, mesh Arm_Right/EH1_Laser). Retry by
+                // chassis + hardpoint + weapon, ignoring the location tokens, and only accept a unique match.
+                var fallback = FindWeaponMeshIgnoringLocation(archive, meshPath);
+                if (fallback is null)
+                {
+                    unmapped.Add($"{weapon.SlotId}: visual mesh '{meshPath}' not found");
+                    continue;
+                }
+                warnings.Add($"{weapon.SlotId}: '{Path.GetFileName(meshPath)}' not found, " +
+                             $"using '{Path.GetFileName(fallback)}'");
+                meshPath = fallback;
             }
 
             var bone = slot.Socket is not null ? socketBones.GetValueOrDefault(slot.Socket) : null;
@@ -388,6 +408,32 @@ public static class MechAssembler
                 Transform = boneMatrix
             });
         }
+    }
+
+    /// <summary>
+    /// Picks the weapon data asset when the short name resolves to several packages.
+    /// </summary>
+    /// <remarks>
+    /// A loadout stores the weapon's <c>MWTraceWeaponDataAsset</c> by short name. MW5 ships unrelated
+    /// packages under the same name (audio events are the common collision: <c>Ppc</c> is both
+    /// <c>Audio/Events/Weapons/Energy/PPC</c> and <c>Objects/Weapons/PPC/PPC</c>), so an exact-name lookup
+    /// is ambiguous. Weapon data assets live under <c>Objects/Weapons/</c>; accept a single such candidate,
+    /// else a single non-audio candidate, and otherwise report the ambiguity instead of guessing.
+    /// </remarks>
+    internal static string? PreferWeaponAsset(IReadOnlyList<string> candidates)
+    {
+        var inWeaponsFolder = candidates
+            .Where(path => path.Contains("/Objects/Weapons/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (inWeaponsFolder.Count == 1)
+        {
+            return inWeaponsFolder[0];
+        }
+
+        var outsideAudio = candidates
+            .Where(path => !path.Contains("/Audio/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return outsideAudio.Count == 1 ? outsideAudio[0] : null;
     }
 
     private static string? ResolveVisual(
@@ -439,6 +485,56 @@ public static class MechAssembler
     }
 
     internal static string VisualToMeshPath(string assetPath) => GamePathToVirtual(assetPath) + "_SKM";
+
+    /// <summary>
+    /// Finds a weapon mesh whose location tokens differ from the hardpoint slot's, matching on chassis,
+    /// hardpoint and weapon instead.
+    /// </summary>
+    /// <remarks>
+    /// Some chassis author a weapon mesh under a broader part name than the slot uses (Shadowhawk: the slot
+    /// <c>Forearm_Right_EH1_mediumlaser</c> maps to <c>Weapon_Mech_SHD_Forearm_Right_EH1_Laser_SKM</c>, but the
+    /// mesh ships as <c>Weapon_Mech_SHD_Arm_Right_EH1_Laser_SKM</c>). The side token (Left/Right/Center) is
+    /// kept so a left-arm mesh can never stand in for the right arm, and the result must be unique.
+    /// </remarks>
+    internal static string? FindWeaponMeshIgnoringLocation(UnrealArchive archive, string expectedPath)
+    {
+        var slash = expectedPath.LastIndexOf('/');
+        if (slash <= 0)
+        {
+            return null;
+        }
+
+        var folder = expectedPath[..slash];
+        var tokens = expectedPath[(slash + 1)..].Split('_');
+        var hardpoint = Array.FindLastIndex(tokens, token => HardpointToken.IsMatch(token));
+        if (hardpoint < 3 || hardpoint >= tokens.Length - 2)
+        {
+            return null;
+        }
+
+        var chassisToken = tokens[2];
+        var tail = string.Join('_', tokens[hardpoint..]);
+        var side = tokens[3..hardpoint].FirstOrDefault(token =>
+            token.Equals("Left", StringComparison.OrdinalIgnoreCase) ||
+            token.Equals("Right", StringComparison.OrdinalIgnoreCase) ||
+            token.Equals("Center", StringComparison.OrdinalIgnoreCase));
+        var prefix = $"Weapon_Mech_{chassisToken}_";
+
+        var candidates = archive.Enumerate(folder)
+            .Where(file => file.IsUePackage)
+            .Where(file => file.NameWithoutExtension.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                           && file.NameWithoutExtension.EndsWith("_" + tail, StringComparison.OrdinalIgnoreCase)
+                           && (side is null ||
+                               file.NameWithoutExtension.Contains($"_{side}_", StringComparison.OrdinalIgnoreCase)))
+            .Select(file => file.PathWithoutExtension)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    private static readonly Regex HardpointToken = new(
+        "^(AH|EH|BH|MH|EB)\\d+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static async Task<Matrix4x4> ReadCockpitLocalAsync(
         UnrealArchive archive,
