@@ -558,6 +558,7 @@
   <data name="Settings_Game_UnitAnimationEnabled" xml:space="preserve"><value>Unit animations</value></data>
   <data name="Settings_Game_UnitAnimationDuration" xml:space="preserve"><value>Animation length</value></data>
   <data name="Settings_Game_UnitAnimationDurationValue" xml:space="preserve"><value>{0} s</value></data>
+  <data name="Settings_Game_UnitAnimationAssetsNote" xml:space="preserve"><value>Animation requires unit assets packaged with movement frames.</value></data>
   <data name="Settings_Data_SectionTitle" xml:space="preserve"><value>Data</value></data>
   <data name="Settings_Data_ClearCache" xml:space="preserve"><value>Clear Cache</value></data>
   <data name="Settings_Data_Clearing" xml:space="preserve"><value>Clearing cache...</value></data>

@@ -60,7 +60,7 @@ public partial class App : Application
         // reach a battle map. The load is asynchronous on every platform; the battle map reads the
         // current value when it publishes a move, and the defaults (off, three seconds) apply until
         // the load completes.
-        serviceProvider.GetRequiredService<UnitAnimationSettingsService>()
+        serviceProvider.GetRequiredService<GamePresentationService>()
             .EnsureLoadedAsync()
             .SafeFireAndForget();
 

@@ -14,6 +14,9 @@ public readonly record struct UnitAnimationSettings(bool IsEnabled, int Duration
     /// <summary>Animations are off until the user opts in; three seconds is the default length.</summary>
     public static UnitAnimationSettings Default { get; } = new(false, DefaultDurationSeconds);
 
+    /// <summary>Playback length as a clock value, derived from the slider value.</summary>
+    public TimeSpan Duration => TimeSpan.FromSeconds(DurationSeconds);
+
     /// <summary>Clamps persisted values into the range the settings slider offers.</summary>
     public UnitAnimationSettings Normalize() =>
         this with
