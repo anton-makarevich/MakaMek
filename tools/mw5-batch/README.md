@@ -85,9 +85,12 @@ variant's work tree and redo it.
 
 A resumed run reuses a cached artefact only while its inputs are unchanged: a different `--scale`
 discards render, sheet, prone, preview, stage and the package, and a step that actually re-runs
-discards everything downstream of it (a fresh render rebuilds the sheet, a fresh sheet rebuilds the
-stage, and so on). Source changes to the tools themselves are not fingerprinted, so pass `--force`
-after editing the renderer, sheet builder or presets.
+discards everything downstream of it *before* it starts, so a failure mid-step cannot leave a stale
+stage or package (a fresh render rebuilds the sheet, a fresh sheet rebuilds the stage, and so on).
+Render, prone and preview also record the content hash of the assembly that produced them, so a
+regenerated assembly invalidates them even when the run was interrupted before the next step ran.
+Source changes to the tools themselves are not fingerprinted, so pass `--force` after editing the
+renderer, sheet builder or presets.
 
 ### Preview canvas ceiling
 

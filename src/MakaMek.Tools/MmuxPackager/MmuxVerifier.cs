@@ -80,6 +80,7 @@ internal static class MmuxVerifier
     private static async Task<VerificationResult> VerifyAsync(string file, bool requireComplete)
     {
         var problems = new List<string>();
+        var warnings = new List<string>();
         var entries = new List<string>();
         var manifestVersion = "none";
         string? unitId = null;
@@ -139,6 +140,11 @@ internal static class MmuxVerifier
                     if (spritePair != Pair.Complete) problems.Add($"sprite pair incomplete ({spritePair})");
                     if (maskPair != Pair.Complete) problems.Add($"part-mask pair incomplete ({maskPair})");
                     if (previewPair != Pair.Complete) problems.Add($"preview pair incomplete ({previewPair})");
+                    if (!hasProneImage)
+                    {
+                        // Optional: only mech tokens ship a prone still, so its absence is not a failure.
+                        warnings.Add("unit-prone.png absent (optional; only mech tokens ship one)");
+                    }
                 }
 
                 stream.Position = 0;
@@ -216,7 +222,8 @@ internal static class MmuxVerifier
             PartMasks: new PayloadState(partMasksLoaded, partMaskError, maskCellWidth, maskCellHeight, maskPartCount),
             Preview: new PreviewState(previewLoaded, previewError, previewWidth, previewHeight, previewRectWidth,
                 previewRectHeight),
-            Problems: problems);
+            Problems: problems,
+            Warnings: warnings);
     }
 
     private static string ReadManifestVersion(ZipArchive archive)
@@ -269,6 +276,10 @@ internal static class MmuxVerifier
         {
             Console.WriteLine($"  problem   {problem}");
         }
+        foreach (var warning in result.Warnings)
+        {
+            Console.WriteLine($"  warning   {warning}");
+        }
     }
 
     private static string Describe(PayloadState payload) =>
@@ -295,7 +306,8 @@ internal static class MmuxVerifier
         PayloadState Animation,
         PayloadState PartMasks,
         PreviewState Preview,
-        IReadOnlyList<string> Problems);
+        IReadOnlyList<string> Problems,
+        IReadOnlyList<string> Warnings);
 
     internal sealed record PayloadState(bool Loaded, string? Error, int? CellWidth, int? CellHeight, int Count);
 

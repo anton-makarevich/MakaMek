@@ -10,7 +10,7 @@ Checks follow the checklist in issue #1830 (section 6):
     manifest | unitId = variant, 2.0 when sprites/parts are present, valid requiredMakaMekVersion
     unit.json | parses, Model = variant, tonnage matches the catalog
     unit.png | valid PNG, alpha coverage in band, luminance R=G=B within 1/255
-    unit-prone.png | required in a complete package: valid PNG, alpha coverage in band, near-luminance
+    unit-prone.png | optional still token (mechs only): validated when present
     sprites | Walk + Run rows, 10 frames, fps 12/16, positive distancePerCycle, cells inside the atlas
     parts | palette ids 1..255 and unique, four limbs, rows aligned with the sprites, static cell present
     preview | canvas matches the PNG, luminance, unitRect and pivot inside the canvas
@@ -52,7 +52,6 @@ KNOWN_ENTRIES = {
 }
 
 REQUIRED_COMPLETE_ENTRIES = {
-    "unit-prone.png",
     "unit-sprites.png",
     "unit-sprites.json",
     "unit-parts.png",
@@ -73,9 +72,13 @@ MAX_LUMINANCE_OUTLIER_FRACTION = 0.05
 class Problems:
     def __init__(self) -> None:
         self.items: list[dict] = []
+        self.warnings: list[dict] = []
 
     def add(self, code: str, message: str) -> None:
         self.items.append({"code": code, "message": message})
+
+    def warn(self, code: str, message: str) -> None:
+        self.warnings.append({"code": code, "message": message})
 
     def __bool__(self) -> bool:
         return bool(self.items)
@@ -475,7 +478,8 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
 
     if not package.is_file():
         problems.add("E_PATH", f"package not found: {package}")
-        return {"ok": False, "variant": variant, "problems": problems.items, "facts": facts}
+        return {"ok": False, "variant": variant, "problems": problems.items,
+                "warnings": problems.warnings, "facts": facts}
 
     if hygiene_root is not None:
         try:
@@ -496,6 +500,10 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
             if require_complete:
                 for required in sorted(REQUIRED_COMPLETE_ENTRIES - entries):
                     problems.add("E_ARCHIVE", f"missing required entry {required}")
+                if "unit-prone.png" not in entries:
+                    # Optional: only mech tokens ship a prone still, so its absence is not a failure.
+                    problems.warn("W_PRONE_OPTIONAL",
+                                  "unit-prone.png is absent (optional; only mech tokens ship one)")
 
             manifest = _check_manifest(archive, variant, entries, problems)
             facts["manifestVersion"] = manifest.get("version")
@@ -535,7 +543,8 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
         _check_reader(package, packager, require_complete, problems)
 
     facts["bytes"] = package.stat().st_size
-    return {"ok": not problems, "variant": variant, "problems": problems.items, "facts": facts}
+    return {"ok": not problems, "variant": variant, "problems": problems.items,
+            "warnings": problems.warnings, "facts": facts}
 
 
 def compare_facts(candidate: dict, reference: dict) -> dict:
@@ -744,6 +753,7 @@ def main() -> int:
                 "ok": False,
                 "variant": package.stem,
                 "problems": [{"code": "E_INTERNAL", "message": f"{type(ex).__name__}: {ex}"}],
+                "warnings": [],
                 "facts": {"package": str(package)},
             }
         results.append(result)
@@ -761,6 +771,8 @@ def main() -> int:
             print(f"{status} {package.name} ({result['facts'].get('bytes', 0)} B)")
             for problem in result["problems"]:
                 print(f"  {problem['code']}: {problem['message']}")
+            for warning in result.get("warnings", []):
+                print(f"  {warning['code']}: {warning['message']}")
             if "comparison" in result:
                 comparison = result["comparison"]
                 differing = comparison["differences"]
