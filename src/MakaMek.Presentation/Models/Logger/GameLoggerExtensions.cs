@@ -118,6 +118,12 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Error, "Hub status probe failed for hub {HubName}", SkipEnabledCheck = true)]
     public static partial void LogHubStatusProbeFailed(this ILogger logger, string hubName, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "Failed to load unit animation settings", SkipEnabledCheck = true)]
+    public static partial void LogFailedToLoadUnitAnimationSettings(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "Failed to save unit animation settings", SkipEnabledCheck = true)]
+    public static partial void LogFailedToSaveUnitAnimationSettings(this ILogger logger, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "Error stopping hosting on detach", SkipEnabledCheck = true)]
     public static partial void LogErrorStoppingHostingOnDetach(this ILogger logger, Exception exception);
 

@@ -2,7 +2,7 @@
 
 Prototype integration for [#1659](https://github.com/anton-makarevich/MakaMek/issues/1659): the AS7-D ships
 Idle (static), Walk and Run art, the package format grows an **optional** sprite atlas, and the board
-replays a received `MoveUnitCommand` over a fixed five seconds with frames driven by travelled distance.
+replays a received `MoveUnitCommand` over a user-configured duration (1–5 s, default 3) with frames driven by travelled distance.
 
 This note records what was actually run, the calibration values, and the known limitations. Rendered
 MW5 assets are **not committed**: the pipeline output stays in gitignored `artifacts/`, and the game
@@ -109,8 +109,9 @@ is `rootEndpoint × (rootTravel − footSlip) / rootTravel` over the sampled sta
 | Run | Right `1.845 m` / `0.076 m` (2 frames); Left `1.845 m` / `0.051 m` (2 frames) | `19.0835 m` | `97.288` |
 
 The root-only values (`43.878 / 94.058`) remain the fallback for clips without foot contacts and older
-assemblies. The 5 s movement slot is unchanged: distance still represents speed, so longer moves cycle
-the legs faster. The sampled probe only changes which stride the frame phase uses.
+assemblies. The movement slot is still shared by every move: distance still represents speed at a
+fixed duration, so longer moves cycle the legs faster. The user's animation-length setting (1–5 s,
+default 3) scales that slot. The sampled probe only changes which stride the frame phase uses.
 
 **Orientation correction.** The first render used `--model-yaw -90` (the value the assembly report
 reported at the time) and produced sprites with the mech's front at the bottom, opposite to the
@@ -162,16 +163,16 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
 ## 3. Runtime playback
 
 - `BattleMapViewModel.UnitMoveCommands` publishes received `MoveUnitCommand`s on the UI dispatcher,
-  but only while `FeatureFlags.IsUnitAnimationEnabled` is on (off by default until v2 ships, so units
-  keep moving instantly); `UnitPlaybackInterruptions` cancels playback on displacement, skid, a fall
+  but only while the user has unit animations enabled in Settings (off by default, so units keep
+  moving instantly); `UnitPlaybackInterruptions` cancels playback on displacement, skid, a fall
   that lands, stand-up, game change, detach and disposal. `BattleMapView` always hands the sprite service
   to the unit controls, so the control follows the resolved package: a v2 static image keeps its 1:1
-  framing and masks while playback is off, and only the playback commands are gated by the flag.
+  framing and masks while playback is off, and only the playback commands are gated by the setting.
 - `MovementPlaybackTimeline` (Presentation, pure and unit-tested) classifies path segments into
-  translations, turns and redundant segments, then allocates the fixed 5 s: `180 ms` per 60° turn
-  (capped at 40% of the duration), the rest proportional to distance. Turn-only paths spread the whole
-  duration over their turns. `Sample(progress)` returns position, facing, signed travelled distance and
-  the clip.
+  translations, turns and redundant segments, then allocates the user's configured duration (1–5 s,
+  default 3): `180 ms` per 60° turn (capped at 40% of the duration), the rest proportional to distance.
+  Turn-only paths spread the whole duration over their turns. `Sample(progress)` returns position,
+  facing, signed travelled distance and the clip.
 - `UnitControl` keeps presentation-only position/facing while playing, restores the authoritative model
   state on completion/cancellation, and never writes display state back to the unit. Sprite units are
   drawn 1:1 at the sheet cell; v1 units keep the historical 84% box. A prone 'Mech swaps `unit.png` for
@@ -182,9 +183,10 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
   use negative distance, which plays the cycle backwards; phase is continuous across segments of one
   command. Frames are pre-cropped `CroppedBitmap`s; the tint mask reads the same sub-rectangle from the
   atlas (a `CroppedBitmap` is not an `IImageBrushSource`).
-- Presto `0.1.0-preview.1` drives one linear `5 s` timer per command (`Presto.CreateTimer` inside a
-  control-owned `ControlScope`). Under `Presto.Defaults.ReducedMotion` the playback snaps to the end
-  instead of animating. `RenderTransform` stays owned by the control and is never shared with Presto.
+- Presto `0.1.0-preview.1` drives one linear timer per command, sized from the user's animation
+  length setting (1–5 s, default 3; `Presto.CreateTimer` inside a control-owned `ControlScope`). Under
+  `Presto.Defaults.ReducedMotion` the playback snaps to the end instead of animating. `RenderTransform`
+  stays owned by the control and is never shared with Presto.
   The pinned package was verified to expose `TimerParams.OnUpdate`, `Timer.Progress`,
   `Scope.Execute<T>` and `Presto.Defaults.ReducedMotion`; the plan's "custom property or OnUpdate" choice
   resolved to `OnUpdate`, which needs no custom Avalonia property.
@@ -204,7 +206,8 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
 - **Canvas differs from the idle art.** `--fit` sizes Walk/Run (`91 × 94`) and Idle (`84 × 44`)
   separately. Both are drawn at the same scale and centred, so the mech does not change size, but the
   idle and moving canvases are not pixel-identical.
-- **One fixed duration.** Every command takes 5 s by design, so very short moves crawl and long moves
-  sprint; this mirrors the "every turn is the same time" board-game abstraction rather than unit speed.
+- **One duration for every move.** Every command plays for the configured length (1–5 s, default 3),
+  so short moves crawl and long moves sprint; this mirrors the "every turn is the same time"
+  board-game abstraction rather than unit speed.
 - **No regressions tested for other packages.** Only AS7-D was built as v2; every committed `.mmux`
   remains v1 and is covered by the existing v1 reader tests.

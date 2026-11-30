@@ -739,7 +739,8 @@ namespace Sanet.MakaMek.Avalonia.Controls
                 // playback must end there too rather than in the target hex.
                 var playbackPath = MovementPlaybackPath.Resolve(
                     command.MovementPath, command.MovementType, command.Declaration);
-                var timeline = MovementPlaybackTimeline.Create(playbackPath, command.MovementType);
+                var timeline = MovementPlaybackTimeline.Create(
+                    playbackPath, command.MovementType, _viewModel.UnitAnimationDuration);
                 if (timeline is null) continue; // standing still or a no-op path: nothing to show
 
                 StartPlayback(timeline);

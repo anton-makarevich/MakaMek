@@ -30,6 +30,7 @@ public class SettingsViewModelTests
     private ILogger<SettingsViewModel> _logger = null!;
     private readonly ILogger<HubSettingsService> _hubLogger = Substitute.For<ILogger<HubSettingsService>>();
     private readonly ILogger<AssetProviderSettingsService> _assetProviderLogger = Substitute.For<ILogger<AssetProviderSettingsService>>();
+    private UnitAnimationSettingsService _unitAnimationSettings = null!;
     private SettingsViewModel _sut = null!;
 
     private static async Task WaitFor(Func<bool> condition, int timeoutMs = 1000, int intervalMs = 50)
@@ -54,6 +55,9 @@ public class SettingsViewModelTests
             Substitute.For<ILogger<AssetLoadingViewModel>>(),
             _assetProviderConfigurationProvider,
             Substitute.For<IResourceStreamProviderFactory>());
+        _unitAnimationSettings = new UnitAnimationSettingsService(
+            _fileCachingService,
+            Substitute.For<ILogger<UnitAnimationSettingsService>>());
         _sut = new SettingsViewModel(
             _localizationService,
             assetLoadingViewModel,
@@ -68,6 +72,7 @@ public class SettingsViewModelTests
                 _terrainAssetService,
                 _localizationService,
                 _assetProviderLogger),
+            _unitAnimationSettings,
             new AssetCacheService(_fileCachingService, _unitCachingService, _terrainAssetService),
             _logger);
     }
@@ -106,6 +111,71 @@ public class SettingsViewModelTests
 
         // Assert
         result.ShouldBe("Clear Cache");
+    }
+
+    [Fact]
+    public void UnitAnimationSettings_ShouldDefaultToDisabledAndThreeSeconds()
+    {
+        // Arrange
+        CreateSut();
+
+        // Assert
+        _sut.IsUnitAnimationEnabled.ShouldBeFalse();
+        _sut.UnitAnimationDuration.ShouldBe(3);
+        _sut.UnitAnimationDurationValue.ShouldBe("3 s");
+    }
+
+    [Fact]
+    public void IsUnitAnimationEnabled_ShouldUpdateTheSettingAndPersistIt()
+    {
+        // Arrange
+        CreateSut();
+
+        // Act
+        _sut.IsUnitAnimationEnabled = true;
+
+        // Assert
+        _sut.IsUnitAnimationEnabled.ShouldBeTrue();
+        _unitAnimationSettings.IsEnabled.ShouldBeTrue();
+        _fileCachingService.Received(1).SaveToCache(
+            Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string?>());
+    }
+
+    [Fact]
+    public void UnitAnimationDuration_ShouldClampToTheSliderRangeAndPersist()
+    {
+        // Arrange
+        CreateSut();
+
+        // Act
+        _sut.UnitAnimationDuration = 4;
+        var inRange = _sut.UnitAnimationDuration;
+        _sut.UnitAnimationDuration = 9;
+        var clamped = _sut.UnitAnimationDuration;
+
+        // Assert
+        inRange.ShouldBe(4);
+        clamped.ShouldBe(5);
+        _unitAnimationSettings.DurationSeconds.ShouldBe(5);
+        _sut.UnitAnimationDurationValue.ShouldBe("5 s");
+    }
+
+    [Fact]
+    public async Task AttachHandlers_ShouldLoadPersistedUnitAnimationSettings()
+    {
+        // Arrange
+        var content = System.Text.Encoding.UTF8.GetBytes(
+            "{\"IsEnabled\":true,\"DurationSeconds\":2}");
+        _fileCachingService.TryGetCachedFile("UnitAnimationSettings").Returns(content);
+        CreateSut();
+
+        // Act
+        _sut.AttachHandlers();
+
+        // Assert
+        await WaitFor(() => _sut.IsUnitAnimationEnabled);
+        _sut.UnitAnimationDuration.ShouldBe(2);
+        _sut.UnitAnimationDurationValue.ShouldBe("2 s");
     }
 
     [Fact]

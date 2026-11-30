@@ -42,19 +42,11 @@ public class BattleMapViewUnitFramingTests
     [Fact]
     public Task V2StaticImage_IsDrawnAtItsNativeSize_WhenPlaybackIsDisabled() => Dispatch(() =>
     {
-        FeatureFlags.IsUnitAnimationEnabled = false;
-        try
-        {
-            using var harness = new Harness();
+        using var harness = new Harness();
 
-            var image = harness.ImageOfUnit();
-            image.Width.ShouldBe(harness.StaticImage.Size.Width);
-            image.Height.ShouldBe(harness.StaticImage.Size.Height);
-        }
-        finally
-        {
-            FeatureFlags.IsUnitAnimationEnabled = false;
-        }
+        var image = harness.ImageOfUnit();
+        image.Width.ShouldBe(harness.StaticImage.Size.Width);
+        image.Height.ShouldBe(harness.StaticImage.Size.Height);
     });
 
     private sealed class Harness : IDisposable

@@ -24,6 +24,7 @@ using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
+using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 using Shouldly;
 using System.Reactive.Concurrency;
@@ -519,6 +520,12 @@ public class UnitMovementPlaybackTests
             dispatcher.RunOnUIThread(Arg.InvokeDelegate<Action>());
             dispatcher.Scheduler.Returns(Scheduler.Immediate);
 
+            // The playback tests keep their five-second clock independent of the app's default.
+            var unitAnimationSettings = new UnitAnimationSettingsService(
+                Substitute.For<IFileCachingService>(),
+                Substitute.For<ILogger<UnitAnimationSettingsService>>());
+            unitAnimationSettings.SetDurationSeconds(5);
+
             var viewModel = new BattleMapViewModel(
                 Substitute.For<IImageService>(),
                 Substitute.For<ITerrainAssetService>(),
@@ -528,7 +535,8 @@ public class UnitMovementPlaybackTests
                 Substitute.For<IPlatformService>(),
                 Substitute.For<ICombatUiStateFactory>(),
                 Substitute.For<ICommandPublisher>(),
-                Substitute.For<ILogger<BattleMapViewModel>>());
+                Substitute.For<ILogger<BattleMapViewModel>>(),
+                unitAnimationSettings: unitAnimationSettings);
 
             ViewModel = viewModel;
             Control = new UnitControl(unit, imageService, viewModel, spriteService,

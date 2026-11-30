@@ -42,6 +42,7 @@ using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
+using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.Models;
@@ -55,6 +56,9 @@ public class BattleMapViewModelTests
 {
     private readonly BattleMapViewModel _sut;
     private ClientGame _game;
+    private readonly UnitAnimationSettingsService _unitAnimationSettings =
+        new(Substitute.For<IFileCachingService>(),
+            Substitute.For<ILogger<UnitAnimationSettingsService>>());
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
     private readonly IBattleMapFactory _mapFactory = Substitute.For<IBattleMapFactory>();
     private readonly ICommandPublisher _commandPublisher = Substitute.For<ICommandPublisher>();
@@ -86,7 +90,8 @@ public class BattleMapViewModelTests
             Substitute.For<IPlatformService>(),
             TestCombatUiStateFactory.Create(_localizationService),
             Substitute.For<ICommandPublisher>(),
-            Substitute.For<ILogger<BattleMapViewModel>>());
+            Substitute.For<ILogger<BattleMapViewModel>>(),
+            unitAnimationSettings: _unitAnimationSettings);
         
         // Configure the dispatcher to execute actions immediately
         dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
@@ -235,7 +240,7 @@ public class BattleMapViewModelTests
     public void MoveUnitCommand_IsPublishedOnThePlaybackStream_WhenUnitAnimationsAreEnabled()
     {
         // Arrange
-        FeatureFlags.IsUnitAnimationEnabled = true;
+        _unitAnimationSettings.SetEnabled(true);
         try
         {
             var player = JoinPlayerWithUnit("Mover", "#FF0000");
@@ -255,7 +260,7 @@ public class BattleMapViewModelTests
         }
         finally
         {
-            FeatureFlags.IsUnitAnimationEnabled = false;
+            _unitAnimationSettings.SetEnabled(false);
         }
     }
 
@@ -263,7 +268,7 @@ public class BattleMapViewModelTests
     public void MoveUnitCommand_IsNotPublished_WhenUnitAnimationsAreDisabled()
     {
         // Arrange
-        FeatureFlags.IsUnitAnimationEnabled = false;
+        _unitAnimationSettings.SetEnabled(false);
         var player = JoinPlayerWithUnit("Mover", "#FF0000");
         var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
         DeployOnFreshMap(unit);

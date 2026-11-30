@@ -591,9 +591,9 @@ To test a local pack in the game:
 1. Build `.mmux` files into a folder (they stay out of `data/` for MW5-derived art, §8).
 2. Settings → asset providers → add a **Filesystem** provider for units pointing at that folder, ordered
    after the shipped providers so it overrides the same model.
-3. Set `FeatureFlags.IsUnitAnimationEnabled = true` in `src/MakaMek.Presentation/FeatureFlags.cs` for the
-   verification run (and revert it afterwards); that turns playback on. Framing, masks and the prone
-   image need no flag: static rendering follows the resolved package.
+3. Enable **Settings → Game → Unit animations** for the verification run; that turns playback on. The
+   animation length slider there controls how long a move takes (1–5 s, default 3). Framing, masks and
+   the prone image need no setting: static rendering follows the resolved package.
 
 Then destroy one of the unit's arms or a side torso: the limb disappears while the rest of the art,
 health bars and the cross-on-destruction behaviour stay unchanged. Knock the unit down: a package with

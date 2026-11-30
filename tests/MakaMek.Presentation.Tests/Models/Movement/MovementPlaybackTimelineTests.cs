@@ -103,7 +103,7 @@ public class MovementPlaybackTimelineTests
     }
 
     [Fact]
-    public void Duration_IsAlwaysFiveSeconds_RegardlessOfPathLength()
+    public void Duration_IsTheSame_RegardlessOfPathLength()
     {
         var shortPath = MovementPlaybackTimeline.Create(
             [Segment(0, 0, 0, 1, 0, 0)], MovementType.Walk)!;
@@ -116,9 +116,18 @@ public class MovementPlaybackTimelineTests
             Segment(4, 0, 0, 5, 0, 0)
         ], MovementType.Run)!;
 
-        shortPath.DurationMilliseconds.ShouldBe(5000);
-        longPath.DurationMilliseconds.ShouldBe(5000);
+        shortPath.DurationMilliseconds.ShouldBe(3000);
+        longPath.DurationMilliseconds.ShouldBe(3000);
         longPath.Clip.ShouldBe(MovementPlaybackClip.Run);
+    }
+
+    [Fact]
+    public void Duration_ComesFromTheConfiguredValue()
+    {
+        var timeline = MovementPlaybackTimeline.Create(
+            [Segment(0, 0, 0, 2, 0, 0)], MovementType.Walk, TimeSpan.FromSeconds(1))!;
+
+        timeline.DurationMilliseconds.ShouldBe(1000);
     }
 
     [Fact]
@@ -173,7 +182,7 @@ public class MovementPlaybackTimelineTests
         ], MovementType.Walk)!;
 
         timeline.Phases.Count.ShouldBe(2);
-        timeline.Phases.Sum(phase => phase.DurationMilliseconds).ShouldBe(5000, 0.001);
+        timeline.Phases.Sum(phase => phase.DurationMilliseconds).ShouldBe(3000, 0.001);
         timeline.Sample(0.25).FacingDegrees.ShouldBe(30, 0.001);
         timeline.Sample(0.5).FacingDegrees.ShouldBe(60, 0.001);
         timeline.Sample(0.75).FacingDegrees.ShouldBe(90, 0.001);
