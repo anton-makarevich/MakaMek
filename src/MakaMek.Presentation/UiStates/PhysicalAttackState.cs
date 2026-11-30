@@ -39,6 +39,9 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
 
     public IClientGame Game { get; }
 
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
+
     public PhysicalAttackStep CurrentStep
     {
         get
