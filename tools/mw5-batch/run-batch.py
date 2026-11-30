@@ -36,6 +36,14 @@ def utc_now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def read_status_bytes(path: Path) -> bytes | None:
+    """Snapshot status.json so a stale report cannot be mistaken for this child's report."""
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 def load_batch(path: Path) -> dict:
     batch = json.loads(path.read_text(encoding="utf-8"))
     if not batch.get("batch"):
@@ -111,14 +119,23 @@ def main() -> int:
         if args.force:
             command.append("--force")
 
+        status_path = repo / args.batch_root / variant / "status.json"
+        status_before = read_status_bytes(status_path)
+
         print(f"[batch {batch['batch']}] {variant} ...", flush=True)
         completed = subprocess.run(command, cwd=repo)
-        status_path = repo / args.batch_root / variant / "status.json"
+
+        status_bytes = read_status_bytes(status_path)
+        # run-variant.py returns 0 from its "already done" path without rewriting status.json, so a
+        # successful exit may legitimately reuse the previous report. A nonzero exit may only use the
+        # report when this invocation replaced it; otherwise it is an earlier run's failure and must
+        # not decide whether the batch stops.
+        status_is_current = status_bytes != status_before
         status: dict = {}
-        if status_path.is_file():
+        if status_bytes is not None:
             try:
-                decoded = json.loads(status_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as ex:
+                decoded = json.loads(status_bytes)
+            except json.JSONDecodeError as ex:
                 print(f"[batch {batch['batch']}] {variant}: unreadable status report ({ex})",
                       file=sys.stderr)
             else:
@@ -128,6 +145,8 @@ def main() -> int:
                     print(f"[batch {batch['batch']}] {variant}: status report is not a JSON object",
                           file=sys.stderr)
 
+        if not (status_is_current or (completed.returncode == 0 and status.get("status") == "ok")):
+            status = {}
         failure = status.get("failure")
         if not isinstance(failure, dict):
             failure = None
