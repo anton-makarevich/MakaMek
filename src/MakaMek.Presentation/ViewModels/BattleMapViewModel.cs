@@ -27,7 +27,9 @@ using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.Models.Movement;
+using Sanet.MakaMek.Presentation.Models.Settings;
 using Sanet.MakaMek.Presentation.UiStates;
+using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.Models;
@@ -60,6 +62,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly ICombatUiStateFactory _combatUiStateFactory;
     private readonly IPdfExportService? _pdfExportService;
     private readonly IFileService? _fileService;
+    private readonly UnitAnimationSettingsService? _unitAnimationSettings;
     private List<UiEventViewModel> _selectedUnitEvents = [];
     private readonly PropertyChangedEventHandler? _hexConfigurationChangedHandler;
     /// <summary>
@@ -214,7 +217,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         IPdfExportService? pdfExportService = null,
         IFileService? fileService = null,
         ITerrainBitmaskService? terrainBitmaskService = null,
-        IUnitSpriteService? unitSpriteService = null)
+        IUnitSpriteService? unitSpriteService = null,
+        UnitAnimationSettingsService? unitAnimationSettings = null)
     {
         ImageService = imageService;
         TerrainAssetService = terrainAssetService;
@@ -226,6 +230,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _platformService = platformService;
         _pdfExportService = pdfExportService;
         _fileService = fileService;
+        _unitAnimationSettings = unitAnimationSettings;
         CurrentState = new IdleState();
         HideBodyPartSelectorCommand = new AsyncCommand(() =>
         {
@@ -373,11 +378,19 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     /// <summary>
     /// Movement commands, already delivered on the UI dispatcher, for unit controls to animate along
-    /// their path. Only published while <see cref="FeatureFlags.IsUnitAnimationEnabled"/> is on, because
-    /// playback needs MMUX v2 sprite packages. Subscribers must not treat this as state: the unit model
-    /// already holds the destination.
+    /// their path. Only published while the user has unit animations enabled, because playback needs
+    /// MMUX v2 sprite packages. Subscribers must not treat this as state: the unit model already holds
+    /// the destination.
     /// </summary>
     public IObservable<MoveUnitCommand> UnitMoveCommands => _unitMoveCommands.AsObservable();
+
+    /// <summary>
+    /// Length of one movement playback, from the user's settings. Units move instantly while unit
+    /// animations are disabled because no playback command is published in that case.
+    /// </summary>
+    public TimeSpan UnitAnimationDuration =>
+        _unitAnimationSettings?.Duration
+        ?? TimeSpan.FromSeconds(UnitAnimationSettings.DefaultDurationSeconds);
 
     /// <summary>
     /// Placement changes that must cancel a running movement playback: displacement, skid, fall,
@@ -641,7 +654,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         switch (command)
         {
             case MoveUnitCommand { MovementPath.Count: > 0 } move
-                when FeatureFlags.IsUnitAnimationEnabled
+                when _unitAnimationSettings?.IsEnabled == true
                      && move.MovementType != MovementType.StandingStill:
                 _unitMoveCommands.OnNext(move);
                 break;

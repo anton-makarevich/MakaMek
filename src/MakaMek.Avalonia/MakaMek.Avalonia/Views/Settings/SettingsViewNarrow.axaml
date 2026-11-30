@@ -22,6 +22,9 @@
 
         <!-- Tabbed Content -->
         <TabControl Grid.Row="1" Margin="0,10,0,0">
+            <TabItem Header="{extensions:Localize 'Settings_Game_SectionTitle'}">
+                <fragments:GameSettingsFragment/>
+            </TabItem>
             <TabItem Header="{extensions:Localize 'Settings_Data_SectionTitle'}">
                 <fragments:DataSectionFragment/>
             </TabItem>

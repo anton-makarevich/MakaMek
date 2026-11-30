@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
@@ -17,6 +18,7 @@ public class SettingsViewModel : BaseViewModel
     private readonly ILocalizationService _localizationService;
     private readonly HubSettingsService _hubSettings;
     private readonly AssetProviderSettingsService _assetProviderSettings;
+    private readonly UnitAnimationSettingsService _unitAnimationSettings;
     private readonly AssetCacheService _assetCache;
     private readonly AssetLoadingViewModel _assetLoadingViewModel;
     private readonly ILogger<SettingsViewModel> _logger;
@@ -32,6 +34,7 @@ public class SettingsViewModel : BaseViewModel
         AssetLoadingViewModel assetLoadingViewModel,
         HubSettingsService hubSettings,
         AssetProviderSettingsService assetProviderSettings,
+        UnitAnimationSettingsService unitAnimationSettings,
         AssetCacheService assetCache,
         ILogger<SettingsViewModel> logger)
     {
@@ -40,6 +43,7 @@ public class SettingsViewModel : BaseViewModel
         _logger = logger;
         _hubSettings = hubSettings;
         _assetProviderSettings = assetProviderSettings;
+        _unitAnimationSettings = unitAnimationSettings;
         _assetCache = assetCache;
 
         ClearCacheCommand = new AsyncCommand(ClearCacheAsync);
@@ -93,6 +97,44 @@ public class SettingsViewModel : BaseViewModel
     public string ProviderUrlOrPathLabel => _localizationService.GetString("Settings_Data_Providers_UrlOrPath");
     public string ReloadProvidersLabel => _localizationService.GetString("Settings_Data_Providers_Reload");
 
+    public string GameSectionTitle => _localizationService.GetString("Settings_Game_SectionTitle");
+    public string UnitAnimationEnabledLabel => _localizationService.GetString("Settings_Game_UnitAnimationEnabled");
+    public string UnitAnimationDurationLabel => _localizationService.GetString("Settings_Game_UnitAnimationDuration");
+    public string UnitAnimationDurationValue =>
+        string.Format(CultureInfo.CurrentCulture,
+            _localizationService.GetString("Settings_Game_UnitAnimationDurationValue"),
+            _unitAnimationSettings.DurationSeconds);
+
+    public bool IsUnitAnimationEnabled
+    {
+        get => _unitAnimationSettings.IsEnabled;
+        set
+        {
+            if (_unitAnimationSettings.IsEnabled == value) return;
+
+            _unitAnimationSettings.SetEnabled(value);
+            NotifyPropertyChanged();
+        }
+    }
+
+    /// <summary>
+    /// Slider value in seconds. The service clamps and rounds it, so binding to a continuous slider
+    /// still persists whole seconds.
+    /// </summary>
+    public double UnitAnimationDuration
+    {
+        get => _unitAnimationSettings.DurationSeconds;
+        set
+        {
+            var previous = _unitAnimationSettings.DurationSeconds;
+            _unitAnimationSettings.SetDurationSeconds(value);
+            if (_unitAnimationSettings.DurationSeconds == previous) return;
+
+            NotifyPropertyChanged();
+            NotifyPropertyChanged(nameof(UnitAnimationDurationValue));
+        }
+    }
+
     public AssetLoadingViewModel AssetLoading => _assetLoadingViewModel;
 
     public ObservableCollection<AssetProviderEntryViewModel> AssetProviders { get; } = [];
@@ -107,6 +149,15 @@ public class SettingsViewModel : BaseViewModel
         base.AttachHandlers();
         LoadHubsAsync().SafeFireAndForget();
         LoadAssetProvidersAsync().SafeFireAndForget();
+        LoadUnitAnimationSettingsAsync().SafeFireAndForget();
+    }
+
+    private async Task LoadUnitAnimationSettingsAsync()
+    {
+        await _unitAnimationSettings.EnsureLoadedAsync();
+        NotifyPropertyChanged(nameof(IsUnitAnimationEnabled));
+        NotifyPropertyChanged(nameof(UnitAnimationDuration));
+        NotifyPropertyChanged(nameof(UnitAnimationDurationValue));
     }
 
     private async Task AddHubAsync()

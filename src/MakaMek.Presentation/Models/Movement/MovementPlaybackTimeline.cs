@@ -1,5 +1,6 @@
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation.Models.Settings;
 
 namespace Sanet.MakaMek.Presentation.Models.Movement;
 
@@ -17,8 +18,9 @@ namespace Sanet.MakaMek.Presentation.Models.Movement;
 /// </remarks>
 public sealed class MovementPlaybackTimeline
 {
-    /// <summary>Every command plays for the same amount of time, whatever the path length.</summary>
-    private static readonly TimeSpan DefaultDuration = TimeSpan.FromSeconds(5);
+    /// <summary>The user's configured playback length is passed in; this is only the fallback.</summary>
+    private static readonly TimeSpan DefaultDuration =
+        TimeSpan.FromSeconds(UnitAnimationSettings.DefaultDurationSeconds);
 
     /// <summary>Clock slot for one 60° turn step.</summary>
     private const double TurnStepMilliseconds = 180;
