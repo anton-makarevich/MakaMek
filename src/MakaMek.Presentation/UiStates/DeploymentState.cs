@@ -16,6 +16,9 @@ public class DeploymentState : IUiState
     private IUnit? _selectedUnit;
     
     public IClientGame? Game => _viewModel.Game;
+
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
     
     private enum SubState
     {

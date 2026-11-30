@@ -33,11 +33,11 @@ src/MakaMek.Core/Models/Game/BaseGame.cs:CA1506:BaseGame
 # has been extracted; the remaining references are the frozen interface.
 src/MakaMek.Core/Models/Game/ClientGame.cs:CA1506:ClientGame
 #
-# BattleMapViewModel (148): the public bindable surface is consumed by the AXAML views through
+# BattleMapViewModel (154): the public bindable surface is consumed by the AXAML views through
 # compiled bindings, plus the attack-state collaborators it wires when the phase changes.
 src/MakaMek.Presentation/ViewModels/BattleMapViewModel.cs:CA1506:BattleMapViewModel
 #
-# BattleMapViewModel.ProcessCommand (23): the switch dispatches the same bound command set the
+# BattleMapViewModel.ProcessCommand (22): the switch dispatches the same bound command set the
 # views invoke, so it cannot move behind an interface without touching the AXAML compiled
 # bindings. Scoping the entry to this declaration keeps every other method in the file subject
 # to the CA1502 threshold.

@@ -17,6 +17,9 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
 
     public IClientGame Game { get; }
 
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
+
     public WeaponsAttackStep CurrentStep { get; private set; } = WeaponsAttackStep.SelectingUnit;
 
     public string ActionLabel => CurrentStep switch

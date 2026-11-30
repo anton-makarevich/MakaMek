@@ -48,6 +48,9 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public IClientGame? Game => _viewModel.Game;
 
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
+
     public bool CanSelectUnit(IUnit? unit) => this.ResolveCanSelectUnit(unit);
 
     public MovementState(BattleMapViewModel viewModel)
@@ -96,6 +99,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public void HandleHexSelection(Hex hex)
     {
+        if (IsPresentationCatchingUp) return;
+
         if (_pendingAttackTarget != null)
         {
             lock (_stateLock)
@@ -114,6 +119,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public void HandleFacingSelection(HexDirection direction)
     {
+        if (IsPresentationCatchingUp) return;
+
         lock (_stateLock)
         {
             _step.HandleFacingSelection(direction);
@@ -147,8 +154,9 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
         this.CanHumanPlayerAct() &&
         CurrentMovementStep != MovementStep.Completed;
 
-    public bool CanExecutePlayerAction => CurrentMovementStep is MovementStep.ConfirmMovement
-        or MovementStep.ConfirmMovementAttack;
+    public bool CanExecutePlayerAction => !IsPresentationCatchingUp
+                                          && CurrentMovementStep is MovementStep.ConfirmMovement
+                                              or MovementStep.ConfirmMovementAttack;
 
     public string PlayerActionLabel => CurrentMovementStep switch
     {
@@ -161,6 +169,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public void ExecutePlayerAction()
     {
+        if (IsPresentationCatchingUp) return;
+
         lock (_stateLock)
         {
             _step.ExecutePlayerAction();
@@ -169,6 +179,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     // TODO that should be a part of UnitPresentationExtensions
     public IEnumerable<StateAction> GetAvailableActions()
     {
+        if (IsPresentationCatchingUp) return [];
+
         lock (_stateLock)
         {
             if (CurrentMovementStep == MovementStep.ConfirmMovementAttack)
