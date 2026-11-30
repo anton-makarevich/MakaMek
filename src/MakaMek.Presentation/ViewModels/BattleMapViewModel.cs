@@ -62,7 +62,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly ICombatUiStateFactory _combatUiStateFactory;
     private readonly IPdfExportService? _pdfExportService;
     private readonly IFileService? _fileService;
-    private readonly UnitAnimationSettingsService? _unitAnimationSettings;
+    private readonly GamePresentationService? _gamePresentation;
     private List<UiEventViewModel> _selectedUnitEvents = [];
     private readonly PropertyChangedEventHandler? _hexConfigurationChangedHandler;
     /// <summary>
@@ -218,7 +218,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         IFileService? fileService = null,
         ITerrainBitmaskService? terrainBitmaskService = null,
         IUnitSpriteService? unitSpriteService = null,
-        UnitAnimationSettingsService? unitAnimationSettings = null)
+        GamePresentationService? gamePresentation = null)
     {
         ImageService = imageService;
         TerrainAssetService = terrainAssetService;
@@ -230,7 +230,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _platformService = platformService;
         _pdfExportService = pdfExportService;
         _fileService = fileService;
-        _unitAnimationSettings = unitAnimationSettings;
+        _gamePresentation = gamePresentation;
         CurrentState = new IdleState();
         HideBodyPartSelectorCommand = new AsyncCommand(() =>
         {
@@ -389,8 +389,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// animations are disabled because no playback command is published in that case.
     /// </summary>
     public TimeSpan UnitAnimationDuration =>
-        _unitAnimationSettings?.Duration
-        ?? TimeSpan.FromSeconds(UnitAnimationSettings.DefaultDurationSeconds);
+        _gamePresentation?.UnitAnimation.Duration
+        ?? UnitAnimationSettings.Default.Duration;
 
     /// <summary>
     /// Placement changes that must cancel a running movement playback: displacement, skid, fall,
@@ -654,7 +654,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         switch (command)
         {
             case MoveUnitCommand { MovementPath.Count: > 0 } move
-                when _unitAnimationSettings?.IsEnabled == true
+                when _gamePresentation?.UnitAnimation.IsEnabled == true
                      && move.MovementType != MovementType.StandingStill:
                 _unitMoveCommands.OnNext(move);
                 break;

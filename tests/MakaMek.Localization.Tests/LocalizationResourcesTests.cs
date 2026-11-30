@@ -908,6 +908,11 @@ public class LocalizationResourcesTests
 
     [Theory]
     [InlineData("SettingsView_Title", "Settings")]
+    [InlineData("Settings_Game_SectionTitle", "Game")]
+    [InlineData("Settings_Game_UnitAnimationEnabled", "Unit animations")]
+    [InlineData("Settings_Game_UnitAnimationDuration", "Animation length")]
+    [InlineData("Settings_Game_UnitAnimationDurationValue", "{0} s")]
+    [InlineData("Settings_Game_UnitAnimationAssetsNote", "Animation requires unit assets packaged with movement frames.")]
     [InlineData("Settings_Data_SectionTitle", "Data")]
     [InlineData("Settings_Data_ClearCache", "Clear Cache")]
     [InlineData("Settings_Data_Clearing", "Clearing cache...")]
