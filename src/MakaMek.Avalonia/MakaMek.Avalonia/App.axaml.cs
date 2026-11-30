@@ -1,4 +1,5 @@
 using System;
+using AsyncAwaitBestPractices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -19,6 +20,7 @@ using Sanet.MakaMek.Avalonia.Views.StartNewGame;
 using Sanet.MakaMek.Avalonia.Views.MainMenu;
 using Sanet.Localization;
 using Sanet.MakaMek.Presentation.ViewModels;
+using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.Services;
 using Sanet.MVVM.Navigation.Avalonia.Services;
@@ -53,6 +55,14 @@ public partial class App : Application
 
         var serviceProvider = services.BuildServiceProvider();
         ServiceProvider = serviceProvider;
+
+        // The unit-animation preference gates movement playback, so load it before the user can
+        // reach a battle map. The load is asynchronous on every platform; the battle map reads the
+        // current value when it publishes a move, and the defaults (off, three seconds) apply until
+        // the load completes.
+        serviceProvider.GetRequiredService<UnitAnimationSettingsService>()
+            .EnsureLoadedAsync()
+            .SafeFireAndForget();
 
         // Resolving eagerly runs the image service factory, so a missing service or logger fails
         // here rather than silently leaving the unit cards without an image. The controls only

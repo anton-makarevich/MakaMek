@@ -554,6 +554,10 @@
   <data name="AboutView_ViewContentRules" xml:space="preserve"><value>View Game Content Usage Rules</value></data>
   <data name="AboutView_SourceCode" xml:space="preserve"><value>Source Code</value></data>
   <data name="SettingsView_Title" xml:space="preserve"><value>Settings</value></data>
+  <data name="Settings_Game_SectionTitle" xml:space="preserve"><value>Game</value></data>
+  <data name="Settings_Game_UnitAnimationEnabled" xml:space="preserve"><value>Unit animations</value></data>
+  <data name="Settings_Game_UnitAnimationDuration" xml:space="preserve"><value>Animation length</value></data>
+  <data name="Settings_Game_UnitAnimationDurationValue" xml:space="preserve"><value>{0} s</value></data>
   <data name="Settings_Data_SectionTitle" xml:space="preserve"><value>Data</value></data>
   <data name="Settings_Data_ClearCache" xml:space="preserve"><value>Clear Cache</value></data>
   <data name="Settings_Data_Clearing" xml:space="preserve"><value>Clearing cache...</value></data>

@@ -291,6 +291,9 @@ public class MainMenuViewModelTests
                 _terrainAssetService,
                 _localizationService,
                 Substitute.For<ILogger<AssetProviderSettingsService>>()),
+            new UnitAnimationSettingsService(
+                fileCachingService,
+                Substitute.For<ILogger<UnitAnimationSettingsService>>()),
             new AssetCacheService(
                 fileCachingService,
                 _unitCachingService,

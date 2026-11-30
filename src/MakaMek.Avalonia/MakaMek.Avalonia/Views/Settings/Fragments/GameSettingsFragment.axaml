@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:viewModels="using:Sanet.MakaMek.Presentation.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:Class="Sanet.MakaMek.Avalonia.Views.Settings.Fragments.GameSettingsFragment"
+             x:DataType="viewModels:SettingsViewModel">
+    <Border Classes="card" Padding="10" CornerRadius="8" VerticalAlignment="Top">
+        <StackPanel Spacing="10">
+            <CheckBox Content="{Binding UnitAnimationEnabledLabel}"
+                      IsChecked="{Binding IsUnitAnimationEnabled, Mode=TwoWay}"/>
+            <StackPanel Spacing="5" IsEnabled="{Binding IsUnitAnimationEnabled}">
+                <TextBlock Text="{Binding UnitAnimationDurationLabel}"
+                           Classes="label"/>
+                <Grid ColumnDefinitions="*,Auto">
+                    <Slider Grid.Column="0"
+                            Minimum="1"
+                            Maximum="5"
+                            TickFrequency="1"
+                            IsSnapToTickEnabled="True"
+                            TickPlacement="BottomRight"
+                            Value="{Binding UnitAnimationDuration, Mode=TwoWay}"
+                            VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding UnitAnimationDurationValue}"
+                               Classes="body"
+                               VerticalAlignment="Center"
+                               Margin="10,0,0,0"/>
+                </Grid>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

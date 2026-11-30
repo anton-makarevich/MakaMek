@@ -24,11 +24,14 @@
             <ScrollViewer Grid.Row="1" Margin="0,10,0,0"
                           HorizontalScrollBarVisibility="Disabled">
                 <Grid ColumnDefinitions="*,*">
-                    <Grid Grid.Column="0" RowDefinitions="Auto,*" 
+                    <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*"
                           MaxWidth="800"
                           VerticalAlignment="Top">
-                        <TextBlock Text="{extensions:Localize 'Settings_Data_SectionTitle'}" Classes="h2" HorizontalAlignment="Center"/>
-                        <fragments:DataSectionFragment Grid.Row="1"/>
+                        <TextBlock Text="{extensions:Localize 'Settings_Game_SectionTitle'}" Classes="h2" HorizontalAlignment="Center"/>
+                        <fragments:GameSettingsFragment Grid.Row="1"/>
+                        <TextBlock Grid.Row="2" Text="{extensions:Localize 'Settings_Data_SectionTitle'}"
+                                   Classes="h2" HorizontalAlignment="Center" Margin="0,15,0,0"/>
+                        <fragments:DataSectionFragment Grid.Row="3"/>
                     </Grid>
                     <Grid Grid.Column="1" RowDefinitions="Auto,*" 
                           MaxWidth = "800"
