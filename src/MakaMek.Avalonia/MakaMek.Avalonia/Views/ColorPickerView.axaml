@@ -22,17 +22,22 @@
                   MinWidth="300">
 
                 <!-- Spectrum, palette, components and hex input; alpha stays disabled so the
-                     result is always an opaque #RRGGBB tint. -->
-                <ColorView Grid.Row="0"
-                           Width="300"
-                           Height="340"
-                           IsAlphaEnabled="False"
-                           IsColorSpectrumVisible="True"
-                           IsColorPaletteVisible="True"
-                           IsColorComponentsVisible="True"
-                           IsHexInputVisible="True"
-                           IsColorPreviewVisible="True"
-                           Color="{Binding SelectedTint, Converter={StaticResource HexColorToColorConverter}, Mode=TwoWay}"/>
+                     result is always an opaque #RRGGBB tint. The control's template has a fixed
+                     inner size, so it is scaled down instead of clipped when the dialog is
+                     narrower than it (narrow phones). -->
+                <Viewbox Grid.Row="0"
+                         Stretch="Uniform"
+                         StretchDirection="DownOnly"
+                         HorizontalAlignment="Center">
+                    <ColorView IsAlphaEnabled="False"
+                               IsAlphaVisible="False"
+                               IsColorSpectrumVisible="True"
+                               IsColorPaletteVisible="True"
+                               IsColorComponentsVisible="True"
+                               IsHexInputVisible="True"
+                               IsColorPreviewVisible="True"
+                               Color="{Binding SelectedTint, Converter={StaticResource HexColorToColorConverter}, Mode=TwoWay}"/>
+                </Viewbox>
 
                 <!-- How the tint will read on the player's units -->
                 <StackPanel Grid.Row="1"
@@ -41,8 +46,8 @@
                     <TextBlock Text="{extensions:Localize 'Players_Tint_Preview'}"
                                Classes="label"
                                VerticalAlignment="Center"/>
-                    <Border Width="120"
-                            Height="32"
+                    <Border Width="80"
+                            Height="24"
                             CornerRadius="4"
                             BorderBrush="{StaticResource TextBrush}"
                             BorderThickness="1"
