@@ -33,7 +33,7 @@ src/MakaMek.Core/Models/Game/BaseGame.cs:CA1506:BaseGame
 # has been extracted; the remaining references are the frozen interface.
 src/MakaMek.Core/Models/Game/ClientGame.cs:CA1506:ClientGame
 #
-# BattleMapViewModel (154): the public bindable surface is consumed by the AXAML views through
+# BattleMapViewModel (156): the public bindable surface is consumed by the AXAML views through
 # compiled bindings, plus the attack-state collaborators it wires when the phase changes.
 src/MakaMek.Presentation/ViewModels/BattleMapViewModel.cs:CA1506:BattleMapViewModel
 #
