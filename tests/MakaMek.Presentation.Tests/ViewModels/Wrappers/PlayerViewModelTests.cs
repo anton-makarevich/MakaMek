@@ -418,6 +418,20 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public void RefreshStatus_ShouldNotifyCanEditTint()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+        var changedProperties = new List<string?>();
+        sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        player.Status = PlayerStatus.Joined;
+        sut.RefreshStatus();
+
+        changedProperties.ShouldContain(nameof(PlayerViewModel.CanEditTint));
+    }
+
+    [Fact]
     public async Task ShowColorPickerCommand_ShouldInvokeDelegate_WhenTintIsEditable()
     {
         var showColorPicker = Substitute.For<Func<PlayerViewModel, Task>>();
@@ -495,5 +509,135 @@ public class PlayerViewModelTests
 
         player.Tint.ShouldBe(PlayerTint.Default);
         sut.Tint.ShouldBe(PlayerTint.Default);
+    }
+
+    [Fact]
+    public void Name_ShouldReturnThePlayerName()
+    {
+        var player = new Player(PlayerData.CreateDefault() with { Name = "Ace" },
+            PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+
+        sut.Name.ShouldBe("Ace");
+    }
+
+    [Fact]
+    public void EditableName_ShouldStoreTheValue()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+
+        sut.EditableName = "New Name";
+
+        sut.EditableName.ShouldBe("New Name");
+    }
+
+    [Fact]
+    public void AggressivenessIndex_ShouldStoreTheValueAndNotify()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Bot);
+        var sut = new PlayerViewModel(player, isLocalPlayer: false);
+        var changedProperties = new List<string?>();
+        sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        sut.AggressivenessIndex = 0.75f;
+
+        sut.AggressivenessIndex.ShouldBe(0.75f);
+        changedProperties.ShouldContain(nameof(PlayerViewModel.AggressivenessIndex));
+    }
+
+    [Theory]
+    [InlineData(true, PlayerStatus.NotJoined, true)]
+    [InlineData(true, PlayerStatus.Joined, false)]
+    [InlineData(false, PlayerStatus.NotJoined, false)]
+    public void CanSelectUnit_ShouldRequireALocalPlayerBeforeJoining(
+        bool isLocalPlayer, PlayerStatus status, bool expected)
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human)
+        {
+            Status = status
+        };
+        var sut = new PlayerViewModel(player, isLocalPlayer);
+
+        sut.CanSelectUnit.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(PlayerControlType.Bot, PlayerStatus.NotJoined, true)]
+    [InlineData(PlayerControlType.Bot, PlayerStatus.Joined, false)]
+    [InlineData(PlayerControlType.Human, PlayerStatus.NotJoined, false)]
+    public void CanEditAggressiveness_ShouldRequireABotBeforeJoining(
+        PlayerControlType controlType, PlayerStatus status, bool expected)
+    {
+        var player = new Player(PlayerData.CreateDefault(), controlType)
+        {
+            Status = status
+        };
+        var sut = new PlayerViewModel(player, isLocalPlayer: controlType != PlayerControlType.Remote);
+
+        sut.CanEditAggressiveness.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void StartEditingName_ShouldCopyTheCurrentNameAndEnterEditMode()
+    {
+        var player = new Player(PlayerData.CreateDefault() with { Name = "Ace" },
+            PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+
+        sut.StartEditingName();
+
+        sut.IsEditingName.ShouldBeTrue();
+        sut.EditableName.ShouldBe("Ace");
+    }
+
+    [Fact]
+    public void StartEditingName_WhenTheNameCannotBeEdited_ShouldDoNothing()
+    {
+        var player = new Player(PlayerData.CreateDefault() with { Name = "Ace" },
+            PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: false);
+
+        sut.StartEditingName();
+
+        sut.IsEditingName.ShouldBeFalse();
+        sut.EditableName.ShouldBe("Ace");
+    }
+
+    [Fact]
+    public void SaveName_WhenTheNameIsBlank_ShouldRestoreTheCurrentName()
+    {
+        var onPlayerNameChanged = Substitute.For<Func<Player, Task>>();
+        var player = new Player(PlayerData.CreateDefault() with { Name = "Ace" },
+            PlayerControlType.Human);
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            onPlayerNameChanged: onPlayerNameChanged);
+        sut.StartEditingName();
+        sut.EditableName = "   ";
+
+        sut.SaveName();
+
+        player.Name.ShouldBe("Ace");
+        sut.EditableName.ShouldBe("Ace");
+        sut.IsEditingName.ShouldBeFalse();
+        onPlayerNameChanged.DidNotReceive().Invoke(Arg.Any<Player>());
+    }
+
+    [Fact]
+    public void CancelEditName_ShouldRestoreTheCurrentNameAndStopEditing()
+    {
+        var player = new Player(PlayerData.CreateDefault() with { Name = "Ace" },
+            PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+        sut.StartEditingName();
+        sut.EditableName = "Edited";
+
+        sut.CancelEditName();
+
+        player.Name.ShouldBe("Ace");
+        sut.EditableName.ShouldBe("Ace");
+        sut.IsEditingName.ShouldBeFalse();
     }
 }
