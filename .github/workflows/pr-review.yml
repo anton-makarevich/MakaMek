@@ -447,7 +447,6 @@ jobs:
                              | (if .evidence != null
                                 then .evidence |= clip(300) else . end)
                         else . end) else . end)
-                    | .test_gaps |= (if type == "array" then map(clip(300)) else . end)
                     | .residual_risks |= (if type == "array" then map(clip(300)) else . end)
                   ' "${result}" > "${result}.clipped" 2>/dev/null; then
                 mv "${result}.clipped" "${result}"
@@ -474,8 +473,6 @@ jobs:
                      then empty else "changes" end),
                     (if ((.findings | type) == "array") and ((.findings | length) <= 60)
                      then empty else "findings" end),
-                    (if ((.test_gaps | type) == "array") and ((.test_gaps | length) <= 10)
-                     then empty else "test_gaps" end),
                     (if ((.residual_risks | type) == "array") and ((.residual_risks | length) <= 10)
                      then empty else "residual_risks" end),
                     (.changes | if type == "array" then to_entries[] else empty end
@@ -496,9 +493,6 @@ jobs:
                               or ((.value.evidence != null)
                                   and ((.value.evidence | str(300)) | not)))
                      | "findings[\(.key)]"),
-                    (.test_gaps | if type == "array" then to_entries[] else empty end
-                     | select((.value | str(300)) | not)
-                     | "test_gaps[\(.key)]"),
                     (.residual_risks | if type == "array" then to_entries[] else empty end
                      | select((.value | str(300)) | not)
                      | "residual_risks[\(.key)]")
@@ -619,13 +613,6 @@ jobs:
                 fi
                 ;;
             esac
-            if [ "${status}" != "error" ] && jq -e '(.test_gaps | type) == "array" and (.test_gaps | length) > 0' \
-                "${result}" > /dev/null 2>&1; then
-              echo
-              echo "**Test gaps:**"
-              echo
-              jq -r "${scrub} .test_gaps[] | \"- \(. | scrub)\"" "${result}"
-            fi
             if [ "${status}" != "error" ] && jq -e '(.residual_risks | type) == "array" and (.residual_risks | length) > 0' \
                 "${result}" > /dev/null 2>&1; then
               echo
