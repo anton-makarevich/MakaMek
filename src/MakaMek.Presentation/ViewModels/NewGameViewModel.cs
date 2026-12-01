@@ -152,7 +152,11 @@ public abstract class NewGameViewModel : BaseViewModel
                 ? OnDefaultPlayerNameChanged
                 : null,
             isDefaultPlayer,
-            () => IsConnectedReady);
+            () => IsConnectedReady,
+            showColorPicker: ShowColorPicker,
+            onPlayerTintChanged: isDefaultPlayer
+                ? OnDefaultPlayerTintChanged
+                : null);
 
     /// <summary>
     /// Removes a player from the game setup
@@ -198,10 +202,19 @@ public abstract class NewGameViewModel : BaseViewModel
     protected Task OnDefaultPlayerNameChanged(Player updatedPlayer) =>
         _session.SaveDefaultPlayerAsync(updatedPlayer.ToData());
 
+    /// <summary>
+    /// Persists the tint chosen by the default player so the next session starts with it.
+    /// </summary>
+    protected Task OnDefaultPlayerTintChanged(Player updatedPlayer) =>
+        _session.SaveDefaultPlayerAsync(updatedPlayer.ToData());
+
     public IReadOnlyList<UnitData> AvailableUnits => _session.AvailableUnits;
 
     protected Task ShowAvailableUnitsTable(PlayerViewModel playerVm) =>
         _session.ShowAvailableUnitsTableAsync(NavigationService, playerVm);
+
+    protected Task ShowColorPicker(PlayerViewModel playerVm) =>
+        _session.ShowColorPickerAsync(NavigationService, playerVm);
 
     protected Task<PilotEditResult?> ShowUnitInfo(UnitData unitData, PilotData? pilotData,
         bool canEdit = false) =>

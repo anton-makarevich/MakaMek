@@ -136,7 +136,7 @@ public class JoinGameViewModelTests
                 _gameFactory,
                 _botManager,
                 new DefaultPlayerStore(cachingService ?? _cachingService),
-                new GameSetupDialogService(_mechFactory),
+                new GameSetupDialogService(_mechFactory, tint => new ColorPickerViewModel(tint)),
                 new LocalPlayerCommands(_botManager)),
             CreateDependenciesFactory(localizationService),
             localizationService ?? _localizationService,

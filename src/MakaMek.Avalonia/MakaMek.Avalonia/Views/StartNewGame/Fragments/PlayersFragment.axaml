@@ -41,12 +41,20 @@
                                 <StackPanel Grid.Column="0"
                                             Orientation="Horizontal"
                                             Spacing="5">
-                                    <!-- Color Preview Rectangle -->
-                                    <Border Width="20"
-                                            Height="20"
-                                            Classes = "card"
-                                            Background="{Binding Tint}"
-                                            />
+                                    <!-- Clickable tint swatch: opens the color picker. Rectangular so it
+                                         can host unit patterns/decals later. -->
+                                    <Button Width="28"
+                                            Height="22"
+                                            Classes="tintSwatch"
+                                            Command="{Binding ShowColorPickerCommand}"
+                                            IsEnabled="{Binding CanEditTint}"
+                                            ToolTip.Tip="{extensions:Localize 'Players_EditTint'}"
+                                            VerticalAlignment="Center">
+                                        <Border CornerRadius="2"
+                                                BorderBrush="{StaticResource TextBrush}"
+                                                BorderThickness="1"
+                                                Background="{Binding Tint, Converter={StaticResource HexColorToBrushConverter}}"/>
+                                    </Button>
                                     <TextBlock Text="{Binding Name}"
                                                Classes="h3"
                                                VerticalAlignment="Center"

@@ -200,4 +200,31 @@
     <Style Selector="Button.actionButtonText:disabled">
         <Setter Property="Opacity" Value="0.5"/>
     </Style>
+
+    <!-- Clickable player tint swatch: shows the plain color with no button chrome. -->
+    <Style Selector="Button.tintSwatch">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="2"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+
+    <Style Selector="Button.tintSwatch:pointerover">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Opacity" Value="0.8"/>
+    </Style>
+
+    <Style Selector="Button.tintSwatch:pressed">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Opacity" Value="0.6"/>
+    </Style>
+
+    <!-- The tint stays fully visible when the player can no longer change it (after joining). -->
+    <Style Selector="Button.tintSwatch:disabled">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
 </Styles>

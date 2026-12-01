@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:templatedControls="using:Sanet.MakaMek.Avalonia.Controls.TemplatedControls"
+             xmlns:viewModels="using:Sanet.MakaMek.Presentation.ViewModels"
+             xmlns:extensions="using:Sanet.MakaMek.Avalonia.Controls.Extensions"
+             mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="560"
+             x:Class="Sanet.MakaMek.Avalonia.Views.ColorPickerView"
+             x:DataType="viewModels:ColorPickerViewModel">
+
+    <!-- Centered dialog panel -->
+    <templatedControls:GamePanel
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Title="{extensions:Localize 'Players_Tint_Title'}"
+        CloseCommand="{Binding CancelCommand}">
+
+        <Border Padding="10">
+            <Grid RowDefinitions="Auto,Auto,Auto"
+                  RowSpacing="10"
+                  MinWidth="300">
+
+                <!-- Spectrum, palette, components and hex input; alpha stays disabled so the
+                     result is always an opaque #RRGGBB tint. -->
+                <ColorView Grid.Row="0"
+                           Width="300"
+                           Height="340"
+                           IsAlphaEnabled="False"
+                           IsColorSpectrumVisible="True"
+                           IsColorPaletteVisible="True"
+                           IsColorComponentsVisible="True"
+                           IsHexInputVisible="True"
+                           IsColorPreviewVisible="True"
+                           Color="{Binding SelectedTint, Converter={StaticResource HexColorToColorConverter}, Mode=TwoWay}"/>
+
+                <!-- How the tint will read on the player's units -->
+                <StackPanel Grid.Row="1"
+                            Orientation="Horizontal"
+                            Spacing="10">
+                    <TextBlock Text="{extensions:Localize 'Players_Tint_Preview'}"
+                               Classes="label"
+                               VerticalAlignment="Center"/>
+                    <Border Width="120"
+                            Height="32"
+                            CornerRadius="4"
+                            BorderBrush="{StaticResource TextBrush}"
+                            BorderThickness="1"
+                            Background="{Binding SelectedTint, Converter={StaticResource HexColorToBrushConverter}}"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="2"
+                            Orientation="Horizontal"
+                            Spacing="10"
+                            HorizontalAlignment="Right">
+                    <Button Content="{extensions:Localize 'Cancel'}"
+                            Command="{Binding CancelCommand}"
+                            Classes="primary"/>
+                    <Button Content="{extensions:Localize 'Players_Tint_Apply'}"
+                            Command="{Binding AcceptCommand}"
+                            Classes="primary"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </templatedControls:GamePanel>
+</UserControl>

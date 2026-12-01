@@ -6,16 +6,20 @@ using Sanet.MVVM.Core.Services;
 namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 
 /// <summary>
-/// Runs the setup dialogs (unit picker and pilot editor) and exposes only their results. Kept out of
-/// the setup session so it does not depend on the dialog view models.
+/// Runs the setup dialogs (unit picker, pilot editor and tint picker) and exposes only their results.
+/// Kept out of the setup session so it does not depend on the dialog view models.
 /// </summary>
 public sealed class GameSetupDialogService
 {
     private readonly IMechFactory _mechFactory;
+    private readonly Func<string, ColorPickerViewModel> _colorPickerFactory;
 
-    public GameSetupDialogService(IMechFactory mechFactory)
+    public GameSetupDialogService(
+        IMechFactory mechFactory,
+        Func<string, ColorPickerViewModel> colorPickerFactory)
     {
         _mechFactory = mechFactory;
+        _colorPickerFactory = colorPickerFactory;
     }
 
     /// <summary>
@@ -47,5 +51,24 @@ public sealed class GameSetupDialogService
         var infoViewModel = new UnitInfoViewModel(unitData, pilotData, _mechFactory, canEdit);
         infoViewModel.SetNavigationService(navigationService);
         return navigationService.ShowViewModelForResultAsync<UnitInfoViewModel, PilotEditResult?>(infoViewModel);
+    }
+
+    /// <summary>
+    /// Shows the tint picker and returns the chosen <c>#RRGGBB</c> color, or <c>null</c> when the
+    /// player cannot edit the tint or cancels the dialog.
+    /// </summary>
+    public async Task<string?> ShowColorPickerAsync(
+        INavigationService navigationService,
+        string currentTint,
+        bool canEdit)
+    {
+        if (!canEdit) return null;
+
+        var colorPickerViewModel = _colorPickerFactory(currentTint);
+        colorPickerViewModel.SetNavigationService(navigationService);
+
+        var result = await navigationService
+            .ShowViewModelForResultAsync<ColorPickerViewModel, ColorSelectionResult>(colorPickerViewModel);
+        return result.Tint;
     }
 }

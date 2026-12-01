@@ -4,6 +4,7 @@ using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Tests.Utils;
+using Sanet.MakaMek.Presentation.ViewModels.Setup;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Shouldly;
 
@@ -384,5 +385,115 @@ public class PlayerViewModelTests
 
         sut.Units.First().DisplayName.ShouldBe("NewName");
         sut.Units.First().PilotName.ShouldBe("Jane Smith");
+    }
+
+    [Fact]
+    public void CanEditTint_ShouldBeTrue_ForLocalPlayerBeforeJoining()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+
+        sut.CanEditTint.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void CanEditTint_ShouldBeFalse_ForRemotePlayer()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Remote);
+        var sut = new PlayerViewModel(player, isLocalPlayer: false);
+
+        sut.CanEditTint.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void CanEditTint_ShouldBeFalse_AfterJoining()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+
+        player.Status = PlayerStatus.Joined;
+        sut.RefreshStatus();
+
+        sut.CanEditTint.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ShowColorPickerCommand_ShouldInvokeDelegate_WhenTintIsEditable()
+    {
+        var showColorPicker = Substitute.For<Func<PlayerViewModel, Task>>();
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true, showColorPicker: showColorPicker);
+
+        await ((IAsyncCommand)sut.ShowColorPickerCommand).ExecuteAsync();
+
+        await showColorPicker.Received(1).Invoke(sut);
+    }
+
+    [Fact]
+    public async Task ShowColorPickerCommand_ShouldNotInvokeDelegate_WhenPlayerHasJoined()
+    {
+        var showColorPicker = Substitute.For<Func<PlayerViewModel, Task>>();
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human)
+        {
+            Status = PlayerStatus.Joined
+        };
+        var sut = new PlayerViewModel(player, isLocalPlayer: true, showColorPicker: showColorPicker);
+
+        await ((IAsyncCommand)sut.ShowColorPickerCommand).ExecuteAsync();
+
+        await showColorPicker.DidNotReceive().Invoke(Arg.Any<PlayerViewModel>());
+    }
+
+    [Fact]
+    public void UpdateTint_ShouldNormalizeAndApplyTheTintToThePlayer()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+
+        sut.UpdateTint("#ab12cd");
+
+        player.Tint.ShouldBe("#AB12CD");
+        sut.Tint.ShouldBe("#AB12CD");
+    }
+
+    [Fact]
+    public void UpdateTint_ShouldNotifyTintChange()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+        var changedProperties = new List<string?>();
+        sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        sut.UpdateTint("#123456");
+
+        changedProperties.ShouldContain(nameof(PlayerViewModel.Tint));
+    }
+
+    [Fact]
+    public void UpdateTint_ShouldNotifyOwner_SoTheChoiceCanBePersisted()
+    {
+        var onPlayerTintChanged = Substitute.For<Func<Player, Task>>();
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            onPlayerTintChanged: onPlayerTintChanged);
+
+        sut.UpdateTint("#654321");
+
+        onPlayerTintChanged.Received(1).Invoke(player);
+    }
+
+    [Fact]
+    public void UpdateTint_ShouldFallBackToTheDefaultTint_WhenTheNewValueCannotBeParsed()
+    {
+        var player = new Player(PlayerData.CreateDefault() with { Tint = "#112233" },
+            PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true);
+
+        sut.UpdateTint("not-a-color");
+
+        player.Tint.ShouldBe(PlayerTint.Default);
+        sut.Tint.ShouldBe(PlayerTint.Default);
     }
 }

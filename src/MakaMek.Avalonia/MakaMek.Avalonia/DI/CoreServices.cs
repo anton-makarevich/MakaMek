@@ -283,7 +283,10 @@ public static class CoreServices
         // coordinator collaborators for each setup screen.
         services.AddTransient<GameSetupSession>();
         services.AddTransient<DefaultPlayerStore>();
-        services.AddTransient<GameSetupDialogService>();
+        services.AddTransient<GameSetupDialogService>(sp =>
+            new GameSetupDialogService(
+                sp.GetRequiredService<IMechFactory>(),
+                tint => new ColorPickerViewModel(tint)));
         services.AddTransient<LocalPlayerCommands>();
         services.AddTransient<HostingHubProbe>();
         services.AddTransient<RoomCodeClipboardReader>();

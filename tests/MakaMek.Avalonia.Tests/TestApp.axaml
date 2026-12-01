@@ -7,6 +7,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <converters:HexColorToBrushConverter x:Key="HexColorToBrushConverter"/>
+            <converters:HexColorToColorConverter x:Key="HexColorToColorConverter"/>
             <converters:ContrastingForegroundConverter x:Key="ContrastingForegroundConverter"/>
             <converters:GreaterThanValueConverter x:Key="GreaterThanValueConverter"/>
             <converters:CollectionToVisibilityConverter x:Key="CollectionToVisibilityConverter"/>
@@ -26,6 +27,7 @@
 
     <Application.Styles>
         <FluentTheme />
+        <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
         <StyleInclude Source="avares://Sanet.MakaMek.Avalonia.Controls/Styles/Theme.axaml"/>
     </Application.Styles>
 </Application>
