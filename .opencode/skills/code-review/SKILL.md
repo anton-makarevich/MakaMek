@@ -1,6 +1,6 @@
 ---
 name: .NET Code Review
-description: "Review .NET changes for bugs, regressions, architectural drift, missing tests, incorrect async or disposal behavior, and platform-specific pitfalls before you approve or merge them. USE FOR: reviewing a pull request or patch in a .NET repository; checking for behavioral regressions, API misuse, or missing tests; auditing architectural or framework-specific. DO NOT USE FOR: unrelated stacks; generic tasks that do not need this specific guidance. INVOKES: inspect the repository context, edit targeted files, and run relevant build, test, lint, or validation commands when changes are made."
+description: "Review .NET changes for bugs, regressions, architectural drift, incorrect async or disposal behavior, and platform-specific pitfalls before you approve or merge them. USE FOR: reviewing a pull request or patch in a .NET repository; checking for behavioral regressions or API misuse; auditing architectural or framework-specific correctness. DO NOT USE FOR: unrelated stacks; generic tasks that do not need this specific guidance. INVOKES: inspect the repository context, edit targeted files, and run relevant build, lint, or validation commands when changes are made."
 compatibility: "Works for application code, libraries, tests, tooling, and infrastructure changes."
 metadata:
   opencode/autoinvoke: false
@@ -20,7 +20,7 @@ reviewed with this repository. Update it deliberately, in its own change.
 ## Trigger On
 
 - reviewing a pull request or patch in a .NET repository
-- checking for behavioral regressions, API misuse, or missing tests
+- checking for behavioral regressions or API misuse
 - auditing architectural or framework-specific correctness
 
 ## References
@@ -32,10 +32,9 @@ reviewed with this repository. Update it deliberately, in its own change.
 
 1. Prioritize correctness, data loss, concurrency, security, lifecycle, and platform-compatibility issues before style concerns. Use the [checklist](references/checklist.md) P0-P2 categories first.
 2. Check async flows, cancellation propagation, exception handling, disposal, and transient versus singleton lifetime mistakes. Refer to [patterns.md](references/patterns.md) for common pitfalls.
-3. Verify tests cover the changed behavior, not only the happy path or refactored implementation details.
-4. Inspect framework-specific boundaries such as EF query translation, ASP.NET middleware order, Blazor render state, or MAUI UI-thread access.
-5. Call out missing observability, migration risk, or runtime configuration drift when those are part of the change. When reviewing AI or agent systems, check tool-calling boundaries and timeouts aligned with [building AI agents with .NET](https://managed-code.com/blog-post/building-ai-agents-with-csharp-dotnet).
-6. Keep findings concrete, reproducible, and tied to specific files or behavior.
+3. Inspect framework-specific boundaries such as EF query translation, ASP.NET middleware order, Blazor render state, or MAUI UI-thread access.
+4. Call out missing observability, migration risk, or runtime configuration drift when those are part of the change. When reviewing AI or agent systems, check tool-calling boundaries and timeouts aligned with [building AI agents with .NET](https://managed-code.com/blog-post/building-ai-agents-with-csharp-dotnet).
+5. Keep findings concrete, reproducible, and tied to specific files or behavior.
 
 ## Key Review Patterns
 
@@ -62,11 +61,12 @@ reviewed with this repository. Update it deliberately, in its own change.
 ## Deliver
 
 - ranked review findings with file references
-- clear residual risks and test gaps
+- clear residual risks
 - brief summary of what changed only after findings
 
 ## Validate
 
 - findings describe user-visible or maintainability-impacting risk
 - assumptions are stated when repo context is incomplete
+- test coverage and missing tests are left to deterministic CI, not this review
 - no trivial style nit hides a more serious issue
