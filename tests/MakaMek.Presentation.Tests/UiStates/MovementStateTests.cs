@@ -1,8 +1,10 @@
 using System.Reactive.Concurrency;
+using System.Reactive.Subjects;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Core.Data.Game;
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Game.Mechanics;
@@ -57,6 +59,7 @@ public class MovementStateTests
     private static readonly IBattleMapFactory BattleMapFactory = new BattleMapFactory();
     private readonly IImageService _imageService = Substitute.For<IImageService>();
     private readonly ITerrainAssetService _terrainAssetsService = Substitute.For<ITerrainAssetService>();
+    private readonly Subject<IGameCommand> _commands = new();
 
     private static void BindViewModelCurrentStateTo(MovementState state, BattleMapViewModel viewModel)
     {
@@ -182,6 +185,10 @@ public class MovementStateTests
         _game.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
         _game.CanActivePlayerAct.Returns(true);
         _game.LocalPlayers.Returns(new List<Guid> { playerId });
+        _game.Commands.Returns(_commands);
+        _localizationService.GetString("Command_ChangePhase").Returns("Phase changed");
+        _localizationService.GetString("BattleMap_Notification_Phase").Returns("Phase {0}");
+        _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
 
         _battleMapViewModel.Game = _game;
         _sut = new MovementState(_battleMapViewModel);
@@ -216,6 +223,23 @@ public class MovementStateTests
         _game.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
         _game.CanActivePlayerAct.Returns(true);
     }
+
+    /// <summary>
+    /// Puts the view model's presentation behind the game: a phase command waits for an armed
+    /// animation deadline, so the state refuses input until the deadline expires.
+    /// </summary>
+    private void BeginCatchingUp()
+    {
+        _battleMapViewModel.NotifyPhaseAnimationStarted(TimeSpan.FromMinutes(5));
+        _commands.OnNext(new ChangePhaseCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Phase = PhaseNames.WeaponsAttack
+        });
+        _battleMapViewModel.IsPresentationCatchingUp.ShouldBeTrue();
+    }
+
+    private void EndCatchingUp() => _battleMapViewModel.ExpirePhaseAnimationDeadline();
 
 
 
@@ -388,6 +412,32 @@ public class MovementStateTests
 
         // Act & Assert
         Should.Throw<InvalidOperationException>(() => new MovementState(viewModel));
+    }
+
+    [Fact]
+    public void Constructor_UsesThePresentedPlayer_WhenTheLiveStepHasMovedOn()
+    {
+        // Arrange - the presentation shows the Movement snapshot, but the live game already moved on
+        // to the next phase and cleared its step before that change is presented.
+        var friendlyPosition = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var enemyPosition = new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom);
+        _unit1.Deploy(friendlyPosition, null);
+        _unit2.Deploy(enemyPosition, null);
+
+        typeof(BattleMapViewModel)
+            .GetField("_presentedPhaseStepState",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(_battleMapViewModel, new PhaseStepState(PhaseNames.Movement, _player, 1));
+
+        _game.TurnPhase.Returns(PhaseNames.WeaponsAttack);
+        _game.PhaseStepState.Returns((PhaseStepState?)null);
+
+        // Act
+        var state = Should.NotThrow(() => new MovementState(_battleMapViewModel));
+
+        // Assert - the state is built for the player the snapshot shows, not for the live step.
+        state._friendlyUnitsCoordinates.ShouldContain(friendlyPosition.Coordinates);
+        state._prohibitedHexes.ShouldContain(enemyPosition.Coordinates);
     }
 
     [Fact]
@@ -3286,6 +3336,56 @@ public class MovementStateTests
         sent.Value.MovementPath[^1].To.Coordinates.ShouldBe(
             new HexCoordinateData(waypoint.Q, waypoint.R));
         _sut.CurrentMovementStep.ShouldBe(MovementStep.Completed);
+    }
+
+    [Fact]
+    public void CanExecutePlayerAction_IsFalse_WhilePresentationIsCatchingUp()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(position, null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+
+        BeginCatchingUp();
+
+        // Act & Assert
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _sut.GetAvailableActions().ShouldBeEmpty();
+
+        EndCatchingUp();
+    }
+
+    [Fact]
+    public void ExecutePlayerAction_DoesNothing_WhilePresentationIsCatchingUp()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(position, null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+
+        BeginCatchingUp();
+
+        // Act
+        _sut.ExecutePlayerAction();
+
+        // Assert - the movement is neither completed nor sent while catching up.
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+
+        EndCatchingUp();
     }
 }
 

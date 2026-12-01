@@ -48,6 +48,9 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public IClientGame? Game => _viewModel.Game;
 
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
+
     public bool CanSelectUnit(IUnit? unit) => this.ResolveCanSelectUnit(unit);
 
     public MovementState(BattleMapViewModel viewModel)
@@ -58,20 +61,22 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
             throw new InvalidOperationException("Game is null");
         }
 
-        if (_viewModel.Game.PhaseStepState?.ActivePlayer == null)
+        // The presented snapshot selects this state, so it must also supply the player: while a
+        // queued phase change is catching up, the live step can already belong to another phase.
+        if (_viewModel.TransitionPhaseStepState?.ActivePlayer is not { } activePlayer)
         {
             throw new InvalidOperationException("Active player is null");
         }
-        _builder = new MoveUnitCommandBuilder(_viewModel.Game.Id, _viewModel.Game.PhaseStepState.Value.ActivePlayer.Id);
+        _builder = new MoveUnitCommandBuilder(_viewModel.Game.Id, activePlayer.Id);
 
         // Get hexes with enemy units - these will be excluded from pathfinding
         _prohibitedHexes = _viewModel.Units
-            .Where(u=>u.Owner?.Id != _viewModel.Game.PhaseStepState?.ActivePlayer.Id && u.Position!=null)
+            .Where(u=>u.Owner?.Id != activePlayer.Id && u.Position!=null)
             .Select(u => u.Position!.Coordinates)
             .ToHashSet();
 
         _friendlyUnitsCoordinates = _viewModel.Units
-            .Where(u=>u.Owner?.Id == _viewModel.Game.PhaseStepState?.ActivePlayer.Id && u.Position!=null)
+            .Where(u=>u.Owner?.Id == activePlayer.Id && u.Position!=null)
             .Select(u => u.Position!.Coordinates)
             .ToHashSet();
 
@@ -96,6 +101,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public void HandleHexSelection(Hex hex)
     {
+        if (IsPresentationCatchingUp) return;
+
         if (_pendingAttackTarget != null)
         {
             lock (_stateLock)
@@ -114,6 +121,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public void HandleFacingSelection(HexDirection direction)
     {
+        if (IsPresentationCatchingUp) return;
+
         lock (_stateLock)
         {
             _step.HandleFacingSelection(direction);
@@ -147,8 +156,9 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
         this.CanHumanPlayerAct() &&
         CurrentMovementStep != MovementStep.Completed;
 
-    public bool CanExecutePlayerAction => CurrentMovementStep is MovementStep.ConfirmMovement
-        or MovementStep.ConfirmMovementAttack;
+    public bool CanExecutePlayerAction => !IsPresentationCatchingUp
+                                          && CurrentMovementStep is MovementStep.ConfirmMovement
+                                              or MovementStep.ConfirmMovementAttack;
 
     public string PlayerActionLabel => CurrentMovementStep switch
     {
@@ -161,6 +171,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public void ExecutePlayerAction()
     {
+        if (IsPresentationCatchingUp) return;
+
         lock (_stateLock)
         {
             _step.ExecutePlayerAction();
@@ -169,6 +181,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     // TODO that should be a part of UnitPresentationExtensions
     public IEnumerable<StateAction> GetAvailableActions()
     {
+        if (IsPresentationCatchingUp) return [];
+
         lock (_stateLock)
         {
             if (CurrentMovementStep == MovementStep.ConfirmMovementAttack)

@@ -17,6 +17,9 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
 
     public IClientGame Game { get; }
 
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
+
     public WeaponsAttackStep CurrentStep { get; private set; } = WeaponsAttackStep.SelectingUnit;
 
     public string ActionLabel => CurrentStep switch
@@ -66,7 +69,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         _rangeHighlighter = new WeaponRangeHighlighter(viewModel);
         _presenter = new WeaponSelectionPresenter(viewModel, Game);
         _configuration = new WeaponsConfigurationController(viewModel, Game);
-        if (Game.PhaseStepState?.ActivePlayer == null)
+        if (viewModel.TransitionPhaseStepState?.ActivePlayer == null)
         {
             throw new InvalidOperationException("Active player is null");
         }
@@ -299,13 +302,20 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
             selectTargetLabel: _viewModel.LocalizationService.GetString("Action_SelectTarget"),
             declareLabel: _viewModel.LocalizationService.GetString("Action_DeclareAttack"),
             skip: ConfirmWeaponSelections,
-            turnTorso: _configuration.GetTorsoRotationAction(attacker, () =>
+            // A menu can retain the actions it built before the catch-up started; guard each
+            // callback so a stale button cannot move the workflow to a phase the player cannot see.
+            turnTorso: () =>
             {
-                CurrentStep = WeaponsAttackStep.WeaponsConfiguration;
-                _viewModel.NotifyStateChanged();
-            }),
+                if (IsPresentationCatchingUp) return;
+                _configuration.GetTorsoRotationAction(attacker, () =>
+                {
+                    CurrentStep = WeaponsAttackStep.WeaponsConfiguration;
+                    _viewModel.NotifyStateChanged();
+                })?.Invoke();
+            },
             selectTarget: () =>
             {
+                if (IsPresentationCatchingUp) return;
                 CurrentStep = WeaponsAttackStep.TargetSelection;
                 _viewModel.NotifyStateChanged();
             });
@@ -387,6 +397,12 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
 
     public void ConfirmWeaponSelections()
     {
+        // A retained action button can still be on screen when the catch-up starts, and the overlay
+        // calls this directly instead of going through ExecutePlayerAction. Refuse it like every
+        // other input so the attack cannot be submitted for a phase the player cannot see yet.
+        if (IsPresentationCatchingUp)
+            return;
+
         if (Attacker is not { } attacker)
             return;
 

@@ -39,6 +39,9 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
 
     public IClientGame Game { get; }
 
+    /// <inheritdoc />
+    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
+
     public PhysicalAttackStep CurrentStep
     {
         get
@@ -124,7 +127,7 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
         _viewModel = viewModel;
         _optionBuilder = optionBuilder;
         _targeting = targeting;
-        if (Game.PhaseStepState?.ActivePlayer == null)
+        if (viewModel.TransitionPhaseStepState?.ActivePlayer == null)
         {
             throw new InvalidOperationException("Active player is null");
         }

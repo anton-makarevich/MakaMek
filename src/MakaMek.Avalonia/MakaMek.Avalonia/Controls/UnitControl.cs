@@ -315,7 +315,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
                     IsDeployed = _unit.IsDeployed,
                     SelectedUnit = viewModel.SelectedUnit,
                     SelectionKind = UnitSelectionKindResolver.Resolve(_unit, viewModel.SelectedUnit, viewModel.CurrentState),
-                    Actions = viewModel.CurrentState.GetAvailableActions(),
+                    Actions = viewModel.AvailableActions,
                     IsWeaponsPhase = viewModel.CurrentState is WeaponsAttackState,
                     TorsoDirection = (_unit as Mech)?.TorsoDirection,
                     TotalMaxArmor = _unit.TotalMaxArmor,
@@ -764,6 +764,11 @@ namespace Sanet.MakaMek.Avalonia.Controls
                 return;
             }
 
+            // The configured playback length is the only phase-animation input; the game waits this
+            // long at most, so a broken or cancelled animation can never block the next phase.
+            _viewModel.NotifyPhaseAnimationStarted(
+                TimeSpan.FromMilliseconds(timeline.DurationMilliseconds));
+
             _playbackTimer = _playbackScope.Execute(_ => Presto.CreateTimer(new TimerParams
             {
                 Duration = timeline.DurationMilliseconds,
@@ -873,6 +878,9 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
         public bool HandleInteraction(Point position)
         {
+            // The action buttons lag the game by up to one poll; never execute one while the
+            // presentation is catching up with a phase the player cannot see yet.
+            if (_viewModel.IsPresentationCatchingUp) return false;
             if (!_actionButtons.IsVisible)
                 return false;
 

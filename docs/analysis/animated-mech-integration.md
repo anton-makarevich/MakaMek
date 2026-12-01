@@ -165,7 +165,21 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
 - `BattleMapViewModel.UnitMoveCommands` publishes received `MoveUnitCommand`s on the UI dispatcher,
   but only while the user has unit animations enabled in Settings (off by default, so units keep
   moving instantly); `UnitPlaybackInterruptions` cancels playback on displacement, skid, a fall
-  that lands, stand-up, game change, detach and disposal. `BattleMapView` always hands the sprite service
+  that lands, stand-up, game change, detach and disposal.
+  Animations are synchronized through a single phase-animation deadline: a blocking animation source
+  (movement today, weapon fire later) reports its configured duration when playback actually starts,
+  and the battle map holds turn/phase/active-player/game-result commands until that deadline passes.
+  The deadline is the maximum of overlapping animations, never a per-animation count, so a broken or
+  cancelled animation can only delay the presentation by the configured length (1-5 s) and can never
+  block it indefinitely. Ambient animation such as damage smoke never arms the deadline and plays
+  independently. Effect commands keep flowing while only the deadline is active, because they are
+  what the next animation is made of, and commands that start or interrupt an animation run at once;
+  once one state-advancing command waits, every other later command waits too, attack resolutions
+  included, so the board never shows a later phase out of order and never resolves an attack whose
+  declaration has not been shown yet. The status bar, phase banner and phase-specific indicators
+  read the last presented turn/phase/player, the stored skip action refuses input during catch-up,
+  and the UI states refuse input while the presentation is catching up.
+  `BattleMapView` always hands the sprite service
   to the unit controls, so the control follows the resolved package: a v2 static image keeps its 1:1
   framing and masks while playback is off, and only the playback commands are gated by the setting.
 - `MovementPlaybackTimeline` (Presentation, pure and unit-tested) classifies path segments into

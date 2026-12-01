@@ -60,6 +60,18 @@ public class UnitMovementPlaybackTests
     });
 
     [Fact]
+    public Task Control_ArmsThePhaseAnimationDeadlineForPlayback() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        using var harness = new Harness();
+
+        harness.ViewModel.IsPhaseAnimationActive.ShouldBeFalse();
+
+        harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
+        harness.ViewModel.IsPhaseAnimationActive.ShouldBeTrue();
+    });
+
+    [Fact]
     public Task PathLengthDoesNotChangeTheFiveSecondDuration() => Dispatch(() =>
     {
         using var engine = StartEngine();
@@ -113,6 +125,7 @@ public class UnitMovementPlaybackTests
         {
             harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
 
+            harness.ViewModel.IsPhaseAnimationActive.ShouldBeFalse("reduced motion is not waited for");
             Canvas.GetLeft(harness.Control).ShouldBe(harness.AuthoritativePosition.Coordinates.H, 0.001);
             ImageSourceOf(harness).ShouldBeSameAs(harness.StaticImage);
 
