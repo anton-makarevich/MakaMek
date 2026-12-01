@@ -84,13 +84,35 @@ public class PhaseAnimationGateTests
     }
 
     [Fact]
-    public void AnimationCommands_AreNeverDeferredEvenAfterAStateCommandWasHeld()
+    public void PlaybackCommands_AreNeverDeferredEvenAfterAStateCommandWasHeld()
     {
         _sut.Arm(Now, TimeSpan.FromSeconds(5));
         _sut.ShouldDefer(PhaseChange(PhaseNames.Movement), Now + 1000).ShouldBeTrue();
 
         _sut.ShouldDefer(Move(), Now + 1000).ShouldBeFalse();
         _sut.ShouldDefer(Fall(), Now + 1000).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AttackResolutionIsNotDeferred_WhileOnlyTheDeadlineIsActive()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.ShouldDefer(WeaponResolution(), Now + 1000).ShouldBeFalse();
+        _sut.ShouldDefer(PhysicalResolution(), Now + 1000).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AttackResolution_WaitsBehindItsDeclaration_OnceTheCatchUpStarted()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+        _sut.ShouldDefer(PhaseChange(PhaseNames.WeaponsAttack), Now + 1000).ShouldBeTrue();
+        _sut.ShouldDefer(WeaponDeclaration(), Now + 1000).ShouldBeTrue();
+
+        _sut.ShouldDefer(WeaponResolution(), Now + 1000)
+            .ShouldBeTrue("a resolution must not overtake the declaration waiting in the queue");
+        _sut.ShouldDefer(PhysicalResolution(), Now + 1000)
+            .ShouldBeTrue("physical resolutions follow the same declaration/resolution order");
     }
 
     [Fact]
@@ -179,4 +201,11 @@ public class PhaseAnimationGateTests
         Coordinates = new HexCoordinateData(0, 0),
         TriggeringUnitId = Guid.NewGuid()
     };
+
+    // The gate only inspects the command type, so default instances are enough here.
+    private static WeaponAttackDeclarationCommand WeaponDeclaration() => default;
+
+    private static WeaponAttackResolutionCommand WeaponResolution() => default;
+
+    private static PhysicalAttackResolutionCommand PhysicalResolution() => default;
 }
