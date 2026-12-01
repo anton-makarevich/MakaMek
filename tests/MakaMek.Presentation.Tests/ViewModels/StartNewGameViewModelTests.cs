@@ -1557,7 +1557,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         _gameFactory,
         _botManager,
         new DefaultPlayerStore(_cachingService),
-        new GameSetupDialogService(_mechFactory),
+        new GameSetupDialogService(_mechFactory, tint => new ColorPickerViewModel(tint)),
         new LocalPlayerCommands(_botManager));
 
     private SetupDependenciesFactory CreateDependenciesFactory(

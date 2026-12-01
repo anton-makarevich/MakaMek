@@ -4,6 +4,7 @@ using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Utils;
+using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Setup;
 using Sanet.MakaMek.Services;
 using Shouldly;
@@ -23,7 +24,9 @@ public class GameSetupSessionTests
             Substitute.For<IGameFactory>(),
             Substitute.For<IBotManager>(),
             new DefaultPlayerStore(_cachingService),
-            new GameSetupDialogService(Substitute.For<IMechFactory>()),
+            new GameSetupDialogService(
+                Substitute.For<IMechFactory>(),
+                tint => new ColorPickerViewModel(tint)),
             new LocalPlayerCommands(Substitute.For<IBotManager>()));
     }
 
