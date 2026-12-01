@@ -444,7 +444,8 @@ jobs:
                         if type == "object"
                         then .file |= clip(300) | .problem |= clip(500)
                              | .impact |= clip(500) | .recommendation |= clip(500)
-                             | .evidence |= clip(300)
+                             | (if .evidence != null
+                                then .evidence |= clip(300) else . end)
                         else . end) else . end)
                     | .test_gaps |= (if type == "array" then map(clip(300)) else . end)
                     | .residual_risks |= (if type == "array" then map(clip(300)) else . end)
@@ -492,7 +493,8 @@ jobs:
                               or ((.value.problem | str(500)) | not)
                               or ((.value.impact | str(500)) | not)
                               or ((.value.recommendation | str(500)) | not)
-                              or ((.value.evidence | str(300)) | not))
+                              or ((.value.evidence != null)
+                                  and ((.value.evidence | str(300)) | not)))
                      | "findings[\(.key)]"),
                     (.test_gaps | if type == "array" then to_entries[] else empty end
                      | select((.value | str(300)) | not)

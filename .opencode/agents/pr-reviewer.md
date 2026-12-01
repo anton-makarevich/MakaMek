@@ -140,7 +140,7 @@ Write EXACTLY one JSON document to `.pr-review/result.json`:
       "problem": "What is wrong (max 500 chars)",
       "impact": "Why it matters (max 500 chars)",
       "recommendation": "What to do (max 500 chars)",
-      "evidence": "The code or behavior that supports it (max 300 chars)"
+      "evidence": "Optional: the code or behavior that supports it (max 300 chars)"
     }
   ],
   "test_gaps": ["Behavior that changed without a test (max 300 chars)"],
@@ -158,6 +158,10 @@ Constraints:
 
 - Max 40 `changes`, 60 `findings`, 10 `test_gaps`, 10 `residual_risks`.
 - `line` is optional; omit it or use a number.
+- `evidence` is optional: include it when you can quote the supporting code,
+  which makes the finding stronger, but omit it rather than inventing one.
+- Every other finding field (`file`, `priority`, `category`, `problem`,
+  `impact`, `recommendation`) is required.
 - String limits: `summary`/`file`/`description`/`evidence` 300,
   `problem`/`impact`/`recommendation` 500. The workflow clips anything longer,
   which loses detail, so aim well under them — keep `summary` at 250 characters
