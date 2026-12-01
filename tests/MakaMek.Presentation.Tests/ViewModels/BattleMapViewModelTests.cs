@@ -588,6 +588,37 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void InitiativeAssignment_AppliedDuringCatchUp_StaysPresentedAfterReplay()
+    {
+        // Arrange
+        _localizationService.GetString("Phase_Initiative").Returns("Initiative");
+        var first = JoinPlayerWithUnit("First", "#111111");
+        var second = JoinPlayer("Second", "#222222", isLocal: false);
+        var unit = _game.Players.Single(p => p.Id == first.Id).Units.Single();
+        DeployOnFreshMap(unit);
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayerWithUnits(first.Id, 1);
+        _sut.ActivePlayerName.ShouldBe("First");
+
+        // The animation holds the phase change and the initiative assignment behind it.
+        _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+        SetPhase(PhaseNames.Initiative);
+        SetActivePlayer(second.Id);
+        _sut.IsPresentationCatchingUp.ShouldBeTrue();
+        _sut.ActivePlayerName.ShouldBe("First", "the presentation is still on the movement phase");
+
+        // Act
+        _sut.ExpirePhaseAnimationDeadline();
+
+        // Assert - the step retained from before the initiative assignment must not replace it.
+        _sut.IsPresentationCatchingUp.ShouldBeFalse();
+        _sut.TurnPhaseName.ShouldBe("Initiative");
+        _sut.ActivePlayerName.ShouldBe("Second");
+        _sut.ActivePlayerTint.ShouldBe("#222222");
+        _sut.CurrentState.ShouldBeOfType<InitiativeState>();
+    }
+
+    [Fact]
     public void RetainedWeaponActions_AreIgnored_WhileThePresentationIsCatchingUp()
     {
         // Arrange

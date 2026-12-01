@@ -771,7 +771,15 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         _presentedTurn = state.Turn;
         _presentedPhase = state.Phase;
-        _presentedPhaseStepState = state.State;
+        // Initiative never publishes a phase-step change: its step is captured from the live game
+        // when an assignment arrives. A snapshot taken before that assignment still carries the
+        // previous phase's step, so applying it would revert the player the presentation shows.
+        // Initiative never publishes a phase-step change: its step is captured from the live game
+        // when an assignment arrives. A snapshot taken before that assignment still carries the
+        // previous phase's step, so applying it would revert the player the presentation shows.
+        _presentedPhaseStepState = state.Phase == PhaseNames.Initiative
+            ? Game?.PhaseStepState
+            : state.State;
 
         ClearSelection();
         UpdateGamePhase();
