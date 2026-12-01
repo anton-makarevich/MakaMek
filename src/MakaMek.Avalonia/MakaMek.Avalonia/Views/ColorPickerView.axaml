@@ -35,7 +35,7 @@
                                IsColorPaletteVisible="True"
                                IsColorComponentsVisible="True"
                                IsHexInputVisible="True"
-                               IsColorPreviewVisible="True"
+                               IsColorPreviewVisible="False"
                                Color="{Binding SelectedTint, Converter={StaticResource HexColorToColorConverter}, Mode=TwoWay}"/>
                 </Viewbox>
 
