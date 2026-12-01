@@ -63,13 +63,15 @@ public sealed class PhaseAnimationGate
     /// <summary>
     /// Returns true when the command has to be queued. A command that advances the turn, phase,
     /// active player or game result is held while the deadline is active; after that, every other
-    /// command is held until the presentation catches up. Commands that start or interrupt a phase
-    /// animation are the exception: they run at once so the animation can start or stop.
+    /// command is held until the presentation catches up. Commands that start or interrupt a
+    /// playback are the exception: they run at once so the animation can start or stop. Attack
+    /// resolutions are not exceptions: once a declaration waits, its resolution must wait behind it
+    /// so the board never shows a resolved attack whose indicator does not exist yet.
     /// </summary>
     public bool ShouldDefer(IGameCommand command, long nowMilliseconds)
     {
         if (!IsActive(nowMilliseconds)) return false;
-        if (IsAnimationCommand(command)) return false;
+        if (IsPlaybackCommand(command)) return false;
         if (_deferEveryCommand) return true;
         if (!IsStateAdvancing(command)) return false;
 
@@ -104,10 +106,8 @@ public sealed class PhaseAnimationGate
         _deferEveryCommand = false;
     }
 
-    private static bool IsAnimationCommand(IGameCommand command) =>
+    private static bool IsPlaybackCommand(IGameCommand command) =>
         command is MoveUnitCommand
-            or WeaponAttackResolutionCommand
-            or PhysicalAttackResolutionCommand
             or DisplaceUnitCommand
             or DfaLandingCommand
             or MechSkidCommand

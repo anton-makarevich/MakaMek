@@ -460,6 +460,169 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void CatchUpStartAndEnd_RefreshTheDependentActionBindings()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Phase_Movement").Returns("Movement");
+        _localizationService.GetString("Command_StartPhase").Returns("Phase {0} started");
+        try
+        {
+            var player = JoinPlayerWithUnit("Mover", "#FF0000");
+            var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
+            DeployOnFreshMap(unit);
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(player.Id, 1);
+            _sut.CurrentState.ShouldBeOfType<MovementState>();
+
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+
+            // Track the catch-up state at the moment the bindings are refreshed: a refresh that
+            // still happens while the catch-up runs would leave the action buttons hidden.
+            var catchingUpWhenActionsRefreshed = new List<bool>();
+            _sut.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(BattleMapViewModel.AvailableActions))
+                    catchingUpWhenActionsRefreshed.Add(_sut.IsPresentationCatchingUp);
+            };
+
+            // Act - a start-phase command waits behind the animation. It publishes no presented
+            // state change, so the end of the catch-up cannot rely on a deferred state refresh.
+            _game.HandleCommand(new StartPhaseCommand
+            {
+                GameOriginId = Guid.NewGuid(),
+                Phase = PhaseNames.WeaponsAttack
+            });
+
+            // Assert - the bindings that hide the buttons follow the catch-up immediately.
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+            catchingUpWhenActionsRefreshed.ShouldContain(true);
+
+            catchingUpWhenActionsRefreshed.Clear();
+
+            // Act - the catch-up ends without a deferred game state to apply.
+            _sut.ExpirePhaseAnimationDeadline();
+
+            // Assert - the same bindings are refreshed so the buttons come back.
+            _sut.IsPresentationCatchingUp.ShouldBeFalse();
+            catchingUpWhenActionsRefreshed.ShouldContain(false);
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
+    public void QueuedActivePlayerChanges_AnnounceThePlayerEachCommandNames()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("BattleMap_Notification_PlayersTurn").Returns("{0}'s turn");
+        try
+        {
+            var first = JoinPlayerWithUnit("First", "#111111");
+            var second = JoinPlayer("Second", "#222222", isLocal: false);
+            var third = JoinPlayer("Third", "#333333", isLocal: false);
+            var unit = _game.Players.Single(p => p.Id == first.Id).Units.Single();
+            DeployOnFreshMap(unit);
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(first.Id, 1);
+            _sut.TurnNotifications.Clear();
+
+            // The animation holds both player changes, so the live active player is already the
+            // third one by the time the queued commands replay.
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            SetActivePlayer(second.Id);
+            SetActivePlayer(third.Id);
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+
+            // Act
+            _sut.ExpirePhaseAnimationDeadline();
+
+            // Assert
+            _sut.TurnNotifications
+                .Where(notification => notification.Kind == TurnNotificationKind.ActivePlayer)
+                .Select(notification => notification.Text)
+                .ShouldBe(["SECOND'S TURN", "THIRD'S TURN"]);
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
+    public void ActivePlayerTint_TracksThePresentedSnapshot_WhileAPlayerChangeWaits()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Phase_Movement").Returns("Movement");
+        try
+        {
+            var red = JoinPlayerWithUnit("Red", "#FF0000");
+            var blue = JoinPlayer("Blue", "#0000FF", isLocal: false);
+            var unit = _game.Players.Single(p => p.Id == red.Id).Units.Single();
+            DeployOnFreshMap(unit);
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(red.Id, 1);
+            _sut.ActivePlayerTint.ShouldBe("#FF0000");
+
+            // Act - the blue player's change waits behind the animation.
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            SetActivePlayer(blue.Id);
+
+            // Assert - the tint belongs to the player whose name is still presented.
+            _sut.ActivePlayerName.ShouldBe("Red");
+            _sut.ActivePlayerTint.ShouldBe("#FF0000");
+
+            _sut.ExpirePhaseAnimationDeadline();
+
+            _sut.ActivePlayerName.ShouldBe("Blue");
+            _sut.ActivePlayerTint.ShouldBe("#0000FF");
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
+    public void ConfirmWeaponSelections_IsIgnored_WhileThePresentationIsCatchingUp()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
+        try
+        {
+            var player = JoinPlayerWithUnit("Mover", "#FF0000");
+            var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
+            DeployOnFreshMap(unit);
+            SetPhase(PhaseNames.WeaponsAttack);
+            SetActivePlayerWithUnits(player.Id, 1);
+            var weaponsAttackState = _sut.CurrentState.ShouldBeOfType<WeaponsAttackState>();
+            _sut.SelectedUnit = unit;
+            weaponsAttackState.Attacker.ShouldBe(unit);
+
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            SetActivePlayerWithUnits(player.Id, 1);
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+            _commandPublisher.ClearReceivedCalls();
+
+            // Act - the fixed overlay can keep the skip button it built before the catch-up started.
+            weaponsAttackState.ConfirmWeaponSelections();
+
+            // Assert
+            _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
+            _sut.CurrentState.ShouldBeSameAs(weaponsAttackState);
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
     public void MoveUnitCommand_IsProcessedWhileAPhaseAnimationIsRunning()
     {
         // Arrange

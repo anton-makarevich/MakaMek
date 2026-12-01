@@ -390,6 +390,12 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
 
     public void ConfirmWeaponSelections()
     {
+        // A retained action button can still be on screen when the catch-up starts, and the overlay
+        // calls this directly instead of going through ExecutePlayerAction. Refuse it like every
+        // other input so the attack cannot be submitted for a phase the player cannot see yet.
+        if (IsPresentationCatchingUp)
+            return;
+
         if (Attacker is not { } attacker)
             return;
 
