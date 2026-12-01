@@ -221,7 +221,7 @@ public sealed class GameSetupSession
             navigationService,
             playerVm.Tint,
             playerVm.CanEditTint);
-        if (tint == null) return;
+        if (tint == null || !playerVm.CanEditTint) return;
 
         playerVm.UpdateTint(tint);
     }
