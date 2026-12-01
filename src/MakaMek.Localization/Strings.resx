@@ -683,6 +683,10 @@
   <data name="Players_AddPlayer" xml:space="preserve"><value>Add Player</value></data>
   <data name="Players_AddBot" xml:space="preserve"><value>Add Bot</value></data>
   <data name="Players_EditName" xml:space="preserve"><value>Edit player name</value></data>
+  <data name="Players_EditTint" xml:space="preserve"><value>Change player color</value></data>
+  <data name="Players_Tint_Title" xml:space="preserve"><value>Choose Player Color</value></data>
+  <data name="Players_Tint_Preview" xml:space="preserve"><value>Units will use this color</value></data>
+  <data name="Players_Tint_Apply" xml:space="preserve"><value>Apply</value></data>
   <data name="Players_SaveName" xml:space="preserve"><value>Save name</value></data>
   <data name="Players_RemovePlayer" xml:space="preserve"><value>Remove player</value></data>
   <data name="Players_AddUnit" xml:space="preserve"><value>Add Unit</value></data>

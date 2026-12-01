@@ -4,6 +4,7 @@ using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Bots.Data;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Presentation.ViewModels.Setup;
 using Sanet.MVVM.Core.ViewModels;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -18,6 +19,8 @@ public class PlayerViewModel : BindableBase
     private readonly Dictionary<Guid, PilotData> _unitPilots = new();
     private string _editableName;
     private readonly Func<Player, Task>? _onPlayerNameChanged;
+    private readonly Func<Player, Task>? _onPlayerTintChanged;
+    private readonly Func<PlayerViewModel, Task>? _showColorPicker;
     private readonly Func<bool> _isConnectionAvailable;
     private float _aggressivenessIndex;
 
@@ -72,10 +75,12 @@ public class PlayerViewModel : BindableBase
         NotifyPropertyChanged(nameof(CanEditName));
         NotifyPropertyChanged(nameof(IsRemovable));
         NotifyPropertyChanged(nameof(CanEditAggressiveness));
+        NotifyPropertyChanged(nameof(CanEditTint));
     }
 
     public ICommand ShowAvailableUnitsCommand { get; }
     public ICommand ShowUnitInfoCommand { get; }
+    public ICommand ShowColorPickerCommand { get; }
     public ICommand JoinGameCommand { get; }
     public ICommand SetReadyCommand { get; }
     public ICommand RemoveUnitCommand { get; }
@@ -94,7 +99,9 @@ public class PlayerViewModel : BindableBase
         Action? onUnitChanged = null,
         Func<Player, Task>? onPlayerNameChanged = null,
         bool isDefaultPlayer = false,
-        Func<bool>? isConnectionAvailable = null)
+        Func<bool>? isConnectionAvailable = null,
+        Func<PlayerViewModel, Task>? showColorPicker = null,
+        Func<Player, Task>? onPlayerTintChanged = null)
     {
         Player = player;
         _editableName = player.Name;
@@ -107,6 +114,8 @@ public class PlayerViewModel : BindableBase
         _showUnitInfo = showUnitInfo;
         _onUnitChanged = onUnitChanged;
         _onPlayerNameChanged = onPlayerNameChanged;
+        _onPlayerTintChanged = onPlayerTintChanged;
+        _showColorPicker = showColorPicker;
 
         Units = [];
         //AddUnitCommand = new AsyncCommand();
@@ -114,6 +123,7 @@ public class PlayerViewModel : BindableBase
         SetReadyCommand = new AsyncCommand(ExecuteSetReady);
         ShowAvailableUnitsCommand = new AsyncCommand(ExecuteShowUnits);
         ShowUnitInfoCommand = new AsyncCommand<Guid>(ExecuteShowUnitInfo);
+        ShowColorPickerCommand = new AsyncCommand(ExecuteShowColorPicker);
         RemoveUnitCommand = new AsyncCommand<Guid>(ExecuteRemoveUnit);
     }
     
@@ -127,6 +137,12 @@ public class PlayerViewModel : BindableBase
     public bool CanSelectUnit => IsLocalPlayer && Status == PlayerStatus.NotJoined;
 
     public bool CanEditName => IsLocalPlayer && Status == PlayerStatus.NotJoined && !IsEditingName;
+
+    /// <summary>
+    /// Whether the tint can be changed. Like the name, it is only editable by the local player
+    /// before joining: after that the tint has already been published to the other clients.
+    /// </summary>
+    public bool CanEditTint => IsLocalPlayer && Status == PlayerStatus.NotJoined;
 
     public bool CanEditAggressiveness => IsBot && Status == PlayerStatus.NotJoined;
 
@@ -156,6 +172,27 @@ public class PlayerViewModel : BindableBase
         {
             await _showAvailableUnits.Invoke(this);
         }
+    }
+
+    private async Task ExecuteShowColorPicker()
+    {
+        if (!CanEditTint || _showColorPicker == null) return;
+
+        await _showColorPicker.Invoke(this);
+    }
+
+    /// <summary>
+    /// Applies a tint chosen in the picker: updates the player (and therefore every unit that reads
+    /// its owner's tint) and notifies the owner so the default player's choice is persisted.
+    /// </summary>
+    public void UpdateTint(string tint)
+    {
+        var normalizedTint = PlayerTint.Normalize(tint);
+        if (Player.Tint == normalizedTint) return;
+
+        Player.Tint = normalizedTint;
+        NotifyPropertyChanged(nameof(Tint));
+        _onPlayerTintChanged?.Invoke(Player);
     }
 
     private async Task ExecuteShowUnitInfo(Guid unitId)
