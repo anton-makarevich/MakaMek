@@ -1,5 +1,7 @@
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
@@ -42,6 +44,37 @@ public class PhaseAnimationGateTests
     }
 
     [Fact]
+    public void NonAnimationCommandThatDoesNotAdvanceState_IsNotDeferredWhileDeadlineIsActive()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.ShouldDefer(BridgeCollapse(), Now + 1000).ShouldBeFalse();
+
+        _sut.IsCatchingUp.ShouldBeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(StateAdvancingCommands))]
+    public void EveryStateAdvancingCommand_IsDeferredWhileDeadlineIsActive(IGameCommand command)
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.ShouldDefer(command, Now + 1000).ShouldBeTrue();
+
+        _sut.IsCatchingUp.ShouldBeTrue();
+    }
+
+    public static IEnumerable<object[]> StateAdvancingCommands()
+    {
+        yield return [PhaseChange(PhaseNames.Movement)];
+        yield return [ActivePlayerChange()];
+        yield return [new StartPhaseCommand { GameOriginId = Guid.NewGuid(), Phase = PhaseNames.Movement }];
+        yield return [new TurnEndedCommand { GameOriginId = Guid.NewGuid(), PlayerId = Guid.NewGuid() }];
+        yield return [new TurnIncrementedCommand { GameOriginId = Guid.NewGuid(), TurnNumber = 2 }];
+        yield return [new GameEndedCommand { GameOriginId = Guid.NewGuid(), Reason = GameEndReason.Victory }];
+    }
+
+    [Fact]
     public void AfterAStateAdvancingCommandIsDeferred_EveryOtherCommandWaits()
     {
         _sut.Arm(Now, TimeSpan.FromSeconds(5));
@@ -67,6 +100,15 @@ public class PhaseAnimationGateTests
         _sut.Arm(Now + 1000, TimeSpan.FromSeconds(2));
 
         _sut.Remaining(Now + 1000).ShouldBe(TimeSpan.FromSeconds(4));
+    }
+
+    [Fact]
+    public void Arm_ReplacesTheDeadline_WhenTheNewDurationEndsLater()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(2));
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.Remaining(Now).ShouldBe(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
