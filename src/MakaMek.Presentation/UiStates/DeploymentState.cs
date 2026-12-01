@@ -38,11 +38,11 @@ public class DeploymentState : IUiState
         {
             throw new InvalidOperationException("Game is null"); 
         }
-        if (_viewModel.Game.PhaseStepState?.ActivePlayer == null)
+        if (viewModel.TransitionPhaseStepState?.ActivePlayer is not { } activePlayer)
         {
             throw new InvalidOperationException("Active player is null"); 
         }
-        _builder = new DeploymentCommandBuilder(_viewModel.Game.Id, _viewModel.Game.PhaseStepState.Value.ActivePlayer.Id);
+        _builder = new DeploymentCommandBuilder(_viewModel.Game.Id, activePlayer.Id);
     }
 
     public IUnit? SelectedUnit
