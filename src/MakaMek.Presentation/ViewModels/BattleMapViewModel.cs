@@ -608,6 +608,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         if (_phaseGate.ShouldDefer(command, NowMilliseconds))
         {
             _phaseGate.Enqueue(command);
+            NotifyStateChanged();
             SchedulePhaseAnimationRelease();
             return;
         }
@@ -662,8 +663,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
                 _commandStreamPhase = phaseCommand.Phase;
                 AnnouncePhase(phaseCommand.Phase);
                 break;
-            case ChangeActivePlayerCommand:
-                AnnounceActivePlayer();
+            case ChangeActivePlayerCommand { PlayerId: { } activePlayerId }:
+                AnnounceActivePlayer(activePlayerId);
                 break;
             case DiceRolledCommand diceRolledCommand when _commandStreamPhase == PhaseNames.Initiative:
                 ProcessInitiativeRoll(diceRolledCommand);
@@ -722,6 +723,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         if (_isProcessingCommand || _isResettingPresentation || _phaseGate.IsActive(NowMilliseconds))
             return;
 
+        var wasCatchingUp = _phaseGate.IsCatchingUp;
+
         while (_phaseGate.TryDequeue(out var command) && command is not null)
         {
             _isProcessingCommand = true;
@@ -747,7 +750,13 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         {
             _deferredGameState = null;
             ApplyGameStateChange(gameState);
+            return;
         }
+
+        // The catch-up can end without a new game state (an active player or turn change need not
+        // publish one). Refresh the dependent action bindings they were suppressed for.
+        if (wasCatchingUp)
+            NotifyStateChanged();
     }
 
     private void ApplyGameStateChange((int Turn, PhaseNames Phase, PhaseStepState? State) state)
@@ -1501,14 +1510,15 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// Announces whose turn it is, once per change. Re-announcing the same player is suppressed:
     /// several commands can arrive while one player is still active.
     /// </summary>
-    private void AnnounceActivePlayer()
+    private void AnnounceActivePlayer(Guid playerId)
     {
-        if (Game?.PhaseStepState?.ActivePlayer is not { } activePlayer) return;
+        if (Game?.Players.FirstOrDefault(p => p.Id == playerId) is not { } activePlayer) return;
         if (_announcedActivePlayerId == activePlayer.Id) return;
         _announcedActivePlayerId = activePlayer.Id;
 
-        // Announcements read the live state: the presented snapshot catches up with the queued
-        // commands at the very end of the release, after this announcement has been queued.
+        // Announce the player the command names, not the live active player: a queued change is
+        // replayed after a later one already reached the game, so the live state would announce the
+        // wrong player and suppress the correct one.
         var text = IsLocalHumanPlayer(activePlayer)
             ? _localizationService.GetString("BattleMap_Notification_YourTurn")
             : string.Format(CultureInfo.InvariantCulture,
@@ -1525,7 +1535,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         player.ControlType == PlayerControlType.Human
         && Game?.LocalPlayers.Contains(player.Id) == true;
 
-    public string ActivePlayerTint => Game?.PhaseStepState?.ActivePlayer.Tint ?? "#FFFFFF";
+    public string ActivePlayerTint => _presentedPhaseStepState?.ActivePlayer.Tint ?? "#FFFFFF";
 
     /// <summary>
     /// Records a roll for the initiative banner. A player who has already rolled opens a re-roll:
