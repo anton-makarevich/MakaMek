@@ -2067,6 +2067,58 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
     }
 
     [Fact]
+    public void OnDefaultPlayerTintChanged_ShouldSavePlayerToCache()
+    {
+        // Arrange
+        var defaultPlayerData = PlayerData.CreateDefault() with { Name = "Cached Player" };
+        _cachingService.TryGetCachedFile("DefaultPlayer")
+            .Returns(JsonSerializer.SerializeToUtf8Bytes(defaultPlayerData));
+        var sut = CreateSut();
+        sut.AttachHandlers();
+
+        // Act
+        sut.Players.First().UpdateTint("#123456");
+
+        // Assert
+        _cachingService.Received(2).SaveToCache("DefaultPlayer", Arg.Any<byte[]>());
+    }
+
+    [Fact]
+    public async Task ShowColorPickerCommand_ShouldApplyTheChosenTintFromTheDialog()
+    {
+        // Arrange
+        _navigationService
+            .ShowViewModelForResultAsync<ColorPickerViewModel, ColorSelectionResult>(
+                Arg.Any<ColorPickerViewModel>())
+            .Returns(ColorSelectionResult.WithTint("#abcdef"));
+        var localPlayerVm = _sut.Players.First();
+
+        // Act
+        await ((IAsyncCommand)localPlayerVm.ShowColorPickerCommand).ExecuteAsync();
+
+        // Assert
+        localPlayerVm.Tint.ShouldBe("#ABCDEF");
+    }
+
+    [Fact]
+    public async Task ShowColorPickerCommand_WhenCancelled_ShouldLeaveTheTintUnchanged()
+    {
+        // Arrange
+        var initialTint = _sut.Players.First().Tint;
+        _navigationService
+            .ShowViewModelForResultAsync<ColorPickerViewModel, ColorSelectionResult>(
+                Arg.Any<ColorPickerViewModel>())
+            .Returns(ColorSelectionResult.Cancelled());
+        var localPlayerVm = _sut.Players.First();
+
+        // Act
+        await ((IAsyncCommand)localPlayerVm.ShowColorPickerCommand).ExecuteAsync();
+
+        // Assert
+        localPlayerVm.Tint.ShouldBe(initialTint);
+    }
+
+    [Fact]
     public async Task AddDefaultPlayer_ShouldPrintLogError_WhenCacheLoadFails()
     {
         // Arrange
