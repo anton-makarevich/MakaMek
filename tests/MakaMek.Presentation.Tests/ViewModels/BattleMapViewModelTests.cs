@@ -341,6 +341,94 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void NotifyPhaseAnimationStarted_KeepsWaiting_WhenACommandIsAlreadyQueued()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Phase_Movement").Returns("Movement");
+        _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
+        try
+        {
+            var player = JoinPlayerWithUnit("Mover", "#FF0000");
+            var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
+            DeployOnFreshMap(unit);
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(player.Id, 1);
+            _sut.CurrentState.ShouldBeOfType<MovementState>();
+
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            SetPhase(PhaseNames.WeaponsAttack);
+            SetActivePlayerWithUnits(player.Id, 1);
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+
+            // Act - another animation reports its start while the phase change is already queued.
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(30));
+
+            // Assert - the queued phase change stays held behind the extended deadline.
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+            _sut.CurrentState.ShouldBeOfType<MovementState>();
+            _sut.TurnPhaseName.ShouldBe("Movement");
+
+            _sut.ExpirePhaseAnimationDeadline();
+
+            _sut.IsPresentationCatchingUp.ShouldBeFalse();
+            _sut.CurrentState.ShouldBeOfType<WeaponsAttackState>();
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
+    public async Task InputAndActionLabels_AreSuppressed_WhilePresentationIsCatchingUp()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Phase_Movement").Returns("Movement");
+        _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
+        try
+        {
+            var player = JoinPlayerWithUnit("Mover", "#FF0000");
+            var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
+            DeployOnFreshMap(unit);
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(player.Id, 1);
+            _sut.SelectedUnit = unit;
+            _sut.SelectedUnit.ShouldBe(unit);
+            var movementState = _sut.CurrentState;
+
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            SetPhase(PhaseNames.WeaponsAttack);
+            SetActivePlayerWithUnits(player.Id, 1);
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+
+            // Act & Assert - labels and actions describe the phase the player can see.
+            _sut.ActionInfoLabel.ShouldBeEmpty();
+            _sut.PlayerActionLabel.ShouldBeEmpty();
+            _sut.IsUserActionLabelVisible.ShouldBeFalse();
+            _sut.IsPlayerActionButtonVisible.ShouldBeFalse();
+            _sut.AvailableActions.ShouldBeEmpty();
+
+            // Input is ignored so the player cannot act for a phase that is not on screen yet.
+            _sut.SelectedUnit = null;
+            _sut.SelectedUnit.ShouldBe(unit);
+            _sut.SelectSquadUnit(unit);
+            _sut.SelectedUnit.ShouldBe(unit);
+            await _sut.SelectNextAvailableUnit();
+            _sut.SelectedUnit.ShouldBe(unit);
+            _sut.HandlePlayerAction();
+            _sut.CurrentState.ShouldBeSameAs(movementState);
+
+            _sut.ExpirePhaseAnimationDeadline();
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
     public void PhaseChange_IsNotDeferredWithoutAPhaseAnimation()
     {
         // Arrange
