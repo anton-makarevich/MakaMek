@@ -58,15 +58,7 @@ Use this checklist to systematically evaluate .NET code changes. Items are order
 - [ ] **Boxing** - Is boxing avoided for value types in performance-critical code?
 - [ ] **Span/Memory** - Are `Span<T>` or `Memory<T>` used for buffer operations?
 
-## 7. Testing
-
-- [ ] **Test coverage** - Are new code paths covered by tests?
-- [ ] **Edge case tests** - Do tests cover boundary conditions and error cases?
-- [ ] **Test isolation** - Are tests independent and not reliant on execution order?
-- [ ] **Mock boundaries** - Are external dependencies mocked at appropriate boundaries?
-- [ ] **Assertion clarity** - Do test assertions clearly indicate what is being verified?
-
-## 8. Observability
+## 7. Observability
 
 - [ ] **Logging** - Are significant operations and errors logged appropriately?
 - [ ] **Log levels** - Are log levels (Debug, Info, Warning, Error) used correctly?
@@ -74,7 +66,7 @@ Use this checklist to systematically evaluate .NET code changes. Items are order
 - [ ] **Metrics** - Are key business and performance metrics captured?
 - [ ] **Tracing** - Is distributed tracing context propagated?
 
-## 9. Documentation and Maintainability
+## 8. Documentation and Maintainability
 
 - [ ] **XML documentation** - Are public APIs documented with XML comments?
 - [ ] **Code comments** - Do comments explain "why", not "what"?
@@ -91,7 +83,7 @@ Use this checklist to systematically evaluate .NET code changes. Items are order
 | P0 | Data loss, security vulnerabilities, crashes | Critical |
 | P1 | Concurrency bugs, resource leaks, broken functionality | High |
 | P2 | Performance regressions, missing error handling | Medium |
-| P3 | API design issues, missing tests | Medium |
+| P3 | API design issues, maintainability concerns | Medium |
 | P4 | Code style, documentation gaps | Low |
 
 Focus review effort on P0-P2 issues before addressing P3-P4 concerns.
