@@ -43,11 +43,13 @@ public static class PlayerTint
 
         var value = tint.Trim();
         if (value.StartsWith('#')) value = value[1..];
-        if (value.Length == 8) value = value[2..]; // drop the alpha component
 
-        if (value.Length != 6 ||
-            !int.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+        // Validate the complete payload (including any alpha digits) before dropping alpha.
+        if (value.Length is not (6 or 8) ||
+            !uint.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _))
             return Default;
+
+        if (value.Length == 8) value = value[2..]; // drop the alpha component
 
         return $"#{value.ToUpperInvariant()}";
     }

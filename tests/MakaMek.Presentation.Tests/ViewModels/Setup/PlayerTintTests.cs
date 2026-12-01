@@ -22,6 +22,8 @@ public class PlayerTintTests
     [InlineData("  ", PlayerTint.Default)]
     [InlineData("#12345", PlayerTint.Default)]
     [InlineData("#GGGGGG", PlayerTint.Default)]
+    [InlineData("#GG123456", PlayerTint.Default)]
+    [InlineData("# 12345", PlayerTint.Default)]
     public void Normalize_ShouldReturnAnOpaqueUppercaseHexColor(string? tint, string expected)
     {
         PlayerTint.Normalize(tint).ShouldBe(expected);
