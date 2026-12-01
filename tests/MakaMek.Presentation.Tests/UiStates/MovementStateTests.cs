@@ -415,6 +415,32 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void Constructor_UsesThePresentedPlayer_WhenTheLiveStepHasMovedOn()
+    {
+        // Arrange - the presentation shows the Movement snapshot, but the live game already moved on
+        // to the next phase and cleared its step before that change is presented.
+        var friendlyPosition = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var enemyPosition = new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom);
+        _unit1.Deploy(friendlyPosition, null);
+        _unit2.Deploy(enemyPosition, null);
+
+        typeof(BattleMapViewModel)
+            .GetField("_presentedPhaseStepState",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(_battleMapViewModel, new PhaseStepState(PhaseNames.Movement, _player, 1));
+
+        _game.TurnPhase.Returns(PhaseNames.WeaponsAttack);
+        _game.PhaseStepState.Returns((PhaseStepState?)null);
+
+        // Act
+        var state = Should.NotThrow(() => new MovementState(_battleMapViewModel));
+
+        // Assert - the state is built for the player the snapshot shows, not for the live step.
+        state._friendlyUnitsCoordinates.ShouldContain(friendlyPosition.Coordinates);
+        state._prohibitedHexes.ShouldContain(enemyPosition.Coordinates);
+    }
+
+    [Fact]
     public void HandleTargetHexSelection_ShowsDirectionSelector_WithPossibleDirections()
     {
         // Arrange

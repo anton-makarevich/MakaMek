@@ -588,7 +588,7 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
-    public void ConfirmWeaponSelections_IsIgnored_WhileThePresentationIsCatchingUp()
+    public void RetainedWeaponActions_AreIgnored_WhileThePresentationIsCatchingUp()
     {
         // Arrange
         _gamePresentation.SetUnitAnimationEnabled(true);
@@ -598,21 +598,29 @@ public class BattleMapViewModelTests
             var player = JoinPlayerWithUnit("Mover", "#FF0000");
             var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
             DeployOnFreshMap(unit);
+            var pilot = Substitute.For<IPilot>();
+            pilot.IsConscious.Returns(true);
+            unit.AssignPilot(pilot);
             SetPhase(PhaseNames.WeaponsAttack);
             SetActivePlayerWithUnits(player.Id, 1);
             var weaponsAttackState = _sut.CurrentState.ShouldBeOfType<WeaponsAttackState>();
             _sut.SelectedUnit = unit;
             weaponsAttackState.Attacker.ShouldBe(unit);
+            weaponsAttackState.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+            var selectTarget = weaponsAttackState.GetAvailableActions()
+                .First(action => action.Label == "Select Target");
 
             _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
             SetActivePlayerWithUnits(player.Id, 1);
             _sut.IsPresentationCatchingUp.ShouldBeTrue();
             _commandPublisher.ClearReceivedCalls();
 
-            // Act - the fixed overlay can keep the skip button it built before the catch-up started.
+            // Act - the fixed overlay can keep the actions it built before the catch-up started.
+            selectTarget.OnExecute();
             weaponsAttackState.ConfirmWeaponSelections();
 
             // Assert
+            weaponsAttackState.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
             _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
             _sut.CurrentState.ShouldBeSameAs(weaponsAttackState);
         }

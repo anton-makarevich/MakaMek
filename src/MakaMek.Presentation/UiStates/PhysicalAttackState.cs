@@ -127,7 +127,7 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
         _viewModel = viewModel;
         _optionBuilder = optionBuilder;
         _targeting = targeting;
-        if (Game.PhaseStepState?.ActivePlayer == null)
+        if (viewModel.TransitionPhaseStepState?.ActivePlayer == null)
         {
             throw new InvalidOperationException("Active player is null");
         }
