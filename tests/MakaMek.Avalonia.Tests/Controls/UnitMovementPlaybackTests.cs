@@ -60,18 +60,15 @@ public class UnitMovementPlaybackTests
     });
 
     [Fact]
-    public Task Control_ReportsPlaybackStartAndCompletionToTheViewModel() => Dispatch(() =>
+    public Task Control_ArmsThePhaseAnimationDeadlineForPlayback() => Dispatch(() =>
     {
         using var engine = StartEngine();
         using var harness = new Harness();
 
-        harness.ViewModel.IsPhaseBlockingAnimationRunning.ShouldBeFalse();
+        harness.ViewModel.IsPhaseAnimationActive.ShouldBeFalse();
 
         harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
-        harness.ViewModel.IsPhaseBlockingAnimationRunning.ShouldBeTrue();
-
-        engine.Advance(5000);
-        harness.ViewModel.IsPhaseBlockingAnimationRunning.ShouldBeFalse();
+        harness.ViewModel.IsPhaseAnimationActive.ShouldBeTrue();
     });
 
     [Fact]
@@ -128,6 +125,7 @@ public class UnitMovementPlaybackTests
         {
             harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
 
+            harness.ViewModel.IsPhaseAnimationActive.ShouldBeFalse("reduced motion is not waited for");
             Canvas.GetLeft(harness.Control).ShouldBe(harness.AuthoritativePosition.Coordinates.H, 0.001);
             ImageSourceOf(harness).ShouldBeSameAs(harness.StaticImage);
 
@@ -149,11 +147,9 @@ public class UnitMovementPlaybackTests
         harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
         engine.Advance(1000);
         Canvas.GetLeft(harness.Control).ShouldBeLessThan(150);
-        harness.ViewModel.IsPhaseBlockingAnimationRunning.ShouldBeTrue();
 
         harness.Control.Dispose();
 
-        harness.ViewModel.IsPhaseBlockingAnimationRunning.ShouldBeFalse("disposal must release the phase gate");
         Canvas.GetLeft(harness.Control).ShouldBe(harness.AuthoritativePosition.Coordinates.H, 0.001);
         ImageSourceOf(harness).ShouldBeSameAs(harness.StaticImage);
     });

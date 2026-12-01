@@ -56,13 +56,18 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly Subject<UnitPlaybackInterruption> _playbackInterruptions = new();
     private bool _playbackStreamsDisposed;
     /// <summary>
-    /// Coordinates every presentation animation (movement today, attack animations later) with the
-    /// command stream. Commands that would advance the phase wait until the animations finish.
+    /// Coordinates phase animations with the command stream. A single deadline replaces per-animation
+    /// bookkeeping: commands that would advance the phase wait until the configured animation time
+    /// has elapsed, so a broken animation can never block the game forever.
     /// </summary>
-    private readonly PresentationAnimationGate _presentationGate = new();
+    private readonly PhaseAnimationGate _phaseGate = new();
+    private IDisposable? _phaseReleaseSchedule;
     private (int Turn, PhaseNames Phase, PhaseStepState? State)? _deferredGameState;
     private bool _isProcessingCommand;
     private bool _isResettingPresentation;
+
+    /// <summary>Monotonic clock, so system time changes cannot stretch or skip the wait.</summary>
+    private static long NowMilliseconds => Environment.TickCount64;
     /// <summary>
     /// The turn/phase/active player the presentation has actually applied. While an animation runs,
     /// the game may already be in the next phase; the status bar reads this snapshot so it keeps
@@ -396,17 +401,17 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     public IReadOnlyCollection<string> CommandLog => _commandLog;
 
     /// <summary>
-    /// True while at least one blocking presentation animation is replaying. Phase changes wait
-    /// until no blocking animation runs; ambient animation does not delay anything.
+    /// True while the phase animation deadline is still in the future. Ambient animation does not
+    /// arm the deadline and therefore never makes this true.
     /// </summary>
-    public bool IsPhaseBlockingAnimationRunning => _presentationGate.HasBlockingAnimations;
+    public bool IsPhaseAnimationActive => _phaseGate.IsActive(NowMilliseconds);
 
     /// <summary>
-    /// True while the presentation is holding back at least one command or a game-state change so
-    /// the board can finish its animations. Input is refused in this window because the game has
-    /// already moved on to a phase the player cannot see yet.
+    /// True while the presentation is holding back at least one command so the board can finish its
+    /// phase animation. Input is refused in this window because the game has already moved on to a
+    /// phase the player cannot see yet.
     /// </summary>
-    public bool IsPresentationCatchingUp => _presentationGate.IsCatchingUp;
+    public bool IsPresentationCatchingUp => _phaseGate.IsCatchingUp;
 
     /// <summary>
     /// Movement commands, already delivered on the UI dispatcher, for unit controls to animate along
@@ -547,7 +552,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             .ObserveOn(_dispatcherService.Scheduler)
             .Subscribe(state =>
             {
-                if (_presentationGate.ShouldHoldGameState)
+                if (_phaseGate.ShouldHoldGameState(NowMilliseconds))
                 {
                     _deferredGameState = state;
                     return;
@@ -598,9 +603,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         if (Game == null) return;
 
-        if (_presentationGate.ShouldDefer(command))
+        ReleasePhaseAnimationIfDue();
+
+        if (_phaseGate.ShouldDefer(command, NowMilliseconds))
         {
-            _presentationGate.Enqueue(command);
+            _phaseGate.Enqueue(command);
+            SchedulePhaseAnimationRelease();
             return;
         }
 
@@ -706,23 +714,15 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     }
 
     /// <summary>
-    /// A state-advancing command waits for every running animation. Effect commands (movement,
-    /// damage, attack resolutions) are processed immediately: they are what the next animation is
-    /// made of. Once a command is held, everything after it is held too, preserving phase order.
-    /// </summary>
-    private bool ShouldDeferForPresentation(IGameCommand command) =>
-        _presentationGate.ShouldDefer(command);
-
-    /// <summary>
-    /// Replays the commands that arrived while the board was animating, then applies the newest game
-    /// state they led to. Stops again when a replayed command starts another animation.
+    /// Replays the commands that arrived while the phase animation was playing, then applies the
+    /// newest game state they led to. Stops again if a replayed animation command arms a new deadline.
     /// </summary>
     private void ReleaseDeferredPresentation()
     {
-        if (_isProcessingCommand || _isResettingPresentation || _presentationGate.HasBlockingAnimations)
+        if (_isProcessingCommand || _isResettingPresentation || _phaseGate.IsActive(NowMilliseconds))
             return;
 
-        while (_presentationGate.TryDequeue(out var command) && command is not null)
+        while (_phaseGate.TryDequeue(out var command) && command is not null)
         {
             _isProcessingCommand = true;
             try
@@ -734,11 +734,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
                 _isProcessingCommand = false;
             }
 
-            if (_presentationGate.HasBlockingAnimations)
+            if (_phaseGate.IsActive(NowMilliseconds))
+            {
+                SchedulePhaseAnimationRelease();
                 return;
+            }
         }
 
-        _presentationGate.FinishCatchUp();
+        _phaseGate.FinishCatchUp();
 
         if (_deferredGameState is { } gameState)
         {
@@ -770,25 +773,72 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     }
 
     /// <summary>
-    /// Called by any presentation animation source when it starts. Blocking animations (movement,
-    /// weapon fire) hold turn/phase/game-result changes until they finish; ambient animations
-    /// (damage smoke and similar) are tracked but never delay the game.
+    /// Called by a phase animation source when its playback actually starts: movement today, weapon
+    /// fire later. Ambient animation (damage smoke and similar) must not call this. The configured
+    /// duration is the only input and there is no completion report, so a broken animation can only
+    /// delay the presentation by this bounded amount.
     /// </summary>
-    public void NotifyPresentationAnimationStarted(
-        Guid animationId,
-        PresentationAnimationKind kind)
+    public void NotifyPhaseAnimationStarted(TimeSpan duration)
     {
         if (_isResettingPresentation) return;
-        _presentationGate.Start(animationId, kind);
+        _phaseGate.Arm(NowMilliseconds, duration);
+
+        // A phase command may already be waiting. Extend its timer to the new deadline; otherwise
+        // the next command that waits will start the timer when it is queued.
+        if (_phaseGate.IsCatchingUp)
+            SchedulePhaseAnimationRelease();
     }
 
     /// <summary>
-    /// Called by any presentation animation source when it completes or is cancelled.
+    /// Releases queued commands once the deadline has passed. Safe to call more than once: a newer
+    /// animation may have moved the deadline forward, in which case this does nothing.
     /// </summary>
-    public void NotifyPresentationAnimationCompleted(Guid animationId)
+    private void ReleasePhaseAnimationIfDue()
     {
-        if (_isResettingPresentation) return;
-        if (!_presentationGate.Complete(animationId)) return;
+        if (!_phaseGate.IsDue(NowMilliseconds))
+        {
+            // A timer may fire a little early on a coarse clock; keep the queued commands waiting.
+            if (!_isResettingPresentation && _phaseGate.IsCatchingUp)
+                SchedulePhaseAnimationRelease();
+            return;
+        }
+
+        _phaseReleaseSchedule?.Dispose();
+        _phaseReleaseSchedule = null;
+        _phaseGate.ClearDeadline();
+        ReleaseDeferredPresentation();
+    }
+
+    /// <summary>
+    /// Schedules one release at the current deadline. Overlapping animations extend the deadline
+    /// and the previous schedule is replaced, so there is never more than one timer.
+    /// </summary>
+    private void SchedulePhaseAnimationRelease()
+    {
+        _phaseReleaseSchedule?.Dispose();
+        _phaseReleaseSchedule = null;
+
+        if (_phaseGate.Remaining(NowMilliseconds) is not { } remaining) return;
+
+        if (remaining <= TimeSpan.Zero)
+        {
+            ReleasePhaseAnimationIfDue();
+            return;
+        }
+
+        // The release is a clock timer, not UI work. Run it on the default scheduler so a blocking
+        // test/UI scheduler cannot stretch it, then marshal the actual release back to the UI thread.
+        _phaseReleaseSchedule = System.Reactive.Concurrency.Scheduler.Default.Schedule(
+            remaining,
+            () => _dispatcherService.RunOnUIThread(ReleasePhaseAnimationIfDue));
+    }
+
+    /// <summary>Test seam: pretends the configured animation time has elapsed.</summary>
+    internal void ExpirePhaseAnimationDeadline()
+    {
+        _phaseReleaseSchedule?.Dispose();
+        _phaseReleaseSchedule = null;
+        _phaseGate.ClearDeadline();
         ReleaseDeferredPresentation();
     }
 
@@ -833,7 +883,9 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     private void ResetPresentation()
     {
-        _presentationGate.Reset();
+        _phaseReleaseSchedule?.Dispose();
+        _phaseReleaseSchedule = null;
+        _phaseGate.Reset();
         _deferredGameState = null;
 
         if (_playbackStreamsDisposed) return;
@@ -846,8 +898,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         finally
         {
             _isResettingPresentation = false;
-            // Controls that were already gone cannot report their completion.
-            _presentationGate.Reset();
+            // Controls may report a start while they cancel; the reset above is authoritative.
+            _phaseGate.Reset();
         }
     }
 

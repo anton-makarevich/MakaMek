@@ -27,7 +27,6 @@ using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.Models.Movement;
-using Sanet.MakaMek.Presentation.Models.Presentation;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -58,7 +57,6 @@ namespace Sanet.MakaMek.Avalonia.Controls
         private PlaybackPoint? _displayPosition;
         private double? _displayFacingDegrees;
         private bool _isPlaying;
-        private bool _playbackReported;
         private bool _disposed;
         private readonly Border _tintBorder;
         private readonly StackPanel _actionButtons;
@@ -754,13 +752,6 @@ namespace Sanet.MakaMek.Avalonia.Controls
         {
             _activeTimeline = timeline;
             _isPlaying = true;
-            if (!_playbackReported)
-            {
-                _playbackReported = true;
-                _viewModel.NotifyPresentationAnimationStarted(
-                    _unit.Id,
-                    PresentationAnimationKind.Blocking);
-            }
 
             // The model has already arrived; the presentation starts at the path start and follows the
             // same fixed-duration clock for position, facing and sprite frames.
@@ -772,6 +763,11 @@ namespace Sanet.MakaMek.Avalonia.Controls
                 CompletePlayback();
                 return;
             }
+
+            // The configured playback length is the only phase-animation input; the game waits this
+            // long at most, so a broken or cancelled animation can never block the next phase.
+            _viewModel.NotifyPhaseAnimationStarted(
+                TimeSpan.FromMilliseconds(timeline.DurationMilliseconds));
 
             _playbackTimer = _playbackScope.Execute(_ => Presto.CreateTimer(new TimerParams
             {
@@ -843,9 +839,6 @@ namespace Sanet.MakaMek.Avalonia.Controls
             {
                 StartNextPlayback();
             }
-
-            if (!_isPlaying)
-                ReportPlaybackCompleted();
         }
 
         /// <summary>
@@ -863,19 +856,6 @@ namespace Sanet.MakaMek.Avalonia.Controls
             _activeTimeline = null;
             _isPlaying = false;
             RestoreAuthoritativeVisuals();
-
-            ReportPlaybackCompleted();
-        }
-
-        /// <summary>
-        /// Tells the view model that this control is no longer delaying the presentation. Idempotent,
-        /// so a completion that follows a cancellation cannot release the phase twice.
-        /// </summary>
-        private void ReportPlaybackCompleted()
-        {
-            if (!_playbackReported) return;
-            _playbackReported = false;
-            _viewModel.NotifyPresentationAnimationCompleted(_unit.Id);
         }
 
         /// <summary>

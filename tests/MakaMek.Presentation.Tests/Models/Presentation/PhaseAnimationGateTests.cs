@@ -1,0 +1,140 @@
+using Sanet.MakaMek.Core.Data.Game.Commands.Client;
+using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Models.Game.Phases;
+using Sanet.MakaMek.Map.Data;
+using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation.Models.Presentation;
+using Shouldly;
+
+namespace Sanet.MakaMek.Presentation.Tests.Models.Presentation;
+
+public class PhaseAnimationGateTests
+{
+    private const long Now = 10_000;
+    private readonly PhaseAnimationGate _sut = new();
+
+    [Fact]
+    public void StateAdvancingCommand_IsDeferredWhileDeadlineIsActive()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.ShouldDefer(PhaseChange(PhaseNames.Movement), Now + 1000).ShouldBeTrue();
+
+        _sut.IsCatchingUp.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void StateAdvancingCommand_IsNotDeferredWithoutADeadline()
+    {
+        _sut.ShouldDefer(PhaseChange(PhaseNames.Movement), Now).ShouldBeFalse();
+
+        _sut.IsCatchingUp.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void EffectCommand_IsNotDeferredWhileDeadlineIsActive()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.ShouldDefer(Move(), Now + 1000).ShouldBeFalse();
+
+        _sut.IsCatchingUp.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AfterAStateAdvancingCommandIsDeferred_EveryOtherCommandWaits()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.ShouldDefer(ActivePlayerChange(), Now + 1000).ShouldBeTrue();
+        _sut.ShouldDefer(BridgeCollapse(), Now + 1000).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AnimationCommands_AreNeverDeferredEvenAfterAStateCommandWasHeld()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+        _sut.ShouldDefer(PhaseChange(PhaseNames.Movement), Now + 1000).ShouldBeTrue();
+
+        _sut.ShouldDefer(Move(), Now + 1000).ShouldBeFalse();
+        _sut.ShouldDefer(Fall(), Now + 1000).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Arm_ExtendsButNeverShortensTheDeadline()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+        _sut.Arm(Now + 1000, TimeSpan.FromSeconds(2));
+
+        _sut.Remaining(Now + 1000).ShouldBe(TimeSpan.FromSeconds(4));
+    }
+
+    [Fact]
+    public void Arm_WithNoDurationDoesNotStartAWait()
+    {
+        _sut.Arm(Now, TimeSpan.Zero);
+
+        _sut.IsActive(Now).ShouldBeFalse();
+        _sut.Remaining(Now).ShouldBeNull();
+    }
+
+    [Fact]
+    public void IsDue_BecomesTrueAtTheDeadline()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.IsDue(Now + 4999).ShouldBeFalse();
+        _sut.IsActive(Now + 4999).ShouldBeTrue();
+        _sut.IsDue(Now + 5000).ShouldBeTrue();
+        _sut.IsActive(Now + 5000).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Reset_DropsDeadlineAndQueuedCommands()
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+        _sut.ShouldDefer(PhaseChange(PhaseNames.Movement), Now + 1000).ShouldBeTrue();
+        _sut.Enqueue(PhaseChange(PhaseNames.Movement));
+
+        _sut.Reset();
+
+        _sut.IsActive(Now + 1000).ShouldBeFalse();
+        _sut.IsCatchingUp.ShouldBeFalse();
+        _sut.DeferredCommandCount.ShouldBe(0);
+    }
+
+    private static ChangePhaseCommand PhaseChange(PhaseNames phase) => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        Phase = phase
+    };
+
+    private static ChangeActivePlayerCommand ActivePlayerChange() => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        PlayerId = Guid.NewGuid(),
+        UnitsToPlay = 0
+    };
+
+    private static MoveUnitCommand Move() => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        UnitId = Guid.NewGuid(),
+        MovementType = MovementType.Walk,
+        MovementPath = []
+    };
+
+    private static MechFallCommand Fall() => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        UnitId = Guid.NewGuid(),
+        DamageData = null
+    };
+
+    private static BridgeCollapsedCommand BridgeCollapse() => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        Coordinates = new HexCoordinateData(0, 0),
+        TriggeringUnitId = Guid.NewGuid()
+    };
+}
