@@ -414,6 +414,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     public bool IsPresentationCatchingUp => _phaseGate.IsCatchingUp;
 
     /// <summary>
+    /// The phase-step state a UI state must be built for: the presented snapshot, because that is
+    /// the phase the player sees, falling back to the live state before the first snapshot was
+    /// captured. A queued change can have advanced the live game past the snapshot, so the two must
+    /// not be mixed when a state captures its active player.
+    /// </summary>
+    internal PhaseStepState? TransitionPhaseStepState => _presentedPhaseStepState ?? Game?.PhaseStepState;
+
+    /// <summary>
     /// Movement commands, already delivered on the UI dispatcher, for unit controls to animate along
     /// their path. Only published while the user has unit animations enabled, because playback needs
     /// MMUX v2 sprite packages. Subscribers must not treat this as state: the unit model already holds
