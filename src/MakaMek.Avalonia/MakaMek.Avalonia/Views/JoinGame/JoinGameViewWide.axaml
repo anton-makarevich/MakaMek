@@ -35,11 +35,19 @@
                         <Setter Property="Grid.Column" Value="0"/>
                         <Setter Property="Margin" Value="0,10,0,0"/>
                     </Style>
+                    <!-- Cap the preview in the narrow layout so its Auto row cannot
+                         consume all height and leave the content pane with none. -->
+                    <Style Selector="Image#JoinGamePreviewImage">
+                        <Setter Property="MaxHeight" Value="200"/>
+                    </Style>
                     <ContainerQuery Name="joinGameContent" Query="min-width:800">
                         <Style Selector="Border#JoinGameMapPreview">
                             <Setter Property="Grid.Row" Value="0"/>
                             <Setter Property="Grid.Column" Value="1"/>
                             <Setter Property="Margin" Value="10,0,0,0"/>
+                        </Style>
+                        <Style Selector="Image#JoinGamePreviewImage">
+                            <Setter Property="MaxHeight" Value="400"/>
                         </Style>
                     </ContainerQuery>
                 </Grid.Styles>
@@ -60,7 +68,8 @@
                         VerticalAlignment="Top">
                     <StackPanel Classes="formGroup">
                         <TextBlock Text="{extensions:Localize 'Join_LobbyMapPreview'}" Classes="label"/>
-                        <Image Source="{Binding PreviewImage}" MaxWidth="400" MaxHeight="400"
+                        <Image x:Name="JoinGamePreviewImage"
+                               Source="{Binding PreviewImage}" MaxWidth="400"
                                Stretch="Uniform" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
