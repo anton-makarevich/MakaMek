@@ -146,6 +146,54 @@ public class ContainerQueryLayoutTests
     }
 
     [Fact]
+    public async Task JoinGameViewWide_KeepsContentUsable_When_Narrow_WithTallMapPreview()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(ContainerQueryLayoutTests).Assembly);
+
+        await session.Dispatch(() =>
+        {
+            var view = new JoinGameViewWide();
+            var window = new Window
+            {
+                Width = 500,
+                Height = 600,
+                Content = view
+            };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var layout = view.FindControl<Grid>("JoinGameLayout");
+            var content = view.FindControl<Grid>("JoinGameContentPane");
+            var mapPreview = view.FindControl<Border>("JoinGameMapPreview");
+            var previewImage = view.FindControl<Image>("JoinGamePreviewImage");
+            layout.ShouldNotBeNull();
+            content.ShouldNotBeNull();
+            mapPreview.ShouldNotBeNull();
+            previewImage.ShouldNotBeNull();
+
+            // Simulate a square preview that would otherwise want the full 400px.
+            previewImage.Width = 400;
+            previewImage.Height = 400;
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+
+            Grid.GetRow(mapPreview).ShouldBe(1);
+            previewImage.MaxHeight.ShouldBe(200);
+            previewImage.Bounds.Height.ShouldBeLessThanOrEqualTo(200);
+            content.Bounds.Height.ShouldBeGreaterThan(layout.Bounds.Height * 0.35);
+
+            window.Width = 1200;
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+
+            Grid.GetRow(mapPreview).ShouldBe(0);
+            previewImage.MaxHeight.ShouldBe(400);
+        }, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task StartNewGameViewWide_ShowsTwoColumns_When_Container_Is_Wide()
     {
         var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(ContainerQueryLayoutTests).Assembly);
