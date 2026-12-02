@@ -211,50 +211,19 @@ public sealed class GameSetupSession
         PilotData? pilotData,
         bool canEdit) =>
         _dialogs.ShowUnitInfoAsync(navigationService, unitData, pilotData, canEdit);
-}
 
-/// <summary>
-/// Generates the vibrant random tint used for a fresh player.
-/// </summary>
-public static class PlayerTint
-{
-    public static string Generate()
+    /// <summary>
+    /// Shows the tint picker and applies the chosen color to the player and their units.
+    /// </summary>
+    public async Task ShowColorPickerAsync(INavigationService navigationService, PlayerViewModel playerVm)
     {
-        // Use HSV color space to ensure vibrant, colorful colors
-        // Hue: 0-360 (full range for variety)
-        // Saturation: 0.6-1.0 (avoid grayish colors)
-        // Value/Brightness: 0.4-1.0 (avoid very dark colors but allow some darker ones for variety)
-        var random = Random.Shared;
+        var tint = await _dialogs.ShowColorPickerAsync(
+            navigationService,
+            playerVm.Tint,
+            playerVm.CanEditTint);
+        if (tint == null || !playerVm.CanEditTint) return;
 
-        var hue = random.NextDouble() * 360.0;
-        var saturation = 0.6 + (random.NextDouble() * 0.4); // 0.6-1.0
-        var value = 0.4 + (random.NextDouble() * 0.6); // 0.4-1.0
-
-        var rgb = HsvToRgb(hue, saturation, value);
-        return $"#{rgb.Red:X2}{rgb.Green:X2}{rgb.Blue:X2}";
-    }
-
-    private static (int Red, int Green, int Blue) HsvToRgb(double hue, double saturation, double value)
-    {
-        var c = value * saturation;
-        var x = c * (1 - Math.Abs((hue / 60) % 2 - 1));
-        var m = value - c;
-
-        var rgbValues = hue switch
-        {
-            >= 0 and < 60 => (c, x, 0.0),
-            >= 60 and < 120 => (x, c, 0.0),
-            >= 120 and < 180 => (0.0, c, x),
-            >= 180 and < 240 => (0.0, x, c),
-            >= 240 and < 300 => (x, 0.0, c),
-            _ => (c, 0.0, x)
-        };
-
-        return (
-            (int)Math.Round((rgbValues.Item1 + m) * 255),
-            (int)Math.Round((rgbValues.Item2 + m) * 255),
-            (int)Math.Round((rgbValues.Item3 + m) * 255)
-        );
+        playerVm.UpdateTint(tint);
     }
 }
 

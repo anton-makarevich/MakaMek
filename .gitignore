@@ -297,3 +297,6 @@ skills-lock.json
 
 # Local drafts
 .scratch
+
+# PR review workflow scratch space (diff, context, head worktree, result)
+.pr-review/
