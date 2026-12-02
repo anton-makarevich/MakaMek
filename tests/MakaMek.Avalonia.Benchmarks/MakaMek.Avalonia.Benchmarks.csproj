@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <Optimize>true</Optimize>
+    <!-- BenchmarkDotNet rewrites these for the generated benchmark host. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MakaMek.Avalonia\MakaMek.Avalonia.Controls\MakaMek.Avalonia.Controls.csproj" />
+    <!-- The real desktop head, so the UI benchmarks boot the same application and service graph as AppTests. -->
+    <ProjectReference Include="..\..\src\MakaMek.Avalonia\MakaMek.Avalonia.Desktop\MakaMek.Avalonia.Desktop.csproj" />
+  </ItemGroup>
+
+</Project>

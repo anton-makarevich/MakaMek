@@ -20,6 +20,7 @@ public class AssetLoadingViewModelTests
     private readonly ILogger<AssetLoadingViewModel> _logger = Substitute.For<ILogger<AssetLoadingViewModel>>();
     private readonly IAssetProviderConfigurationProvider _configProvider = Substitute.For<IAssetProviderConfigurationProvider>();
     private readonly IResourceStreamProviderFactory _providerFactory = Substitute.For<IResourceStreamProviderFactory>();
+    private readonly IUnitSpriteService _unitSpriteService = Substitute.For<IUnitSpriteService>();
 
     public AssetLoadingViewModelTests()
     {
@@ -46,7 +47,7 @@ public class AssetLoadingViewModelTests
 
     private AssetLoadingViewModel CreateViewModel() =>
         new(_unitCachingService, _terrainAssetService, _localizationService, _dispatcherService, _logger,
-            _configProvider, _providerFactory);
+            _configProvider, _providerFactory, _unitSpriteService);
 
     [Fact]
     public void InitializeAsync_SetsIsLoadingTrue()
@@ -210,6 +211,7 @@ public class AssetLoadingViewModelTests
         // Assert
         await _unitCachingService.Received(1).ClearCache();
         await _terrainAssetService.Received(1).ClearCache();
+        _unitSpriteService.Received(1).ClearCache();
         await _unitCachingService.Received(1).SetProviders(Arg.Any<IReadOnlyList<IResourceStreamProvider>>());
         await _terrainAssetService.Received(1).SetProviders(Arg.Any<IReadOnlyList<IResourceStreamProvider>>());
         _sut.IsLoading.ShouldBeFalse();

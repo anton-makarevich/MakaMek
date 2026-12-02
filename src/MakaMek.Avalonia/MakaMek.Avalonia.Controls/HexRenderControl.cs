@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Reactive.Concurrency;
-using System.Reactive.Disposables;
-using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -23,20 +21,19 @@ public class HexRenderControl : Control
 {
     private readonly ILocalizationService? _localizationService;
     private readonly DecodedBitmapCache _bitmapCache;
-    private readonly IScheduler _scheduler;
-    private readonly Dictionary<HexCoordinates, HexRenderData> _hexData = new();
+    private readonly HexTerrainScene _scene;
     private HexRenderConfiguration _configuration = HexRenderConfiguration.Default;
     private IReadOnlyDictionary<HexCoordinates, HighlightBoundaryOutline> _boundaryOutlines =
         new Dictionary<HexCoordinates, HighlightBoundaryOutline>();
 
     private bool _invalidateQueued;
     private readonly Lock _syncLock = new();
-    private readonly Dictionary<HexCoordinates, IDisposable> _subscriptions = [];
-    private List<HexCoordinates> _sortedCoords = [];
+    private readonly Dictionary<HexCoordinates, HashSet<string>> _edgeBitmapKeys = new();
     private readonly Dictionary<HexCoordinates, FormattedText> _coordLabelCache = new();
     private readonly Dictionary<HexCoordinates, FormattedText?> _terrainLabelCache = new();
     private readonly Dictionary<HexCoordinates, List<IHexHighlightType>> _sortedHighlightsCache = new();
     private readonly Dictionary<(Type HighlightType, double Thickness), Pen> _boundaryPenCache = new();
+    private Task? _prefetchTask;
 
     private readonly Pen _whiteOutlinePen;
     private readonly Pen _whiteHighlightPen;
@@ -52,11 +49,18 @@ public class HexRenderControl : Control
     public HexRenderControl(ITerrainAssetService terrainAssetService,
         ILocalizationService? localizationService,
         IScheduler? scheduler,
-        IAvaloniaResourcesLocator? resourcesLocator)
+        IAvaloniaResourcesLocator? resourcesLocator,
+        DecodedBitmapCache? bitmapCache = null)
     {
         _localizationService = localizationService;
-        _scheduler = scheduler ?? new SynchronizationContextScheduler(SynchronizationContext.Current!);
-        _bitmapCache = new DecodedBitmapCache(terrainAssetService, QueueInvalidate);
+        var scheduler1 = scheduler ?? new SynchronizationContextScheduler(SynchronizationContext.Current!);
+        // The host owns the decoded-bitmap cache, so detaching or replacing this renderer does
+        // not throw away textures the next board refresh can reuse.
+        _bitmapCache = bitmapCache ?? new DecodedBitmapCache(terrainAssetService, QueueInvalidate);
+        _scene = new HexTerrainScene(scheduler1, QueueInvalidate);
+        _scene.HexUpdated += OnHexUpdated;
+        _scene.HexRemoved += OnHexRemoved;
+        _scene.HighlightsChanged += OnHexHighlightsChanged;
 
         _whiteOutlinePen = new Pen(FindBrush(resourcesLocator, "WhiteHighlightBrush", Brushes.White));
         _whiteHighlightPen = new Pen(FindBrush(resourcesLocator, "WhiteHighlightBrush", Brushes.White));
@@ -88,74 +92,41 @@ public class HexRenderControl : Control
         _hexPolygon = sg;
     }
 
-    public void SetHexData(IEnumerable<HexRenderData> data, HexRenderConfiguration configuration)
+    /// <summary>
+    /// Sets the render data and configuration. Entries whose hex is unchanged are reused,
+    /// so a refresh does not rebuild subscriptions or reload their textures.
+    /// </summary>
+    /// <param name="data">The complete render data for the board.</param>
+    /// <param name="configuration">Render configuration.</param>
+    /// <param name="recreate">
+    /// Rebuilds one entry from the live map, so terrain changes can refresh a hex and its
+    /// neighbours. Optional; without it a terrain change only redraws the existing data.
+    /// </param>
+    public void SetHexData(IEnumerable<HexRenderData> data, HexRenderConfiguration configuration,
+        Func<HexCoordinates, HexRenderData?>? recreate = null)
     {
-        foreach (var sub in _subscriptions.Values)
-            sub.Dispose();
-        _subscriptions.Clear();
-        _hexData.Clear();
-
         _configuration = configuration;
-
-        foreach (var item in data)
-        {
-            _hexData[item.Hex.Coordinates] = item;
-            _subscriptions[item.Hex.Coordinates] = SubscribeToHex(item.Hex);
-        }
-
-        _sortedCoords = _hexData.Keys
-            .OrderBy(c => c.V)
-            .ThenBy(c => c.H)
-            .ToList();
-
-        _coordLabelCache.Clear();
-        foreach (var (coords, _) in _hexData)
-        {
-            _coordLabelCache[coords] = CreateCoordLabel(coords);
-        }
-
-        _terrainLabelCache.Clear();
-        _sortedHighlightsCache.Clear();
-
+        _scene.SetHexData(data, recreate);
         InvalidateVisual();
     }
 
     /// <summary>
     /// Replaces or inserts individual hex entries without rebuilding the whole renderer.
-    /// Existing subscriptions for updated coordinates are disposed and recreated.
-    /// New coordinates are inserted into <c>_sortedCoords</c> in (V, H) order via binary search.
-    /// Caches for the affected coordinates are invalidated, and a redraw is queued.
+    /// Only the affected coordinates and their cached labels are touched.
     /// </summary>
     public void UpdateHexEntries(IEnumerable<HexRenderData> data)
     {
-        foreach (var item in data)
-        {
-            var coord = item.Hex.Coordinates;
-            var isNew = !_hexData.ContainsKey(coord);
-
-            // Dispose the old subscription if this coordinate already exists
-            if (_subscriptions.TryGetValue(coord, out var oldSub))
-                oldSub.Dispose();
-
-            _hexData[coord] = item;
-            _subscriptions[coord] = SubscribeToHex(item.Hex);
-
-            // Invalidate caches for this coordinate
-            _coordLabelCache[coord] = CreateCoordLabel(coord);
-            _terrainLabelCache.Remove(coord);
-            _sortedHighlightsCache.Remove(coord);
-
-            if (isNew)
-            {
-                // Binary-search insert to maintain (V, H) order
-                var insertIndex = _sortedCoords.BinarySearch(coord, HexRenderOrderComparer.Instance);
-                if (insertIndex < 0) insertIndex = ~insertIndex;
-                _sortedCoords.Insert(insertIndex, coord);
-            }
-        }
-
-        QueueInvalidate();
+        _scene.UpdateHexEntries(data);
     }
+
+    /// <summary>Removes hex entries that are no longer on the board.</summary>
+    public void RemoveHexEntries(IEnumerable<HexCoordinates> coordinates)
+    {
+        _scene.RemoveHexEntries(coordinates);
+    }
+
+    /// <summary>Queues a redraw of the current scene.</summary>
+    public void Invalidate() => QueueInvalidate();
 
     public void SetBoundaryOutlines(IReadOnlyDictionary<HexCoordinates, HighlightBoundaryOutline>? outlines)
     {
@@ -186,11 +157,38 @@ public class HexRenderControl : Control
         InvalidateVisual();
     }
 
-    public async Task PrefetchAllBitmapsAsync(ITerrainAssetService assetService)
+    /// <summary>
+    /// Decodes every bitmap the current scene needs before the first render, instead of relying
+    /// on <see cref="DecodedBitmapCache.GetOrSchedule"/> misses during a render pass.
+    /// </summary>
+    public Task PrefetchAllBitmapsAsync()
+    {
+        if (_prefetchTask is { IsCompleted: false }) return _prefetchTask;
+        _prefetchTask = PrefetchCoreAsync();
+        return _prefetchTask;
+    }
+
+    private async Task PrefetchCoreAsync()
+    {
+        try
+        {
+            await PrefetchAllBitmapsCoreAsync(_bitmapCache.AssetService);
+        }
+        catch
+        {
+            // A prefetch failure is not fatal: the render path still schedules per-key loads.
+        }
+        finally
+        {
+            _prefetchTask = null;
+        }
+    }
+
+    private async Task PrefetchAllBitmapsCoreAsync(ITerrainAssetService assetService)
     {
         var enqueuedKeys = new HashSet<string>();
         var tasks = new List<Task>();
-        foreach (var (_, (hex, readOnlyList, canonicalBitmaskResult, roadBitmask)) in _hexData)
+        foreach (var (_, (hex, readOnlyList, canonicalBitmaskResult, roadBitmask)) in _scene.HexData)
         {
             var biome = hex.Biome;
 
@@ -299,25 +297,61 @@ public class HexRenderControl : Control
         }
     }
 
-    private IDisposable SubscribeToHex(Hex hex)
+    private void OnHexUpdated(HexCoordinates coordinates)
     {
-        var sub1 = hex.HighlightsChanged
-            .ObserveOn(_scheduler)
-            .Subscribe(_ =>
-            {
-                _sortedHighlightsCache.Remove(hex.Coordinates);
-                QueueInvalidate();
-            });
+        _terrainLabelCache.Remove(coordinates);
+        _sortedHighlightsCache.Remove(coordinates);
 
-        var sub2 = hex.TerrainsChanged
-            .ObserveOn(_scheduler)
-            .Subscribe(_ =>
-            {
-                _terrainLabelCache.Remove(hex.Coordinates);
-                QueueInvalidate();
-            });
+        if (!_scene.HexData.TryGetValue(coordinates, out var item)) return;
+        var updatedKeys = CreateEdgeBitmapKeys(item);
+        if (_edgeBitmapKeys.Remove(coordinates, out var previousKeys))
+        {
+            foreach (var key in previousKeys.Except(updatedKeys))
+                _bitmapCache.InvalidateKey(key);
+        }
 
-        return new CompositeDisposable(sub1, sub2);
+        _edgeBitmapKeys[coordinates] = updatedKeys;
+    }
+
+    private void OnHexRemoved(HexCoordinates coordinates)
+    {
+        _coordLabelCache.Remove(coordinates);
+        _terrainLabelCache.Remove(coordinates);
+        _sortedHighlightsCache.Remove(coordinates);
+
+        if (_edgeBitmapKeys.Remove(coordinates, out var keys))
+        {
+            foreach (var key in keys)
+                _bitmapCache.InvalidateKey(key);
+        }
+    }
+
+    private void OnHexHighlightsChanged(HexCoordinates coordinates)
+    {
+        _sortedHighlightsCache.Remove(coordinates);
+    }
+
+    private static HashSet<string> CreateEdgeBitmapKeys(HexRenderData item)
+    {
+        var keys = new HashSet<string>();
+        foreach (var edge in item.Edges)
+        {
+            if (edge.ElevationDifference == 0) continue;
+            var edgeType = edge.ElevationDifference > 0
+                ? TerrainAssetType.EdgeTop
+                : TerrainAssetType.EdgeBottom;
+            keys.Add(DecodedBitmapCache.EdgeKey(item.Hex.Biome, edge.Direction,
+                edgeType.ToString(), item.Hex.Coordinates.Q, item.Hex.Coordinates.R));
+        }
+
+        return keys;
+    }
+
+    private void ClearCaches()
+    {
+        _coordLabelCache.Clear();
+        _terrainLabelCache.Clear();
+        _sortedHighlightsCache.Clear();
     }
 
     private void QueueInvalidate()
@@ -335,14 +369,23 @@ public class HexRenderControl : Control
         }, DispatcherPriority.Render);
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        // A renderer that was suspended on detach gets its subscriptions back. Terrain may have
+        // changed while it was away, so the scene also refreshes its entries.
+        _scene.Resume();
+        ClearCaches();
+        InvalidateVisual();
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         foreach (var tcs in _renderTcs) tcs.TrySetCanceled();
         _renderTcs.Clear();
-        foreach (var sub in _subscriptions.Values)
-            sub.Dispose();
-        _subscriptions.Clear();
-        _bitmapCache.Clear();
+        // The data and the decoded bitmap cache outlive the attachment; only the live hex
+        // subscriptions are dropped, and OnAttachedToVisualTree restores them.
+        _scene.Suspend();
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -354,13 +397,13 @@ public class HexRenderControl : Control
 
         var allDirections = HexDirectionExtensions.AllDirections;
 
-        // Sort hexes top-to-bottom, left-to-right for correct back-to-front overlap
-        var sortedCoords = _sortedCoords;
+        // Sorted top-to-bottom, left-to-right for correct back-to-front overlap
+        var sortedCoords = _scene.SortedCoordinates;
 
         // Pass 1: all hex content layers
         foreach (var coords in sortedCoords)
         {
-            var (hex, edges, water, road) = _hexData[coords];
+            var (hex, edges, water, road) = _scene.HexData[coords];
             var ox = coords.H;
             var oy = coords.V;
 
@@ -612,25 +655,12 @@ public class HexRenderControl : Control
     /// </summary>
     public Size GetMapExtentSize()
     {
-        if (_sortedCoords.Count == 0) return default;
-        var maxH = _sortedCoords.Max(c => c.H);
-        var maxV = _sortedCoords.Max(c => c.V);
+        var coordinates = _scene.SortedCoordinates;
+        if (coordinates.Count == 0) return default;
+        var maxH = coordinates.Max(c => c.H);
+        var maxV = coordinates.Max(c => c.V);
         return new Size(
             maxH + 2 * HexCoordinatesPixelExtensions.HexWidth,
             maxV + 3 * HexCoordinatesPixelExtensions.HexHeight);
-    }
-
-    /// <summary>Compares <see cref="HexCoordinates"/> by (V, H) for sorted-coord binary-search inserts.</summary>
-    private sealed class HexRenderOrderComparer : IComparer<HexCoordinates>
-    {
-        public static readonly HexRenderOrderComparer Instance = new();
-        public int Compare(HexCoordinates? x, HexCoordinates? y)
-        {
-            if (ReferenceEquals(x, y)) return 0;
-            if (x is null) return -1;
-            if (y is null) return 1;
-            var vCmp = x.V.CompareTo(y.V);
-            return vCmp != 0 ? vCmp : x.H.CompareTo(y.H);
-        }
     }
 }
