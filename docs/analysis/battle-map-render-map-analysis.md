@@ -209,3 +209,35 @@ Cons: invalidation and memory complexity (full-board bitmaps per level), text sc
 - **#1873:** the canvas clear is not a blocker for animations and needs no urgent change. Keep the analysis for the cleanup refactor.
 - **#1849 / #1848:** animation work should target the layered `HexMap` host (§5): ambient-below for jump jets and terrain effects, ambient-above for damage smoke and weapon attacks, units and UI layers untouched by board refreshes. Do not build effects on `MapCanvas.Children` or on surviving `RenderMap`.
 - **Follow-ups:** #1875 — cleanup refactor (unit reconciliation, renderer reuse, hex diffing, cache ownership). #1876 — level-based Z-ordering (level → sublayer → painter's order), which supersedes the flat layer stack in §5 once designed; it is the model the bridge, jumping-unit and submerged-unit cases require. §8 contains the renderer decomposition options (scene + passes vs overhead-feature visuals) that #1876 must decide.
+
+---
+
+## 10. Benchmarks for the #1875 cleanup
+
+`tests/MakaMek.Avalonia.Benchmarks` uses BenchmarkDotNet with the real headless Avalonia app
+(real desktop service graph, real terrain pack, headless Skia). `mise run benchmarks` runs the
+real-app board refresh; `mise run benchmarks -- --scene` runs the UI-free `HexTerrainScene`
+benchmarks.
+
+The before/after baseline was produced by running the same legacy-compatible benchmark in a
+detached worktree at `origin/main` (`221d1404`, before #1875):
+
+- Host: AMD Ryzen 7 7800X3D, Windows 11, .NET SDK 11.0.100, .NET 11.0.0.
+- Workload: 24×24 board (576 hexes) with mixed levels, woods, rough, road and water; real
+  bundled terrain package; one `HexMap` refresh + headless render + drained bitmap decodes.
+- BenchmarkDotNet `[InProcess]`, 3 warmups, 10 iterations, `[MemoryDiagnoser]`.
+
+| Path | Mean | Allocated |
+|---|---:|---:|
+| `origin/main` — `Legacy_ClearAndRebuild` (old clear + new renderer + new cache) | 4.87 ms | 3.79 MB |
+| #1875 — `Legacy_ClearAndRebuild` (same source, renderer/cache reused) | 4.76 ms | 3.45 MB |
+| #1875 — `Refresh_Current` (normal refresh, no canvas clear) | 4.26 ms | 2.11 MB |
+
+Interpretation:
+
+- The real-app benchmark includes the full headless render pass, so the time difference is
+  smaller than the data-layer difference; the allocation difference is the clearer signal.
+- These numbers cover the renderer and decoded-bitmap-cache churn. Unit-control reconciliation
+  and the removed sprite-cache clear are covered by the AppTests invariants instead.
+- For the UI-free seam (32×32 in the scene benchmark), a full scene rebuild was ~1.04 ms / 3.5 MB
+  versus ~0.315 ms / 731 KB for a refresh from the live map and ~2.6 KB for one terrain change.
