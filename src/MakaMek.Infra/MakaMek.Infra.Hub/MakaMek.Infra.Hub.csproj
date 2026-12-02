@@ -12,6 +12,12 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <!-- Pulumi 3.121.0 pulls OpenTelemetry 1.9.0 transitively (GHSA-g94r-2vxg-569j,
+             GHSA-4625-4j76-fww9). Keep these direct pins so every Infra project
+             resolves the patched 1.15.3 graph; remove them once Pulumi references
+             a patched version itself. -->
+        <PackageReference Include="OpenTelemetry.Api" Version="1.15.3" />
+        <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.3" />
         <PackageReference Include="Pulumi" Version="3.121.0" />
         <PackageReference Include="Pulumi.Oci" Version="5.9.0" />
     </ItemGroup>
