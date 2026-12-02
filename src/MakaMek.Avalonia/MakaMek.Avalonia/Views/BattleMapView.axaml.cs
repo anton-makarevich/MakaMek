@@ -21,7 +21,7 @@ namespace Sanet.MakaMek.Avalonia.Views;
 
 public partial class BattleMapView : BaseView<BattleMapViewModel>
 {
-    private List<UnitControl>? _unitControls;
+    private readonly Dictionary<Guid, UnitControl> _unitControls = [];
     private readonly List<PathSegmentControl> _movementPathSegments = [];
     private readonly List<WeaponAttackIndicatorControl> _weaponAttackIndicatorControls = [];
     private readonly Dictionary<Guid, PhysicalAttackIndicatorControl> _physicalAttackIndicators = [];
@@ -41,9 +41,18 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         InitializeComponent();
 
         MapCanvas.ContentClicked += OnMapContentClicked;
+
+        // Selectors are XAML children of the canvas, so they stay in place across board refreshes.
+        // Z-order keeps them above units and overlays that are appended later.
+        DirectionSelector.ZIndex = int.MaxValue;
+        SurfaceSelector.ZIndex = int.MaxValue;
     }
 
-    private void RenderMap(IGame game)
+    /// <summary>
+    /// Refreshes the board without clearing the canvas. Hex data is diffed by the renderer,
+    /// unit controls are reconciled by id, and selectors and overlays stay attached.
+    /// </summary>
+    internal void RenderMap(IGame game)
     {
         var terrainAssetService = ViewModel?.TerrainAssetService;
         if (terrainAssetService == null)
@@ -52,31 +61,27 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             return;
         }
 
-        var directionSelector = DirectionSelector;
-        // The badges loop, so they have to die with the canvas they are drawn on.
-        DisposePhysicalAttackIndicators();
-        MapCanvas.Children.Clear();
-        _movementPathSegments.Clear();
-        _weaponAttackIndicatorControls.Clear();
+        if (ViewModel is not { } viewModel) return;
 
         var maxH = 0d;
         var maxV = 0d;
 
-        var hexConfiguration = ViewModel?.HexConfiguration.ToConfiguration();
-        var localizationService = ViewModel?.LocalizationService;
-        var bitmaskService = ViewModel?.TerrainBitmaskService;
+        var hexConfiguration = viewModel.HexConfiguration.ToConfiguration();
+        var localizationService = viewModel.LocalizationService;
+        var bitmaskService = viewModel.TerrainBitmaskService;
+        var battleMap = game.BattleMap;
 
         var hexDataList = new List<HexRenderData>();
-        foreach (var hex in game.BattleMap?.GetHexes() ?? [])
+        foreach (var hex in battleMap?.GetHexes() ?? [])
         {
             HexRenderData hexData;
-            if (bitmaskService != null && game.BattleMap != null)
+            if (bitmaskService != null && battleMap != null)
             {
-                hexData = bitmaskService.CreateHexRenderData(game.BattleMap, hex.Coordinates);
+                hexData = bitmaskService.CreateHexRenderData(battleMap, hex.Coordinates);
             }
             else
             {
-                var edges = game.BattleMap?.GetHexEdges(hex.Coordinates) ?? [];
+                var edges = battleMap?.GetHexEdges(hex.Coordinates) ?? [];
                 hexData = new HexRenderData(hex, edges, null, null);
             }
 
@@ -86,63 +91,76 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             if (hex.Coordinates.V > maxV) maxV = hex.Coordinates.V;
         }
 
+        Func<HexCoordinates, HexRenderData?>? renderDataFactory = null;
+        if (bitmaskService != null && battleMap != null)
+        {
+            renderDataFactory = coordinates => battleMap.GetHex(coordinates) == null
+                ? null
+                : bitmaskService.CreateHexRenderData(battleMap, coordinates);
+        }
+
         MapCanvas.SetHexData(
             hexDataList,
-            hexConfiguration ?? HexRenderConfiguration.Default,
+            hexConfiguration,
             game.Logger,
             terrainAssetService,
             localizationService,
-            ViewModel?.Scheduler ?? System.Reactive.Concurrency.Scheduler.Default);
+            viewModel.Scheduler,
+            renderDataFactory: renderDataFactory);
 
-        // The map is rebuilt from scratch, so the previous unit controls have to go: their animations
-        // and their poll subscription would otherwise outlive the controls they belong to.
-        DisposeUnitControls();
+        ReconcileUnitControls(game, viewModel);
 
-        // The control sizes and masks a unit by the package it resolves, not by the animation flag:
-        // a v2 package keeps its 1:1 static framing even while playback is disabled.
-        var spriteService = ViewModel?.UnitSpriteService as IUnitSpriteService<UnitSpriteSet>;
-        var resourcesLocator = ResourcesLocator;
-        // The map is rebuilt from scratch, so decoded atlases are re-read from the cache/providers.
-        ViewModel?.UnitSpriteService?.ClearCache();
-        _unitControls = ViewModel?.Units
-            .Select(u => new UnitControl(u, (IImageService<Bitmap>)ViewModel.ImageService, ViewModel, spriteService,
-                resourcesLocator))
-            .ToList();
-        if (_unitControls != null)
-        {
-            foreach (var unitControl in _unitControls)
-            {
-                MapCanvas.Children.Add(unitControl);
-            }
-        }
+        UpdateCanvasExtent(maxH, maxV);
 
-        // Ensure overlays stay on top
-        MapCanvas.Children.Add(directionSelector);
-        MapCanvas.Children.Add(SurfaceSelector);
-
-        MapCanvas.Width = maxH + 2 * HexCoordinatesPixelExtensions.HexWidth;
-        MapCanvas.Height =
-            maxV + 3 * HexCoordinatesPixelExtensions.HexHeight;
-
-        // restore overlays after a full canvas rebuild
         UpdateMovementPath();
         UpdateWeaponAttackIndicators();
         UpdatePhysicalAttackIndicators();
+
+        _ = MapCanvas.PrefetchAllBitmapsAsync();
     }
 
     /// <summary>
-    /// Disposes the unit controls of the previous map render.
+    /// Adds controls for new units and removes controls for units that left the game.
+    /// Controls of units that are still present - including destroyed ones, whose wreck must
+    /// stay visible - are left untouched, so their poll and playback subscriptions survive.
     /// </summary>
-    private void DisposeUnitControls()
+    private void ReconcileUnitControls(IGame game, BattleMapViewModel viewModel)
     {
-        if (_unitControls is not { } unitControls) return;
+        var units = game.Players.SelectMany(player => player.Units).ToList();
+        var unitIds = units.Select(unit => unit.Id).ToHashSet();
 
-        foreach (var unitControl in unitControls)
+        foreach (var unitId in _unitControls.Keys.Where(id => !unitIds.Contains(id)).ToList())
         {
-            unitControl.Dispose();
+            var control = _unitControls[unitId];
+            // Dispose while the control is still parented: it removes the sibling panels it
+            // appended to the canvas and its own movement-path segments.
+            control.Dispose();
+            MapCanvas.Children.Remove(control);
+            _unitControls.Remove(unitId);
         }
 
-        _unitControls = null;
+        // The control sizes and masks a unit by the package it resolves, not by the animation flag:
+        // a v2 package keeps its 1:1 static framing even while playback is disabled.
+        var spriteService = viewModel.UnitSpriteService as IUnitSpriteService<UnitSpriteSet>;
+        var imageService = (IImageService<Bitmap>)viewModel.ImageService;
+        var resourcesLocator = ResourcesLocator;
+
+        foreach (var unit in units)
+        {
+            if (_unitControls.ContainsKey(unit.Id)) continue;
+
+            var control = new UnitControl(unit, imageService, viewModel, spriteService, resourcesLocator);
+            _unitControls[unit.Id] = control;
+            MapCanvas.Children.Add(control);
+        }
+    }
+
+    private void UpdateCanvasExtent(double maxH, double maxV)
+    {
+        var width = maxH + 2 * HexCoordinatesPixelExtensions.HexWidth;
+        var height = maxV + 3 * HexCoordinatesPixelExtensions.HexHeight;
+        if (!MapCanvas.Width.Equals(width)) MapCanvas.Width = width;
+        if (!MapCanvas.Height.Equals(height)) MapCanvas.Height = height;
     }
 
     private void OnMapContentClicked(object? sender, Point clickPosition)
@@ -168,14 +186,11 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         }
 
         // Handle UnitControl interactions
-        if (_unitControls != null)
+        foreach (var unit in _unitControls.Values)
         {
-            foreach (var unit in _unitControls)
-            {
-                if (!unit.ActionButtons.Bounds.Contains(clickPosition)) continue;
-                var unitPosition = clickPosition - unit.ActionButtons.Bounds.Position;
-                if (unit.HandleInteraction(unitPosition)) return;
-            }
+            if (!unit.ActionButtons.Bounds.Contains(clickPosition)) continue;
+            var unitPosition = clickPosition - unit.ActionButtons.Bounds.Position;
+            if (unit.HandleInteraction(unitPosition)) return;
         }
 
         // Hex selection via pixel→coordinate lookup
@@ -223,16 +238,15 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     private void UpdateMovementPath()
     {
         if (ViewModel == null) return;
-        if (ViewModel.MovementPath == null)
-        {
-            foreach (var pathSegmentControl in _movementPathSegments)
-            {
-                MapCanvas.Children.Remove(pathSegmentControl);
-            }
 
-            _movementPathSegments.Clear();
-            return;
+        foreach (var pathSegmentControl in _movementPathSegments)
+        {
+            MapCanvas.Children.Remove(pathSegmentControl);
         }
+
+        _movementPathSegments.Clear();
+
+        if (ViewModel.MovementPath == null) return;
 
         var color = Color.TryParse(ViewModel.ActivePlayerTint, out var parsed)
             ? parsed

@@ -895,13 +895,36 @@ namespace Sanet.MakaMek.Avalonia.Controls
             return true;
         }
 
+        /// <summary>The unit this control follows. Used to reconcile controls by id across renders.</summary>
+        public Guid UnitId => _unit.Id;
+
+        /// <summary>
+        /// Removes the panels this control appended to its parent canvas. They are siblings of
+        /// the control, not children, so removing the control alone would orphan them.
+        /// </summary>
+        public void DetachFromParent()
+        {
+            HideMovementPath();
+
+            RemoveFromParent(_actionButtons);
+            RemoveFromParent(_healthBars);
+            RemoveFromParent(_heatBar);
+            RemoveFromParent(_eventsPanel);
+        }
+
+        private static void RemoveFromParent(Control control)
+        {
+            if (control.Parent is Canvas canvas)
+                canvas.Children.Remove(control);
+        }
+
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
 
             CancelPlayback();
-            HideMovementPath();
+            DetachFromParent();
             _subscription.Dispose();
             _moveSubscription?.Dispose();
             _interruptionSubscription?.Dispose();
