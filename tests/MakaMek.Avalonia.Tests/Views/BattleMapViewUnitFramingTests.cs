@@ -21,7 +21,6 @@ using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Services;
@@ -122,10 +121,12 @@ public class BattleMapViewUnitFramingTests
             unit.DequeueNotification().Returns((UiEvent?)null);
 
             var player = Substitute.For<IPlayer>();
+            player.Units.Returns([unit]);
             player.AliveUnits.Returns([unit]);
 
             var game = Substitute.For<IClientGame>();
             game.Logger.Returns(NullLogger.Instance);
+            game.Players.Returns([player]);
             game.AlivePlayers.Returns([player]);
             game.Commands.Returns(Observable.Empty<IGameCommand>());
             game.TurnChanges.Returns(Observable.Empty<int>());

@@ -300,3 +300,6 @@ skills-lock.json
 
 # PR review workflow scratch space (diff, context, head worktree, result)
 .pr-review/
+
+# BenchmarkDotNet
+BenchmarkDotNet.Artifacts/
