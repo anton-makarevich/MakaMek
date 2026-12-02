@@ -71,6 +71,13 @@ Tests use **xUnit** + **Shouldly** (assertions) + **NSubstitute** (mocking). UI 
 - Nested private/internal helper types may stay with their owner; the rule is about types consumed
   from outside their file.
 
+## Code style: comments
+
+- Keep comments to a minimum; code should explain itself through clear names and structure.
+- XML documentation comments on methods are fine (docs are allowed).
+- Inline comments should be rare. If code needs an inline comment to be understood, prefer
+  renaming, extracting, or restructuring it instead.
+
 ## Versioning (required for PRs)
 
 `Directory.Build.props` holds a single `<VersionPrefix>` for all packages. **Every PR that modifies files under `src/` must bump this version** — `pr-version-check.yml` fails the PR if the version is not greater than `main`. Bump it as part of your change.
