@@ -36,7 +36,7 @@ public sealed class HexTerrainScene : IDisposable
     /// <summary>Coordinates in back-to-front draw order.</summary>
     public IReadOnlyList<HexCoordinates> SortedCoordinates => _sortedCoordinates;
 
-    /// <summary>Raised when an entry was added or its render data changed.</summary>
+    /// <summary>Raised when an entry was added or changed, including changes only visible through the live hex.</summary>
     public event Action<HexCoordinates>? HexUpdated;
 
     /// <summary>Raised when an entry was removed.</summary>
@@ -221,6 +221,7 @@ public sealed class HexTerrainScene : IDisposable
     {
         if (_recreate == null)
         {
+            HexUpdated?.Invoke(coordinates);
             _invalidate();
             return;
         }
