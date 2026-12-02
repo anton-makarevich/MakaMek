@@ -117,16 +117,15 @@ public class HexTerrainSceneTests
     {
         var centre = new Hex(new HexCoordinates(3, 3));
         var neighbour = new Hex(new HexCoordinates(3, 2));
-        var centreData = Data(centre);
         var neighbourData = Data(neighbour);
 
         using var sut = new HexTerrainScene(Scheduler.Immediate, () => { });
-        sut.SetHexData([centreData, neighbourData], coordinates =>
+        sut.SetHexData([Data(centre), neighbourData], coordinates =>
         {
             if (coordinates.Equals(centre.Coordinates))
-                return centreData;
+                return Data(centre);
             if (coordinates.Equals(neighbour.Coordinates))
-                return neighbour.HasTerrain(MakaMekTerrains.Road)
+                return centre.HasTerrain(MakaMekTerrains.Road)
                     ? new HexRenderData(neighbour, [], null, new CanonicalBitmaskResult(0b000011, 0))
                     : neighbourData;
             return null;
@@ -134,10 +133,27 @@ public class HexTerrainSceneTests
         var updated = new List<HexCoordinates>();
         sut.HexUpdated += updated.Add;
 
-        neighbour.AddTerrain(new RoadTerrain());
+        centre.AddTerrain(new RoadTerrain());
 
         updated.ShouldContain(neighbour.Coordinates);
-        sut.HexData[neighbour.Coordinates].RoadBitmask.ShouldNotBeNull();
+        sut.HexData[neighbour.Coordinates].RoadBitmask.ShouldBe(new CanonicalBitmaskResult(0b000011, 0));
+    }
+
+    [Fact]
+    public void TerrainChange_WithoutFactory_RaisesUpdateForTheChangedHex()
+    {
+        var hex = new Hex(new HexCoordinates(1, 1));
+        var invalidations = 0;
+        using var sut = new HexTerrainScene(Scheduler.Immediate, () => invalidations++);
+        sut.SetHexData([Data(hex)]);
+        var updated = new List<HexCoordinates>();
+        sut.HexUpdated += updated.Add;
+        invalidations = 0;
+
+        hex.AddTerrain(new RoughTerrain());
+
+        invalidations.ShouldBe(1);
+        updated.ShouldBe([hex.Coordinates]);
     }
 
     [Fact]

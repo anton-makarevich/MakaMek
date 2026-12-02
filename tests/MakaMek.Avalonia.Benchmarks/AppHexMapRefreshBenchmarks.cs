@@ -116,6 +116,9 @@ public class AppHexMapRefreshBenchmarks
 
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         Dispatcher.UIThread.RunJobs();
+
+        if (!renderer.BitmapCache.WhenAllDecoded().IsCompleted)
+            throw new TimeoutException("Bitmap decoding did not complete within the render drain window.");
     }
 
     private static BattleMap CreateMap()
