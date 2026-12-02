@@ -55,6 +55,7 @@ public class HexMap : Canvas
     private bool _suppressCapture;
 
     private HexRenderControl? _hexRenderControl;
+    private DecodedBitmapCache? _bitmapCache;
 
     public double MinScale
     {
@@ -149,8 +150,9 @@ public class HexMap : Canvas
     private void SyncTransform() => _mapTransform.Matrix = _calculator.Matrix;
 
     /// <summary>
-    /// Sets the hex render data and configuration, creating or updating the internal HexRenderControl.
-    /// Must be called after Children.Clear() to ensure the renderer is at the bottom layer.
+    /// Sets the hex render data and configuration. The internal <see cref="HexRenderControl"/> is
+    /// created once per asset service and reused on every subsequent call, so a board refresh
+    /// keeps its subscriptions, label caches and decoded terrain bitmaps.
     /// </summary>
     /// <param name="data">Hex render data to draw.</param>
     /// <param name="configuration">Render configuration.</param>
@@ -161,6 +163,10 @@ public class HexMap : Canvas
     /// <param name="resourcesLocator">
     /// Optional resources locator; hosts that set <see cref="ResourcesLocator"/> from XAML can omit it.
     /// </param>
+    /// <param name="renderDataFactory">
+    /// Optional factory that rebuilds one hex entry from the live map, used to refresh a hex and
+    /// its neighbours after a terrain change.
+    /// </param>
     public void SetHexData(
         IEnumerable<HexRenderData> data,
         HexRenderConfiguration configuration,
@@ -168,15 +174,41 @@ public class HexMap : Canvas
         ITerrainAssetService terrainAssetService,
         ILocalizationService? localizationService,
         IScheduler scheduler,
-        IAvaloniaResourcesLocator? resourcesLocator = null)
+        IAvaloniaResourcesLocator? resourcesLocator = null,
+        Func<HexCoordinates, HexRenderData?>? renderDataFactory = null)
     {
-        var renderer = new HexRenderControl(terrainAssetService, localizationService, scheduler,
-            resourcesLocator ?? ResourcesLocator);
-        renderer.SetHexData(data, configuration);
-        // Re-apply the currently bound boundary outlines to the new renderer
-        renderer.SetBoundaryOutlines(GetValue(BoundaryOutlinesProperty));
+        if (_bitmapCache != null && !ReferenceEquals(_bitmapCache.AssetService, terrainAssetService))
+        {
+            // The asset provider changed, so neither the decoded textures nor the renderer that
+            // holds a reference to them are valid any more.
+            _bitmapCache.Clear();
+            _bitmapCache = null;
+            if (_hexRenderControl != null)
+            {
+                Children.Remove(_hexRenderControl);
+                _hexRenderControl = null;
+            }
+        }
+
+        _bitmapCache ??= new DecodedBitmapCache(terrainAssetService, () => _hexRenderControl?.Invalidate());
+
+        if (_hexRenderControl == null)
+        {
+            _hexRenderControl = new HexRenderControl(terrainAssetService, localizationService, scheduler,
+                resourcesLocator ?? ResourcesLocator, _bitmapCache);
+            _hexRenderControl.SetBoundaryOutlines(GetValue(BoundaryOutlinesProperty));
+        }
+
+        _hexRenderControl.SetHexData(data, configuration, renderDataFactory);
+        EnsureRendererAtBottom(_hexRenderControl);
+    }
+
+    private void EnsureRendererAtBottom(HexRenderControl renderer)
+    {
+        var index = Children.IndexOf(renderer);
+        if (index == 0) return;
+        if (index > 0) Children.Remove(renderer);
         Children.Insert(0, renderer);
-        _hexRenderControl = renderer;
     }
 
     /// <summary>
@@ -187,6 +219,19 @@ public class HexMap : Canvas
     {
         _hexRenderControl?.UpdateHexEntries(data);
     }
+
+    /// <summary>Removes hex entries that are no longer on the board.</summary>
+    public void RemoveHexEntries(IEnumerable<HexCoordinates> coordinates)
+    {
+        _hexRenderControl?.RemoveHexEntries(coordinates);
+    }
+
+    /// <summary>
+    /// Decodes every bitmap the current board needs, so the first render does not have to
+    /// schedule per-key loads while drawing.
+    /// </summary>
+    public Task PrefetchAllBitmapsAsync() =>
+        _hexRenderControl?.PrefetchAllBitmapsAsync() ?? Task.CompletedTask;
 
     /// <summary>
     /// Updates the boundary outlines on the internal HexRenderControl.

@@ -20,6 +20,7 @@ public class AssetLoadingViewModel : BaseViewModel
     private readonly ILogger<AssetLoadingViewModel> _logger;
     private readonly IAssetProviderConfigurationProvider _configProvider;
     private readonly IResourceStreamProviderFactory _providerFactory;
+    private readonly IUnitSpriteService? _unitSpriteService;
     private string _unitLoadingStatus = string.Empty;
     private string _biomeLoadingStatus = string.Empty;
     private int _unitLoadedCount;
@@ -36,7 +37,8 @@ public class AssetLoadingViewModel : BaseViewModel
         IDispatcherService dispatcherService,
         ILogger<AssetLoadingViewModel> logger,
         IAssetProviderConfigurationProvider configProvider,
-        IResourceStreamProviderFactory providerFactory)
+        IResourceStreamProviderFactory providerFactory,
+        IUnitSpriteService? unitSpriteService = null)
     {
         _unitCachingService = unitCachingService ?? throw new ArgumentNullException(nameof(unitCachingService));
         _terrainAssetService = terrainAssetService ?? throw new ArgumentNullException(nameof(terrainAssetService));
@@ -45,6 +47,7 @@ public class AssetLoadingViewModel : BaseViewModel
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _configProvider = configProvider ?? throw new ArgumentNullException(nameof(configProvider));
         _providerFactory = providerFactory ?? throw new ArgumentNullException(nameof(providerFactory));
+        _unitSpriteService = unitSpriteService;
     }
 
     public bool IsLoading
@@ -104,6 +107,9 @@ public class AssetLoadingViewModel : BaseViewModel
 
         await _unitCachingService.ClearCache();
         await _terrainAssetService.ClearCache();
+        // Decoded sprite atlases belong to the previous providers; drop them with the caches
+        // they were built from. A board render never clears them on its own.
+        _unitSpriteService?.ClearCache();
         InitializeAsync(messageDelay);
         if (_activeLoadTask != null)
             await _activeLoadTask;

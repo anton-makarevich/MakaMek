@@ -3,6 +3,13 @@
 **Date:** 2026-12-02
 **Issues:** #1873 (research: must render clear the whole board?), #1849 (weapon attack animation foundation), #1848 (ambient damage smoke/fire)
 
+> **Implementation note (#1875):** the cleanup described in §6 A/B/D is implemented.
+> `HexTerrainScene` now owns the hex data, subscriptions and per-coordinate diff; `HexMap`
+> reuses one `HexRenderControl` and one `DecodedBitmapCache` for the life of the map;
+> `BattleMapView.RenderMap` reconciles unit controls by id instead of clearing the canvas.
+> `RenderMap` is still called once per view today, but it is now safe and cheap to re-enter.
+> The layered host in §5 and the level-based ordering in §8 remain open (#1849/#1876).
+
 Sources: `BattleMapView.axaml.cs`, `BattleMapView.axaml`, `HexMap.cs`, `HexRenderControl.cs`, `DecodedBitmapCache.cs`, `UnitControl.cs`, `BattleMapViewModel.cs`, `JoinSetupController.cs`, `HostingMapBroadcaster.cs`, and the `Sanet.MVVM.*` packages the app ships with.
 
 ---
