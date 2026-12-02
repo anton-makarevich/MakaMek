@@ -94,7 +94,7 @@ Secondary findings:
 
 The animation work needs stable parents, not rebuild survivability. A layered host inside `HexMap` gives that:
 
-> The flat layer list below is the minimum needed to stop board refreshes from touching effects. It is **not sufficient** for the real geometry: a unit under a bridge vs on the bridge, smoke under a jumping unit but above standing units, and a submerged unit all require ordering by game level first and sublayer second. That model is tracked in #1876; the layout here is the container shape it will use.
+> The flat layer list below is the minimum needed to stop board refreshes from touching effects. It is **not sufficient** for the real geometry: a unit under a bridge vs on the bridge, smoke under a jumping unit but above standing units, and a submerged unit all require ordering by game level first and sublayer second. That model is tracked in #1876; §8 explains why the current single-pass `HexRenderControl` has to be split before it can be implemented.
 
 ```
 HexMap (Canvas, owns the pan/zoom RenderTransform)
@@ -152,8 +152,53 @@ Rules that follow from the current code:
 
 ---
 
-## 8. Decision
+## 8. `HexRenderControl` is one render pass — the hard part of level ordering
+
+`HexRenderControl` overrides `Control.Render(DrawingContext)` and draws every terrain layer for every hex in a single pass (`HexRenderControl.cs:349-523`): base biome, elevation edges, water, overlays, road/bridge, hex outline, highlights, labels. Its internal order is fixed by a per-hex loop in (V, H) order (`:357-361`), followed by a second pass for boundary outlines.
+
+Consequences for level-based ordering:
+
+- **One control has exactly one z position in its parent `Canvas`.** Nothing from another source (a unit, an effect) can be drawn between "water" and "road", or between a bridge deck and the ground of the hex under it. Adding overlay controls can only place them above or below the *whole* terrain pass.
+- **Bridge and road are the same asset and bitmask.** `TerrainBitmaskService.CreateHexRenderData` computes one `ComputeRoadConnectivityMask` that ORs road and bridge connectivity (`TerrainBitmaskService.cs:124-131`), and the renderer draws one `Road` texture per hex (`HexRenderControl.cs:415-425`). A bridge deck over a ground road cannot be separated without splitting the mask or the asset.
+- **Water is a whole-hex bitmap drawn with the terrain**, so a submerged unit is always drawn above it today.
+- **Woods/overlays are in the same pass**, so a unit is always drawn above the canopy; a canopy that should occlude a tall unit needs its own visual.
+- Invalidation is whole-control: any hex change invalidates the entire board pass; there is no per-layer or per-level dirty region.
+
+### Options
+
+**1. Scene + render passes (general baseline).**
+Extract data, caches and subscriptions into a `HexTerrainScene`; make `HexRenderControl` a pass that draws a *subset* of the scene (`HexLayerMask` / `HexPass`): `Ground`, `WaterSurface`, `BridgeDeck`, `Canopy`, `OutlineAndHighlights`, `Labels`. The board host creates one pass per non-empty (level, layer) and orders passes, units and effects with the same key.
+Pros: keeps the current drawing code and asset pipeline; no per-hex controls; grows to arbitrary features.
+Cons: N passes over the board (needs per-level filtering/indexing to stay cheap); labels/highlights need an owner and an explicit level; invalidation fans out to passes.
+
+**2. Overhead-feature visuals only (smallest useful change).**
+Keep one monolithic ground pass for base/edges/ground overlays/ground road/outlines, and extract only the layers that can occlude a dynamic object into per-hex visuals: bridge deck, water surface, tree canopy, future building roofs. These are sparse (a handful of hexes), so per-hex controls are cheap. Levels come from `GetStandingLevel(HexSurface)` / `GetReferenceLevel()`.
+Pros: minimal rewrite; fixes the exact cases; retains single-pass performance for the bulk.
+Cons: does not generalise to arbitrary terrain features; still needs a road-vs-bridge asset split for mixed hexes.
+
+**3. Retained per-hex tiles.**
+One control per hex per layer, sorted by the same key.
+Pros: uniform with units/effects; incremental per-hex invalidation; no custom render loop.
+Cons: hundreds to thousands of controls; `Canvas` lays out every child (see `canvas-optimisations-analysis.md`); heavier on mobile/browser; more work to virtualise.
+
+**4. Baked level composites.**
+Render each (level, layer) into a `RenderTargetBitmap` / drawing surface and stack the images, re-baking on terrain change.
+Pros: very fast pan/zoom; one image per level.
+Cons: invalidation and memory complexity (full-board bitmaps per level), text scaling, and effects still need live controls.
+
+**Recommendation:** start with **2**, structured so it can grow into **1** when more terrain layers need to interleave. "One pass per layer" is not a goal in itself — only layers that can occlude a dynamic object need to leave the ground pass.
+
+### Asset/model gaps this exposes
+
+- **Bridge vs road split** — separate connectivity masks/textures, or an explicit `HexSurface` in the render data.
+- **Water surface** must be a separate visual at `Hex.Level`, and its art must work over a unit (translucent) or the submerged case is impossible.
+- **Canopy height** is not modelled (trees count for LOS, but `GetReferenceLevel` ignores them); define it with the level model.
+- **`HexRenderData` has no layer/level information** — only the hex, edges, water and road bitmasks (`HexRenderData.cs:5-9`).
+
+---
+
+## 9. Decision
 
 - **#1873:** the canvas clear is not a blocker for animations and needs no urgent change. Keep the analysis for the cleanup refactor.
 - **#1849 / #1848:** animation work should target the layered `HexMap` host (§5): ambient-below for jump jets and terrain effects, ambient-above for damage smoke and weapon attacks, units and UI layers untouched by board refreshes. Do not build effects on `MapCanvas.Children` or on surviving `RenderMap`.
-- **Follow-ups:** #1875 — cleanup refactor (unit reconciliation, renderer reuse, hex diffing, cache ownership). #1876 — level-based Z-ordering (level → sublayer → painter's order), which supersedes the flat layer stack in §5 once designed; it is the model the bridge, jumping-unit and submerged-unit cases require.
+- **Follow-ups:** #1875 — cleanup refactor (unit reconciliation, renderer reuse, hex diffing, cache ownership). #1876 — level-based Z-ordering (level → sublayer → painter's order), which supersedes the flat layer stack in §5 once designed; it is the model the bridge, jumping-unit and submerged-unit cases require. §8 contains the renderer decomposition options (scene + passes vs overhead-feature visuals) that #1876 must decide.
