@@ -53,24 +53,24 @@ public class ContainerQueryLayoutTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            var grid = view.FindControl<UniformGrid>("JoinGameAdaptiveGrid");
-            grid.ShouldNotBeNull();
-            grid.Rows.ShouldBe(0);
-            grid.Columns.ShouldBe(2);
+            var mapPreview = view.FindControl<Border>("JoinGameMapPreview");
+            mapPreview.ShouldNotBeNull();
+            Grid.GetRow(mapPreview).ShouldBe(0);
+            Grid.GetColumn(mapPreview).ShouldBe(1);
 
             window.Width = 500;
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
-            grid.Rows.ShouldBe(2);
-            grid.Columns.ShouldBe(0);
+            Grid.GetRow(mapPreview).ShouldBe(1);
+            Grid.GetColumn(mapPreview).ShouldBe(0);
 
             window.Width = 1200;
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
-            grid.Rows.ShouldBe(0);
-            grid.Columns.ShouldBe(2);
+            Grid.GetRow(mapPreview).ShouldBe(0);
+            Grid.GetColumn(mapPreview).ShouldBe(1);
         }, CancellationToken.None);
     }
 
@@ -91,24 +91,105 @@ public class ContainerQueryLayoutTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            var grid = view.FindControl<UniformGrid>("JoinGameAdaptiveGrid");
-            grid.ShouldNotBeNull();
-            grid.Rows.ShouldBe(2);
-            grid.Columns.ShouldBe(0);
+            var mapPreview = view.FindControl<Border>("JoinGameMapPreview");
+            mapPreview.ShouldNotBeNull();
+            Grid.GetRow(mapPreview).ShouldBe(1);
+            Grid.GetColumn(mapPreview).ShouldBe(0);
 
             window.Width = 1200;
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
-            grid.Rows.ShouldBe(0);
-            grid.Columns.ShouldBe(2);
+            Grid.GetRow(mapPreview).ShouldBe(0);
+            Grid.GetColumn(mapPreview).ShouldBe(1);
 
             window.Width = 500;
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
-            grid.Rows.ShouldBe(2);
-            grid.Columns.ShouldBe(0);
+            Grid.GetRow(mapPreview).ShouldBe(1);
+            Grid.GetColumn(mapPreview).ShouldBe(0);
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task JoinGameViewWide_ContentFillsHeight_When_Narrow_WithoutMapPreview()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(ContainerQueryLayoutTests).Assembly);
+
+        await session.Dispatch(() =>
+        {
+            var view = new JoinGameViewWide();
+            var window = new Window
+            {
+                Width = 500,
+                Height = 800,
+                Content = view
+            };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var layout = view.FindControl<Grid>("JoinGameLayout");
+            var content = view.FindControl<Grid>("JoinGameContentPane");
+            var mapPreview = view.FindControl<Border>("JoinGameMapPreview");
+            layout.ShouldNotBeNull();
+            content.ShouldNotBeNull();
+            mapPreview.ShouldNotBeNull();
+
+            mapPreview.IsVisible = false;
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+
+            content.Bounds.Height.ShouldBeGreaterThan(layout.Bounds.Height * 0.9);
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task JoinGameViewWide_KeepsContentUsable_When_Narrow_WithTallMapPreview()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(ContainerQueryLayoutTests).Assembly);
+
+        await session.Dispatch(() =>
+        {
+            var view = new JoinGameViewWide();
+            var window = new Window
+            {
+                Width = 500,
+                Height = 600,
+                Content = view
+            };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var layout = view.FindControl<Grid>("JoinGameLayout");
+            var content = view.FindControl<Grid>("JoinGameContentPane");
+            var mapPreview = view.FindControl<Border>("JoinGameMapPreview");
+            var previewImage = view.FindControl<Image>("JoinGamePreviewImage");
+            layout.ShouldNotBeNull();
+            content.ShouldNotBeNull();
+            mapPreview.ShouldNotBeNull();
+            previewImage.ShouldNotBeNull();
+
+            // Simulate a square preview that would otherwise want the full 400px.
+            previewImage.Width = 400;
+            previewImage.Height = 400;
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+
+            Grid.GetRow(mapPreview).ShouldBe(1);
+            previewImage.MaxHeight.ShouldBe(200);
+            previewImage.Bounds.Height.ShouldBeLessThanOrEqualTo(200);
+            content.Bounds.Height.ShouldBeGreaterThan(layout.Bounds.Height * 0.35);
+
+            window.Width = 1200;
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+
+            Grid.GetRow(mapPreview).ShouldBe(0);
+            previewImage.MaxHeight.ShouldBe(400);
         }, CancellationToken.None);
     }
 
