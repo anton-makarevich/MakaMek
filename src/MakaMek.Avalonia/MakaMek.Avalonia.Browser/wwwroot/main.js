@@ -28,7 +28,7 @@ try {
         const queryArguments = config.applicationArguments ?? [];
         await dotnetRuntime.runMain(config.mainAssemblyName, [
             globalThis.location.href,
-            String(window.innerWidth),
+            `--viewport-width=${window.innerWidth}`,
             ...queryArguments
         ]);
     } catch (error) {
