@@ -19,7 +19,7 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 /// map's pan/zoom transform without mirroring it. It never touches the game state and removes
 /// itself from its layer when the bounded effect time is over.
 /// </remarks>
-internal sealed class WeaponAttackEffectControl : Control, IDisposable
+internal sealed class WeaponAttackEffectControl : Control, IWeaponAttackEffect
 {
     private const double FallbackSize = HexCoordinatesPixelExtensions.HexWidth;
 
@@ -52,6 +52,8 @@ internal sealed class WeaponAttackEffectControl : Control, IDisposable
     }
 
     public event EventHandler? Completed;
+
+    Control IWeaponAttackEffect.Control => this;
 
     public override void Render(DrawingContext context)
     {

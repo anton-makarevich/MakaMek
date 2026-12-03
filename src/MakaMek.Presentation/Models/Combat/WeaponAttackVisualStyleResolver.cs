@@ -25,10 +25,10 @@ public static class WeaponAttackVisualStyleResolver
         public WeaponAttackVisualStyle? Resolve() =>
             component switch
             {
-                MakaMekComponent.SmallLaser => Laser("WeaponAttackLaserSmallBrush", 2, 180, 80),
-                MakaMekComponent.MediumLaser => Laser("WeaponAttackLaserMediumBrush", 3, 220, 100),
-                MakaMekComponent.LargeLaser => Laser("WeaponAttackLaserLargeBrush", 5, 280, 120),
-                MakaMekComponent.PPC => Laser("WeaponAttackPpcBrush", 6, 320, 130),
+                MakaMekComponent.SmallLaser => Laser("WeaponAttackLaserSmallBrush", 2, 680, 480),
+                MakaMekComponent.MediumLaser => Laser("WeaponAttackLaserMediumBrush", 3, 720, 500),
+                MakaMekComponent.LargeLaser => Laser("WeaponAttackLaserLargeBrush", 5, 880, 620),
+                MakaMekComponent.PPC => Laser("WeaponAttackPpcBrush", 6, 920, 730),
                 MakaMekComponent.Flamer => new WeaponAttackVisualStyle(
                     WeaponAttackVisualKind.Flamer, "WeaponAttackFlamerBrush", 6,
                     TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(220)),
