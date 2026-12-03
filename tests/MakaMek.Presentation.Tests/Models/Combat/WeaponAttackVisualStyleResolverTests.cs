@@ -1,0 +1,72 @@
+using Sanet.MakaMek.Core.Data.Units.Components;
+using Sanet.MakaMek.Presentation.Models.Combat;
+using Shouldly;
+
+namespace Sanet.MakaMek.Presentation.Tests.Models.Combat;
+
+public class WeaponAttackVisualStyleResolverTests
+{
+    [Theory]
+    [InlineData(MakaMekComponent.SmallLaser, WeaponAttackVisualKind.Laser)]
+    [InlineData(MakaMekComponent.MediumLaser, WeaponAttackVisualKind.Laser)]
+    [InlineData(MakaMekComponent.LargeLaser, WeaponAttackVisualKind.Laser)]
+    [InlineData(MakaMekComponent.PPC, WeaponAttackVisualKind.Laser)]
+    [InlineData(MakaMekComponent.LRM10, WeaponAttackVisualKind.Missile)]
+    [InlineData(MakaMekComponent.SRM6, WeaponAttackVisualKind.Missile)]
+    [InlineData(MakaMekComponent.AC20, WeaponAttackVisualKind.Ballistic)]
+    [InlineData(MakaMekComponent.MachineGun, WeaponAttackVisualKind.Ballistic)]
+    [InlineData(MakaMekComponent.Flamer, WeaponAttackVisualKind.Flamer)]
+    public void ResolveKind_MapsEveryRangedWeapon(
+        MakaMekComponent component,
+        WeaponAttackVisualKind expected)
+    {
+        component.ResolveKind().ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(MakaMekComponent.Hatchet)]
+    [InlineData(MakaMekComponent.HeatSink)]
+    [InlineData(MakaMekComponent.Engine)]
+    public void ResolveKind_ReturnsNull_ForNonRangedComponents(MakaMekComponent component)
+    {
+        component.ResolveKind().ShouldBeNull();
+        component.Resolve().ShouldBeNull();
+    }
+
+    [Fact]
+    public void Resolve_LaserClassesHaveDistinctColoursAndDurations()
+    {
+        var small = MakaMekComponent.SmallLaser.Resolve();
+        var medium = MakaMekComponent.MediumLaser.Resolve();
+        var large = MakaMekComponent.LargeLaser.Resolve();
+
+        small.ShouldNotBeNull();
+        medium.ShouldNotBeNull();
+        large.ShouldNotBeNull();
+        small.ColorResourceKey.ShouldNotBe(medium.ColorResourceKey);
+        medium.ColorResourceKey.ShouldNotBe(large.ColorResourceKey);
+        small.Duration.ShouldBeLessThan(medium.Duration);
+        medium.Duration.ShouldBeLessThan(large.Duration);
+    }
+
+    [Fact]
+    public void Resolve_ReducedDurationIsShorterForEveryStyle()
+    {
+        foreach (var component in Enum.GetValues<MakaMekComponent>())
+        {
+            var style = component.Resolve();
+            if (style is null) continue;
+
+            style.ReducedDuration.ShouldBeLessThan(style.Duration);
+        }
+    }
+
+    [Fact]
+    public void ResolveSalvoCount_UsesMissileHits_AndCapsTheSalvo()
+    {
+        MakaMekComponent.LRM20.ResolveSalvoCount(12).ShouldBe(12);
+        MakaMekComponent.LRM20.ResolveSalvoCount(0).ShouldBe(1);
+        MakaMekComponent.LRM20.ResolveSalvoCount(99).ShouldBe(20);
+        MakaMekComponent.MediumLaser.ResolveSalvoCount(12).ShouldBe(1);
+    }
+}

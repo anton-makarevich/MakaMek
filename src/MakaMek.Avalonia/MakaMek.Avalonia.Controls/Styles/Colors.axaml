@@ -42,6 +42,15 @@
     <Color x:Key="DestroyedColor">#80D32F2F</Color>
     <Color x:Key="DamagedColor">#80FFC107</Color>
 
+    <!-- Weapon attack effect colors -->
+    <Color x:Key="WeaponAttackLaserSmallColor">#FF5A5A</Color>
+    <Color x:Key="WeaponAttackLaserMediumColor">#4DFF7A</Color>
+    <Color x:Key="WeaponAttackLaserLargeColor">#4DB8FF</Color>
+    <Color x:Key="WeaponAttackPpcColor">#9B8CFF</Color>
+    <Color x:Key="WeaponAttackMissileColor">#E0C060</Color>
+    <Color x:Key="WeaponAttackBallisticColor">#FFE08A</Color>
+    <Color x:Key="WeaponAttackFlamerColor">#FF9A3D</Color>
+
     <!-- Overlay Colors -->
     <Color x:Key="OverlayBackgroundColor">#E0E0E0</Color>
     <Color x:Key="OverlayTransparentColor">#CCE0E0E0</Color>
@@ -105,6 +114,13 @@
     <SolidColorBrush x:Key="WaterDissipationBrush" Color="{StaticResource WaterDissipationColor}"/>
     <SolidColorBrush x:Key="DestroyedBrush" Color="{StaticResource DestroyedColor}"/>
     <SolidColorBrush x:Key="DamagedBrush" Color="{StaticResource DamagedColor}"/>
+    <SolidColorBrush x:Key="WeaponAttackLaserSmallBrush" Color="{StaticResource WeaponAttackLaserSmallColor}"/>
+    <SolidColorBrush x:Key="WeaponAttackLaserMediumBrush" Color="{StaticResource WeaponAttackLaserMediumColor}"/>
+    <SolidColorBrush x:Key="WeaponAttackLaserLargeBrush" Color="{StaticResource WeaponAttackLaserLargeColor}"/>
+    <SolidColorBrush x:Key="WeaponAttackPpcBrush" Color="{StaticResource WeaponAttackPpcColor}"/>
+    <SolidColorBrush x:Key="WeaponAttackMissileBrush" Color="{StaticResource WeaponAttackMissileColor}"/>
+    <SolidColorBrush x:Key="WeaponAttackBallisticBrush" Color="{StaticResource WeaponAttackBallisticColor}"/>
+    <SolidColorBrush x:Key="WeaponAttackFlamerBrush" Color="{StaticResource WeaponAttackFlamerColor}"/>
     
     <SolidColorBrush x:Key="OverlayBackgroundBrush" Color="{StaticResource OverlayBackgroundColor}"/>
     <SolidColorBrush x:Key="OverlayTransparentBrush" Color="{StaticResource OverlayTransparentColor}"/>

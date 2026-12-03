@@ -20,12 +20,14 @@ using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia.Converters;
 using Sanet.MakaMek.Avalonia.Services;
 using Sanet.MakaMek.Avalonia.Utils;
+using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Events;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Assets;
+using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
@@ -383,6 +385,9 @@ namespace Sanet.MakaMek.Avalonia.Controls
                 _unit.TotalMaxStructure);
             UpdateHeatBar(_unit.CurrentHeat);
         }
+
+        private static readonly IReadOnlyDictionary<string, UnitPartMaskCell> EmptyPartRects =
+            new Dictionary<string, UnitPartMaskCell>();
 
         private const double MaxHeatLevel = 30;
 
@@ -897,6 +902,29 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
         /// <summary>The unit this control follows. Used to reconcile controls by id across renders.</summary>
         public Guid UnitId => _unit.Id;
+
+        /// <summary>
+        /// The sprite geometry an attack effect needs, or <c>null</c> when the unit is not deployed.
+        /// A v1 unit still returns its hex and an empty rect map; the caller decides whether the
+        /// attacker metadata is sufficient for an effect.
+        /// </summary>
+        internal UnitAttackGeometry? GetAttackGeometry()
+        {
+            if (_unit.Position is not { } position) return null;
+
+            var sheet = _spriteSet?.PartMasks?.Sheet;
+            var facingDegrees = _displayFacingDegrees
+                                ?? (_unit is Mech { TorsoDirection: { } torsoDirection }
+                                    ? (int)torsoDirection * 60
+                                    : (int)position.Facing * 60);
+
+            return new UnitAttackGeometry(
+                position.Coordinates,
+                sheet?.CellWidth ?? 0,
+                sheet?.CellHeight ?? 0,
+                sheet?.Rects ?? EmptyPartRects,
+                facingDegrees);
+        }
 
         /// <summary>
         /// Removes the panels this control appended to its parent canvas. They are siblings of

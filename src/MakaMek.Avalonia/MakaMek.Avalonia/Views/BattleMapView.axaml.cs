@@ -7,12 +7,14 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Microsoft.Extensions.Logging;
+using MonacoLabs.Presto;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia.Services;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Views.Avalonia;
@@ -25,6 +27,8 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     private readonly List<PathSegmentControl> _movementPathSegments = [];
     private readonly List<WeaponAttackIndicatorControl> _weaponAttackIndicatorControls = [];
     private readonly Dictionary<Guid, PhysicalAttackIndicatorControl> _physicalAttackIndicators = [];
+    private readonly List<WeaponAttackEffectControl> _weaponAttackEffects = [];
+    private IDisposable? _weaponAttackVisualSubscription;
 
     /// <summary>
     /// Resources locator the map and its overlays read their brushes and glyphs from. The map
@@ -135,7 +139,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             // Dispose while the control is still parented: it removes the sibling panels it
             // appended to the canvas and its own movement-path segments.
             control.Dispose();
-            MapCanvas.Children.Remove(control);
+            MapCanvas.UnitsLayer.Children.Remove(control);
             _unitControls.Remove(unitId);
         }
 
@@ -151,7 +155,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
 
             var control = new UnitControl(unit, imageService, viewModel, spriteService, resourcesLocator);
             _unitControls[unit.Id] = control;
-            MapCanvas.Children.Add(control);
+            MapCanvas.UnitsLayer.Children.Add(control);
         }
     }
 
@@ -161,6 +165,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         var height = maxV + 3 * HexCoordinatesPixelExtensions.HexHeight;
         if (!MapCanvas.Width.Equals(width)) MapCanvas.Width = width;
         if (!MapCanvas.Height.Equals(height)) MapCanvas.Height = height;
+        MapCanvas.SetLayerExtent(width, height);
     }
 
     private void OnMapContentClicked(object? sender, Point clickPosition)
@@ -210,6 +215,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         };
         if (ViewModel.Game is not { } game) return;
         RenderMap(game);
+        SubscribeToWeaponAttackVisuals();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
     }
 
@@ -241,7 +247,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
 
         foreach (var pathSegmentControl in _movementPathSegments)
         {
-            MapCanvas.Children.Remove(pathSegmentControl);
+            MapCanvas.AmbientBelowLayer.Children.Remove(pathSegmentControl);
         }
 
         _movementPathSegments.Clear();
@@ -255,7 +261,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         foreach (var pathSegmentViewModel in ViewModel.MovementPath)
         {
             var segmentControl = new PathSegmentControl(pathSegmentViewModel, color);
-            MapCanvas.Children.Add(segmentControl);
+            MapCanvas.AmbientBelowLayer.Children.Add(segmentControl);
             _movementPathSegments.Add(segmentControl);
         }
     }
@@ -264,7 +270,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     {
         foreach (var control in _weaponAttackIndicatorControls)
         {
-            MapCanvas.Children.Remove(control);
+            MapCanvas.UiLayer.Children.Remove(control);
         }
 
         _weaponAttackIndicatorControls.Clear();
@@ -275,7 +281,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         {
             var control = new WeaponAttackIndicatorControl(indicator);
             _weaponAttackIndicatorControls.Add(control);
-            MapCanvas.Children.Add(control);
+            MapCanvas.UiLayer.Children.Add(control);
         }
     }
 
@@ -310,14 +316,14 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
 
             var control = new PhysicalAttackIndicatorControl(indicator, ResourcesLocator);
             _physicalAttackIndicators[indicator.AttackerId] = control;
-            MapCanvas.Children.Add(control);
+            MapCanvas.UiLayer.Children.Add(control);
         }
     }
 
     private void RemovePhysicalAttackIndicator(Guid attackerId)
     {
         if (!_physicalAttackIndicators.Remove(attackerId, out var control)) return;
-        MapCanvas.Children.Remove(control);
+        MapCanvas.UiLayer.Children.Remove(control);
         control.Dispose();
     }
 
@@ -325,11 +331,61 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     {
         foreach (var control in _physicalAttackIndicators.Values)
         {
-            MapCanvas.Children.Remove(control);
+            MapCanvas.UiLayer.Children.Remove(control);
             control.Dispose();
         }
 
         _physicalAttackIndicators.Clear();
+    }
+
+    private void SubscribeToWeaponAttackVisuals()
+    {
+        _weaponAttackVisualSubscription?.Dispose();
+        _weaponAttackVisualSubscription = null;
+        if (ViewModel is null) return;
+
+        _weaponAttackVisualSubscription = ViewModel.WeaponAttackVisuals
+            .Subscribe(OnWeaponAttackVisualRequested);
+    }
+
+    /// <summary>
+    /// Builds the board-space visual for one resolved attack. Missing v2 part metadata or a missing
+    /// unit control simply skips the effect: a cosmetic visual must never throw or block the game.
+    /// </summary>
+    private void OnWeaponAttackVisualRequested(WeaponAttackVisualRequest request)
+    {
+        if (!_unitControls.TryGetValue(request.AttackerId, out var attacker)) return;
+        if (!_unitControls.TryGetValue(request.TargetId, out var target)) return;
+
+        var attackerGeometry = attacker.GetAttackGeometry();
+        var targetGeometry = target.GetAttackGeometry();
+        if (attackerGeometry is null || targetGeometry is null) return;
+
+        var reducedMotion = Presto.Defaults.ReducedMotion;
+        var missAngle = Random.Shared.NextDouble() * 360;
+        var visual = WeaponAttackVisualFactory.Create(
+            request, attackerGeometry, targetGeometry, missAngle, reducedMotion);
+        if (visual is null) return;
+
+        var effect = new WeaponAttackEffectControl(visual, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
+        effect.Completed += (_, _) => _weaponAttackEffects.Remove(effect);
+        _weaponAttackEffects.Add(effect);
+        MapCanvas.AmbientAboveLayer.Children.Add(effect);
+
+        if (visual.PhaseHoldDuration > TimeSpan.Zero)
+        {
+            ViewModel?.NotifyPhaseAnimationStarted(visual.PhaseHoldDuration);
+        }
+    }
+
+    private void ClearWeaponAttackEffects()
+    {
+        foreach (var effect in _weaponAttackEffects.ToList())
+        {
+            effect.Dispose();
+        }
+
+        _weaponAttackEffects.Clear();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -338,13 +394,17 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         // A view that is attached again gets its badges back; the declarations they mark may still
         // be pending if the view was detached mid-phase.
         UpdatePhysicalAttackIndicators();
+        SubscribeToWeaponAttackVisuals();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        // The badges loop, and Presto only pauses the animations of a detached control by default,
-        // which keeps them alive and ticking against a visual tree that is gone.
+        // The badges and attack effects animate, and Presto only pauses the animations of a detached
+        // control by default, which keeps them alive against a visual tree that is gone.
         DisposePhysicalAttackIndicators();
+        _weaponAttackVisualSubscription?.Dispose();
+        _weaponAttackVisualSubscription = null;
+        ClearWeaponAttackEffects();
         base.OnDetachedFromVisualTree(e);
     }
 }
