@@ -5,3 +5,8 @@ config:
   # zone; this stack references its zoneId output to wire the R2 custom domain.
   makamek-infra-data:dnsStack: prod
   makamek-infra-data:customDomain: data.makamek.nl
+  # Preview bucket for experimental packs that are not part of the
+  # redistributable data release (e.g. MW5-derived renders). The app does not
+  # reference these values; the bucket is added manually as a provider.
+  makamek-infra-data:previewBucketName: makamek-data-preview
+  makamek-infra-data:previewCustomDomain: data-preview.makamek.nl
