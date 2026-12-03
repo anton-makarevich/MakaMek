@@ -21,6 +21,12 @@ return await Deployment.RunAsync(() =>
     var locationHint = config.Get("locationHint");
     // Public custom domain under the makamek.nl zone that serves the bucket.
     var customDomain = config.Get("customDomain") ?? "data.makamek.nl";
+    // Preview content (experimental packs that must not be part of the
+    // redistributable data release) gets its own bucket and domain. The app
+    // has no built-in reference to it; it is added manually as a Bucket
+    // provider in Settings by whoever knows the URL.
+    var previewBucketName = config.Get("previewBucketName") ?? "makamek-data-preview";
+    var previewCustomDomain = config.Get("previewCustomDomain") ?? "data-preview.makamek.nl";
     // The DNS stack (MakaMek.Infra.Dns) owns the makamek.nl zone and exposes
     // its zoneId as a stack output. We reference it cross-stack so the R2
     // custom domain can be provisioned here without duplicating zone state.
@@ -32,48 +38,74 @@ return await Deployment.RunAsync(() =>
     var zoneId = dnsStack.RequireOutput("zoneId").Apply(v => (string)v);
 
     // ------------------------------------------------------------------
-    // R2 bucket: flat mirror of the repository data/ folder at the last
-    // released tag. Written only by the deploy-data-release workflow
-    // (S3 API credentials), read publicly via the custom domain below.
+    // R2 buckets: the production data bucket is a flat mirror of the
+    // repository data/ folder at the last released tag, written only by the
+    // deploy-data-release workflow. The preview bucket holds experimental
+    // packs that are not redistributable; it is published manually from a
+    // developer machine. Both are read publicly via their custom domains.
     // ------------------------------------------------------------------
-    var bucket = new R2Bucket("data-bucket", new R2BucketArgs
-    {
-        AccountId = accountId,
-        Name = bucketName,
-        Location = locationHint,
-    });
+    var (bucket, r2CustomDomain) = CreatePublicBucket(
+        "data-bucket",
+        "data-custom-domain",
+        "data-bucket-cors",
+        bucketName,
+        customDomain);
 
-    // The custom domain (data.makamek.nl) is created against a zone in the
-    // same Cloudflare account (the Dns stack's zone). Cloudflare owns the
-    // resulting CNAME record and TLS certificate for the hostname, so the
-    // Dns stack must not define any conflicting record at data.makamek.nl.
-    var r2CustomDomain = new R2CustomDomain("data-custom-domain", new R2CustomDomainArgs
-    {
-        AccountId = accountId,
-        BucketName = bucket.Name,
-        Domain = customDomain,
-        Enabled = true,
-        ZoneId = zoneId,
-    });
+    var (previewBucket, previewR2CustomDomain) = CreatePublicBucket(
+        "data-preview-bucket",
+        "data-preview-custom-domain",
+        "data-preview-bucket-cors",
+        previewBucketName,
+        previewCustomDomain);
 
-    var r2BucketCors = new R2BucketCors("data-bucket-cors", new R2BucketCorsArgs
+    (R2Bucket Bucket, R2CustomDomain Domain) CreatePublicBucket(
+        string bucketResourceName,
+        string domainResourceName,
+        string corsResourceName,
+        string name,
+        string domain)
     {
-        AccountId = accountId,
-        BucketName = bucket.Name,
-        Rules = new[]
+        var dataBucket = new R2Bucket(bucketResourceName, new R2BucketArgs
         {
-            new R2BucketCorsRuleArgs
+            AccountId = accountId,
+            Name = name,
+            Location = locationHint!,
+        });
+
+        // The custom domain is created against a zone in the same Cloudflare
+        // account (the Dns stack's zone). Cloudflare owns the resulting CNAME
+        // record and TLS certificate for the hostname, so the Dns stack must
+        // not define any conflicting record there.
+        var dataDomain = new R2CustomDomain(domainResourceName, new R2CustomDomainArgs
+        {
+            AccountId = accountId,
+            BucketName = dataBucket.Name,
+            Domain = domain,
+            Enabled = true,
+            ZoneId = zoneId,
+        });
+
+        _ = new R2BucketCors(corsResourceName, new R2BucketCorsArgs
+        {
+            AccountId = accountId,
+            BucketName = dataBucket.Name,
+            Rules = new[]
             {
-                Id = "Public read-only asset fetches",
-                Allowed = new R2BucketCorsRuleAllowedArgs
+                new R2BucketCorsRuleArgs
                 {
-                    Origins = new[] { "*" },
-                    Methods = new[] { "GET", "HEAD" },
+                    Id = "Public read-only asset fetches",
+                    Allowed = new R2BucketCorsRuleAllowedArgs
+                    {
+                        Origins = new[] { "*" },
+                        Methods = new[] { "GET", "HEAD" },
+                    },
+                    MaxAgeSeconds = 7200,
                 },
-                MaxAgeSeconds = 7200,
             },
-        },
-    });
+        });
+
+        return (dataBucket, dataDomain);
+    }
 
     return new Dictionary<string, object?>
     {
@@ -82,8 +114,14 @@ return await Deployment.RunAsync(() =>
         // Public base URL for the deploy-data-release workflow; set the repo
         // variable vars.DATA_BUCKET_BASE_URL to this value.
         ["baseUrl"] = Output.Format($"https://{r2CustomDomain.Domain}"),
-        // S3 API endpoint used by the deploy-data-release workflow
-        // (aws s3 sync --endpoint-url <s3Endpoint>).
+        // Preview bucket: experimental packs, that
+        // are not part of the redistributable data release. No app default
+        // points here; add it manually in Settings as a Bucket provider.
+        ["previewBucketName"] = previewBucket.Name,
+        ["previewCustomDomain"] = previewR2CustomDomain.Domain,
+        ["previewBaseUrl"] = Output.Format($"https://{previewR2CustomDomain.Domain}"),
+        // S3 API endpoint used by the deploy-data-release workflow and local
+        // publishes (aws s3 sync --endpoint-url <s3Endpoint>).
         ["s3Endpoint"] = Output.Format($"https://{accountId}.r2.cloudflarestorage.com"),
         // After the first 'up': enable public access (dashboard -> bucket ->
         // Settings -> Public Access) and set the repo variable
