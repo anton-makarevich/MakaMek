@@ -16,6 +16,13 @@ name: opencode
 # The review target is pinned to an immutable commit SHA, and the run is refused
 # when that commit is newer than the triggering comment, so the code that is
 # executed cannot change between the owner's command and the checkout.
+#
+# `opencode run`'s exit code is only advisory: OpenCode V2 can exit 1 after a
+# fully completed turn (a retried provider step, a broken pipe, or a cancelled
+# MCP form), and can exit 0 without finishing the work. The agent step therefore
+# decides success from the summary file the prompt requires, retries once with a
+# fallback model, and publishes whatever the agent committed even when the CLI
+# reported a non-zero code.
 
 on:
   issue_comment:
@@ -136,7 +143,24 @@ jobs:
       # A PAT (if configured) keeps pushes able to trigger CI; GITHUB_TOKEN
       # pushes never start workflow runs. Works unchanged without the secret.
       GH_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+      # Both models bill to the same OpenCode subscription key. The fallback is
+      # tried only when the primary ends without the summary that marks a
+      # completed turn: a provider outage, a quota error, or a deprecated model,
+      # which is the class of failure a different model can recover from.
+      PRIMARY_MODEL: opencode/big-pickle
+      FALLBACK_MODEL: opencode-go/glm-5.3-flash
     steps:
+      # Fail before any checkout or tool install if the provider credentials are
+      # missing: otherwise the agent fails late with an opaque auth error.
+      - name: Guard secrets
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          if [ -z "${OPENCODE_API_KEY}" ]; then
+            echo "::error::Missing required secret: OPENCODE_API_KEY"
+            exit 1
+          fi
+
       # First step: the command must be newer than the commit it will review, so
       # the code cannot change between the owner's /oc and the execution. This
       # runs before any checkout.
@@ -174,6 +198,19 @@ jobs:
 
       - name: Install OpenCode CLI
         run: mise run install-opencode
+
+      # The pin lives in mise.toml. `--auto` and the `mcp.servers` config are V2
+      # features: V1 would reject the flag or silently ignore the config, so a
+      # broken pin must fail here instead of producing a confusing agent error.
+      - name: Verify OpenCode CLI is V2
+        run: |
+          version="$(opencode --version 2>&1 | tr -d '\r')"
+          major="$(grep -oE '[0-9]+\.[0-9]+' <<<"${version}" | head -n1 | cut -d. -f1)"
+          echo "Installed: ${version}"
+          if [ "${major}" != "2" ]; then
+            echo "::error::${version} is not OpenCode V2; the agent invocation would not work as configured."
+            exit 1
+          fi
 
       - name: Install skills
         run: mise run install-skills
@@ -317,7 +354,6 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           REQUEST_FILE: ${{ steps.request.outputs.file }}
           SUMMARY_FILE: ${{ steps.request.outputs.summary_file }}
-          MODEL: opencode/big-pickle
           NO_COLOR: "1"
         run: |
           set -uo pipefail
@@ -343,7 +379,45 @@ jobs:
           )"
           prompt="${prompt//__REQUEST_FILE__/${REQUEST_FILE}}"
           prompt="${prompt//__SUMMARY_FILE__/${SUMMARY_FILE}}"
-          opencode run --standalone --auto --agent build --model "${MODEL}" "${prompt}" 2>&1 | tee "${RUNNER_TEMP}/opencode.log"
+
+          log="${RUNNER_TEMP}/opencode.log"
+          : > "${log}"
+
+          # The exit code is not the outcome. OpenCode V2 exits 1 when a step
+          # failed and was retried, when a pipe breaks, or when an MCP form is
+          # cancelled, and it can still exit 0 on a run that never finished.
+          # The prompt makes the summary file the completion contract, so a
+          # non-zero code is reported in the log but does not discard a run that
+          # completed, committed, and wrote its summary.
+          attempt() {
+            model="$1"
+            rm -f "${SUMMARY_FILE}"
+            echo "::group::opencode run --model ${model}"
+            opencode run --standalone --auto --agent build --model "${model}" \
+              "${prompt}" 2>&1 | tee -a "${log}"
+            rc=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            if [ "${rc}" -ne 0 ]; then
+              echo "::warning::opencode run --model ${model} exited ${rc}; judging the run by its summary file."
+            fi
+            [ -s "${SUMMARY_FILE}" ]
+          }
+
+          if attempt "${PRIMARY_MODEL}"; then
+            echo "model=${PRIMARY_MODEL}" >> "$GITHUB_OUTPUT"
+            echo "Run completed by ${PRIMARY_MODEL}."
+            exit 0
+          fi
+
+          echo "::warning::${PRIMARY_MODEL} did not produce a summary; retrying with ${FALLBACK_MODEL}."
+          if attempt "${FALLBACK_MODEL}"; then
+            echo "model=${FALLBACK_MODEL}" >> "$GITHUB_OUTPUT"
+            echo "Run completed by ${FALLBACK_MODEL}."
+            exit 0
+          fi
+
+          echo "::error::Neither ${PRIMARY_MODEL} nor ${FALLBACK_MODEL} completed a turn with a summary."
+          exit 1
 
       - name: Commit changes
         id: commit
@@ -450,6 +524,7 @@ jobs:
           PUSH_OUTCOME: ${{ steps.push.outcome }}
           PUSHED_SHA: ${{ steps.push.outputs.sha }}
           PR_URL: ${{ steps.push.outputs.pr_url }}
+          AGENT_MODEL: ${{ steps.agent.outputs.model }}
           BRANCH_DELETED: ${{ steps.cleanup.outputs.deleted }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -488,6 +563,10 @@ jobs:
             if [ -n "${failed}" ] || [ -n "${reason}" ]; then
               if [ -n "${failed}" ]; then
                 echo "**Run failed:** ${failed} step failed."
+                if [ "${AGENT_OUTCOME}" = "failure" ]; then
+                  echo
+                  echo "\`${PRIMARY_MODEL}\` and \`${FALLBACK_MODEL}\` both ended without a summary, so nothing was published."
+                fi
               else
                 echo "**Run failed:** ${reason}."
               fi
@@ -496,7 +575,9 @@ jobs:
                 echo "Last output:"
                 echo
                 echo '```'
-                tail -n 40 "${log}"
+                # The CLI leaves ANSI colour codes in the log even with
+                # NO_COLOR; strip them so the failure report stays readable.
+                tail -n 40 "${log}" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g'
                 echo '```'
               fi
               echo
@@ -525,6 +606,9 @@ jobs:
               fi
             fi
             echo
+            if [ -n "${AGENT_MODEL}" ] && [ -z "${failed}${reason}" ]; then
+              echo "**Model:** \`${AGENT_MODEL}\`"
+            fi
             if [ -n "${PUSHED_SHA}" ] && [ -z "${failed}" ]; then
               echo "**Pushed:** \`${PUSHED_SHA}\`"
             fi
