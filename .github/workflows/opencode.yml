@@ -356,6 +356,7 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           REQUEST_FILE: ${{ steps.request.outputs.file }}
           SUMMARY_FILE: ${{ steps.request.outputs.summary_file }}
+          HEAD_BEFORE: ${{ steps.branch.outputs.head_before }}
           NO_COLOR: "1"
         run: |
           set -uo pipefail
@@ -412,6 +413,19 @@ jobs:
           fi
 
           echo "::warning::${PRIMARY_MODEL} did not produce a summary; retrying with ${FALLBACK_MODEL}."
+
+          # A failed primary attempt may have committed or left partially
+          # edited files. Start the fallback from the exact revision the run
+          # began on: otherwise `git add -A` in the commit step would publish
+          # edits no model reported, and a request that increments a value once
+          # could be applied twice by a fresh session.
+          if [ -z "${HEAD_BEFORE:-}" ]; then
+            echo "::error::The starting commit was not recorded; refusing to retry in an unknown worktree."
+            exit 1
+          fi
+          git reset --hard --quiet "${HEAD_BEFORE}"
+          git clean -fdq
+
           if attempt "${FALLBACK_MODEL}"; then
             echo "model=${FALLBACK_MODEL}" >> "$GITHUB_OUTPUT"
             echo "Run completed by ${FALLBACK_MODEL}."
