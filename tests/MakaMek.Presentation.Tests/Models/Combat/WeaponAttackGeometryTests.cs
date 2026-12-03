@@ -38,16 +38,18 @@ public class WeaponAttackGeometryTests
     }
 
     [Fact]
-    public void ResolvePartCenter_RotatesAroundTheControlTopLeft()
+    public void ResolvePartCenter_RotatesAroundTheHexCentre()
     {
         var geometry = GeometryWithRect(90);
 
         var point = WeaponAttackGeometry.ResolvePartCenter(geometry, PartLocation.CenterTorso);
 
-        // The cell is slightly shorter than the hex, so its centre sits a fraction below 40.
+        // The cell is slightly shorter than the hex, so its centre sits a fraction below 40. A
+        // clockwise quarter turn about the hex centre moves that offset onto the x axis.
         var localY = 40 + (HexCoordinatesPixelExtensions.HexHeight - 86) / 2;
-        point.X.ShouldBe(-localY, 0.001);
-        point.Y.ShouldBe(50, 0.001);
+        var centerY = HexCoordinatesPixelExtensions.HexHeight / 2;
+        point.X.ShouldBe(HexCoordinatesPixelExtensions.HexWidth / 2 + centerY - localY, 0.001);
+        point.Y.ShouldBe(centerY, 0.001);
     }
 
     [Fact]

@@ -648,20 +648,23 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void ProcessCommand(IGameCommand command)
     {
-        var formattedCommand = command.Render(_localizationService, Game);
-        _commandLog.Add(formattedCommand);
-        NotifyPropertyChanged(nameof(CommandLog));
+        if (Game != null)
+        {
+            var formattedCommand = command.Render(_localizationService, Game);
+            _commandLog.Add(formattedCommand);
+            NotifyPropertyChanged(nameof(CommandLog));
 
-        if (command is ErrorCommand)
-        {
-            CommandFeedbackLabel = string.Format(
-                CultureInfo.InvariantCulture,
-                _localizationService.GetString("BattleMap_CommandRejected"),
-                formattedCommand);
-        }
-        else if (CommandFeedbackLabel != null)
-        {
-            CommandFeedbackLabel = null;
+            if (command is ErrorCommand)
+            {
+                CommandFeedbackLabel = string.Format(
+                    CultureInfo.InvariantCulture,
+                    _localizationService.GetString("BattleMap_CommandRejected"),
+                    formattedCommand);
+            }
+            else if (CommandFeedbackLabel != null)
+            {
+                CommandFeedbackLabel = null;
+            }
         }
 
         PublishPlaybackEvents(command);
@@ -1061,7 +1064,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         if (command.WeaponData.Assignments.Count == 0) return;
         if (!_shownWeaponResolutions.Add(command.ResolutionId)) return;
 
-        var style = WeaponAttackVisualStyleResolver.Resolve(command.WeaponData.Type);
+        var style = command.WeaponData.Type.Resolve();
         if (style is null) return;
 
         var units = Game.Players.SelectMany(player => player.Units).ToList();
@@ -1078,7 +1081,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             ResolveTargetPart(command.ResolutionData),
             command.ResolutionData.IsHit,
             attacker.Owner?.Tint ?? "#FFFFFF",
-            WeaponAttackVisualStyleResolver.ResolveSalvoCount(command.WeaponData.Type, missilesHit),
+            command.WeaponData.Type.ResolveSalvoCount(missilesHit),
             style));
     }
 

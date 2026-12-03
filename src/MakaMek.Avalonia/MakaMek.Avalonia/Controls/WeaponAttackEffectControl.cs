@@ -81,18 +81,19 @@ internal sealed class WeaponAttackEffectControl : Control, IDisposable
         var hold = Math.Max(0, total - fadeIn - fadeOut);
         var peakOpacity = _visual.IsReducedMotion ? 0.75 : 1.0;
 
-        _fadeIn = this.Animate(b => b
+        // Both animations belong to the control scope, so disposing the effect also disposes them.
+        _fadeIn = _scope.Execute(_ => this.Animate(b => b
             .Opacity(from: 0, to: peakOpacity)
             .Duration(fadeIn)
-            .Ease(Eases.None));
+            .Ease(Eases.None)));
         _fadeIn.Then(_ =>
         {
             if (_disposed) return;
-            _fadeOut = this.Animate(b => b
+            _fadeOut = _scope.Execute(_ => this.Animate(b => b
                 .Opacity(to: 0)
                 .Delay(hold)
                 .Duration(fadeOut)
-                .Ease(Eases.OutQuad));
+                .Ease(Eases.OutQuad)));
         });
 
         _timer = _scope.Execute(_ => Presto.CreateTimer(new TimerParams
@@ -117,6 +118,8 @@ internal sealed class WeaponAttackEffectControl : Control, IDisposable
 
         _timer?.Cancel();
         _timer = null;
+        _fadeIn?.Cancel();
+        _fadeOut?.Cancel();
         _fadeIn = null;
         _fadeOut = null;
         _scope.Revert();
