@@ -23,7 +23,14 @@ try {
     setProgress(100, 100);
     setStatus("Starting MakaMek…");
     try {
-        await dotnetRuntime.runMain(config.mainAssemblyName, [globalThis.location.href]);
+        // runMain replaces the arguments configured by withApplicationArgumentsFromQuery,
+        // so pass those through after the app URL and the viewport width.
+        const queryArguments = config.applicationArguments ?? [];
+        await dotnetRuntime.runMain(config.mainAssemblyName, [
+            globalThis.location.href,
+            `--viewport-width=${window.innerWidth}`,
+            ...queryArguments
+        ]);
     } catch (error) {
         console.error(error);
         showError("Failed to Start MakaMek. Try reloading the page.", "Reload", "./");
