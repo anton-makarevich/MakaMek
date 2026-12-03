@@ -9,6 +9,7 @@ using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
@@ -25,6 +26,7 @@ using Sanet.Localization;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Services;
+using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.Models.Presentation;
@@ -54,6 +56,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private IDisposable? _commandSubscription;
     private readonly Subject<MoveUnitCommand> _unitMoveCommands = new();
     private readonly Subject<UnitPlaybackInterruption> _playbackInterruptions = new();
+    private readonly Subject<WeaponAttackVisualRequest> _weaponAttackVisuals = new();
+    private readonly HashSet<Guid> _shownWeaponResolutions = [];
     private bool _playbackStreamsDisposed;
     /// <summary>
     /// Coordinates phase animations with the command stream. A single deadline replaces per-animation
@@ -445,6 +449,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _playbackInterruptions.AsObservable();
 
     /// <summary>
+    /// Resolved weapon attacks that should be shown as a board effect. Only published while unit
+    /// animations are enabled and the weapon has a ranged visual family; the platform layer still
+    /// checks that the package carries the MMUX v2 part metadata the effect needs.
+    /// </summary>
+    public IObservable<WeaponAttackVisualRequest> WeaponAttackVisuals =>
+        _weaponAttackVisuals.AsObservable();
+
+    /// <summary>
     /// Gets the latest server rejection message for display without opening the command log.
     /// </summary>
     public string? CommandFeedbackLabel
@@ -636,20 +648,23 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void ProcessCommand(IGameCommand command)
     {
-        var formattedCommand = command.Render(_localizationService, Game);
-        _commandLog.Add(formattedCommand);
-        NotifyPropertyChanged(nameof(CommandLog));
+        if (Game != null)
+        {
+            var formattedCommand = command.Render(_localizationService, Game);
+            _commandLog.Add(formattedCommand);
+            NotifyPropertyChanged(nameof(CommandLog));
 
-        if (command is ErrorCommand)
-        {
-            CommandFeedbackLabel = string.Format(
-                CultureInfo.InvariantCulture,
-                _localizationService.GetString("BattleMap_CommandRejected"),
-                formattedCommand);
-        }
-        else if (CommandFeedbackLabel != null)
-        {
-            CommandFeedbackLabel = null;
+            if (command is ErrorCommand)
+            {
+                CommandFeedbackLabel = string.Format(
+                    CultureInfo.InvariantCulture,
+                    _localizationService.GetString("BattleMap_CommandRejected"),
+                    formattedCommand);
+            }
+            else if (CommandFeedbackLabel != null)
+            {
+                CommandFeedbackLabel = null;
+            }
         }
 
         PublishPlaybackEvents(command);
@@ -912,6 +927,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _phaseReleaseSchedule = null;
         _phaseGate.Reset();
         _deferredGameState = null;
+        _shownWeaponResolutions.Clear();
 
         if (_playbackStreamsDisposed) return;
 
@@ -1004,12 +1020,21 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void ProcessWeaponAttackResolution(WeaponAttackResolutionCommand command)
     {
+        RemoveWeaponAttackIndicator(command);
+        PublishWeaponAttackVisual(command);
+    }
+
+    /// <summary>
+    /// Removes the declaration badge a resolution replaces. The visual is published separately so
+    /// an animation still runs when the declaration was never shown on this client.
+    /// </summary>
+    private void RemoveWeaponAttackIndicator(WeaponAttackResolutionCommand command)
+    {
         if (Game == null || WeaponAttackIndicators == null || WeaponAttackIndicators.Count == 0) return;
 
         var assignment = command.WeaponData.Assignments.Count > 0 ? command.WeaponData.Assignments[0] : null;
         if (assignment is null) return;
 
-        // Find and remove the indicator that matches the weapon name and target ID
         var indicatorsToRemove = WeaponAttackIndicators
             .Where(indicator =>
                 indicator.Weapon.SlotAssignments.Count > 0
@@ -1020,13 +1045,54 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             .ToList();
 
         if (indicatorsToRemove.Count == 0) return;
-        
+
         foreach (var indicator in indicatorsToRemove)
         {
             WeaponAttackIndicators.Remove(indicator);
         }
 
         NotifyPropertyChanged(nameof(WeaponAttackIndicators));
+    }
+
+    /// <summary>
+    /// Turns a resolution into the request the board uses to draw an attack. The gate is armed by
+    /// the view only after it has confirmed the units carry the v2 part metadata the effect needs.
+    /// </summary>
+    private void PublishWeaponAttackVisual(WeaponAttackResolutionCommand command)
+    {
+        if (Game == null || _gamePresentation?.UnitAnimation.IsEnabled != true) return;
+        if (command.WeaponData.Assignments.Count == 0) return;
+        if (!_shownWeaponResolutions.Add(command.ResolutionId)) return;
+
+        var style = command.WeaponData.Type.Resolve();
+        if (style is null) return;
+
+        var units = Game.Players.SelectMany(player => player.Units).ToList();
+        var attacker = units.FirstOrDefault(unit => unit.Id == command.AttackerId);
+        var target = units.FirstOrDefault(unit => unit.Id == command.TargetId);
+        if (attacker == null || target == null) return;
+
+        var missilesHit = command.ResolutionData.HitLocationsData?.MissilesHit ?? 0;
+        _weaponAttackVisuals.OnNext(new WeaponAttackVisualRequest(
+            attacker.Id,
+            target.Id,
+            command.WeaponData.Type,
+            command.WeaponData.Assignments[0].Location,
+            ResolveTargetPart(command.ResolutionData),
+            command.ResolutionData.IsHit,
+            attacker.Owner?.Tint ?? "#FFFFFF",
+            command.WeaponData.Type.ResolveSalvoCount(missilesHit),
+            style));
+    }
+
+    private static PartLocation ResolveTargetPart(AttackResolutionData resolution)
+    {
+        var hitLocation = resolution.HitLocationsData?.HitLocations.FirstOrDefault();
+        if (hitLocation is null) return PartLocation.CenterTorso;
+
+        return hitLocation.Damage.Count > 0
+            ? hitLocation.Damage[0].Location
+            : hitLocation.InitialLocation;
     }
 
     /// <summary>
@@ -2098,6 +2164,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _unitMoveCommands.Dispose();
         _playbackInterruptions.OnCompleted();
         _playbackInterruptions.Dispose();
+        _weaponAttackVisuals.OnCompleted();
+        _weaponAttackVisuals.Dispose();
         if (Game is { IsDisposed: false })
         {
             Game.Dispose();
