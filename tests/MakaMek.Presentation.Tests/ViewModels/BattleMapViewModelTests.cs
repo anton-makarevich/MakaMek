@@ -3078,6 +3078,86 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void WeaponAttackVisuals_UseTheDamagedLocation_AsTheTargetPart()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        var attackerPlayer = JoinPlayerWithUnit("Attacker", "#FF0000");
+        var targetPlayer = JoinPlayerWithUnit("Target", "#00FF00");
+        var attacker = _game.Players.Single(p => p.Id == attackerPlayer.Id).Units.Single();
+        var target = _game.Players.Single(p => p.Id == targetPlayer.Id).Units.Single();
+        DeployOnFreshMap(attacker);
+        var targetPosition = new HexPosition(new HexCoordinates(1, 0), HexDirection.Top);
+        target.Deploy(targetPosition, _game.BattleMap!.GetHex(targetPosition.Coordinates));
+
+        var hitLocations = new AttackHitLocationsData(
+            [
+                new LocationHitData(
+                    [new LocationDamageData(PartLocation.LeftArm, 5, 0, false)],
+                    [],
+                    [],
+                    PartLocation.CenterTorso)
+            ],
+            5,
+            [],
+            1);
+        var resolution = new AttackResolutionData(
+            ToHitNumber: 7,
+            AttackRoll: [new DiceResult(6)],
+            IsHit: true,
+            AttackDirection: HitDirection.Front,
+            ExternalHeat: 0,
+            HitLocationsData: hitLocations);
+
+        WeaponAttackVisualRequest? received = null;
+        using var subscription = _sut.WeaponAttackVisuals.Subscribe(request => received = request);
+
+        // Act
+        _game.HandleCommand(CreateWeaponAttackResolution(attacker, target, attackerPlayer.Id, resolution));
+
+        // Assert
+        received.ShouldNotBeNull();
+        received.TargetPart.ShouldBe(PartLocation.LeftArm);
+    }
+
+    [Fact]
+    public void WeaponAttackVisuals_UseTheInitialLocation_WhenTheHitLocationHasNoDamage()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        var attackerPlayer = JoinPlayerWithUnit("Attacker", "#FF0000");
+        var targetPlayer = JoinPlayerWithUnit("Target", "#00FF00");
+        var attacker = _game.Players.Single(p => p.Id == attackerPlayer.Id).Units.Single();
+        var target = _game.Players.Single(p => p.Id == targetPlayer.Id).Units.Single();
+        DeployOnFreshMap(attacker);
+        var targetPosition = new HexPosition(new HexCoordinates(1, 0), HexDirection.Top);
+        target.Deploy(targetPosition, _game.BattleMap!.GetHex(targetPosition.Coordinates));
+
+        var hitLocations = new AttackHitLocationsData(
+            [new LocationHitData([], [], [], PartLocation.RightTorso)],
+            0,
+            [],
+            0);
+        var resolution = new AttackResolutionData(
+            ToHitNumber: 7,
+            AttackRoll: [new DiceResult(6)],
+            IsHit: true,
+            AttackDirection: HitDirection.Front,
+            ExternalHeat: 0,
+            HitLocationsData: hitLocations);
+
+        WeaponAttackVisualRequest? received = null;
+        using var subscription = _sut.WeaponAttackVisuals.Subscribe(request => received = request);
+
+        // Act
+        _game.HandleCommand(CreateWeaponAttackResolution(attacker, target, attackerPlayer.Id, resolution));
+
+        // Assert
+        received.ShouldNotBeNull();
+        received.TargetPart.ShouldBe(PartLocation.RightTorso);
+    }
+
+    [Fact]
     public void WeaponAttackVisuals_AreNotPublished_WhenUnitAnimationsAreDisabled()
     {
         // Arrange
@@ -3115,6 +3195,65 @@ public class BattleMapViewModelTests
 
         // Assert
         received.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ReplayedWeaponAttackEffect_RearmsThePhaseGate()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Phase_Movement").Returns("Movement");
+        _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
+        try
+        {
+            var attackerPlayer = JoinPlayerWithUnit("Attacker", "#FF0000");
+            var targetPlayer = JoinPlayerWithUnit("Target", "#00FF00");
+            var attacker = _game.Players.Single(p => p.Id == attackerPlayer.Id).Units.Single();
+            var target = _game.Players.Single(p => p.Id == targetPlayer.Id).Units.Single();
+            DeployOnFreshMap(attacker);
+            var targetPosition = new HexPosition(new HexCoordinates(1, 0), HexDirection.Top);
+            target.Deploy(targetPosition, _game.BattleMap!.GetHex(targetPosition.Coordinates));
+            SetPhase(PhaseNames.Movement);
+            SetActivePlayerWithUnits(attackerPlayer.Id, 1);
+            _sut.CurrentState.ShouldBeOfType<MovementState>();
+
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            SetPhase(PhaseNames.WeaponsAttack);
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+
+            var visuals = 0;
+            using var subscription = _sut.WeaponAttackVisuals.Subscribe(_ =>
+            {
+                visuals++;
+                // The view arms the gate when the effect it just created starts playing.
+                _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            });
+
+            var resolution = new AttackResolutionData(
+                ToHitNumber: 7,
+                AttackRoll: [new DiceResult(6)],
+                IsHit: true,
+                AttackDirection: HitDirection.Front,
+                ExternalHeat: 0);
+            _game.HandleCommand(CreateWeaponAttackResolution(attacker, target, attackerPlayer.Id, resolution));
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+
+            // Act - the deadline expires and replays the queued resolution, whose effect plays.
+            _sut.ExpirePhaseAnimationDeadline();
+
+            // Assert - the replayed effect holds the rest of the catch-up until its deadline passes.
+            visuals.ShouldBe(1);
+            _sut.IsPresentationCatchingUp.ShouldBeTrue();
+            _sut.IsPhaseAnimationActive.ShouldBeTrue();
+
+            _sut.ExpirePhaseAnimationDeadline();
+
+            _sut.IsPresentationCatchingUp.ShouldBeFalse();
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
     }
 
     [Fact]
@@ -6044,6 +6183,25 @@ public class BattleMapViewModelTests
         _game.HandleCommand(sentCommand.Value with { GameOriginId = Guid.NewGuid() });
         unit.HasMoved.ShouldBeTrue();
     }
+
+    private static WeaponAttackResolutionCommand CreateWeaponAttackResolution(
+        IUnit attacker,
+        IUnit target,
+        Guid playerId,
+        AttackResolutionData resolutionData) => new()
+    {
+        ResolutionId = Guid.NewGuid(),
+        PlayerId = playerId,
+        AttackerId = attacker.Id,
+        TargetId = target.Id,
+        WeaponData = new ComponentData
+        {
+            Type = MakaMekComponent.MediumLaser,
+            Assignments = [new LocationSlotAssignment(PartLocation.LeftTorso, 1, 1)]
+        },
+        ResolutionData = resolutionData,
+        GameOriginId = Guid.NewGuid()
+    };
 
     private ClientGame CreateClientGame()
     {

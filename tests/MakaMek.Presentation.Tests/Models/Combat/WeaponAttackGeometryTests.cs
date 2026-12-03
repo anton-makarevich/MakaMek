@@ -53,6 +53,28 @@ public class WeaponAttackGeometryTests
     }
 
     [Fact]
+    public void ResolvePartCenter_RotatesAnOffCentrePartAroundTheHexCentre()
+    {
+        var geometry = GeometryWithRect(0, cellWidth: 84);
+
+        var unrotated = WeaponAttackGeometry.ResolvePartCenter(geometry, PartLocation.CenterTorso);
+
+        // A narrower cell is inset by 8px, so the part centre sits 8px right of the hex centre.
+        const double partX = 58;
+        var partY = 40 + (HexCoordinatesPixelExtensions.HexHeight - 86) / 2;
+        unrotated.X.ShouldBe(partX, 0.001);
+        unrotated.Y.ShouldBe(partY, 0.001);
+
+        var rotated = WeaponAttackGeometry.ResolvePartCenter(
+            geometry with { FacingDegrees = 90 }, PartLocation.CenterTorso);
+
+        // A clockwise quarter turn moves the (8, partY - centreY) offset onto
+        // (partY - centreY, 8), so both coordinates change.
+        rotated.X.ShouldBe(53, 0.001);
+        rotated.Y.ShouldBe(HexCoordinatesPixelExtensions.HexHeight / 2 + 8, 0.001);
+    }
+
+    [Fact]
     public void ResolvePartCenter_FallsBackToTheHexCentre_WhenThePartRectIsMissing()
     {
         var geometry = GeometryWithRect(0);
@@ -78,6 +100,15 @@ public class WeaponAttackGeometryTests
 
         point.X.ShouldBe(HexCoordinatesPixelExtensions.HexWidth / 2, 0.001);
         point.Y.ShouldBe(HexCoordinatesPixelExtensions.HexHeight, 0.001);
+    }
+
+    [Fact]
+    public void ResolveHexEdgePoint_FallsBackToTheHexCentre_WhenNoEdgeCanBeIntersected()
+    {
+        // A non-finite direction has no ray to intersect, so the guard must return a finite point.
+        var point = WeaponAttackGeometry.ResolveHexEdgePoint(new HexCoordinates(0, 0), double.NaN);
+
+        point.ShouldBe(WeaponAttackGeometry.ResolveHexCenter(new HexCoordinates(0, 0)));
     }
 
     [Fact]
@@ -126,6 +157,46 @@ public class WeaponAttackGeometryTests
     }
 
     [Fact]
+    public void Factory_MapsEveryRequestFieldOntoTheVisual()
+    {
+        var style = new WeaponAttackVisualStyle(
+            WeaponAttackVisualKind.Missile,
+            "WeaponAttackMissileBrush",
+            4,
+            TimeSpan.FromMilliseconds(320),
+            TimeSpan.FromMilliseconds(120));
+        var request = new WeaponAttackVisualRequest(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            MakaMekComponent.LRM10,
+            PartLocation.CenterTorso,
+            PartLocation.CenterTorso,
+            true,
+            "#123456",
+            6,
+            style);
+        var geometry = GeometryWithRect(0);
+
+        var visual = WeaponAttackVisualFactory.Create(request, geometry, geometry, 0, false);
+
+        visual.ShouldNotBeNull();
+        visual.AttackerId.ShouldBe(request.AttackerId);
+        visual.TargetId.ShouldBe(request.TargetId);
+        visual.WeaponComponent.ShouldBe(request.WeaponComponent);
+        visual.Kind.ShouldBe(style.Kind);
+        visual.AttackerTint.ShouldBe(request.AttackerTint);
+        visual.Origin.ShouldBe(WeaponAttackGeometry.ResolvePartCenter(geometry, PartLocation.CenterTorso));
+        visual.Impact.ShouldBe(WeaponAttackGeometry.ResolvePartCenter(geometry, PartLocation.CenterTorso));
+        visual.IsHit.ShouldBeTrue();
+        visual.SalvoCount.ShouldBe(request.SalvoCount);
+        visual.ColorResourceKey.ShouldBe(style.ColorResourceKey);
+        visual.Thickness.ShouldBe(style.Thickness);
+        visual.Duration.ShouldBe(style.Duration);
+        visual.PhaseHoldDuration.ShouldBe(style.Duration);
+        visual.IsReducedMotion.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Factory_UsesTheHexEdgeOnAMiss_AndNeverBlocksReducedMotion()
     {
         var visual = WeaponAttackVisualFactory.Create(
@@ -137,10 +208,13 @@ public class WeaponAttackGeometryTests
         visual.PhaseHoldDuration.ShouldBe(TimeSpan.Zero);
     }
 
-    private static UnitAttackGeometry GeometryWithRect(double facingDegrees, int column = 0) =>
+    private static UnitAttackGeometry GeometryWithRect(
+        double facingDegrees,
+        int column = 0,
+        int cellWidth = (int)HexCoordinatesPixelExtensions.HexWidth) =>
         new(
             new HexCoordinates(column, column),
-            (int)HexCoordinatesPixelExtensions.HexWidth,
+            cellWidth,
             86,
             new Dictionary<string, UnitPartMaskCell>
             {
