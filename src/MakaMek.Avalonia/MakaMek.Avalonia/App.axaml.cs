@@ -103,9 +103,10 @@ public partial class App : Application
 
         INavigationService navigationService;
 
+        var platformService = serviceProvider.GetRequiredService<IPlatformService>();
         var useNarrowLayout = new ViewLayoutSelector(
-            OperatingSystem.IsIOS() || OperatingSystem.IsAndroid(),
-            OperatingSystem.IsBrowser(),
+            platformService.IsMobile,
+            platformService.IsBrowser,
             BootViewportWidth).UseNarrowLayout;
 
         MainMenuViewModel? viewModel;

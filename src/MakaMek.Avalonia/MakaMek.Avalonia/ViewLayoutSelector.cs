@@ -18,5 +18,5 @@ internal sealed record ViewLayoutSelector(bool IsNativeMobile, bool IsBrowser, d
     /// a missing width (0) falls back to the Wide views.
     /// </summary>
     internal bool UseNarrowLayout =>
-        IsNativeMobile || (IsBrowser && ViewportWidth > 0 && ViewportWidth < NarrowViewportBreakpoint);
+        IsNativeMobile || (IsBrowser && ViewportWidth is > 0 and < NarrowViewportBreakpoint);
 }
