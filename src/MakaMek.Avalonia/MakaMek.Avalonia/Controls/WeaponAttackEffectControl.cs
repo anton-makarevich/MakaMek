@@ -53,6 +53,8 @@ internal sealed class WeaponAttackEffectControl : Control, IWeaponAttackEffect
 
     public event EventHandler? Completed;
 
+    Control IWeaponAttackEffect.Control => this;
+
     public override void Render(DrawingContext context)
     {
         var origin = new Point(_visual.Origin.X, _visual.Origin.Y);

@@ -4,7 +4,6 @@ using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Microsoft.Extensions.Logging;
@@ -371,7 +370,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         var effect = CreateWeaponAttackEffect(visual);
         effect.Completed += (_, _) => _weaponAttackEffects.Remove(effect);
         _weaponAttackEffects.Add(effect);
-        MapCanvas.AmbientAboveLayer.Children.Add((Control)effect);
+        MapCanvas.AmbientAboveLayer.Children.Add(effect.Control);
 
         if (visual.PhaseHoldDuration > TimeSpan.Zero)
         {

@@ -92,6 +92,8 @@ internal sealed class LaserBeamControl : Canvas, IWeaponAttackEffect
 
     public event EventHandler? Completed;
 
+    Control IWeaponAttackEffect.Control => this;
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -161,19 +163,12 @@ internal sealed class LaserBeamControl : Canvas, IWeaponAttackEffect
             .Duration(fadeOut)
             .Ease(Eases.None)));
 
-        var inAnimation = Track(_beam.Animate(b => b
-            .Opacity(from: 0, to: ReducedPeakOpacity)
-            .Duration(fadeIn)
-            .Ease(Eases.None)));
-        inAnimation.Then(_ =>
+        Track(_beam.Animate(b => b.Keyframes(k =>
         {
-            if (_disposed) return;
-            Track(_beam.Animate(b => b
-                .Opacity(to: 0)
-                .Delay(hold)
-                .Duration(fadeOut)
-                .Ease(Eases.None)));
-        });
+            k.Frame(f => f.Opacity(ReducedPeakOpacity).Duration(Math.Max(1, fadeIn)).Ease(Eases.None));
+            k.Frame(f => f.Opacity(ReducedPeakOpacity).Duration(Math.Max(1, hold)).Ease(Eases.None));
+            k.Frame(f => f.Opacity(0).Duration(Math.Max(1, fadeOut)).Ease(Eases.None));
+        })));
     }
 
     private void AnimateBeam(
@@ -184,54 +179,51 @@ internal sealed class LaserBeamControl : Canvas, IWeaponAttackEffect
         double hold,
         double fadeOut)
     {
-        var inAnimation = Track(_beam.Animate(b => b
-            .Opacity(from: 0, to: 1)
-            .Duration(fadeIn)
-            .Ease(Eases.None)));
-
-        inAnimation.Then(_ =>
+        // One keyframed animation keeps the beam's total time exact, so the disposal timer never
+        // cuts the final fade. Chained Then steps would each start on a later frame instead.
+        Track(_beam.Animate(b => b.Keyframes(k =>
         {
-            if (_disposed) return;
-            var downAnimation = Track(_beam.Animate(b => b
-                .Opacity(from: 1, to: dip)
-                .Duration(flickerDown)
-                .Ease(Eases.OutQuad)));
-
-            downAnimation.Then(_ =>
-            {
-                if (_disposed) return;
-                var upAnimation = Track(_beam.Animate(b => b
-                    .Opacity(from: dip, to: 1)
-                    .Duration(flickerUp)
-                    .Ease(Eases.InQuad)));
-
-                upAnimation.Then(_ =>
-                {
-                    if (_disposed) return;
-                    Track(_beam.Animate(b => b
-                        .Opacity(to: 0)
-                        .Delay(hold)
-                        .Duration(fadeOut)
-                        .Ease(Eases.OutQuad)));
-                });
-            });
-        });
+            k.Frame(f => f.Opacity(1).Duration(Math.Max(1, fadeIn)).Ease(Eases.None));
+            k.Frame(f => f.Opacity(dip).Duration(Math.Max(1, flickerDown)).Ease(Eases.OutQuad));
+            k.Frame(f => f.Opacity(1).Duration(Math.Max(1, flickerUp)).Ease(Eases.InQuad));
+            k.Frame(f => f.Opacity(1).Duration(Math.Max(1, hold)).Ease(Eases.None));
+            k.Frame(f => f.Opacity(0).Duration(Math.Max(1, fadeOut)).Ease(Eases.OutQuad));
+        })));
     }
 
     private void AnimateFlash(Ellipse flash, double scaleTo, double delay, double duration)
     {
+        if (delay <= 0)
+        {
+            FadeFlash(flash, scaleTo, duration);
+            return;
+        }
+
+        // Presto writes a tween's start value when the animation is created, so a tween-level delay
+        // would show the flash through the whole wait. Hold it hidden and start the fade when due.
+        _scope.Execute(_ => Presto.CreateTimer(new TimerParams
+        {
+            Duration = delay,
+            Autoplay = true,
+            OnComplete = _ =>
+            {
+                if (!_disposed) FadeFlash(flash, scaleTo, duration);
+            }
+        }));
+    }
+
+    private void FadeFlash(Ellipse flash, double scaleTo, double duration)
+    {
         Track(flash.Animate(b => b
             .Opacity(from: 1, to: 0)
             .Scale(from: 0.35, to: scaleTo)
-            .Delay(delay)
             .Duration(Math.Max(1, duration))
             .Ease(Eases.OutQuad)));
     }
 
-    private Animation Track(Animation animation)
+    private void Track(Animation animation)
     {
         _animations.Add(animation);
-        return animation;
     }
 
     private void Complete()
@@ -298,8 +290,9 @@ internal sealed class LaserBeamControl : Canvas, IWeaponAttackEffect
     }
 
     /// <summary>
-    /// Blends the palette colour toward white for the hot centre. Non-solid brushes are used as-is,
-    /// so a future gradient palette still renders.
+    /// Blends the palette colour toward white for the hot centre, keeping the source alpha so a
+    /// translucent palette brush still lets what is behind it show through. Non-solid brushes are
+    /// used as-is, so a future gradient palette still renders.
     /// </summary>
     private static IBrush CreateCoreBrush(IBrush brush)
     {
@@ -307,7 +300,8 @@ internal sealed class LaserBeamControl : Canvas, IWeaponAttackEffect
 
         const double whiteMix = 0.45;
         var color = solid.Color;
-        return new SolidColorBrush(Color.FromRgb(
+        return new SolidColorBrush(Color.FromArgb(
+            color.A,
             BlendToWhite(color.R, whiteMix),
             BlendToWhite(color.G, whiteMix),
             BlendToWhite(color.B, whiteMix)));
