@@ -1,4 +1,5 @@
 using System;
+using Avalonia.Controls;
 
 namespace Sanet.MakaMek.Avalonia.Controls;
 
@@ -9,4 +10,10 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 internal interface IWeaponAttackEffect : IDisposable
 {
     event EventHandler? Completed;
+
+    /// <summary>
+    /// The control the effect adds to the ambient layer. Exposing it on the interface keeps the
+    /// layer addition a compile-time guarantee instead of a runtime cast.
+    /// </summary>
+    Control Control { get; }
 }
