@@ -149,7 +149,7 @@ MakaMek/
 ### Prerequisites
 
 - .NET 11 SDK
-- Your favorite IDE (Visual Studio, Rider or VS Code)
+- Your favorite IDE (Visual Studio, Rider or VS Code) and/or your agent (Claude Code, OpenCode etc) of choice
 
 ### Building
 

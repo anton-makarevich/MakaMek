@@ -22,23 +22,37 @@
             LeftIcon="{StaticResource BackArrowIcon}"
             Margin="0,0,0,10"/>
             <Grid Grid.Row="1"
-              Container.Name="joinGameContent"
-              Container.Sizing="Width">
-            <Grid.Styles>
-                <Style Selector="UniformGrid#JoinGameAdaptiveGrid">
-                    <Setter Property="Rows" Value="2"/>
-                    <Setter Property="Columns" Value="0"/>
-                </Style>
-                <ContainerQuery Name="joinGameContent" Query="min-width:800">
-                    <Style Selector="UniformGrid#JoinGameAdaptiveGrid">
-                        <Setter Property="Rows" Value="0"/>
-                        <Setter Property="Columns" Value="2"/>
+                  x:Name="JoinGameLayout"
+                  Container.Name="joinGameContent"
+                  Container.Sizing="Width"
+                  RowDefinitions="*,Auto"
+                  ColumnDefinitions="*,Auto">
+                <Grid.Styles>
+                    <!-- Narrow: the map preview sits below the content, which keeps the
+                         full remaining height instead of sharing it with an empty row. -->
+                    <Style Selector="Border#JoinGameMapPreview">
+                        <Setter Property="Grid.Row" Value="1"/>
+                        <Setter Property="Grid.Column" Value="0"/>
+                        <Setter Property="Margin" Value="0,10,0,0"/>
                     </Style>
-                </ContainerQuery>
-            </Grid.Styles>
-            <UniformGrid x:Name="JoinGameAdaptiveGrid">
-                <!-- Left Column: Connect + Players -->
-                <Grid RowDefinitions="Auto,*">
+                    <!-- Cap the preview in the narrow layout so its Auto row cannot
+                         consume all height and leave the content pane with none. -->
+                    <Style Selector="Image#JoinGamePreviewImage">
+                        <Setter Property="MaxHeight" Value="200"/>
+                    </Style>
+                    <ContainerQuery Name="joinGameContent" Query="min-width:800">
+                        <Style Selector="Border#JoinGameMapPreview">
+                            <Setter Property="Grid.Row" Value="0"/>
+                            <Setter Property="Grid.Column" Value="1"/>
+                            <Setter Property="Margin" Value="10,0,0,0"/>
+                        </Style>
+                        <Style Selector="Image#JoinGamePreviewImage">
+                            <Setter Property="MaxHeight" Value="400"/>
+                        </Style>
+                    </ContainerQuery>
+                </Grid.Styles>
+                <!-- Connect + Players -->
+                <Grid x:Name="JoinGameContentPane" RowDefinitions="Auto,*">
                     <!-- Connect Fragment -->
                     <Border Classes="card">
                         <fragments:ConnectFragment DataContext="{Binding}"/>
@@ -48,18 +62,19 @@
                     <fragments2:PlayersFragment Grid.Row="1" DataContext="{Binding}"/>
                 </Grid>
 
-                <!-- Right Column: Map Preview -->
-                <Border Classes="card" IsVisible="{Binding HasLobbyMapPreview}"
+                <!-- Map Preview -->
+                <Border x:Name="JoinGameMapPreview" Classes="card"
+                        IsVisible="{Binding HasLobbyMapPreview}"
                         VerticalAlignment="Top">
                     <StackPanel Classes="formGroup">
                         <TextBlock Text="{extensions:Localize 'Join_LobbyMapPreview'}" Classes="label"/>
-                        <Image Source="{Binding PreviewImage}" MaxWidth="400" MaxHeight="400"
+                        <Image x:Name="JoinGamePreviewImage"
+                               Source="{Binding PreviewImage}" MaxWidth="400"
                                Stretch="Uniform" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
-            </UniformGrid>
+            </Grid>
         </Grid>
-    </Grid>
     </Grid>
 </UserControl>
 
