@@ -9,78 +9,57 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// </summary>
 public static class WeaponAttackVisualStyleResolver
 {
-    /// <summary>
-    /// Resolves the visual family for a component, or <c>null</c> when the component is not a
-    /// ranged weapon whose attack should be drawn (for example a hatchet or an actuator).
-    /// </summary>
-    public static WeaponAttackVisualKind? ResolveKind(MakaMekComponent component) =>
-        component switch
-        {
-            MakaMekComponent.SmallLaser
-                or MakaMekComponent.MediumLaser
-                or MakaMekComponent.LargeLaser
-                or MakaMekComponent.PPC => WeaponAttackVisualKind.Laser,
-
-            MakaMekComponent.LRM5
-                or MakaMekComponent.LRM10
-                or MakaMekComponent.LRM15
-                or MakaMekComponent.LRM20
-                or MakaMekComponent.SRM2
-                or MakaMekComponent.SRM4
-                or MakaMekComponent.SRM6 => WeaponAttackVisualKind.Missile,
-
-            MakaMekComponent.AC2
-                or MakaMekComponent.AC5
-                or MakaMekComponent.AC10
-                or MakaMekComponent.AC20
-                or MakaMekComponent.MachineGun => WeaponAttackVisualKind.Ballistic,
-
-            MakaMekComponent.Flamer => WeaponAttackVisualKind.Flamer,
-
-            _ => null
-        };
-
-    /// <summary>
-    /// Resolves the palette and timing tokens for a component, or <c>null</c> when the component
-    /// has no ranged attack visual.
-    /// </summary>
-    public static WeaponAttackVisualStyle? Resolve(MakaMekComponent component) =>
-        component switch
-        {
-            MakaMekComponent.SmallLaser => Laser("WeaponAttackLaserSmallBrush", 2, 180, 80),
-            MakaMekComponent.MediumLaser => Laser("WeaponAttackLaserMediumBrush", 3, 220, 100),
-            MakaMekComponent.LargeLaser => Laser("WeaponAttackLaserLargeBrush", 5, 280, 120),
-            MakaMekComponent.PPC => Laser("WeaponAttackPpcBrush", 6, 320, 130),
-            MakaMekComponent.Flamer => new WeaponAttackVisualStyle(
-                WeaponAttackVisualKind.Flamer, "WeaponAttackFlamerBrush", 6,
-                TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(220)),
-            MakaMekComponent.MachineGun => new WeaponAttackVisualStyle(
-                WeaponAttackVisualKind.Ballistic, "WeaponAttackBallisticBrush", 1.5,
-                TimeSpan.FromMilliseconds(180), TimeSpan.FromMilliseconds(80)),
-            MakaMekComponent.AC2
-                or MakaMekComponent.AC5
-                or MakaMekComponent.AC10
-                or MakaMekComponent.AC20 => Ballistic(240, 100),
-            MakaMekComponent.LRM5
-                or MakaMekComponent.LRM10
-                or MakaMekComponent.LRM15
-                or MakaMekComponent.LRM20
-                or MakaMekComponent.SRM2
-                or MakaMekComponent.SRM4
-                or MakaMekComponent.SRM6 => Missile(),
-            _ => null
-        };
-
-    /// <summary>
-    /// The number of projectiles a baseline effect may show. A missile salvo follows the number of
-    /// missiles that actually hit, capped so a single shot cannot flood the effect layer; every
-    /// other family is a single shot.
-    /// </summary>
-    public static int ResolveSalvoCount(MakaMekComponent component, int missilesHit)
+    extension(MakaMekComponent component)
     {
-        if (ResolveKind(component) != WeaponAttackVisualKind.Missile) return 1;
+        /// <summary>
+        /// Resolves the visual family for the component, or <c>null</c> when it is not a ranged
+        /// weapon whose attack should be drawn (for example a hatchet or an actuator).
+        /// </summary>
+        public WeaponAttackVisualKind? ResolveKind() => component.Resolve()?.Kind;
 
-        return Math.Clamp(missilesHit, 1, 20);
+        /// <summary>
+        /// Resolves the palette and timing tokens for the component, or <c>null</c> when it has no
+        /// ranged attack visual. The style carries the visual family, so this is the single
+        /// component-to-family mapping.
+        /// </summary>
+        public WeaponAttackVisualStyle? Resolve() =>
+            component switch
+            {
+                MakaMekComponent.SmallLaser => Laser("WeaponAttackLaserSmallBrush", 2, 180, 80),
+                MakaMekComponent.MediumLaser => Laser("WeaponAttackLaserMediumBrush", 3, 220, 100),
+                MakaMekComponent.LargeLaser => Laser("WeaponAttackLaserLargeBrush", 5, 280, 120),
+                MakaMekComponent.PPC => Laser("WeaponAttackPpcBrush", 6, 320, 130),
+                MakaMekComponent.Flamer => new WeaponAttackVisualStyle(
+                    WeaponAttackVisualKind.Flamer, "WeaponAttackFlamerBrush", 6,
+                    TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(220)),
+                MakaMekComponent.MachineGun => new WeaponAttackVisualStyle(
+                    WeaponAttackVisualKind.Ballistic, "WeaponAttackBallisticBrush", 1.5,
+                    TimeSpan.FromMilliseconds(180), TimeSpan.FromMilliseconds(80)),
+                MakaMekComponent.AC2
+                    or MakaMekComponent.AC5
+                    or MakaMekComponent.AC10
+                    or MakaMekComponent.AC20 => Ballistic(240, 100),
+                MakaMekComponent.LRM5
+                    or MakaMekComponent.LRM10
+                    or MakaMekComponent.LRM15
+                    or MakaMekComponent.LRM20
+                    or MakaMekComponent.SRM2
+                    or MakaMekComponent.SRM4
+                    or MakaMekComponent.SRM6 => Missile(),
+                _ => null
+            };
+
+        /// <summary>
+        /// The number of projectiles a baseline effect may show. A missile salvo follows the number
+        /// of missiles that actually hit, capped so a single shot cannot flood the effect layer;
+        /// every other family is a single shot.
+        /// </summary>
+        public int ResolveSalvoCount(int missilesHit)
+        {
+            if (component.ResolveKind() != WeaponAttackVisualKind.Missile) return 1;
+
+            return Math.Clamp(missilesHit, 1, 20);
+        }
     }
 
     private static WeaponAttackVisualStyle Laser(

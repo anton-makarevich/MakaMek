@@ -6,8 +6,8 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 
 /// <summary>
 /// Turns a unit's sprite cell and optional MMUX v2 part rect into board pixels. The unit control
-/// draws a sprite cell 1:1, centred in the hex, and rotates the whole control around its top-left
-/// corner, so both facts are part of the transform here.
+/// draws a sprite cell 1:1, centred in the hex, and rotates the whole control around the centre of
+/// its hex bounds, so both facts are part of the transform here.
 /// </summary>
 public static class WeaponAttackGeometry
 {
@@ -39,12 +39,18 @@ public static class WeaponAttackGeometry
         var localX = imageLeft + rect.X + rect.Width / 2.0;
         var localY = imageTop + rect.Y + rect.Height / 2.0;
 
+        // The control rotates around its default RenderTransformOrigin, the centre of the hex.
+        const double centerX = HexCoordinatesPixelExtensions.HexWidth / 2.0;
+        const double centerY = HexCoordinatesPixelExtensions.HexHeight / 2.0;
+        var offsetX = localX - centerX;
+        var offsetY = localY - centerY;
+
         var angle = unit.FacingDegrees * DegreesToRadians;
         var cos = Math.Cos(angle);
         var sin = Math.Sin(angle);
         return new WeaponAttackPoint(
-            unit.Hex.H + localX * cos - localY * sin,
-            unit.Hex.V + localX * sin + localY * cos);
+            unit.Hex.H + centerX + offsetX * cos - offsetY * sin,
+            unit.Hex.V + centerY + offsetX * sin + offsetY * cos);
     }
 
     /// <summary>

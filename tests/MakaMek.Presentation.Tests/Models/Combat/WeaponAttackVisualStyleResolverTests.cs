@@ -20,7 +20,7 @@ public class WeaponAttackVisualStyleResolverTests
         MakaMekComponent component,
         WeaponAttackVisualKind expected)
     {
-        WeaponAttackVisualStyleResolver.ResolveKind(component).ShouldBe(expected);
+        component.ResolveKind().ShouldBe(expected);
     }
 
     [Theory]
@@ -29,16 +29,16 @@ public class WeaponAttackVisualStyleResolverTests
     [InlineData(MakaMekComponent.Engine)]
     public void ResolveKind_ReturnsNull_ForNonRangedComponents(MakaMekComponent component)
     {
-        WeaponAttackVisualStyleResolver.ResolveKind(component).ShouldBeNull();
-        WeaponAttackVisualStyleResolver.Resolve(component).ShouldBeNull();
+        component.ResolveKind().ShouldBeNull();
+        component.Resolve().ShouldBeNull();
     }
 
     [Fact]
     public void Resolve_LaserClassesHaveDistinctColoursAndDurations()
     {
-        var small = WeaponAttackVisualStyleResolver.Resolve(MakaMekComponent.SmallLaser);
-        var medium = WeaponAttackVisualStyleResolver.Resolve(MakaMekComponent.MediumLaser);
-        var large = WeaponAttackVisualStyleResolver.Resolve(MakaMekComponent.LargeLaser);
+        var small = MakaMekComponent.SmallLaser.Resolve();
+        var medium = MakaMekComponent.MediumLaser.Resolve();
+        var large = MakaMekComponent.LargeLaser.Resolve();
 
         small.ShouldNotBeNull();
         medium.ShouldNotBeNull();
@@ -54,7 +54,7 @@ public class WeaponAttackVisualStyleResolverTests
     {
         foreach (var component in Enum.GetValues<MakaMekComponent>())
         {
-            var style = WeaponAttackVisualStyleResolver.Resolve(component);
+            var style = component.Resolve();
             if (style is null) continue;
 
             style.ReducedDuration.ShouldBeLessThan(style.Duration);
@@ -64,9 +64,9 @@ public class WeaponAttackVisualStyleResolverTests
     [Fact]
     public void ResolveSalvoCount_UsesMissileHits_AndCapsTheSalvo()
     {
-        WeaponAttackVisualStyleResolver.ResolveSalvoCount(MakaMekComponent.LRM20, 12).ShouldBe(12);
-        WeaponAttackVisualStyleResolver.ResolveSalvoCount(MakaMekComponent.LRM20, 0).ShouldBe(1);
-        WeaponAttackVisualStyleResolver.ResolveSalvoCount(MakaMekComponent.LRM20, 99).ShouldBe(20);
-        WeaponAttackVisualStyleResolver.ResolveSalvoCount(MakaMekComponent.MediumLaser, 12).ShouldBe(1);
+        MakaMekComponent.LRM20.ResolveSalvoCount(12).ShouldBe(12);
+        MakaMekComponent.LRM20.ResolveSalvoCount(0).ShouldBe(1);
+        MakaMekComponent.LRM20.ResolveSalvoCount(99).ShouldBe(20);
+        MakaMekComponent.MediumLaser.ResolveSalvoCount(12).ShouldBe(1);
     }
 }
