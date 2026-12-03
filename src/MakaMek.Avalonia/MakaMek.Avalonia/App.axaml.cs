@@ -37,6 +37,12 @@ public partial class App : Application
     
     public IServiceProvider? ServiceProvider { get; private set; }
 
+    /// <summary>
+    /// Browser viewport width in CSS pixels, captured by <c>main.js</c> before the Avalonia app
+    /// starts. Zero on every other platform, or when the browser did not report a width.
+    /// </summary>
+    public static double BootViewportWidth { get; set; }
+
     public override void OnFrameworkInitializationCompleted()
     {
         // Presto is the motion layer of the client. Follow the OS reduce-motion setting, so every
@@ -97,12 +103,17 @@ public partial class App : Application
 
         INavigationService navigationService;
 
+        var useNarrowLayout = new ViewLayoutSelector(
+            OperatingSystem.IsIOS() || OperatingSystem.IsAndroid(),
+            OperatingSystem.IsBrowser(),
+            BootViewportWidth).UseNarrowLayout;
+
         MainMenuViewModel? viewModel;
         switch (ApplicationLifetime)
         {
             case IClassicDesktopStyleApplicationLifetime desktop:
                 navigationService = new NavigationService(desktop, serviceProvider);
-                RegisterViews(navigationService);
+                RegisterViews(navigationService, useNarrowLayout);
                 viewModel = navigationService.GetViewModel<MainMenuViewModel>();
                 var mainMenuContent = new MainMenuView
                 {
@@ -126,7 +137,7 @@ public partial class App : Application
                     new SingleViewNavigationService(
                         androidSingleViewLifeTime,
                         androidViewWrapper, serviceProvider);
-                RegisterViews(navigationService);
+                RegisterViews(navigationService, useNarrowLayout);
                 viewModel = navigationService.GetViewModel<MainMenuViewModel>();
                 var androidMenuView =new MainMenuView()
                                                      {
@@ -140,7 +151,7 @@ public partial class App : Application
                 KeyboardAwareBehavior.SetIsEnabled(mainViewWrapper, true);
                 navigationService =
                     new SingleViewNavigationService(singleViewPlatform, mainViewWrapper, serviceProvider);
-                RegisterViews(navigationService);
+                RegisterViews(navigationService, useNarrowLayout);
                 viewModel = navigationService.GetViewModel<MainMenuViewModel>();
                 mainViewWrapper.Content = new MainMenuView()
                 {
@@ -152,12 +163,12 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private void RegisterViews(INavigationService navigationService)
+    private void RegisterViews(INavigationService navigationService, bool useNarrowLayout)
     {
         // Register Main Menu view (using the single view for all platforms)
         navigationService.RegisterViews(typeof(MainMenuView), typeof(MainMenuViewModel));
 
-        if (IsMobile())
+        if (useNarrowLayout)
         {
             navigationService.RegisterViews(typeof(StartNewGameViewNarrow), typeof(StartNewGameViewModel));
             navigationService.RegisterViews(typeof(JoinGameViewNarrow), typeof(JoinGameViewModel));
@@ -179,9 +190,5 @@ public partial class App : Application
         navigationService.RegisterViews(typeof(ColorPickerView), typeof(ColorPickerViewModel));
         navigationService.RegisterViews(typeof(AddHubView), typeof(AddHubViewModel));
         navigationService.RegisterViews(typeof(AddProviderView), typeof(AddProviderViewModel));
-    }
-    private bool IsMobile()
-    {
-        return OperatingSystem.IsIOS() || OperatingSystem.IsAndroid();
     }
 }
