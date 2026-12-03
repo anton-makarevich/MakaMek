@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.Logging;
+using MonacoLabs.Presto.Compositor;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.MakaMek.Avalonia.Controls.Services;
@@ -56,6 +57,27 @@ public class HexMap : Canvas
 
     private HexRenderControl? _hexRenderControl;
     private DecodedBitmapCache? _bitmapCache;
+
+    /// <summary>
+    /// Stable layers inside the pan/zoomed map. Board refreshes touch the renderer layer only, so
+    /// ambient and weapon effects are never cleared by a rebuild.
+    /// </summary>
+    public Canvas AmbientBelowLayer { get; } = CreateLayer();
+
+    /// <summary>Unit controls and the sibling panels they append to their parent canvas.</summary>
+    public Canvas UnitsLayer { get; } = CreateLayer();
+
+    /// <summary>Effects drawn above units: weapon fire and other ambient-above visuals.</summary>
+    public Canvas AmbientAboveLayer { get; } = CreateLayer();
+
+    /// <summary>
+    /// Render-thread canvas for particle scenes. It lives inside this map so its coordinates follow
+    /// the same pan/zoom transform instead of the top-level overlay.
+    /// </summary>
+    public CompositorCanvas ParticleLayer { get; } = new() { IsHitTestVisible = false };
+
+    /// <summary>Interaction surfaces: selectors, movement paths and attack declarations.</summary>
+    public Canvas UiLayer { get; } = CreateLayer();
 
     public double MinScale
     {
@@ -143,6 +165,32 @@ public class HexMap : Canvas
         PointerReleased += OnPointerReleased;
         PointerWheelChanged += OnPointerWheelChanged;
         PointerCaptureLost += OnPointerCaptureLost;
+
+        Children.Add(AmbientBelowLayer);
+        Children.Add(UnitsLayer);
+        Children.Add(AmbientAboveLayer);
+        Children.Add(ParticleLayer);
+        Children.Add(UiLayer);
+    }
+
+    private static Canvas CreateLayer() => new() { IsHitTestVisible = false };
+
+    /// <summary>
+    /// Sizes the layers to the board extent. The map itself owns pan/zoom, so every child layer must
+    /// share the same unscaled size.
+    /// </summary>
+    public void SetLayerExtent(double width, double height)
+    {
+        AmbientBelowLayer.Width = width;
+        AmbientBelowLayer.Height = height;
+        UnitsLayer.Width = width;
+        UnitsLayer.Height = height;
+        AmbientAboveLayer.Width = width;
+        AmbientAboveLayer.Height = height;
+        ParticleLayer.Width = width;
+        ParticleLayer.Height = height;
+        UiLayer.Width = width;
+        UiLayer.Height = height;
     }
 
     private Point LocalToParent(Point local) => _calculator.LocalToParent(local);

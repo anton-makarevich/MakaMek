@@ -122,7 +122,7 @@ public class SettingsViewModelTests
         // Assert
         _sut.GameSectionTitle.ShouldBe("Game");
         _sut.UnitAnimationEnabledLabel.ShouldBe("Unit animations");
-        _sut.UnitAnimationDurationLabel.ShouldBe("Animation length");
+        _sut.UnitAnimationDurationLabel.ShouldBe("Movement animation length");
         _sut.UnitAnimationAssetsNote.ShouldBe(
             "Animation requires unit assets packaged with movement frames.");
     }

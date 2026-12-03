@@ -39,6 +39,7 @@ using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
+using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.Models.Settings;
 using Sanet.MakaMek.Presentation.UiStates;
@@ -3027,6 +3028,93 @@ public class BattleMapViewModelTests
         
         // Assert
         _sut.Attacker.ShouldBeNull();
+    }
+
+    [Fact]
+    public void WeaponAttackVisuals_ArePublished_WhenUnitAnimationsAreEnabled()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        var attackerPlayer = JoinPlayerWithUnit("Attacker", "#FF0000");
+        var targetPlayer = JoinPlayerWithUnit("Target", "#00FF00");
+        var attacker = _game.Players.Single(p => p.Id == attackerPlayer.Id).Units.Single();
+        var target = _game.Players.Single(p => p.Id == targetPlayer.Id).Units.Single();
+        DeployOnFreshMap(attacker);
+        var targetPosition = new HexPosition(new HexCoordinates(1, 0), HexDirection.Top);
+        target.Deploy(targetPosition, _game.BattleMap!.GetHex(targetPosition.Coordinates));
+
+        WeaponAttackVisualRequest? received = null;
+        using var subscription = _sut.WeaponAttackVisuals.Subscribe(request => received = request);
+
+        // Act
+        _game.HandleCommand(new WeaponAttackResolutionCommand
+        {
+            ResolutionId = Guid.NewGuid(),
+            PlayerId = attackerPlayer.Id,
+            AttackerId = attacker.Id,
+            TargetId = target.Id,
+            WeaponData = new ComponentData
+            {
+                Type = MakaMekComponent.MediumLaser,
+                Assignments = [new LocationSlotAssignment(PartLocation.LeftTorso, 1, 1)]
+            },
+            ResolutionData = new AttackResolutionData(
+                ToHitNumber: 7,
+                AttackRoll: [new DiceResult(6)],
+                IsHit: true,
+                AttackDirection: HitDirection.Front,
+                ExternalHeat: 0),
+            GameOriginId = Guid.NewGuid()
+        });
+
+        // Assert
+        received.ShouldNotBeNull();
+        received.AttackerId.ShouldBe(attacker.Id);
+        received.TargetId.ShouldBe(target.Id);
+        received.WeaponComponent.ShouldBe(MakaMekComponent.MediumLaser);
+        received.MountedPart.ShouldBe(PartLocation.LeftTorso);
+        received.TargetPart.ShouldBe(PartLocation.CenterTorso);
+        received.Style.Kind.ShouldBe(WeaponAttackVisualKind.Laser);
+    }
+
+    [Fact]
+    public void WeaponAttackVisuals_AreNotPublished_WhenUnitAnimationsAreDisabled()
+    {
+        // Arrange
+        var attackerPlayer = JoinPlayerWithUnit("Attacker", "#FF0000");
+        var targetPlayer = JoinPlayerWithUnit("Target", "#00FF00");
+        var attacker = _game.Players.Single(p => p.Id == attackerPlayer.Id).Units.Single();
+        var target = _game.Players.Single(p => p.Id == targetPlayer.Id).Units.Single();
+        DeployOnFreshMap(attacker);
+        var targetPosition = new HexPosition(new HexCoordinates(1, 0), HexDirection.Top);
+        target.Deploy(targetPosition, _game.BattleMap!.GetHex(targetPosition.Coordinates));
+
+        WeaponAttackVisualRequest? received = null;
+        using var subscription = _sut.WeaponAttackVisuals.Subscribe(request => received = request);
+
+        // Act
+        _game.HandleCommand(new WeaponAttackResolutionCommand
+        {
+            ResolutionId = Guid.NewGuid(),
+            PlayerId = attackerPlayer.Id,
+            AttackerId = attacker.Id,
+            TargetId = target.Id,
+            WeaponData = new ComponentData
+            {
+                Type = MakaMekComponent.MediumLaser,
+                Assignments = [new LocationSlotAssignment(PartLocation.LeftTorso, 1, 1)]
+            },
+            ResolutionData = new AttackResolutionData(
+                ToHitNumber: 7,
+                AttackRoll: [new DiceResult(6)],
+                IsHit: true,
+                AttackDirection: HitDirection.Front,
+                ExternalHeat: 0),
+            GameOriginId = Guid.NewGuid()
+        });
+
+        // Assert
+        received.ShouldBeNull();
     }
 
     [Fact]

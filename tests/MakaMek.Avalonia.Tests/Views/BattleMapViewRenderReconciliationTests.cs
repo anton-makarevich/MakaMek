@@ -75,7 +75,7 @@ public class BattleMapViewRenderReconciliationTests
         harness.View.RenderMap(harness.Game);
 
         harness.Controls().ShouldNotContain(control => control.UnitId == harness.DestroyedUnitId);
-        harness.Map.Children.ShouldNotContain(leaving);
+        harness.Map.UnitsLayer.Children.ShouldNotContain(leaving);
         if (wasParented)
             actionButtons.Parent.ShouldBeNull();
     });
@@ -164,7 +164,7 @@ public class BattleMapViewRenderReconciliationTests
 
         public HexMap Map => View.GetVisualDescendants().OfType<HexMap>().Single();
 
-        public List<UnitControl> Controls() => Map.Children.OfType<UnitControl>().ToList();
+        public List<UnitControl> Controls() => Map.UnitsLayer.Children.OfType<UnitControl>().ToList();
 
         public HexRenderControl Renderer() =>
             View.GetVisualDescendants().OfType<HexRenderControl>().Single();
