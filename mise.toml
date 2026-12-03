@@ -9,7 +9,7 @@
 [tasks.install-opencode]
 description = "Installs the pinned OpenCode CLI (used by the GitHub workflows)"
 run = """
-npm install -g @opencode/cli@2.1.4
+npm install -g @opencode/cli@2.4.4
 opencode --version
 """
 
