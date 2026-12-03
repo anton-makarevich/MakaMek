@@ -8,7 +8,9 @@
 > reuses one `HexRenderControl` and one `DecodedBitmapCache` for the life of the map;
 > `BattleMapView.RenderMap` reconciles unit controls by id instead of clearing the canvas.
 > `RenderMap` is still called once per view today, but it is now safe and cheap to re-enter.
-> The layered host in §5 and the level-based ordering in §8 remain open (#1849/#1876).
+> **#1849** adds the layer host described in §5 (`HexMap.AmbientBelowLayer`, `UnitsLayer`,
+> `AmbientAboveLayer`, `ParticleLayer`, `UiLayer`); the level-based ordering in §8 remains
+> open (#1876).
 
 Sources: `BattleMapView.axaml.cs`, `BattleMapView.axaml`, `HexMap.cs`, `HexRenderControl.cs`, `DecodedBitmapCache.cs`, `UnitControl.cs`, `BattleMapViewModel.cs`, `JoinSetupController.cs`, `HostingMapBroadcaster.cs`, and the `Sanet.MVVM.*` packages the app ships with.
 
