@@ -27,7 +27,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     private readonly List<PathSegmentControl> _movementPathSegments = [];
     private readonly List<WeaponAttackIndicatorControl> _weaponAttackIndicatorControls = [];
     private readonly Dictionary<Guid, PhysicalAttackIndicatorControl> _physicalAttackIndicators = [];
-    private readonly List<WeaponAttackEffectControl> _weaponAttackEffects = [];
+    private readonly List<IWeaponAttackEffect> _weaponAttackEffects = [];
     private IDisposable? _weaponAttackVisualSubscription;
 
     /// <summary>
@@ -367,15 +367,26 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             request, attackerGeometry, targetGeometry, missAngle, reducedMotion);
         if (visual is null) return;
 
-        var effect = new WeaponAttackEffectControl(visual, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
+        var effect = CreateWeaponAttackEffect(visual);
         effect.Completed += (_, _) => _weaponAttackEffects.Remove(effect);
         _weaponAttackEffects.Add(effect);
-        MapCanvas.AmbientAboveLayer.Children.Add(effect);
+        MapCanvas.AmbientAboveLayer.Children.Add(effect.Control);
 
         if (visual.PhaseHoldDuration > TimeSpan.Zero)
         {
             ViewModel?.NotifyPhaseAnimationStarted(visual.PhaseHoldDuration);
         }
+    }
+
+    private IWeaponAttackEffect CreateWeaponAttackEffect(WeaponAttackVisual visual)
+    {
+        if (visual.Kind == WeaponAttackVisualKind.Laser
+            && visual.ResolveLaserProfile() is { } profile)
+        {
+            return new LaserBeamControl(visual, profile, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
+        }
+
+        return new WeaponAttackEffectControl(visual, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
     }
 
     private void ClearWeaponAttackEffects()
