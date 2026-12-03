@@ -386,6 +386,13 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             return new LaserBeamControl(visual, profile, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
         }
 
+        if (visual.Kind == WeaponAttackVisualKind.Ballistic
+            && visual.ResolveBallisticProfile() is { } ballistic)
+        {
+            return new BallisticRoundControl(
+                visual, ballistic, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
+        }
+
         return new WeaponAttackEffectControl(visual, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
     }
 
