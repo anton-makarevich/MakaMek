@@ -148,7 +148,9 @@ jobs:
       # completed turn: a provider outage, a quota error, or a deprecated model,
       # which is the class of failure a different model can recover from.
       PRIMARY_MODEL: opencode/big-pickle
-      FALLBACK_MODEL: opencode-go/glm-5.3-flash
+      # Display name "DeepSeek V4.1 Flash 1017"; `1017` is the October 17 build
+      # label, not part of the model id. Verified with `opencode models`.
+      FALLBACK_MODEL: opencode-go/deepseek-v4.1-flash
     steps:
       # Fail before any checkout or tool install if the provider credentials are
       # missing: otherwise the agent fails late with an opaque auth error.
