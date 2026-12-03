@@ -114,7 +114,7 @@ return await Deployment.RunAsync(() =>
         // Public base URL for the deploy-data-release workflow; set the repo
         // variable vars.DATA_BUCKET_BASE_URL to this value.
         ["baseUrl"] = Output.Format($"https://{r2CustomDomain.Domain}"),
-        // Preview bucket: experimental packs (e.g. MW5-derived renders) that
+        // Preview bucket: experimental packs, that
         // are not part of the redistributable data release. No app default
         // points here; add it manually in Settings as a Bucket provider.
         ["previewBucketName"] = previewBucket.Name,
