@@ -15,20 +15,20 @@ namespace MakaMek.Avalonia.Tests.Controls;
 /// be checked headlessly is its contract: it fills the board, starts hidden, fades in, holds, fades
 /// out, peaks lower under reduced motion, and removes itself when its bounded time is over. Presto
 /// runs on a manual frame source, so the envelope is driven by hand. The timings below belong to the
-/// missile style (650 ms full, 220 ms reduced), the family this control currently renders.
+/// flamer style (600 ms full, 220 ms reduced), the family this fallback still renders.
 /// </summary>
 public class WeaponAttackEffectTests
 {
     private const double MapWidth = 900;
     private const double MapHeight = 700;
-    private const double MissileDuration = 650;
-    private const double MissileReducedDuration = 220;
+    private const double FlamerDuration = 600;
+    private const double FlamerReducedDuration = 220;
     private const double ReducedPeakOpacity = 0.75;
 
     [Fact]
     public Task TheFallbackEffectFillsTheBoardAndStartsHidden() => Dispatch(() =>
     {
-        using var effect = Show(CreateVisual(MakaMekComponent.LRM10, distance: 400));
+        using var effect = Show(CreateVisual(MakaMekComponent.Flamer, distance: 400));
 
         effect.Control.Width.ShouldBe(MapWidth);
         effect.Control.Height.ShouldBe(MapHeight);
@@ -42,7 +42,7 @@ public class WeaponAttackEffectTests
     [Fact]
     public Task TheEffectFadesInHoldsThenFadesOut() => Dispatch(() =>
     {
-        using var effect = Show(CreateVisual(MakaMekComponent.LRM10, distance: 400));
+        using var effect = Show(CreateVisual(MakaMekComponent.Flamer, distance: 400));
 
         effect.AdvanceFrames(1);
         effect.Control.Opacity.ShouldBeGreaterThan(0);
@@ -63,7 +63,7 @@ public class WeaponAttackEffectTests
     public Task ReducedMotionPeaksBelowFullStrength() => Dispatch(() =>
     {
         using var effect = Show(
-            CreateVisual(MakaMekComponent.LRM10, distance: 400, reducedMotion: true));
+            CreateVisual(MakaMekComponent.Flamer, distance: 400, reducedMotion: true));
 
         effect.AdvanceFrames(4); // 64 ms: past the 40 ms fade-in
         effect.Control.Opacity.ShouldBe(ReducedPeakOpacity, 0.01, "reduced motion stays translucent");
@@ -76,11 +76,11 @@ public class WeaponAttackEffectTests
     [Fact]
     public Task TheEffectReportsCompletionAndLeavesTheLayer() => Dispatch(() =>
     {
-        using var effect = Show(CreateVisual(MakaMekComponent.LRM10, distance: 400));
+        using var effect = Show(CreateVisual(MakaMekComponent.Flamer, distance: 400));
         var completions = 0;
         effect.Control.Completed += (_, _) => completions++;
 
-        effect.Advance(MissileDuration + 150);
+        effect.Advance(FlamerDuration + 150);
 
         completions.ShouldBe(1, "the effect completes exactly once");
         effect.IsDone.ShouldBeTrue();
@@ -115,8 +115,8 @@ public class WeaponAttackEffectTests
         style.ShouldNotBeNull();
         var playback = reducedMotion ? style.ReducedDuration : style.Duration;
         playback.ShouldBe(
-            TimeSpan.FromMilliseconds(reducedMotion ? MissileReducedDuration : MissileDuration),
-            "the timing assertions in this class belong to the missile style");
+            TimeSpan.FromMilliseconds(reducedMotion ? FlamerReducedDuration : FlamerDuration),
+            "the timing assertions in this class belong to the flamer style");
 
         return new WeaponAttackVisual(
             Guid.NewGuid(),

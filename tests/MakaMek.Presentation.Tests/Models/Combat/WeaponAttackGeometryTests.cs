@@ -157,14 +157,39 @@ public class WeaponAttackGeometryTests
     }
 
     [Fact]
+    public void Factory_UsesTheDistanceDerivedMissileDuration()
+    {
+        var style = MakaMekComponent.LRM20.Resolve();
+        style.ShouldNotBeNull();
+        var request = new WeaponAttackVisualRequest(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            MakaMekComponent.LRM20,
+            PartLocation.CenterTorso,
+            PartLocation.CenterTorso,
+            true,
+            "#FFFFFF",
+            20,
+            style);
+
+        var near = WeaponAttackVisualFactory.Create(
+            request, GeometryWithRect(0), GeometryWithRect(0, column: 1), 0, false);
+        var far = WeaponAttackVisualFactory.Create(
+            request, GeometryWithRect(0), GeometryWithRect(0, column: 20), 0, false);
+
+        near.ShouldNotBeNull();
+        far.ShouldNotBeNull();
+        near.Duration.ShouldBeLessThan(far.Duration,
+            "a missile salvo takes longer over a longer shot");
+        far.PhaseHoldDuration.ShouldBeLessThan(far.Duration,
+            "the smoke fade must keep running after the phase gate is released");
+    }
+
+    [Fact]
     public void Factory_MapsEveryRequestFieldOntoTheVisual()
     {
-        var style = new WeaponAttackVisualStyle(
-            WeaponAttackVisualKind.Missile,
-            "WeaponAttackMissileBrush",
-            4,
-            TimeSpan.FromMilliseconds(320),
-            TimeSpan.FromMilliseconds(120));
+        var style = MakaMekComponent.LRM10.Resolve();
+        style.ShouldNotBeNull();
         var request = new WeaponAttackVisualRequest(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -180,6 +205,8 @@ public class WeaponAttackGeometryTests
         var visual = WeaponAttackVisualFactory.Create(request, geometry, geometry, 0, false);
 
         visual.ShouldNotBeNull();
+        var profile = visual.ResolveMissileProfile();
+        profile.ShouldNotBeNull();
         visual.AttackerId.ShouldBe(request.AttackerId);
         visual.TargetId.ShouldBe(request.TargetId);
         visual.WeaponComponent.ShouldBe(request.WeaponComponent);
@@ -191,8 +218,8 @@ public class WeaponAttackGeometryTests
         visual.SalvoCount.ShouldBe(request.SalvoCount);
         visual.ColorResourceKey.ShouldBe(style.ColorResourceKey);
         visual.Thickness.ShouldBe(style.Thickness);
-        visual.Duration.ShouldBe(style.Duration);
-        visual.PhaseHoldDuration.ShouldBe(style.Duration);
+        visual.Duration.ShouldBe(profile.TotalDuration);
+        visual.PhaseHoldDuration.ShouldBe(profile.PhaseHoldDuration);
         visual.IsReducedMotion.ShouldBeFalse();
     }
 

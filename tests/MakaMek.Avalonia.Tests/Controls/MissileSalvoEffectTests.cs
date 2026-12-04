@@ -1,0 +1,286 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using MonacoLabs.Presto;
+using Sanet.MakaMek.Avalonia.Controls;
+using Sanet.MakaMek.Avalonia.Services;
+using Sanet.MakaMek.Core.Data.Units.Components;
+using Sanet.MakaMek.Presentation.Models.Combat;
+using Shouldly;
+
+namespace MakaMek.Avalonia.Tests.Controls;
+
+/// <summary>
+/// The missile effect is motion on the board, so what can be checked headlessly is its contract: one
+/// dot per cluster (four for an LRM-20), the staggered launch, the arc that is much flatter for
+/// SRMs, the smoke each dot leaves, the impact dust, the reduced-motion fallback and that the effect
+/// disposes itself. Presto runs on a manual frame source, so the sequence is driven by hand; the
+/// timings below are a roomy synthetic profile so an off-by-a-frame tick cannot flip an assertion.
+/// </summary>
+public class MissileSalvoEffectTests
+{
+    private const double MapWidth = 900;
+    private const double MapHeight = 700;
+    private const double RoomyLaunchInterval = 100;
+    private const double RoomyFlight = 400;
+    private const double RoomySmoke = 100;
+
+    [Fact]
+    public Task AnLrmSalvoDrawsOneDotPerClusterWithSmoke() => Dispatch(() =>
+    {
+        using var effect = Show(CreateVisual(MakaMekComponent.LRM20, distance: 400, salvoCount: 20));
+
+        var groups = effect.Groups();
+        groups.Count.ShouldBe(4, "an LRM-20 with all twenty missiles hit is four clusters of five");
+        foreach (var group in groups)
+        {
+            group.Children.OfType<Canvas>().ShouldHaveSingleItem();
+            group.Children.OfType<Ellipse>().Count()
+                .ShouldBe(effect.Profile.SmokePuffsPerMissile, "every dot leaves smoke puffs");
+        }
+
+        effect.Control.IsHitTestVisible.ShouldBeFalse("a click has to reach the map under the effect");
+        effect.Control.Children.ShouldAllBe(child => !child.IsHitTestVisible);
+    });
+
+    [Fact]
+    public Task AnSrmSalvoShowsEveryMissile() => Dispatch(() =>
+    {
+        using var effect = Show(CreateVisual(MakaMekComponent.SRM6, distance: 400, salvoCount: 6));
+
+        effect.Groups().Count.ShouldBe(6, "an SRM-6 shows individual missiles");
+        effect.Heads().Count.ShouldBe(6);
+    });
+
+    [Fact]
+    public Task EachMissileLaunchesOnItsOwnStagger() => Dispatch(() =>
+    {
+        using var effect = Show(CreateVisual(MakaMekComponent.SRM6, distance: 400, salvoCount: 6));
+
+        var heads = effect.Heads();
+        heads[0].Opacity.ShouldBe(1, "the first missile launches immediately");
+        heads.Skip(1).ShouldAllBe(head => head.Opacity == 0, "later missiles wait for their interval");
+
+        effect.Advance(60);
+        heads[1].Opacity.ShouldBe(0, $"the second missile waits for the {RoomyLaunchInterval:0} ms interval");
+
+        effect.Advance(60);
+        heads[1].Opacity.ShouldBe(1, "the second missile launches on its stagger");
+        heads[2].Opacity.ShouldBe(0);
+    });
+
+    [Fact]
+    public Task LrmMissilesFollowAVisibleArc() => Dispatch(() =>
+    {
+        using var effect = Show(CreateVisual(MakaMekComponent.LRM20, distance: 400, salvoCount: 20));
+        var arcHeight = effect.Profile.Tracks[0].ArcHeight;
+        arcHeight.ShouldBeGreaterThan(0);
+
+        effect.Advance(RoomyFlight / 2);
+
+        var translation = TranslationOf(effect.Heads()[0]);
+        translation.Y.ShouldBeLessThan(-arcHeight * 0.25,
+            "the missile is clearly above the straight line mid-flight");
+    });
+
+    [Fact]
+    public Task SrmMissilesFlyFlatterThanLrmMissiles() => Dispatch(() =>
+    {
+        double MidFlightHeight(MakaMekComponent component, int salvoCount)
+        {
+            using var effect = Show(CreateVisual(component, distance: 400, salvoCount: salvoCount));
+            effect.Advance(RoomyFlight / 2);
+            return Math.Abs(TranslationOf(effect.Heads()[0]).Y);
+        }
+
+        var lrm = MidFlightHeight(MakaMekComponent.LRM20, 20);
+        var srm = MidFlightHeight(MakaMekComponent.SRM6, 6);
+
+        lrm.ShouldBeGreaterThan(srm * 1.5, "an LRM lobs, an SRM flies almost straight");
+    });
+
+    [Fact]
+    public Task EveryMissileLeavesSmokePuffsAlongItsPath() => Dispatch(() =>
+    {
+        using var effect = Show(CreateVisual(MakaMekComponent.SRM6, distance: 400, salvoCount: 6));
+
+        effect.Advance(200);
+
+        var lit = effect.Groups()
+            .SelectMany(group => group.Children.OfType<Ellipse>())
+            .Count(puff => puff.Opacity > 0);
+        lit.ShouldBeGreaterThan(0, "smoke appears behind a missile while it flies");
+    });
+
+    [Fact]
+    public Task EveryLandedMissileLeavesImpactDust() => Dispatch(() =>
+    {
+        using var effect = Show(CreateVisual(MakaMekComponent.SRM6, distance: 400, salvoCount: 6));
+
+        effect.Advance(600);
+        effect.Advance(450);
+
+        effect.Heads().ShouldAllBe(head => head.Opacity == 0,
+            "a landed missile has to go away instead of staying painted on the target");
+        effect.DustCount().ShouldBe(6 * 3, "each missile leaves a small puff of dust");
+        effect.IsDone.ShouldBeFalse("the last dust is still fading");
+    });
+
+    [Fact]
+    public Task HitsConvergeOnTheImpactPoint() => Dispatch(() =>
+    {
+        using var effect = Show(CreateVisual(MakaMekComponent.SRM6, distance: 400, salvoCount: 6));
+
+        effect.Advance(600);
+        effect.Advance(450);
+
+        var impact = new Point(400, 0);
+        foreach (var head in effect.Heads())
+        {
+            var translation = TranslationOf(head);
+            var distance = Math.Sqrt(
+                Math.Pow(translation.X - impact.X, 2)
+                + Math.Pow(translation.Y - impact.Y, 2));
+            distance.ShouldBeLessThanOrEqualTo(8,
+                "a hit salvo converges on the target instead of scattering across the hex");
+        }
+    });
+
+    [Fact]
+    public Task ReducedMotionShowsOneLineAndNoMissiles() => Dispatch(() =>
+    {
+        using var effect = Show(
+            CreateVisual(MakaMekComponent.LRM20, distance: 400, salvoCount: 20, reducedMotion: true));
+
+        effect.Heads().ShouldBeEmpty("reduced motion has no flying dots");
+
+        var group = effect.Groups().ShouldHaveSingleItem();
+        group.Children.OfType<Line>().Count().ShouldBe(1, "a single line from origin to impact");
+        group.Children.OfType<Ellipse>().Count().ShouldBe(1, "the impact dot");
+
+        effect.Advance(16);
+        group.Opacity.ShouldBeGreaterThan(0, "the reduced line still fades in");
+        group.Opacity.ShouldBeLessThanOrEqualTo(0.65);
+    });
+
+    [Fact]
+    public Task TheEffectReportsCompletionAndLeavesTheLayer() => Dispatch(() =>
+    {
+        using var effect = Show(CreateVisual(MakaMekComponent.SRM6, distance: 400, salvoCount: 6));
+        var completions = 0;
+        effect.Control.Completed += (_, _) => completions++;
+
+        effect.Advance(600);
+        effect.Advance(450);
+        effect.Advance(150);
+
+        completions.ShouldBe(1, "the effect completes exactly once");
+        effect.IsDone.ShouldBeTrue();
+        effect.Layer.Children.ShouldNotContain(effect.Control);
+    });
+
+    private static Effect Show(WeaponAttackVisual visual, MissileSalvoProfile? profile = null)
+    {
+        var resolved = profile ?? visual.ResolveMissileProfile();
+        resolved.ShouldNotBeNull();
+        var playable = visual.IsReducedMotion
+            ? resolved
+            : resolved with
+            {
+                LaunchInterval = TimeSpan.FromMilliseconds(RoomyLaunchInterval),
+                FlightDuration = TimeSpan.FromMilliseconds(RoomyFlight),
+                SmokeDuration = TimeSpan.FromMilliseconds(RoomySmoke)
+            };
+
+        PrestoAvalonia.EnsureInitialized();
+        var frames = new ManualFrameSource();
+        var previous = Presto.Engine.FrameSource;
+        Presto.Engine.FrameSource = frames;
+
+        var layer = new Canvas { Width = MapWidth, Height = MapHeight };
+        var window = new Window { Width = MapWidth, Height = MapHeight, Content = layer };
+        window.Show();
+
+        var control = new MissileSalvoControl(
+            visual, playable, new AvaloniaResourcesLocator(), layer.Width, layer.Height);
+        layer.Children.Add(control);
+        Dispatcher.UIThread.RunJobs();
+
+        return new Effect(playable, layer, control, frames, () => Presto.Engine.FrameSource = previous, window);
+    }
+
+    private static WeaponAttackVisual CreateVisual(
+        MakaMekComponent component,
+        double distance,
+        int salvoCount,
+        bool reducedMotion = false)
+    {
+        var style = component.Resolve();
+        style.ShouldNotBeNull();
+        var playback = reducedMotion ? style.ReducedDuration : style.Duration;
+
+        return new WeaponAttackVisual(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            component,
+            WeaponAttackVisualKind.Missile,
+            "AttackerTint",
+            new WeaponAttackPoint(0, 0),
+            new WeaponAttackPoint(distance, 0),
+            true,
+            salvoCount,
+            style.ColorResourceKey,
+            style.Thickness,
+            playback,
+            reducedMotion ? TimeSpan.Zero : playback,
+            reducedMotion);
+    }
+
+    private static (double X, double Y) TranslationOf(Visual visual)
+    {
+        var matrix = visual.RenderTransform?.Value ?? Matrix.Identity;
+        return (matrix.M31, matrix.M32);
+    }
+
+    private static Task Dispatch(Action action)
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(
+            typeof(MissileSalvoEffectTests).Assembly);
+        return session.Dispatch(action, CancellationToken.None);
+    }
+
+    private sealed class Effect(
+        MissileSalvoProfile profile,
+        Canvas layer,
+        MissileSalvoControl control,
+        ManualFrameSource frames,
+        Action restoreFrameSource,
+        Window window) : IDisposable
+    {
+        public Canvas Layer => layer;
+        public MissileSalvoControl Control => control;
+        public MissileSalvoProfile Profile => profile;
+        public bool IsDone => !layer.Children.Contains(control);
+
+        public List<Canvas> Groups() => control.Children.OfType<Canvas>().ToList();
+
+        public List<Canvas> Heads() => Groups()
+            .Select(group => group.Children.OfType<Canvas>().FirstOrDefault())
+            .Where(head => head is not null)
+            .Select(head => head!)
+            .ToList();
+
+        public int DustCount() => control.Children.OfType<Ellipse>().Count();
+
+        public void Advance(double milliseconds) => frames.Advance(milliseconds);
+
+        public void Dispose()
+        {
+            control.Dispose();
+            window.Close();
+            restoreFrameSource();
+        }
+    }
+}
