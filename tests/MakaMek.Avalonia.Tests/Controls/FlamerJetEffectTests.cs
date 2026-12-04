@@ -23,7 +23,7 @@ public class FlamerJetEffectTests
 {
     private const double MapWidth = 900;
     private const double MapHeight = 700;
-    private const double FlamerDuration = 600;
+    private const double FlamerDuration = 800;
 
     [Fact]
     public Task AFullMotionFlamerUsesTheMapParticleLayer() => Dispatch(() =>
@@ -85,19 +85,31 @@ public class FlamerJetEffectTests
         var profile = Profile(distance: 300);
         var palette = ParticlePalettes.Flamer(new AvaloniaResourcesLocator());
         var fire = FlamerParticleRecipe.CreateFire(profile, palette);
+        var core = FlamerParticleRecipe.CreateCore(profile, palette);
 
         fire.Angle.ShouldBe(profile.Angle, 0.001);
-        fire.Spread.ShouldBe(profile.Spread, 0.001);
+        fire.Spread.ShouldBe(profile.Fire.Spread, 0.001);
         fire.Rate.ShouldBe(profile.Fire.Rate);
-        fire.Duration.ShouldBe(profile.EmissionDuration.TotalMilliseconds);
+        fire.Duration.ShouldBe(profile.Fire.EmissionMilliseconds);
         fire.Lifetime.Item1.ShouldBe(profile.Fire.LifetimeMin);
         fire.Lifetime.Item2.ShouldBe(profile.Fire.LifetimeMax);
         fire.Speed.Item1.ShouldBe(profile.Fire.SpeedMin);
         fire.Speed.Item2.ShouldBe(profile.Fire.SpeedMax);
         fire.MaxParticles.ShouldBe(profile.Fire.MaxParticles);
-        fire.Shape.ShouldBe(ParticleShape.Circle);
+        fire.Shape.ShouldBe(ParticleShape.Streak, "streaks read as flame tongues, not round bubbles");
         fire.Colors!.Count.ShouldBeGreaterThanOrEqualTo(2, "a hot core and a cooler base");
-        fire.EndColor.ShouldNotBeNull("the jet cools to ember red");
+        fire.Colors[0].R.ShouldBeGreaterThan(1,
+            "PrestoColor RGB channels are 0-255, not normalized to 0-1");
+        fire.Colors[0].A.ShouldBeInRange(0, 1);
+        fire.EndColor.ShouldNotBeNull("the jet cools to bright ember red");
+
+        core.Rate.ShouldBe(profile.Core.Rate);
+        core.Duration.ShouldBe(profile.Core.EmissionMilliseconds);
+        core.Duration.ShouldBeLessThan(fire.Duration, "the core is a short muzzle burst");
+        core.Spread.ShouldBeLessThan(fire.Spread, "the core is a narrower column inside the flame");
+        core.MaxParticles.ShouldBe(profile.Core.MaxParticles);
+        core.Shape.ShouldBe(ParticleShape.Circle);
+        core.Size!.To.ShouldBeLessThan(fire.Size!.To, "the core burns smaller than the outer flame");
     }
 
     [Fact]
@@ -163,7 +175,7 @@ public class FlamerJetEffectTests
         var style = MakaMekComponent.Flamer.Resolve();
         style.ShouldNotBeNull();
         var playback = reducedMotion ? style.ReducedDuration : style.Duration;
-        playback.TotalMilliseconds.ShouldBe(reducedMotion ? 220 : FlamerDuration,
+        playback.TotalMilliseconds.ShouldBe(reducedMotion ? 300 : FlamerDuration,
             "the timing assertions in this class belong to the flamer style");
 
         return new WeaponAttackVisual(

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Media;
 using MonacoLabs.Presto;
@@ -16,27 +17,36 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 internal static class FlamerParticleRecipe
 {
     private const int ImpactParticles = 12;
+    private const double FireOpacityPeak = 0.7;
+    private const double CoreOpacityPeak = 0.9;
+    private const double FireColorMixEnd = 0.85;
+    private const double CoreColorMixEnd = 0.5;
 
     public static EmitterParams CreateFire(FlamerJetProfile profile, ParticlePalette palette) =>
-        new()
-        {
-            Rate = profile.Fire.Rate,
-            Duration = profile.EmissionDuration.TotalMilliseconds,
-            Angle = profile.Angle,
-            Spread = profile.Spread,
-            Speed = (profile.Fire.SpeedMin, profile.Fire.SpeedMax),
-            Lifetime = (profile.Fire.LifetimeMin, profile.Fire.LifetimeMax),
-            Drag = profile.Fire.Drag,
-            Gravity = profile.Fire.Gravity,
-            Size = new ParticleCurve(profile.Fire.SizeFrom, profile.Fire.SizeTo, Eases.OutQuad),
-            Opacity = new ParticleCurve(1, 0, Eases.OutQuad),
-            Colors = palette.Colors.Select(ToPresto).ToArray(),
-            ColorMix = new ParticleCurve(0, 1, Eases.None),
-            EndColor = ToPresto(palette.EndColor),
-            MaxParticles = profile.Fire.MaxParticles,
-            Area = (profile.MuzzleRadius, profile.MuzzleRadius),
-            Shape = ParticleShape.Circle
-        };
+        CreatePlume(
+            profile,
+            profile.Fire,
+            [
+                At(palette.Colors, 1),
+                At(palette.Colors, 2)
+            ],
+            palette.EndColor,
+            ParticleShape.Streak,
+            FireOpacityPeak,
+            FireColorMixEnd);
+
+    public static EmitterParams CreateCore(FlamerJetProfile profile, ParticlePalette palette) =>
+        CreatePlume(
+            profile,
+            profile.Core,
+            [
+                At(palette.Colors, 0),
+                At(palette.Colors, 1)
+            ],
+            palette.EndColor,
+            ParticleShape.Circle,
+            CoreOpacityPeak,
+            CoreColorMixEnd);
 
     public static EmitterParams CreateImpact(FlamerJetProfile profile, ParticlePalette palette) =>
         new()
@@ -50,15 +60,47 @@ internal static class FlamerParticleRecipe
             Gravity = -0.0002,
             Size = new ParticleCurve(Math.Max(2, profile.ImpactRadius * 0.35),
                 Math.Max(4, profile.ImpactRadius * 1.2), Eases.OutQuad),
-            Opacity = new ParticleCurve(0.65, 0, Eases.OutQuad),
+            Opacity = new ParticleCurve(0.85, 0, Eases.InQuad),
             Colors = palette.Colors.Select(ToPresto).ToArray(),
-            ColorMix = new ParticleCurve(0, 1, Eases.None),
+            ColorMix = new ParticleCurve(0, 0.45, Eases.InQuad),
             EndColor = ToPresto(palette.EndColor),
             MaxParticles = ImpactParticles,
             Area = (profile.ImpactRadius * 0.5, profile.ImpactRadius * 0.5),
             Shape = ParticleShape.Circle
         };
 
+    private static EmitterParams CreatePlume(
+        FlamerJetProfile profile,
+        FlamerPlume plume,
+        IReadOnlyList<Color> colors,
+        Color endColor,
+        ParticleShape shape,
+        double opacityPeak,
+        double colorMixEnd) =>
+        new()
+        {
+            Rate = plume.Rate,
+            Duration = plume.EmissionMilliseconds,
+            Angle = profile.Angle,
+            Spread = plume.Spread,
+            Speed = (plume.SpeedMin, plume.SpeedMax),
+            Lifetime = (plume.LifetimeMin, plume.LifetimeMax),
+            Drag = plume.Drag,
+            Gravity = plume.Gravity,
+            Flutter = plume.Flutter,
+            Size = new ParticleCurve(plume.SizeFrom, plume.SizeTo, Eases.OutQuad),
+            Opacity = new ParticleCurve(opacityPeak, 0, Eases.InQuad),
+            Colors = colors.Select(ToPresto).ToArray(),
+            ColorMix = new ParticleCurve(0, colorMixEnd, Eases.InQuad),
+            EndColor = ToPresto(endColor),
+            MaxParticles = plume.MaxParticles,
+            Area = (profile.MuzzleRadius, profile.MuzzleRadius),
+            Shape = shape
+        };
+
+    private static Color At(IReadOnlyList<Color> colors, int index) =>
+        colors[Math.Clamp(index, 0, colors.Count - 1)];
+
     private static PrestoColor ToPresto(Color color) =>
-        new(color.R / 255.0, color.G / 255.0, color.B / 255.0, color.A / 255.0);
+        new(color.R, color.G, color.B, color.A / 255.0);
 }

@@ -6,7 +6,7 @@ namespace Sanet.MakaMek.Presentation.Tests.Models.Combat;
 
 public class FlamerJetProfileTests
 {
-    private const double FlamerDuration = 600;
+    private const double FlamerDuration = 800;
 
     [Fact]
     public void ResolveFlamerProfile_ReturnsNullForOtherFamilies()
@@ -37,11 +37,17 @@ public class FlamerJetProfileTests
         profile.EmissionDuration.TotalMilliseconds.ShouldBe(FlamerDuration);
         profile.Spread.ShouldBeInRange(10, 20);
         profile.Fire.Rate.ShouldBeGreaterThan(0);
+        profile.Core.Rate.ShouldBeGreaterThan(0);
         profile.Fire.SpeedMax.ShouldBeGreaterThan(0);
+        profile.Core.SpeedMax.ShouldBeGreaterThan(0);
         profile.Fire.LifetimeMax.ShouldBeGreaterThan(profile.Fire.LifetimeMin);
+        profile.Core.LifetimeMax.ShouldBeGreaterThan(profile.Core.LifetimeMin);
+        profile.Core.EmissionMilliseconds.ShouldBeLessThan(profile.EmissionDuration.TotalMilliseconds,
+            "the hot core is a short muzzle burst, not a second full-length jet");
         profile.Fire.Drag.ShouldBeGreaterThan(1,
             "drag is an exponential decay per second, so the jet slows within its short life");
         profile.Fire.Gravity.ShouldBeLessThan(0, "flames rise slightly");
+        profile.Core.Gravity.ShouldBeLessThan(0);
     }
 
     [Fact]
@@ -51,9 +57,15 @@ public class FlamerJetProfileTests
 
         profile.ShouldNotBeNull();
         profile.Fire.MaxParticles.ShouldBeLessThanOrEqualTo(150);
+        profile.Core.MaxParticles.ShouldBeLessThanOrEqualTo(150);
+        (profile.Fire.MaxParticles + profile.Core.MaxParticles).ShouldBeLessThanOrEqualTo(150,
+            "the two flame layers share the mobile fire budget");
         ((double)profile.Fire.MaxParticles).ShouldBeGreaterThanOrEqualTo(
-            profile.Fire.Rate * profile.EmissionDuration.TotalSeconds,
-            "the rate must fit inside the fire cap over the emission window");
+            profile.Fire.Rate * profile.Fire.LifetimeMax / 1000,
+            "the fire cap must hold the longest-lived particles the rate can spawn");
+        ((double)profile.Core.MaxParticles).ShouldBeGreaterThanOrEqualTo(
+            profile.Core.Rate * profile.Core.LifetimeMax / 1000,
+            "the core cap must hold the longest-lived particles the rate can spawn");
     }
 
     [Fact]
@@ -64,7 +76,7 @@ public class FlamerJetProfileTests
         profile.ShouldNotBeNull();
         profile.TotalDuration.ShouldBeGreaterThan(profile.EmissionDuration,
             "the fire must be allowed to die after emission stops");
-        profile.TotalDuration.ShouldBeLessThanOrEqualTo(TimeSpan.FromSeconds(1),
+        profile.TotalDuration.ShouldBeLessThanOrEqualTo(TimeSpan.FromSeconds(2),
             "a single flamer must never hold the ambient layer for long");
     }
 
@@ -77,6 +89,7 @@ public class FlamerJetProfileTests
         shortShot.ShouldNotBeNull();
         longShot.ShouldNotBeNull();
         longShot.Fire.SpeedMax.ShouldBeGreaterThan(shortShot.Fire.SpeedMax);
+        longShot.Core.SpeedMax.ShouldBeGreaterThan(shortShot.Core.SpeedMax);
     }
 
     [Fact]
@@ -104,6 +117,7 @@ public class FlamerJetProfileTests
         profile.ShouldNotBeNull();
         profile.IsReducedMotion.ShouldBeTrue();
         profile.Fire.MaxParticles.ShouldBe(0);
+        profile.Core.MaxParticles.ShouldBe(0);
         profile.EmissionDuration.ShouldBe(visual.Duration);
         profile.TotalDuration.ShouldBe(visual.Duration);
         profile.ImpactDelay.ShouldBe(TimeSpan.Zero);

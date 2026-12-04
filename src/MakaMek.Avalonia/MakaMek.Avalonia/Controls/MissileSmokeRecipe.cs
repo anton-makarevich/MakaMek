@@ -53,5 +53,5 @@ internal static class MissileSmokeRecipe
     }
 
     private static PrestoColor ToPresto(Color color) =>
-        new(color.R / 255.0, color.G / 255.0, color.B / 255.0, color.A / 255.0);
+        new(color.R, color.G, color.B, color.A / 255.0);
 }

@@ -21,7 +21,7 @@ internal static class ParticlePalettes
                 Resolve(resourcesLocator, "WeaponAttackFlamerColor", Colors.Orange),
                 Resolve(resourcesLocator, "WeaponAttackFlamerEmberColor", Colors.OrangeRed)
             ],
-            Resolve(resourcesLocator, "WeaponAttackFlamerEndColor", Colors.DarkRed));
+            Resolve(resourcesLocator, "WeaponAttackFlamerEndColor", Colors.OrangeRed));
 
     public static ParticlePalette MissileSmoke(IAvaloniaResourcesLocator resourcesLocator) =>
         new(
