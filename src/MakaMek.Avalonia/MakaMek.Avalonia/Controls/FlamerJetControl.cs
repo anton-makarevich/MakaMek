@@ -126,8 +126,8 @@ internal sealed class FlamerJetControl : Canvas, IParticleLayerEffect
         var origin = new Point(_visual.Origin.X, _visual.Origin.Y);
         _particleLayer.Invoke<ParticleScene>(scene =>
         {
-            scene.Add(FlamerParticleRecipe.CreateFire(_profile, _palette), origin);
-            scene.Add(FlamerParticleRecipe.CreateCore(_profile, _palette), origin);
+            scene.Add(_profile.CreateFire(_palette), origin);
+            scene.Add(_profile.CreateCore(_palette), origin);
         });
 
         ScheduleImpact();
@@ -158,7 +158,7 @@ internal sealed class FlamerJetControl : Canvas, IParticleLayerEffect
 
         var impact = new Point(_visual.Impact.X, _visual.Impact.Y);
         _particleLayer.Invoke<ParticleScene>(scene =>
-            scene.Add(FlamerParticleRecipe.CreateImpact(_profile, _palette), impact));
+            scene.Add(_profile.CreateImpact(_palette), impact));
     }
 
     /// <summary>

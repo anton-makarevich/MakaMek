@@ -109,8 +109,8 @@ public class MissileSalvoEffectTests
     {
         var profile = ResolveProfile(MakaMekComponent.SRM6, distance: 400, salvoCount: 6);
         var palette = ParticlePalettes.MissileSmoke(new AvaloniaResourcesLocator());
-        var smoke = MissileSmokeRecipe.CreateTrail(profile, palette);
-        var impact = MissileSmokeRecipe.CreateImpact(profile, palette);
+        var smoke = profile.CreateTrail(palette);
+        var impact = profile.CreateImpact(palette);
 
         smoke.Burst.ShouldBeGreaterThan(0);
         smoke.Lifetime.Min.ShouldBeGreaterThan(0);

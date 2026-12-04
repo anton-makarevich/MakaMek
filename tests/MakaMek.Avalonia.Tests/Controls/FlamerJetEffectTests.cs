@@ -89,8 +89,8 @@ public class FlamerJetEffectTests
     {
         var profile = Profile(distance: 300);
         var palette = ParticlePalettes.Flamer(new AvaloniaResourcesLocator());
-        var fire = FlamerParticleRecipe.CreateFire(profile, palette);
-        var core = FlamerParticleRecipe.CreateCore(profile, palette);
+        var fire = profile.CreateFire(palette);
+        var core = profile.CreateCore(palette);
 
         fire.Angle.ShouldBe(profile.Angle, 0.001);
         fire.Spread.ShouldBe(profile.Fire.Spread, 0.001);
@@ -122,7 +122,7 @@ public class FlamerJetEffectTests
     {
         var profile = Profile(distance: 300);
         var palette = ParticlePalettes.Flamer(new AvaloniaResourcesLocator());
-        var impact = FlamerParticleRecipe.CreateImpact(profile, palette);
+        var impact = profile.CreateImpact(palette);
 
         impact.Burst.ShouldBeGreaterThan(0);
         impact.Rate.ShouldBe(0);
