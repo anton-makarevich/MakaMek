@@ -34,6 +34,36 @@ public class UnitExtensionsTests
     }
 
     [Fact]
+    public void GetMountedWeaponClusters_ReturnsTheFiringWeaponsDefinitionData()
+    {
+        var equipment = new List<ComponentData>
+        {
+            new()
+            {
+                Type = MakaMekComponent.LRM10,
+                Assignments = [new LocationSlotAssignment(PartLocation.RightArm, 1, 1)]
+            }
+        };
+        var mech = _mechFactory.Create(MechFactoryTests.CreateDummyMechData(equipment));
+
+        var (clusterSize, clusterCount) = mech.GetMountedWeaponClusters(PartLocation.RightArm, 1);
+
+        clusterSize.ShouldBe(Lrm10.Definition.ClusterSize);
+        clusterCount.ShouldBe(Lrm10.Definition.Clusters);
+    }
+
+    [Fact]
+    public void GetMountedWeaponClusters_FallsBackToASingleProjectile_WhenNoWeaponIsMounted()
+    {
+        var mech = _mechFactory.Create(_originalUnitData);
+
+        var (clusterSize, clusterCount) = mech.GetMountedWeaponClusters(PartLocation.RightArm, 5);
+
+        clusterSize.ShouldBe(1);
+        clusterCount.ShouldBe(1);
+    }
+
+    [Fact]
     public void ToData_ConvertsMechToUnitData_WithSameBasicProperties()
     {
         // Arrange
