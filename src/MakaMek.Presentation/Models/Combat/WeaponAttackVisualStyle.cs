@@ -13,7 +13,7 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// <param name="Duration">
 /// Playback length with normal motion enabled; for a missile salvo it is the longest flight, while
 /// the shot distance decides the actual flight, and for a flamer it is the emission window, while
-/// the last smoke outlives it.
+/// the last flame outlives it.
 /// </param>
 /// <param name="ReducedDuration">Shorter playback length when reduced motion is requested.</param>
 /// <param name="BallisticSpeed">

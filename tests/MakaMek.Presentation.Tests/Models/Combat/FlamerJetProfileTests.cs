@@ -37,26 +37,11 @@ public class FlamerJetProfileTests
         profile.EmissionDuration.TotalMilliseconds.ShouldBe(FlamerDuration);
         profile.Spread.ShouldBeInRange(10, 20);
         profile.Fire.Rate.ShouldBeGreaterThan(0);
-        profile.Smoke.Rate.ShouldBeGreaterThan(0);
         profile.Fire.SpeedMax.ShouldBeGreaterThan(0);
         profile.Fire.LifetimeMax.ShouldBeGreaterThan(profile.Fire.LifetimeMin);
-        profile.Smoke.LifetimeMax.ShouldBeGreaterThan(profile.Fire.LifetimeMax,
-            "the smoke lingers after the fire has burned out");
         profile.Fire.Drag.ShouldBeGreaterThan(1,
             "drag is an exponential decay per second, so the jet slows within its short life");
-        profile.Smoke.Drag.ShouldBeGreaterThan(1);
         profile.Fire.Gravity.ShouldBeLessThan(0, "flames rise slightly");
-        profile.Smoke.Gravity.ShouldBeLessThan(0);
-    }
-
-    [Fact]
-    public void ResolveFlamerProfile_KeepsTheSmokeSlowerAndLargerThanTheFire()
-    {
-        var profile = Visual(MakaMekComponent.Flamer, distance: 300).ResolveFlamerProfile();
-
-        profile.ShouldNotBeNull();
-        profile.Smoke.SpeedMax.ShouldBeLessThan(profile.Fire.SpeedMax);
-        profile.Smoke.SizeTo.ShouldBeGreaterThan(profile.Fire.SizeTo);
     }
 
     [Fact]
@@ -66,13 +51,9 @@ public class FlamerJetProfileTests
 
         profile.ShouldNotBeNull();
         profile.Fire.MaxParticles.ShouldBeLessThanOrEqualTo(150);
-        profile.Smoke.MaxParticles.ShouldBeLessThanOrEqualTo(80);
         ((double)profile.Fire.MaxParticles).ShouldBeGreaterThanOrEqualTo(
             profile.Fire.Rate * profile.EmissionDuration.TotalSeconds,
             "the rate must fit inside the fire cap over the emission window");
-        ((double)profile.Smoke.MaxParticles).ShouldBeGreaterThanOrEqualTo(
-            profile.Smoke.Rate * profile.EmissionDuration.TotalSeconds,
-            "the rate must fit inside the smoke cap over the emission window");
     }
 
     [Fact]
@@ -82,7 +63,7 @@ public class FlamerJetProfileTests
 
         profile.ShouldNotBeNull();
         profile.TotalDuration.ShouldBeGreaterThan(profile.EmissionDuration,
-            "the smoke must be allowed to die after emission stops");
+            "the fire must be allowed to die after emission stops");
         profile.TotalDuration.ShouldBeLessThanOrEqualTo(TimeSpan.FromSeconds(1),
             "a single flamer must never hold the ambient layer for long");
     }
@@ -123,7 +104,6 @@ public class FlamerJetProfileTests
         profile.ShouldNotBeNull();
         profile.IsReducedMotion.ShouldBeTrue();
         profile.Fire.MaxParticles.ShouldBe(0);
-        profile.Smoke.MaxParticles.ShouldBe(0);
         profile.EmissionDuration.ShouldBe(visual.Duration);
         profile.TotalDuration.ShouldBe(visual.Duration);
         profile.ImpactDelay.ShouldBe(TimeSpan.Zero);
