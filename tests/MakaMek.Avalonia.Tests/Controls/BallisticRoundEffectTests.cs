@@ -70,30 +70,43 @@ public class BallisticRoundEffectTests
             CreateVisual(MakaMekComponent.MachineGun, distance: 400, duration: TimeSpan.FromSeconds(1)),
             BurstProfile());
 
-        // Every round has landed (the last at 300 + 100 ms) and the 500 ms cap has not fired yet.
-        effect.Advance(460);
+        // Four 100 ms frames let every round launch, land and leave its dust.
+        for (var step = 0; step < 4; step++)
+        {
+            effect.Advance(100);
+        }
 
         var rounds = effect.Rounds();
         rounds.ShouldAllBe(round => round.Opacity == 0,
             "a landed tracer has to go away instead of staying painted on the target");
         effect.DustCount().ShouldBe(rounds.Count * 3, "each round leaves a puff of dust");
-        effect.IsDone.ShouldBeFalse("the dust is still alive before the lifetime cap");
+        effect.IsDone.ShouldBeFalse("the last dust is still fading");
     });
 
     [Fact]
-    public Task ALateLaunchStillEmitsTheLastDustBeforeTheEffectEnds() => Dispatch(() =>
+    public Task ALateBurstOutlivesTheNominalLifetimeInsteadOfDroppingItsDust() => Dispatch(() =>
     {
         using var effect = Show(
             CreateVisual(MakaMekComponent.MachineGun, distance: 400, duration: TimeSpan.FromSeconds(1)),
             BurstProfile());
 
-        // One long frame runs the launch callbacks far past the 100 ms the dust needs before the
-        // 500 ms lifetime cap. Anchoring the impacts to the burst start keeps the dust alive.
+        // One long frame collapses the launch timers into the same frame. The rounds that launch
+        // late need their own flight time, so the effect must not complete at the nominal 500 ms.
         effect.Advance(460);
+        effect.Advance(40);
 
+        effect.IsDone.ShouldBeFalse("a late burst is still in flight at the nominal lifetime");
+        effect.Rounds().Skip(1).ShouldAllBe(round => Math.Abs(round.Opacity - 1) < 0.05,
+            "the collapsed launches are still flying");
+        effect.DustCount().ShouldBe(3, "only the on-time first round has landed");
+
+        effect.Advance(80);
         effect.DustCount().ShouldBe(effect.Rounds().Count * 3,
-            "dust is scheduled from the burst start, not from the late launch");
-        effect.IsDone.ShouldBeFalse();
+            "each late round lands and leaves its own dust");
+        effect.IsDone.ShouldBeFalse("the dust is still fading");
+
+        effect.Advance(110);
+        effect.IsDone.ShouldBeTrue("the effect ends after the last dust");
     });
 
     [Fact]
@@ -143,8 +156,10 @@ public class BallisticRoundEffectTests
         var completions = 0;
         effect.Control.Completed += (_, _) => completions++;
 
-        // Longer than any ballistic profile, and longer than the reduced style duration.
+        // Past every flight and its dust; the last tick lets the dust timer created by the final
+        // impact run out.
         effect.Advance(400);
+        effect.Advance(100);
 
         completions.ShouldBe(1, "the effect completes exactly once");
         effect.IsDone.ShouldBeTrue();

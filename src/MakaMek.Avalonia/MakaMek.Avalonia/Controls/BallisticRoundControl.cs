@@ -106,63 +106,75 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
         if (_started) return;
         _started = true;
 
-        var total = TotalMilliseconds();
         if (_visual.IsReducedMotion)
         {
+            var total = Math.Max(1, _profile.TotalDuration.TotalMilliseconds);
             AnimateReduced(total);
-        }
-        else
-        {
-            AnimateFull(total);
+            _lifetime = _scope.Execute(_ => Presto.CreateTimer(new TimerParams
+            {
+                Duration = total,
+                Autoplay = true,
+                OnComplete = _ => Complete()
+            }));
+            return;
         }
 
-        _lifetime = _scope.Execute(_ => Presto.CreateTimer(new TimerParams
-        {
-            Duration = total,
-            Autoplay = true,
-            OnComplete = _ => Complete()
-        }));
+        AnimateFull();
     }
-
-    private double TotalMilliseconds() =>
-        Math.Max(1, Math.Min(
-            _profile.TotalDuration.TotalMilliseconds,
-            _visual.Duration.TotalMilliseconds));
 
     /// <summary>
     /// Full motion: a muzzle flash, then each round launched on its stagger, with the impact dust
     /// starting when the round arrives.
     /// </summary>
-    private void AnimateFull(double total)
+    private void AnimateFull()
     {
         if (_muzzleFlash is { } flash)
         {
-            FadeFlash(flash, MuzzleScale, Math.Min(MuzzleFlashMilliseconds, total * 0.4));
+            FadeFlash(flash, MuzzleScale, MuzzleFlashMilliseconds);
         }
 
         var interval = _profile.RoundInterval.TotalMilliseconds;
-        var flight = Math.Max(1, _profile.FlightDuration.TotalMilliseconds);
         for (var index = 0; index < _rounds.Count; index++)
         {
             var round = _rounds[index];
             var endpoint = _endpoints[index];
-            Schedule(interval * index, () => LaunchRound(round, endpoint, flight));
-            // Impacts are anchored to the burst start rather than to the launch before them, so a
-            // late launch cannot push the dust past the lifetime cap that disposes this control.
-            Schedule(interval * index + flight, () => EmitImpact(round, endpoint));
+            var endsBurst = index == _rounds.Count - 1;
+            Schedule(interval * index, () => LaunchRound(round, endpoint, endsBurst));
         }
     }
 
-    private void LaunchRound(Canvas round, Point endpoint, double flight)
+    private void LaunchRound(Canvas round, Point endpoint, bool endsBurst)
     {
         if (_disposed) return;
 
         round.Opacity = 1;
-        Track(round.Animate(b => b
+        var flight = round.Animate(b => b
             .X(to: endpoint.X - _origin.X)
             .Y(to: endpoint.Y - _origin.Y)
-            .Duration(flight)
-            .Ease(Eases.None)));
+            .Duration(Math.Max(1, _profile.FlightDuration.TotalMilliseconds))
+            .Ease(Eases.None));
+        Track(flight);
+
+        flight.Then(_ =>
+        {
+            if (_disposed) return;
+            EmitImpact(round, endpoint);
+            if (endsBurst) StartLifetime();
+        });
+    }
+
+    /// <summary>
+    /// Ends the effect once the last round's dust has faded. Starting the clock after the last
+    /// impact, rather than at a fixed total, keeps a late-launching burst from being cut off.
+    /// </summary>
+    private void StartLifetime()
+    {
+        _lifetime = _scope.Execute(_ => Presto.CreateTimer(new TimerParams
+        {
+            Duration = Math.Max(1, _profile.ImpactDuration.TotalMilliseconds),
+            Autoplay = true,
+            OnComplete = _ => Complete()
+        }));
     }
 
     private void EmitImpact(Canvas round, Point point)

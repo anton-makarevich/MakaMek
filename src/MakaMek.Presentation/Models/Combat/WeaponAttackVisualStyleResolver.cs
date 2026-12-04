@@ -32,13 +32,12 @@ public static class WeaponAttackVisualStyleResolver
                 MakaMekComponent.Flamer => new WeaponAttackVisualStyle(
                     WeaponAttackVisualKind.Flamer, "WeaponAttackFlamerBrush", 6,
                     TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(220)),
-                MakaMekComponent.MachineGun => new WeaponAttackVisualStyle(
-                    WeaponAttackVisualKind.Ballistic, "WeaponAttackBallisticBrush", 1.5,
-                    TimeSpan.FromMilliseconds(180), TimeSpan.FromMilliseconds(80)),
-                MakaMekComponent.AC2
-                    or MakaMekComponent.AC5
-                    or MakaMekComponent.AC10
-                    or MakaMekComponent.AC20 => Ballistic(240, 100),
+                MakaMekComponent.MachineGun => Ballistic(
+                    180, 80, speed: 9, minFlight: 45, thickness: 1.5, burst: true),
+                MakaMekComponent.AC2 => Ballistic(240, 100, speed: 6, minFlight: 60),
+                MakaMekComponent.AC5 => Ballistic(240, 100, speed: 5, minFlight: 70),
+                MakaMekComponent.AC10 => Ballistic(240, 100, speed: 4.4, minFlight: 80),
+                MakaMekComponent.AC20 => Ballistic(240, 100, speed: 3.6, minFlight: 90),
                 MakaMekComponent.LRM5
                     or MakaMekComponent.LRM10
                     or MakaMekComponent.LRM15
@@ -76,13 +75,20 @@ public static class WeaponAttackVisualStyleResolver
 
     private static WeaponAttackVisualStyle Ballistic(
         double durationMilliseconds,
-        double reducedDurationMilliseconds) =>
+        double reducedDurationMilliseconds,
+        double speed,
+        double minFlight,
+        double thickness = 2.5,
+        bool burst = false) =>
         new(
             WeaponAttackVisualKind.Ballistic,
             "WeaponAttackBallisticBrush",
-            2.5,
+            thickness,
             TimeSpan.FromMilliseconds(durationMilliseconds),
-            TimeSpan.FromMilliseconds(reducedDurationMilliseconds));
+            TimeSpan.FromMilliseconds(reducedDurationMilliseconds),
+            speed,
+            minFlight,
+            burst);
 
     private static WeaponAttackVisualStyle Missile() =>
         new(
