@@ -38,13 +38,13 @@ public static class WeaponAttackVisualStyleResolver
                 MakaMekComponent.AC5 => Ballistic(240, 100, speed: 5, minFlight: 70),
                 MakaMekComponent.AC10 => Ballistic(240, 100, speed: 4.4, minFlight: 80),
                 MakaMekComponent.AC20 => Ballistic(240, 100, speed: 3.6, minFlight: 90),
-                MakaMekComponent.LRM5
-                    or MakaMekComponent.LRM10
-                    or MakaMekComponent.LRM15
-                    or MakaMekComponent.LRM20
-                    or MakaMekComponent.SRM2
-                    or MakaMekComponent.SRM4
-                    or MakaMekComponent.SRM6 => Missile(),
+                MakaMekComponent.LRM5 => Missile(0.8, 180),
+                MakaMekComponent.LRM10 => Missile(0.8, 180),
+                MakaMekComponent.LRM15 => Missile(0.8, 180),
+                MakaMekComponent.LRM20 => Missile(0.8, 180),
+                MakaMekComponent.SRM2 => Missile(0.95, 150),
+                MakaMekComponent.SRM4 => Missile(0.95, 150),
+                MakaMekComponent.SRM6 => Missile(0.95, 150),
                 _ => null
             };
 
@@ -90,11 +90,13 @@ public static class WeaponAttackVisualStyleResolver
             minFlight,
             burst);
 
-    private static WeaponAttackVisualStyle Missile() =>
+    private static WeaponAttackVisualStyle Missile(double speed, double minFlight) =>
         new(
             WeaponAttackVisualKind.Missile,
             "WeaponAttackMissileBrush",
             3,
-            TimeSpan.FromMilliseconds(650),
-            TimeSpan.FromMilliseconds(220));
+            TimeSpan.FromMilliseconds(3000),
+            TimeSpan.FromMilliseconds(300),
+            MissileSpeed: speed,
+            MissileMinFlight: minFlight);
 }

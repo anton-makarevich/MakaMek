@@ -23,6 +23,13 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// effect must never make the game wait.
 /// </param>
 /// <param name="IsReducedMotion">Whether the renderer must use its static/short variant.</param>
+/// <param name="ClusterSize">
+/// Missiles represented by one visible dot, taken from the firing weapon's definition; one for
+/// systems without missile clusters.
+/// </param>
+/// <param name="ClusterCount">
+/// Clusters the firing weapon fires, taken from its definition; one for systems without clusters.
+/// </param>
 public sealed record WeaponAttackVisual(
     Guid AttackerId,
     Guid TargetId,
@@ -37,4 +44,6 @@ public sealed record WeaponAttackVisual(
     double Thickness,
     TimeSpan Duration,
     TimeSpan PhaseHoldDuration,
-    bool IsReducedMotion);
+    bool IsReducedMotion,
+    int ClusterSize = 1,
+    int ClusterCount = 1);

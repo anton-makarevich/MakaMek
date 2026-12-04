@@ -393,6 +393,13 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
                 visual, ballistic, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
         }
 
+        if (visual.Kind == WeaponAttackVisualKind.Missile
+            && visual.ResolveMissileProfile() is { } missile)
+        {
+            return new MissileSalvoControl(
+                visual, missile, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
+        }
+
         return new WeaponAttackEffectControl(visual, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
     }
 

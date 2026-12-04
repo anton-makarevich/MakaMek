@@ -1073,16 +1073,21 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         if (attacker == null || target == null) return;
 
         var missilesHit = command.ResolutionData.HitLocationsData?.MissilesHit ?? 0;
+        var assignment = command.WeaponData.Assignments[0];
+        var (clusterSize, clusterCount) = attacker.GetMountedWeaponClusters(
+            assignment.Location, assignment.FirstSlot);
         _weaponAttackVisuals.OnNext(new WeaponAttackVisualRequest(
             attacker.Id,
             target.Id,
             command.WeaponData.Type,
-            command.WeaponData.Assignments[0].Location,
+            assignment.Location,
             ResolveTargetPart(command.ResolutionData),
             command.ResolutionData.IsHit,
             attacker.Owner?.Tint ?? "#FFFFFF",
             command.WeaponData.Type.ResolveSalvoCount(missilesHit),
-            style));
+            style,
+            clusterSize,
+            clusterCount));
     }
 
     private static PartLocation ResolveTargetPart(AttackResolutionData resolution)
