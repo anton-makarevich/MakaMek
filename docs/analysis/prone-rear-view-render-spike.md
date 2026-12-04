@@ -207,6 +207,8 @@ accepted direction:
 > an atlas row. Items 4–5 below describe the spike's original per-clip-cell proposal; the accepted camera,
 > pose and scale are unchanged, but there is no per-clip metadata or runtime offset. The render is saved
 > as-is in board orientation (no 180° flip), so the prone token faces the same way as `unit.png`.
+> The batch driver's view-camera fit now centres the projected silhouette like this spike did; the
+> earlier footprint-origin framing pushed the body forward in the hex ([#1889](https://github.com/anton-makarevich/MakaMek/issues/1889)).
 
 1. **Camera.** `views.prone = { pitchDegrees: 45, yawDegrees: 180 }` — R is the **single** prone view:
    more compact and reads more like a fallen mech. There is no alternate prone pitch in the preset. Do **not**

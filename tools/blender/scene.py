@@ -391,6 +391,25 @@ def frame_preview_camera(objects, camera, cell_height, margin):
     }
 
 
+def centre_camera_on_projected(camera, low_u, high_u, low_v, high_v):
+    """Shift a view camera so the projected bounding box sits at the canvas centre.
+
+    A pitched view sees the body volume, not just the ground footprint, so keeping the footprint
+    origin at the canvas centre pushes the silhouette forward in the hex. Centring the projected
+    bbox keeps the rendered token visually centred like the top-down ``unit.png``.
+
+    The extents come from :func:`projected_extents` and are measured relative to the world origin,
+    so the shift is the current bbox centre along the camera's right/up axes.
+    """
+    rotation = camera.matrix_world.to_3x3()
+    right = rotation @ Vector((1.0, 0.0, 0.0))
+    up = rotation @ Vector((0.0, 1.0, 0.0))
+    centre_u = (low_u + high_u) / 2.0
+    centre_v = (low_v + high_v) / 2.0
+    camera.location = camera.location + right * centre_u + up * centre_v
+    bpy.context.view_layer.update()
+
+
 def setup_preview_lighting(preset, model_height_px):
     """World-space three-point rig for a front view, plus a soft ambient world.
 
