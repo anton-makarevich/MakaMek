@@ -67,8 +67,8 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
         Width = width > 0 ? width : FallbackSize;
         Height = height > 0 ? height : FallbackSize * 2;
         IsHitTestVisible = false;
-        Canvas.SetLeft(this, 0);
-        Canvas.SetTop(this, 0);
+        SetLeft(this, 0);
+        SetTop(this, 0);
 
         _scope = PrestoAvalonia.CreateScope(this);
         _brush = resourcesLocator.TryFindResource(visual.ColorResourceKey) as IBrush
@@ -77,11 +77,9 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
         _origin = new Point(visual.Origin.X, visual.Origin.Y);
         _impact = new Point(visual.Impact.X, visual.Impact.Y);
 
-        var offsetX = _impact.X - _origin.X;
-        var offsetY = _impact.Y - _origin.Y;
-        var distance = Math.Sqrt(offsetX * offsetX + offsetY * offsetY);
-        _directionX = distance > Epsilon ? offsetX / distance : 1;
-        _directionY = distance > Epsilon ? offsetY / distance : 0;
+        var direction = ResolveDirection(_origin, _impact);
+        _directionX = direction.X;
+        _directionY = direction.Y;
 
         if (visual.IsReducedMotion)
         {
@@ -143,34 +141,35 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
         }
 
         var interval = _profile.RoundInterval.TotalMilliseconds;
+        var flight = Math.Max(1, _profile.FlightDuration.TotalMilliseconds);
         for (var index = 0; index < _rounds.Count; index++)
         {
-            var roundIndex = index;
-            Schedule(interval * index, () => LaunchRound(roundIndex));
+            var round = _rounds[index];
+            var endpoint = _endpoints[index];
+            Schedule(interval * index, () => LaunchRound(round, endpoint, flight));
+            // Impacts are anchored to the burst start rather than to the launch before them, so a
+            // late launch cannot push the dust past the lifetime cap that disposes this control.
+            Schedule(interval * index + flight, () => EmitImpact(round, endpoint));
         }
     }
 
-    private void LaunchRound(int index)
+    private void LaunchRound(Canvas round, Point endpoint, double flight)
     {
-        if (_disposed || index >= _rounds.Count) return;
+        if (_disposed) return;
 
-        var round = _rounds[index];
-        var endpoint = _endpoints[index];
         round.Opacity = 1;
-
-        var flight = Math.Max(1, _profile.FlightDuration.TotalMilliseconds);
         Track(round.Animate(b => b
             .X(to: endpoint.X - _origin.X)
             .Y(to: endpoint.Y - _origin.Y)
             .Duration(flight)
             .Ease(Eases.None)));
-
-        Schedule(flight, () => EmitImpact(endpoint));
     }
 
-    private void EmitImpact(Point point)
+    private void EmitImpact(Canvas round, Point point)
     {
         if (_disposed) return;
+
+        round.Opacity = 0;
 
         var radius = Math.Max(1, _profile.ImpactRadius * 0.5);
         var duration = Math.Max(1, _profile.ImpactDuration.TotalMilliseconds);
@@ -192,8 +191,8 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
                 IsHitTestVisible = false,
                 RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative)
             };
-            Canvas.SetLeft(dust, center.X - radius);
-            Canvas.SetTop(dust, center.Y - radius);
+            SetLeft(dust, center.X - radius);
+            SetTop(dust, center.Y - radius);
             Children.Add(dust);
 
             Track(dust.Animate(b => b
@@ -245,7 +244,7 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
                 _impact.X + perpendicularX * offset,
                 _impact.Y + perpendicularY * offset);
 
-            var round = CreateRound();
+            var round = CreateRound(endpoint);
             _rounds.Add(round);
             _endpoints.Add(endpoint);
             Children.Add(round);
@@ -254,17 +253,19 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
 
     /// <summary>
     /// One round is a small canvas whose children are drawn once in local coordinates: a faint tail,
-    /// a bright core and the round head at the centre. Only its position is animated.
+    /// a bright core and the round head at the centre. Only its position is animated. The tail points
+    /// back along the line from the origin to this round's own endpoint, so a spread round still
+    /// trails along its travel direction.
     /// </summary>
-    private Canvas CreateRound()
+    private Canvas CreateRound(Point endpoint)
     {
+        var (directionX, directionY) = ResolveDirection(_origin, endpoint);
         var half = _profile.TracerLength + _profile.HeadRadius + 2;
         var size = half * 2;
-        var center = half;
-        var tailX = center - _directionX * _profile.TracerLength;
-        var tailY = center - _directionY * _profile.TracerLength;
-        var coreStartX = center - _directionX * _profile.TracerLength * 0.45;
-        var coreStartY = center - _directionY * _profile.TracerLength * 0.45;
+        var tailX = half - directionX * _profile.TracerLength;
+        var tailY = half - directionY * _profile.TracerLength;
+        var coreStartX = half - directionX * _profile.TracerLength * 0.45;
+        var coreStartY = half - directionY * _profile.TracerLength * 0.45;
 
         var round = new Canvas
         {
@@ -273,13 +274,13 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
             Opacity = 0,
             IsHitTestVisible = false
         };
-        Canvas.SetLeft(round, _origin.X - center);
-        Canvas.SetTop(round, _origin.Y - center);
+        SetLeft(round, _origin.X - half);
+        SetTop(round, _origin.Y - half);
 
         round.Children.Add(new Line
         {
             StartPoint = new Point(tailX, tailY),
-            EndPoint = new Point(center, center),
+            EndPoint = new Point(half, half),
             Stroke = _brush,
             StrokeThickness = Math.Max(1, _profile.TracerWidth * 0.7),
             StrokeLineCap = PenLineCap.Round,
@@ -289,7 +290,7 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
         round.Children.Add(new Line
         {
             StartPoint = new Point(coreStartX, coreStartY),
-            EndPoint = new Point(center, center),
+            EndPoint = new Point(half, half),
             Stroke = _brush,
             StrokeThickness = Math.Max(1, _profile.TracerWidth),
             StrokeLineCap = PenLineCap.Round,
@@ -305,8 +306,8 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
             Fill = CreateCoreBrush(),
             IsHitTestVisible = false
         };
-        Canvas.SetLeft(head, center - headRadius);
-        Canvas.SetTop(head, center - headRadius);
+        SetLeft(head, half - headRadius);
+        SetTop(head, half - headRadius);
         round.Children.Add(head);
 
         return round;
@@ -408,6 +409,14 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
         Completed?.Invoke(this, EventArgs.Empty);
     }
 
+    private static (double X, double Y) ResolveDirection(Point from, Point to)
+    {
+        var offsetX = to.X - from.X;
+        var offsetY = to.Y - from.Y;
+        var distance = Math.Sqrt(offsetX * offsetX + offsetY * offsetY);
+        return distance > Epsilon ? (offsetX / distance, offsetY / distance) : (1, 0);
+    }
+
     private static Ellipse CreateFlash(IBrush brush, double radius, Point center)
     {
         var flash = new Ellipse
@@ -419,8 +428,8 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
             IsHitTestVisible = false,
             RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative)
         };
-        Canvas.SetLeft(flash, center.X - radius);
-        Canvas.SetTop(flash, center.Y - radius);
+        SetLeft(flash, center.X - radius);
+        SetTop(flash, center.Y - radius);
         return flash;
     }
 
