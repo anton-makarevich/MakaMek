@@ -31,7 +31,7 @@ public static class WeaponAttackVisualStyleResolver
                 MakaMekComponent.PPC => Laser("WeaponAttackPpcBrush", 6, 920, 730),
                 MakaMekComponent.Flamer => new WeaponAttackVisualStyle(
                     WeaponAttackVisualKind.Flamer, "WeaponAttackFlamerBrush", 6,
-                    TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(220)),
+                    TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(300)),
                 MakaMekComponent.MachineGun => Ballistic(
                     180, 80, speed: 9, minFlight: 45, thickness: 1.5, burst: true),
                 MakaMekComponent.AC2 => Ballistic(240, 100, speed: 6, minFlight: 60),
