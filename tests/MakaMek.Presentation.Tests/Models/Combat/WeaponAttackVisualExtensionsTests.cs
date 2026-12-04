@@ -74,6 +74,13 @@ public class WeaponAttackVisualExtensionsTests
             .ResolveBallisticProfile().ShouldBeNull();
     }
 
+    [Fact]
+    public void ResolveBallisticProfile_ReturnsNull_WhenTheWeaponHasNoVisualStyle()
+    {
+        Visual(MakaMekComponent.HeatSink, 3, WeaponAttackVisualKind.Ballistic)
+            .ResolveBallisticProfile().ShouldBeNull();
+    }
+
     [Theory]
     [InlineData(MakaMekComponent.AC2)]
     [InlineData(MakaMekComponent.AC5)]
@@ -223,6 +230,13 @@ public class WeaponAttackVisualExtensionsTests
         Visual(MakaMekComponent.AC20, 2.5, WeaponAttackVisualKind.Ballistic)
             .ResolveMissileProfile().ShouldBeNull();
         Visual(MakaMekComponent.Flamer, 6, WeaponAttackVisualKind.Flamer)
+            .ResolveMissileProfile().ShouldBeNull();
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_ReturnsNull_WhenTheWeaponHasNoVisualStyle()
+    {
+        Visual(MakaMekComponent.HeatSink, 3, WeaponAttackVisualKind.Missile)
             .ResolveMissileProfile().ShouldBeNull();
     }
 
@@ -394,6 +408,25 @@ public class WeaponAttackVisualExtensionsTests
         MaxImpactOffset(hit).ShouldBeLessThan(MaxImpactOffset(miss),
             "hits converge on the target while a miss spreads across the hex edge");
         hit.Tracks.ShouldAllBe(track => track.ArcHeight >= 0);
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_SpreadsTheLaunchPointsOfAMultiMissileSalvo()
+    {
+        var salvo = MissileVisual(MakaMekComponent.SRM6, distance: 800, salvoCount: 6)
+            .ResolveMissileProfile();
+        var singleDot = MissileVisual(MakaMekComponent.LRM5, distance: 800, salvoCount: 5)
+            .ResolveMissileProfile();
+
+        salvo.ShouldNotBeNull();
+        singleDot.ShouldNotBeNull();
+        salvo.Tracks.ShouldAllBe(track =>
+            track.StartOffset.X * track.StartOffset.X
+            + track.StartOffset.Y * track.StartOffset.Y > 0);
+        salvo.Tracks.Select(track => track.StartOffset).Distinct().Count().ShouldBe(6,
+            "every missile leaves from its own point");
+        singleDot.Tracks.ShouldHaveSingleItem().StartOffset
+            .ShouldBe(new WeaponAttackPoint(0, 0), "a lone dot leaves from the weapon origin");
     }
 
     private static double MaxImpactOffset(MissileSalvoProfile profile) =>
