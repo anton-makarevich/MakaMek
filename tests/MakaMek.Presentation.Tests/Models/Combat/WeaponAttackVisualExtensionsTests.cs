@@ -146,6 +146,34 @@ public class WeaponAttackVisualExtensionsTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(50)]
+    [InlineData(100)]
+    public void ResolveBallisticProfile_FitsSyntheticShortDurations(double durationMilliseconds)
+    {
+        var duration = TimeSpan.FromMilliseconds(durationMilliseconds);
+        foreach (var component in Enum.GetValues<MakaMekComponent>())
+        {
+            var style = component.Resolve();
+            if (style is not { Kind: WeaponAttackVisualKind.Ballistic }) continue;
+
+            foreach (var reducedMotion in new[] { false, true })
+            {
+                var profile = BallisticVisual(
+                        component, style.Thickness, distance: 500,
+                        reducedMotion: reducedMotion, duration: duration)
+                    .ResolveBallisticProfile();
+
+                profile.ShouldNotBeNull();
+                profile.TotalDuration.TotalMilliseconds
+                    .ShouldBeLessThanOrEqualTo(durationMilliseconds + 0.001);
+            }
+        }
+    }
+
     [Fact]
     public void ResolveBallisticProfile_MachineGunResolvesFasterThanAC20AtLongRange()
     {
@@ -191,14 +219,15 @@ public class WeaponAttackVisualExtensionsTests
         double thickness,
         double distance,
         bool isHit = true,
-        bool reducedMotion = false)
+        bool reducedMotion = false,
+        TimeSpan? duration = null)
     {
         var style = component.Resolve();
         // Mirrors WeaponAttackVisualFactory: reduced motion shortens Duration and drops the phase
         // hold, so the duration budget asserted in these tests is the production one.
-        var duration = reducedMotion
+        var playback = duration ?? (reducedMotion
             ? style?.ReducedDuration ?? TimeSpan.FromMilliseconds(100)
-            : style?.Duration ?? TimeSpan.FromMilliseconds(240);
+            : style?.Duration ?? TimeSpan.FromMilliseconds(240));
         return new WeaponAttackVisual(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -211,8 +240,8 @@ public class WeaponAttackVisualExtensionsTests
             1,
             style?.ColorResourceKey ?? "WeaponAttackBallisticBrush",
             thickness,
-            duration,
-            reducedMotion ? TimeSpan.Zero : duration,
+            playback,
+            reducedMotion ? TimeSpan.Zero : playback,
             reducedMotion);
     }
 

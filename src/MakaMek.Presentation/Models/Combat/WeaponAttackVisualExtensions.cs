@@ -1,5 +1,3 @@
-using Sanet.MakaMek.Core.Data.Units.Components;
-
 namespace Sanet.MakaMek.Presentation.Models.Combat;
 
 /// <summary>
@@ -60,31 +58,38 @@ public static class WeaponAttackVisualExtensions
         public BallisticRoundProfile? ResolveBallisticProfile()
         {
             if (visual.Kind != WeaponAttackVisualKind.Ballistic) return null;
+            if (visual.WeaponComponent.Resolve() is not { } style) return null;
 
-            var burst = visual.WeaponComponent == MakaMekComponent.MachineGun;
+            var burst = !visual.IsReducedMotion && style.IsBurst;
             var weight = Math.Max(1, visual.Thickness);
-            var roundCount = !visual.IsReducedMotion && burst ? MachineGunRounds : 1;
-            var interval = !visual.IsReducedMotion && burst
-                ? TimeSpan.FromMilliseconds(MachineGunRoundIntervalMilliseconds)
-                : TimeSpan.Zero;
-            var impact = TimeSpan.FromMilliseconds(
+            var duration = Math.Max(0, visual.Duration.TotalMilliseconds);
+            var impact = TimeSpan.FromMilliseconds(Math.Min(
+                duration,
                 visual.IsReducedMotion
                     ? ReducedImpactMilliseconds
-                    : burst ? MachineGunImpactMilliseconds : AutocannonImpactMilliseconds);
+                    : burst ? MachineGunImpactMilliseconds : AutocannonImpactMilliseconds));
 
-            var budget = Math.Max(
-                1,
-                visual.Duration.TotalMilliseconds
-                - impact.TotalMilliseconds
-                - interval.TotalMilliseconds * (roundCount - 1));
+            var roundCount = burst ? MachineGunRounds : 1;
+            var interval = burst
+                ? TimeSpan.FromMilliseconds(MachineGunRoundIntervalMilliseconds)
+                : TimeSpan.Zero;
+            var budget = duration - impact.TotalMilliseconds;
+            while (roundCount > 1 && interval.TotalMilliseconds * (roundCount - 1) + 1 > budget)
+            {
+                roundCount--;
+            }
+
+            if (roundCount == 1)
+            {
+                interval = TimeSpan.Zero;
+            }
+
             var distance = Math.Sqrt(
                 Math.Pow(visual.Impact.X - visual.Origin.X, 2)
                 + Math.Pow(visual.Impact.Y - visual.Origin.Y, 2));
             var flight = TimeSpan.FromMilliseconds(Math.Min(
-                Math.Max(
-                    distance / visual.WeaponComponent.ResolveBallisticSpeed(),
-                    visual.WeaponComponent.ResolveBallisticMinFlight()),
-                budget));
+                Math.Max(distance / style.BallisticSpeed, style.BallisticMinFlight),
+                budget - interval.TotalMilliseconds * (roundCount - 1)));
 
             return new BallisticRoundProfile(
                 roundCount,
@@ -96,38 +101,7 @@ public static class WeaponAttackVisualExtensions
                 Math.Max(1, weight * HeadRadiusRatio),
                 Math.Max(2, weight * BallisticMuzzleRadiusRatio),
                 Math.Max(2, weight * (visual.IsHit ? HitImpactRadiusRatio : MissImpactRadiusRatio)),
-                burst && !visual.IsReducedMotion ? weight * BurstSpreadRatio : 0);
+                roundCount > 1 ? weight * BurstSpreadRatio : 0);
         }
-    }
-
-    extension(MakaMekComponent component)
-    {
-        /// <summary>
-        /// Pixels per millisecond a ballistic round travels. A heavier autocannon round is slower,
-        /// and the machine-gun burst is the fastest so it never reads as a slow missile.
-        /// </summary>
-        private double ResolveBallisticSpeed() =>
-            component switch
-            {
-                MakaMekComponent.MachineGun => 9,
-                MakaMekComponent.AC2 => 6,
-                MakaMekComponent.AC5 => 5,
-                MakaMekComponent.AC10 => 4.4,
-                _ => 3.6
-            };
-
-        /// <summary>
-        /// The shortest flight a round takes, so a point-blank shot still reads as a travelling
-        /// round instead of appearing instantly on the target.
-        /// </summary>
-        private double ResolveBallisticMinFlight() =>
-            component switch
-            {
-                MakaMekComponent.MachineGun => 45,
-                MakaMekComponent.AC2 => 60,
-                MakaMekComponent.AC5 => 70,
-                MakaMekComponent.AC10 => 80,
-                _ => 90
-            };
     }
 }
