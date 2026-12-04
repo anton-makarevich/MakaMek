@@ -29,6 +29,30 @@ public class FlamerJetProfileTests
     }
 
     [Fact]
+    public void ResolveFlamerProfile_WithNoDistance_DefaultsTheJetToTheRight()
+    {
+        var profile = Visual(
+            MakaMekComponent.Flamer,
+            impact: new WeaponAttackPoint(0, 0)).ResolveFlamerProfile();
+
+        profile.ShouldNotBeNull();
+        profile.Distance.ShouldBe(0);
+        profile.Angle.ShouldBe(0, 0.001, "a degenerate shot points along the default axis");
+    }
+
+    [Fact]
+    public void ResolveFlamerProfile_ScalesTheMuzzleWithTheVisualThickness()
+    {
+        var thin = Visual(MakaMekComponent.Flamer, thickness: 4).ResolveFlamerProfile();
+        var thick = Visual(MakaMekComponent.Flamer, thickness: 8).ResolveFlamerProfile();
+
+        thin.ShouldNotBeNull();
+        thick.ShouldNotBeNull();
+        thick.MuzzleRadius.ShouldBeGreaterThan(thin.MuzzleRadius);
+        thick.ImpactRadius.ShouldBeGreaterThan(thin.ImpactRadius);
+    }
+
+    [Fact]
     public void ResolveFlamerProfile_IsASustainedCone()
     {
         var profile = Visual(MakaMekComponent.Flamer, distance: 300).ResolveFlamerProfile();
@@ -38,8 +62,26 @@ public class FlamerJetProfileTests
         profile.Spread.ShouldBeInRange(10, 20);
         profile.Fire.Rate.ShouldBeGreaterThan(0);
         profile.Core.Rate.ShouldBeGreaterThan(0);
+        profile.Distance.ShouldBe(300, "the jet spans the muzzle-to-impact distance");
+        profile.MuzzleRadius.ShouldBeGreaterThan(0);
+        profile.MuzzleRadius.ShouldBeLessThan(profile.ImpactRadius,
+            "the muzzle flash is tighter than the impact flame");
         profile.Fire.SpeedMax.ShouldBeGreaterThan(0);
         profile.Core.SpeedMax.ShouldBeGreaterThan(0);
+        profile.Fire.Spread.ShouldBe(profile.Spread,
+            "the outer flame opens to the profile's cone");
+        profile.Core.Spread.ShouldBeLessThan(profile.Fire.Spread,
+            "the hot core is a narrower column inside the flame");
+        profile.Fire.SpeedMin.ShouldBeLessThan(profile.Fire.SpeedMax);
+        profile.Core.SpeedMin.ShouldBeLessThan(profile.Core.SpeedMax);
+        profile.Fire.Flutter.ShouldBeGreaterThan(0, "flame tongues flicker");
+        profile.Core.Flutter.ShouldBeGreaterThan(profile.Fire.Flutter,
+            "the core flickers faster than the outer flame");
+        profile.Fire.SizeTo.ShouldBeGreaterThan(profile.Fire.SizeFrom,
+            "flame particles grow as they cool");
+        profile.Core.SizeTo.ShouldBeGreaterThan(profile.Core.SizeFrom);
+        profile.Core.SizeTo.ShouldBeLessThan(profile.Fire.SizeTo,
+            "the core burns smaller than the outer flame");
         profile.Fire.LifetimeMax.ShouldBeGreaterThan(profile.Fire.LifetimeMin);
         profile.Core.LifetimeMax.ShouldBeGreaterThan(profile.Core.LifetimeMin);
         profile.Core.EmissionMilliseconds.ShouldBeLessThan(profile.EmissionDuration.TotalMilliseconds,
@@ -139,7 +181,8 @@ public class FlamerJetProfileTests
         double distance = 300,
         bool isHit = true,
         bool reducedMotion = false,
-        WeaponAttackPoint? impact = null)
+        WeaponAttackPoint? impact = null,
+        double? thickness = null)
     {
         var style = component.Resolve();
         style.ShouldNotBeNull();
@@ -156,7 +199,7 @@ public class FlamerJetProfileTests
             isHit,
             1,
             style.ColorResourceKey,
-            style.Thickness,
+            thickness ?? style.Thickness,
             playback,
             reducedMotion ? TimeSpan.Zero : playback,
             reducedMotion);
