@@ -62,9 +62,9 @@ public sealed record FlamerJetProfile(
     private const double MuzzleRadiusRatio = 0.55;
     private const double HitImpactRadiusRatio = 1.6;
     private const double MissImpactRadiusRatio = 1;
-    private const double SpeedDistanceDivisor = 210;
+    private const double TravelDurationMilliseconds = 210;
     private const double MinSpeed = 0.3;
-    private const double MaxSpeed = 1.6;
+    private const double MaxSpeed = 2.0;
     private const double SpeedVariation = 0.1;
     private const double CoreSpeedRatio = 1.05;
     private const double MinImpactDelayMilliseconds = 80;
@@ -109,9 +109,12 @@ public sealed record FlamerJetProfile(
         }
 
         var emission = Math.Max(0, visual.Duration.TotalMilliseconds);
-        var fireSpeed = Math.Clamp(distance / SpeedDistanceDivisor, MinSpeed, MaxSpeed);
+        var dragTimeConstant = 1000 / FireDrag;
+        var speedDistanceDivisor = dragTimeConstant
+                                   * (1 - Math.Exp(-TravelDurationMilliseconds / dragTimeConstant));
+        var fireSpeed = Math.Clamp(distance / speedDistanceDivisor, MinSpeed, MaxSpeed);
         var impactDelay = Math.Clamp(
-            distance / fireSpeed,
+            TravelMilliseconds(distance, fireSpeed),
             MinImpactDelayMilliseconds,
             Math.Max(MinImpactDelayMilliseconds, emission));
         var lifetime = Math.Max(FireLifetimeMaxMilliseconds, CoreLifetimeMaxMilliseconds);
@@ -160,5 +163,21 @@ public sealed record FlamerJetProfile(
                 Math.Max(1, weight * CoreSizeStartRatio),
                 Math.Max(2, weight * CoreSizeEndRatio),
                 CoreMaxParticles));
+    }
+
+    /// <summary>
+    /// The time for a flame particle launched at <paramref name="speed"/> to cover
+    /// <paramref name="distance"/> under the fire plume's exponential drag. Solving the decay rather
+    /// than dividing the distance by the speed keeps the hit puff on the flame front instead of
+    /// firing it while the flames are still short of the target.
+    /// </summary>
+    private static double TravelMilliseconds(double distance, double speed)
+    {
+        if (distance <= 0 || speed <= 0) return 0;
+
+        var reach = speed * 1000 / FireDrag;
+        return distance >= reach
+            ? double.PositiveInfinity
+            : -(1000 / FireDrag) * Math.Log(1 - distance / reach);
     }
 }

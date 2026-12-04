@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using Avalonia.Media;
 using MonacoLabs.Presto;
 using MonacoLabs.Presto.Compositor;
 using MonacoLabs.Presto.Values;
@@ -43,15 +42,12 @@ internal static class MissileSmokeRecipe
             Gravity = -0.00008,
             Size = new ParticleCurve(radius * 0.4, radius * 1.8, Eases.OutQuad),
             Opacity = new ParticleCurve(0.7, 0, Eases.OutQuad),
-            Colors = palette.Colors.Select(ToPresto).ToArray(),
+            Colors = palette.Colors.Select(color => color.ToPresto()).ToArray(),
             ColorMix = new ParticleCurve(0, 1, Eases.None),
-            EndColor = ToPresto(palette.EndColor),
+            EndColor = palette.EndColor.ToPresto(),
             MaxParticles = burst,
             Area = (radius * 0.3, radius * 0.3),
             Shape = ParticleShape.Circle
         };
     }
-
-    private static PrestoColor ToPresto(Color color) =>
-        new(color.R, color.G, color.B, color.A / 255.0);
 }

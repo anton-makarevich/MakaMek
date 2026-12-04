@@ -7,4 +7,9 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 /// </summary>
 internal interface IParticleLayerEffect : IWeaponAttackEffect
 {
+    /// <summary>
+    /// Whether this effect will emit into the particle scene. A reduced-motion effect keeps its
+    /// static fallback, so it must not make the map attach a scene that ticks every frame.
+    /// </summary>
+    bool UsesParticleLayer { get; }
 }

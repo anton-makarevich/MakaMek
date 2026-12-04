@@ -61,9 +61,9 @@ internal static class FlamerParticleRecipe
             Size = new ParticleCurve(Math.Max(2, profile.ImpactRadius * 0.35),
                 Math.Max(4, profile.ImpactRadius * 1.2), Eases.OutQuad),
             Opacity = new ParticleCurve(0.85, 0, Eases.InQuad),
-            Colors = palette.Colors.Select(ToPresto).ToArray(),
+            Colors = palette.Colors.Select(color => color.ToPresto()).ToArray(),
             ColorMix = new ParticleCurve(0, 0.45, Eases.InQuad),
-            EndColor = ToPresto(palette.EndColor),
+            EndColor = palette.EndColor.ToPresto(),
             MaxParticles = ImpactParticles,
             Area = (profile.ImpactRadius * 0.5, profile.ImpactRadius * 0.5),
             Shape = ParticleShape.Circle
@@ -90,9 +90,9 @@ internal static class FlamerParticleRecipe
             Flutter = plume.Flutter,
             Size = new ParticleCurve(plume.SizeFrom, plume.SizeTo, Eases.OutQuad),
             Opacity = new ParticleCurve(opacityPeak, 0, Eases.InQuad),
-            Colors = colors.Select(ToPresto).ToArray(),
+            Colors = colors.Select(color => color.ToPresto()).ToArray(),
             ColorMix = new ParticleCurve(0, colorMixEnd, Eases.InQuad),
-            EndColor = ToPresto(endColor),
+            EndColor = endColor.ToPresto(),
             MaxParticles = plume.MaxParticles,
             Area = (profile.MuzzleRadius, profile.MuzzleRadius),
             Shape = shape
@@ -100,7 +100,4 @@ internal static class FlamerParticleRecipe
 
     private static Color At(IReadOnlyList<Color> colors, int index) =>
         colors[Math.Clamp(index, 0, colors.Count - 1)];
-
-    private static PrestoColor ToPresto(Color color) =>
-        new(color.R, color.G, color.B, color.A / 255.0);
 }

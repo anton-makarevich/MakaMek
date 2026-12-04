@@ -41,6 +41,7 @@ public class MissileSalvoEffectTests
             group.Children.OfType<Canvas>().ShouldHaveSingleItem();
         }
 
+        effect.Control.UsesParticleLayer.ShouldBeTrue("a full-motion salvo emits smoke");
         effect.Control.ParticleCanvas.Scene.ShouldBeOfType<ParticleScene>(
             "missile smoke belongs on the shared particle layer");
         effect.Control.IsHitTestVisible.ShouldBeFalse("a click has to reach the map under the effect");
@@ -162,6 +163,8 @@ public class MissileSalvoEffectTests
             CreateVisual(MakaMekComponent.LRM20, distance: 400, salvoCount: 20, reducedMotion: true));
 
         effect.Heads().ShouldBeEmpty("reduced motion has no flying dots");
+        effect.Control.UsesParticleLayer.ShouldBeFalse(
+            "reduced motion has no smoke, so it must not keep the particle scene ticking");
 
         var group = effect.Groups().ShouldHaveSingleItem();
         group.Children.OfType<Line>().Count().ShouldBe(1, "a single line from origin to impact");
