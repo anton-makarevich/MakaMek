@@ -370,7 +370,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         if (visual is null) return;
 
         var effect = CreateWeaponAttackEffect(visual);
-        var usesParticleLayer = effect is IParticleLayerEffect;
+        var usesParticleLayer = effect is IParticleLayerEffect { UsesParticleLayer: true };
         if (usesParticleLayer)
         {
             // The scene ticks every frame while it is attached, so it exists only while a particle

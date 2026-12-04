@@ -31,6 +31,7 @@ public class FlamerJetEffectTests
         using var effect = Show(CreateVisual());
 
         effect.Control.IsHitTestVisible.ShouldBeFalse("a click has to reach the map under the effect");
+        effect.Control.UsesParticleLayer.ShouldBeTrue("a full-motion flamer emits into the shared scene");
         effect.Control.ParticleCanvas.ShouldBeSameAs(effect.ParticleLayer,
             "the flamer shares the map's map-anchored particle scene");
         effect.Control.ParticleCanvas.Scene.ShouldBeOfType<ParticleScene>();
@@ -56,6 +57,10 @@ public class FlamerJetEffectTests
         using var effect = Show(CreateVisual(reducedMotion: true));
 
         effect.Control.Profile.IsReducedMotion.ShouldBeTrue();
+        effect.Control.UsesParticleLayer.ShouldBeFalse(
+            "reduced motion has no emitters, so it must not keep the particle scene ticking");
+        effect.Control.Profile.Fire.MaxParticles.ShouldBe(0);
+        effect.Control.Profile.Core.MaxParticles.ShouldBe(0);
         var group = effect.Control.Children.OfType<Canvas>().Single();
         group.Children.OfType<Polygon>().Count().ShouldBe(2,
             "an outer fire cone with a brighter core inside it");

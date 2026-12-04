@@ -93,6 +93,8 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect, IPartic
 
     internal CompositorCanvas ParticleCanvas => _particleLayer;
 
+    public bool UsesParticleLayer => !_visual.IsReducedMotion;
+
     Control IWeaponAttackEffect.Control => this;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

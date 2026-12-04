@@ -150,6 +150,33 @@ public class FlamerJetProfileTests
     }
 
     [Fact]
+    public void ResolveFlamerProfile_StartsTheImpactWhenTheFlameFrontArrives()
+    {
+        var profile = Visual(MakaMekComponent.Flamer, distance: 300).ResolveFlamerProfile();
+
+        profile.ShouldNotBeNull();
+        var speed = (profile.Fire.SpeedMin + profile.Fire.SpeedMax) / 2;
+        var reach = speed * 1000 / profile.Fire.Drag;
+        var arrival = -(1000 / profile.Fire.Drag) * Math.Log(1 - profile.Distance / reach);
+
+        profile.ImpactDelay.TotalMilliseconds.ShouldBe(arrival, 1,
+            "the puff must wait for the drag-slowed flame front instead of the straight-line estimate");
+    }
+
+    [Fact]
+    public void ResolveFlamerProfile_FlamesReachTheTargetBeforeTheyDie()
+    {
+        var profile = Visual(MakaMekComponent.Flamer, distance: 300).ResolveFlamerProfile();
+
+        profile.ShouldNotBeNull();
+        var reach = profile.Fire.SpeedMin * 1000 / profile.Fire.Drag
+                    * (1 - Math.Exp(-profile.Fire.Drag * profile.Fire.LifetimeMax / 1000));
+
+        reach.ShouldBeGreaterThanOrEqualTo(profile.Distance,
+            "even the slowest flame tongue has to touch the target before it fades");
+    }
+
+    [Fact]
     public void ResolveFlamerProfile_ReducedMotionIsParticleFree()
     {
         var visual = Visual(
