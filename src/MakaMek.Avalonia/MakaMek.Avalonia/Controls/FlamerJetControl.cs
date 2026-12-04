@@ -13,34 +13,33 @@ using Sanet.MakaMek.Presentation.Models.Combat;
 namespace Sanet.MakaMek.Avalonia.Controls;
 
 /// <summary>
-/// The flamer renderer for one resolved attack: a sustained cone of fire particles that cools into
-/// smoke, plus a short impact puff when the shot hits. It draws in map/content coordinates on the
-/// map's shared particle layer, so the pan/zoom transform applies and the particle simulation runs
-/// off the UI thread.
+/// The flamer renderer for one resolved attack: a sustained cone of fire particles that cools to
+/// ember red, plus a short impact puff when the shot hits. It draws in map/content coordinates on
+/// the map's shared particle layer, so the pan/zoom transform applies and the particle simulation
+/// runs off the UI thread.
 /// </summary>
 /// <remarks>
 /// The particle systems live on the <see cref="ParticleScene"/> hosted by the map's
 /// <see cref="CompositorCanvas"/>. They are added on the render thread through
 /// <see cref="CompositorCanvas.Invoke{TScene}"/>, because a <see cref="ParticleScene"/> accepts
-/// systems only on its own thread. Reduced motion swaps the scene for two static cones, so it emits
-/// nothing. The bounded lifetime timer removes the effect after the last plume has faded.
+/// systems only on its own thread. Reduced motion swaps the scene for two static fire cones, so it
+/// emits nothing. The bounded lifetime timer removes the effect after the last flame has faded.
 /// </remarks>
-internal sealed class FlamerJetControl : Canvas, IWeaponAttackEffect
+internal sealed class FlamerJetControl : Canvas, IParticleLayerEffect
 {
-    private const string SmokeResourceKey = "WeaponAttackSmokeBrush";
+    private const string CoreBrushResourceKey = "WeaponAttackFlamerCoreBrush";
     private const double FallbackSize = HexCoordinatesPixelExtensions.HexWidth;
     private const double ReducedPeakOpacity = 0.75;
-    private const double SmokeConeOpacity = 0.35;
     private const double FireConeOpacity = 0.85;
+    private const double CoreConeOpacity = 0.9;
     private const double ImpactOpacity = 0.7;
     private const double Epsilon = 1e-6;
 
     private readonly WeaponAttackVisual _visual;
     private readonly FlamerJetProfile _profile;
+    private readonly ParticlePalette _palette;
     private readonly IBrush _fireBrush;
-    private readonly IBrush _smokeBrush;
-    private readonly Color _fireColor;
-    private readonly Color _smokeColor;
+    private readonly IBrush _coreBrush;
     private readonly ControlScope _scope;
     private readonly CompositorCanvas _particleLayer;
     private readonly Canvas? _reducedGroup;
@@ -67,12 +66,11 @@ internal sealed class FlamerJetControl : Canvas, IWeaponAttackEffect
         SetTop(this, 0);
 
         _scope = PrestoAvalonia.CreateScope(this);
+        _palette = ParticlePalettes.Flamer(resourcesLocator);
         _fireBrush = resourcesLocator.TryFindResource(visual.ColorResourceKey) as IBrush
                     ?? Brushes.OrangeRed;
-        _smokeBrush = resourcesLocator.TryFindResource(SmokeResourceKey) as IBrush
-                      ?? new SolidColorBrush(Color.FromRgb(158, 151, 140));
-        _fireColor = (_fireBrush as ISolidColorBrush)?.Color ?? Colors.OrangeRed;
-        _smokeColor = (_smokeBrush as ISolidColorBrush)?.Color ?? Color.FromRgb(158, 151, 140);
+        _coreBrush = resourcesLocator.TryFindResource(CoreBrushResourceKey) as IBrush
+                     ?? _fireBrush;
 
         if (visual.IsReducedMotion)
         {
@@ -125,10 +123,7 @@ internal sealed class FlamerJetControl : Canvas, IWeaponAttackEffect
 
         var origin = new Point(_visual.Origin.X, _visual.Origin.Y);
         _particleLayer.Invoke<ParticleScene>(scene =>
-        {
-            scene.Add(FlamerParticleRecipe.CreateFire(_profile, _fireColor), origin);
-            scene.Add(FlamerParticleRecipe.CreateSmoke(_profile, _smokeColor), origin);
-        });
+            scene.Add(FlamerParticleRecipe.CreateFire(_profile, _palette), origin));
 
         ScheduleImpact();
     }
@@ -158,11 +153,11 @@ internal sealed class FlamerJetControl : Canvas, IWeaponAttackEffect
 
         var impact = new Point(_visual.Impact.X, _visual.Impact.Y);
         _particleLayer.Invoke<ParticleScene>(scene =>
-            scene.Add(FlamerParticleRecipe.CreateImpact(_profile, _fireColor, _smokeColor), impact));
+            scene.Add(FlamerParticleRecipe.CreateImpact(_profile, _palette), impact));
     }
 
     /// <summary>
-    /// Reduced motion: a static smoke cone with a brighter fire cone inside it and, on a hit, a
+    /// Reduced motion: a static fire cone with a brighter core cone inside it and, on a hit, a
     /// small impact dot. Nothing is simulated; the whole group fades in, holds and fades out.
     /// </summary>
     private Canvas CreateReducedGroup()
@@ -182,10 +177,10 @@ internal sealed class FlamerJetControl : Canvas, IWeaponAttackEffect
 
         group.Children.Add(CreateCone(
             origin, impact, perpendicular, _profile.ImpactRadius * 2.2,
-            _profile.MuzzleRadius * 1.2, _smokeBrush, SmokeConeOpacity));
+            _profile.MuzzleRadius * 1.2, _fireBrush, FireConeOpacity));
         group.Children.Add(CreateCone(
-            origin, impact, perpendicular, _profile.ImpactRadius * 1.3,
-            _profile.MuzzleRadius * 0.8, _fireBrush, FireConeOpacity));
+            origin, impact, perpendicular, _profile.ImpactRadius * 1.1,
+            _profile.MuzzleRadius * 0.7, _coreBrush, CoreConeOpacity));
 
         if (_profile.IsHit)
         {

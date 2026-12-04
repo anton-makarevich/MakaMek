@@ -29,7 +29,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     private readonly List<WeaponAttackIndicatorControl> _weaponAttackIndicatorControls = [];
     private readonly Dictionary<Guid, PhysicalAttackIndicatorControl> _physicalAttackIndicators = [];
     private readonly List<IWeaponAttackEffect> _weaponAttackEffects = [];
-    private readonly HashSet<FlamerJetControl> _activeFlamers = [];
+    private readonly HashSet<IWeaponAttackEffect> _activeParticleEffects = [];
     private IDisposable? _weaponAttackVisualSubscription;
 
     /// <summary>
@@ -370,17 +370,21 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         if (visual is null) return;
 
         var effect = CreateWeaponAttackEffect(visual);
+        var usesParticleLayer = effect is IParticleLayerEffect;
+        if (usesParticleLayer)
+        {
+            // The scene ticks every frame while it is attached, so it exists only while a particle
+            // effect is live instead of running an idle render loop on the map for the whole game.
+            MapCanvas.ParticleLayer.Scene ??= new ParticleScene();
+            _activeParticleEffects.Add(effect);
+        }
+
         effect.Completed += (_, _) =>
         {
             _weaponAttackEffects.Remove(effect);
-            ReleaseFlamerScene(effect);
+            if (usesParticleLayer) ReleaseParticleScene(effect);
         };
         _weaponAttackEffects.Add(effect);
-        if (effect is FlamerJetControl flamer)
-        {
-            _activeFlamers.Add(flamer);
-        }
-
         MapCanvas.AmbientAboveLayer.Children.Add(effect.Control);
 
         if (visual.PhaseHoldDuration > TimeSpan.Zero)
@@ -408,29 +412,25 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             && visual.ResolveMissileProfile() is { } missile)
         {
             return new MissileSalvoControl(
-                visual, missile, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
+                visual, missile, MapCanvas.ParticleLayer, ResourcesLocator,
+                MapCanvas.Width, MapCanvas.Height);
         }
 
         if (visual.Kind == WeaponAttackVisualKind.Flamer
             && visual.ResolveFlamerProfile() is { } flamer)
         {
-            // The scene ticks every frame while it is attached, so it exists only while a flamer is
-            // live instead of running an idle render loop on the map for the whole game.
-            var flamerEffect = new FlamerJetControl(
+            return new FlamerJetControl(
                 visual, flamer, MapCanvas.ParticleLayer, ResourcesLocator,
                 MapCanvas.Width, MapCanvas.Height);
-            MapCanvas.ParticleLayer.Scene ??= new ParticleScene();
-            return flamerEffect;
         }
 
         return new WeaponAttackEffectControl(visual, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
     }
 
-    private void ReleaseFlamerScene(IWeaponAttackEffect effect)
+    private void ReleaseParticleScene(IWeaponAttackEffect effect)
     {
-        if (effect is not FlamerJetControl flamer) return;
-        _activeFlamers.Remove(flamer);
-        if (_activeFlamers.Count == 0)
+        _activeParticleEffects.Remove(effect);
+        if (_activeParticleEffects.Count == 0)
         {
             MapCanvas.ParticleLayer.Scene = null;
         }
@@ -444,7 +444,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         }
 
         _weaponAttackEffects.Clear();
-        _activeFlamers.Clear();
+        _activeParticleEffects.Clear();
         MapCanvas.ParticleLayer.Scene = null;
     }
 

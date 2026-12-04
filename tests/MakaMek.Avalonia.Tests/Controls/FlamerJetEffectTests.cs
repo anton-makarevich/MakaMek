@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
-using Avalonia.Media;
 using Avalonia.Threading;
 using MonacoLabs.Presto;
 using MonacoLabs.Presto.Compositor;
@@ -59,7 +58,7 @@ public class FlamerJetEffectTests
         effect.Control.Profile.IsReducedMotion.ShouldBeTrue();
         var group = effect.Control.Children.OfType<Canvas>().Single();
         group.Children.OfType<Polygon>().Count().ShouldBe(2,
-            "a smoke cone with a brighter fire cone inside it");
+            "an outer fire cone with a brighter core inside it");
         group.Children.OfType<Ellipse>().Count().ShouldBe(1,
             "a hit leaves a static impact dot");
 
@@ -84,7 +83,8 @@ public class FlamerJetEffectTests
     public void TheFireRecipeFollowsTheProfile()
     {
         var profile = Profile(distance: 300);
-        var fire = FlamerParticleRecipe.CreateFire(profile, Colors.Orange);
+        var palette = ParticlePalettes.Flamer(new AvaloniaResourcesLocator());
+        var fire = FlamerParticleRecipe.CreateFire(profile, palette);
 
         fire.Angle.ShouldBe(profile.Angle, 0.001);
         fire.Spread.ShouldBe(profile.Spread, 0.001);
@@ -101,27 +101,16 @@ public class FlamerJetEffectTests
     }
 
     [Fact]
-    public void TheSmokeRecipeIsSlowerAndDarkerThanTheFire()
+    public void TheImpactRecipeBurstsWithTheFlamerPalette()
     {
         var profile = Profile(distance: 300);
-        var fire = FlamerParticleRecipe.CreateFire(profile, Colors.Orange);
-        var smoke = FlamerParticleRecipe.CreateSmoke(profile, Colors.Gray);
-
-        smoke.Speed.Item2.ShouldBeLessThan(fire.Speed.Item2);
-        smoke.Lifetime.Item2.ShouldBeGreaterThan(fire.Lifetime.Item2);
-        smoke.Size.To.ShouldBeGreaterThan(fire.Size.To);
-    }
-
-    [Fact]
-    public void TheImpactRecipeBurstsAndContainsEmbersAndSmoke()
-    {
-        var profile = Profile(distance: 300);
-        var impact = FlamerParticleRecipe.CreateImpact(profile, Colors.Orange, Colors.Gray);
+        var palette = ParticlePalettes.Flamer(new AvaloniaResourcesLocator());
+        var impact = FlamerParticleRecipe.CreateImpact(profile, palette);
 
         impact.Burst.ShouldBeGreaterThan(0);
         impact.Rate.ShouldBe(0);
         impact.Spread.ShouldBe(180, "the puff spreads all around the impact point");
-        impact.Colors!.Count.ShouldBeGreaterThanOrEqualTo(4);
+        impact.Colors!.Count.ShouldBeGreaterThanOrEqualTo(2);
         impact.MaxParticles.ShouldBe(impact.Burst);
     }
 

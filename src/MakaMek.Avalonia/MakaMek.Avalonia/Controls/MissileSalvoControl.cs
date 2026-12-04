@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Media;
 using MonacoLabs.Presto;
+using MonacoLabs.Presto.Compositor;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Combat;
@@ -13,37 +14,34 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 
 /// <summary>
 /// The missile renderer for one resolved attack: staggered dots with a short exhaust trail fly along
-/// an arc (LRMs) or a flatter path (SRMs), each leaving a trail of smoke puffs and ending in impact
-/// dust. It draws in map/content coordinates, so the map's pan/zoom transform applies without being
-/// mirrored inside the control.
+/// an arc (LRMs) or a flatter path (SRMs), each leaving a trail of smoke and ending in impact dust.
+/// The missiles draw in map/content coordinates; their smoke is emitted into the map's shared
+/// particle layer, the same render-thread path as the flamer flame.
 /// </summary>
 /// <remarks>
-/// Each missile is a small canvas translated by a Presto motion path along its own sampled arc; the
-/// smoke puffs are ordinary ellipses pre-placed on that same arc and faded in when the missile
-/// reaches them. Nothing touches the particle budget, and disposing the effect cancels every timer,
-/// animation and the scope, leaving the ambient layer clean.
+/// Each missile is a small canvas translated by a Presto motion path along its own sampled arc. The
+/// smoke points are ordinary particle bursts added to the <see cref="ParticleScene"/> when the
+/// missile reaches them, so they follow the map pan/zoom and do not grow the UI visual tree.
 /// </remarks>
-internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
+internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect, IParticleLayerEffect
 {
-    private const string SmokeResourceKey = "WeaponAttackSmokeBrush";
     private const double FallbackSize = HexCoordinatesPixelExtensions.HexWidth;
     private const double CoreMix = 0.5;
     private const double HeadOpacity = 0.95;
     private const double GlowOpacity = 0.35;
-    private const double SmokePeakOpacity = 0.7;
-    private const double SmokeDrift = 8;
     private const double ReducedOpacity = 0.65;
     private const double ReducedImpactOpacity = 0.7;
     private const double TailLengthRatio = 5;
     private const double TailWidthRatio = 0.45;
-    private const int ImpactParticles = 3;
+    private const double SmokeSettleMilliseconds = 50;
     private const int PathSamples = 9;
     private const double Epsilon = 1e-6;
 
     private readonly WeaponAttackVisual _visual;
     private readonly MissileSalvoProfile _profile;
+    private readonly CompositorCanvas _particleLayer;
+    private readonly ParticlePalette _smokePalette;
     private readonly IBrush _brush;
-    private readonly IBrush _smokeBrush;
     private readonly Color _color;
     private readonly Point _origin;
     private readonly Point _impact;
@@ -59,12 +57,14 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
     public MissileSalvoControl(
         WeaponAttackVisual visual,
         MissileSalvoProfile profile,
+        CompositorCanvas particleLayer,
         IAvaloniaResourcesLocator resourcesLocator,
         double width,
         double height)
     {
         _visual = visual;
         _profile = profile;
+        _particleLayer = particleLayer;
         Width = width > 0 ? width : FallbackSize;
         Height = height > 0 ? height : FallbackSize * 2;
         IsHitTestVisible = false;
@@ -72,10 +72,9 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
         SetTop(this, 0);
 
         _scope = PrestoAvalonia.CreateScope(this);
+        _smokePalette = ParticlePalettes.MissileSmoke(resourcesLocator);
         _brush = resourcesLocator.TryFindResource(visual.ColorResourceKey) as IBrush
                  ?? Brushes.White;
-        _smokeBrush = resourcesLocator.TryFindResource(SmokeResourceKey) as IBrush
-                      ?? new SolidColorBrush(Color.FromRgb(158, 151, 140));
         _color = (_brush as ISolidColorBrush)?.Color ?? Colors.White;
         _origin = new Point(visual.Origin.X, visual.Origin.Y);
         _impact = new Point(visual.Impact.X, visual.Impact.Y);
@@ -91,6 +90,8 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
     }
 
     public event EventHandler? Completed;
+
+    internal CompositorCanvas ParticleCanvas => _particleLayer;
 
     Control IWeaponAttackEffect.Control => this;
 
@@ -133,9 +134,9 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
     }
 
     /// <summary>
-    /// Sends one missile along its arc, schedules its smoke puffs on the same path and emits the
-    /// impact dust when it lands. The last missile starts the effect's lifetime, so a late launch
-    /// or a collapsed frame can never cut the final trail off.
+    /// Sends one missile along its arc, emits a smoke burst at each path sample when the missile
+    /// reaches it and adds the impact dust when it lands. The last missile starts the effect's
+    /// lifetime, so a late launch or a collapsed frame can never cut the final trail off.
     /// </summary>
     private void LaunchMissile(Missile missile, bool endsSalvo)
     {
@@ -152,11 +153,12 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
             .Ease(Eases.None));
         Track(animation);
 
-        for (var index = 0; index < missile.Puffs.Count; index++)
+        var puffCount = Math.Max(0, _profile.SmokePuffsPerMissile);
+        for (var index = 1; index <= puffCount; index++)
         {
-            var puff = missile.Puffs[index];
-            var delay = flight * (index + 1) / (missile.Puffs.Count + 1);
-            Schedule(delay, () => EmitSmoke(puff));
+            var fraction = index / (double)(puffCount + 1);
+            var point = SamplePath(missile.Path, fraction);
+            Schedule(flight * fraction, () => EmitSmoke(point));
         }
 
         animation.Then(_ =>
@@ -166,16 +168,12 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
         });
     }
 
-    private void EmitSmoke(Ellipse puff)
+    private void EmitSmoke(Point point)
     {
         if (_disposed) return;
 
-        Track(puff.Animate(b => b
-            .Opacity(from: SmokePeakOpacity, to: 0)
-            .Scale(from: 0.45, to: 2.0)
-            .Y(to: -SmokeDrift)
-            .Duration(Math.Max(1, _profile.SmokeDuration.TotalMilliseconds))
-            .Ease(Eases.OutQuad)));
+        _particleLayer.Invoke<ParticleScene>(scene =>
+            scene.Add(MissileSmokeRecipe.CreateTrail(_profile, _smokePalette), point));
     }
 
     private void EmitImpact(Missile missile, bool endsSalvo)
@@ -183,37 +181,8 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
         if (_disposed) return;
 
         missile.Head.Opacity = 0;
-
-        var radius = Math.Max(1, _profile.SmokeRadius);
-        var duration = Math.Max(1, _profile.SmokeDuration.TotalMilliseconds);
-        var rotation = Random.Shared.NextDouble() * Math.PI * 2;
-
-        for (var index = 0; index < ImpactParticles; index++)
-        {
-            var angle = rotation + index * Math.PI * 2 / ImpactParticles;
-            var spread = _profile.SmokeRadius * 0.45;
-            var center = new Point(
-                missile.End.X + Math.Cos(angle) * spread,
-                missile.End.Y + Math.Sin(angle) * spread);
-            var dust = new Ellipse
-            {
-                Width = radius * 2,
-                Height = radius * 2,
-                Fill = _smokeBrush,
-                Opacity = 0,
-                IsHitTestVisible = false,
-                RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative)
-            };
-            SetLeft(dust, center.X - radius);
-            SetTop(dust, center.Y - radius);
-            Children.Add(dust);
-
-            Track(dust.Animate(b => b
-                .Opacity(from: 1, to: 0)
-                .Scale(from: 0.4, to: 1.5)
-                .Duration(duration)
-                .Ease(Eases.OutQuad)));
-        }
+        _particleLayer.Invoke<ParticleScene>(scene =>
+            scene.Add(MissileSmokeRecipe.CreateImpact(_profile, _smokePalette), missile.End));
 
         if (endsSalvo) StartLifetime();
     }
@@ -222,7 +191,7 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
     {
         _lifetime = _scope.Execute(_ => Presto.CreateTimer(new TimerParams
         {
-            Duration = Math.Max(1, _profile.SmokeDuration.TotalMilliseconds),
+            Duration = Math.Max(1, _profile.SmokeDuration.TotalMilliseconds + SmokeSettleMilliseconds),
             Autoplay = true,
             OnComplete = _ => Complete()
         }));
@@ -256,16 +225,10 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
             var end = new Point(_impact.X + track.ImpactOffset.X, _impact.Y + track.ImpactOffset.Y);
             var path = BuildPath(start, end, track.ArcHeight);
             var group = new Canvas { IsHitTestVisible = false };
-            var puffs = CreateSmoke(path);
-            foreach (var puff in puffs)
-            {
-                group.Children.Add(puff);
-            }
-
             var head = CreateHead();
             group.Children.Add(head);
             Children.Add(group);
-            _missiles.Add(new Missile(head, path, end, puffs));
+            _missiles.Add(new Missile(head, path, end));
         }
     }
 
@@ -296,31 +259,6 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
         }
 
         return points;
-    }
-
-    private List<Ellipse> CreateSmoke(IReadOnlyList<Point> path)
-    {
-        var puffs = new List<Ellipse>(_profile.SmokePuffsPerMissile);
-        var radius = Math.Max(1, _profile.SmokeRadius);
-        for (var index = 1; index <= _profile.SmokePuffsPerMissile; index++)
-        {
-            var fraction = index / (double)(_profile.SmokePuffsPerMissile + 1);
-            var point = SamplePath(path, fraction);
-            var puff = new Ellipse
-            {
-                Width = radius * 2,
-                Height = radius * 2,
-                Fill = _smokeBrush,
-                Opacity = 0,
-                IsHitTestVisible = false,
-                RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative)
-            };
-            SetLeft(puff, point.X - radius);
-            SetTop(puff, point.Y - radius);
-            puffs.Add(puff);
-        }
-
-        return puffs;
     }
 
     /// <summary>
@@ -507,6 +445,5 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect
     private sealed record Missile(
         Canvas Head,
         IReadOnlyList<Point> Path,
-        Point End,
-        IReadOnlyList<Ellipse> Puffs);
+        Point End);
 }
