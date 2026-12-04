@@ -106,7 +106,7 @@ public class MissileSalvoEffectTests
     [Fact]
     public void TheMissileSmokeRecipeIsAParticleBurst()
     {
-        var profile = Profile(MakaMekComponent.SRM6, distance: 400, salvoCount: 6);
+        var profile = ResolveProfile(MakaMekComponent.SRM6, distance: 400, salvoCount: 6);
         var palette = ParticlePalettes.MissileSmoke(new AvaloniaResourcesLocator());
         var smoke = MissileSmokeRecipe.CreateTrail(profile, palette);
         var impact = MissileSmokeRecipe.CreateImpact(profile, palette);
@@ -227,7 +227,7 @@ public class MissileSalvoEffectTests
             () => Presto.Engine.FrameSource = previous, window);
     }
 
-    private static MissileSalvoProfile Profile(
+    private static MissileSalvoProfile ResolveProfile(
         MakaMekComponent component,
         double distance,
         int salvoCount)
