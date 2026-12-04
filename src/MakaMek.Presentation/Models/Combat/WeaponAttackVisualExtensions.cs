@@ -126,5 +126,15 @@ public static class WeaponAttackVisualExtensions
                 distance,
                 visual.IsReducedMotion);
         }
+
+        /// <summary>
+        /// Builds the flamer jet profile, or <c>null</c> when the visual belongs to another weapon
+        /// family. Its emission window is the visual's duration and the smoke fade may outlive it,
+        /// bounded so the ambient effect never keeps the phase or the layer waiting indefinitely.
+        /// </summary>
+        public FlamerJetProfile? ResolveFlamerProfile() =>
+            visual.Kind == WeaponAttackVisualKind.Flamer
+                ? FlamerJetProfile.Resolve(visual)
+                : null;
     }
 }
