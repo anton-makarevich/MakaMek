@@ -194,6 +194,11 @@ public class WeaponAttackVisualExtensionsTests
         bool reducedMotion = false)
     {
         var style = component.Resolve();
+        // Mirrors WeaponAttackVisualFactory: reduced motion shortens Duration and drops the phase
+        // hold, so the duration budget asserted in these tests is the production one.
+        var duration = reducedMotion
+            ? style?.ReducedDuration ?? TimeSpan.FromMilliseconds(100)
+            : style?.Duration ?? TimeSpan.FromMilliseconds(240);
         return new WeaponAttackVisual(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -206,8 +211,8 @@ public class WeaponAttackVisualExtensionsTests
             1,
             style?.ColorResourceKey ?? "WeaponAttackBallisticBrush",
             thickness,
-            style?.Duration ?? TimeSpan.FromMilliseconds(240),
-            style?.ReducedDuration ?? TimeSpan.FromMilliseconds(100),
+            duration,
+            reducedMotion ? TimeSpan.Zero : duration,
             reducedMotion);
     }
 
