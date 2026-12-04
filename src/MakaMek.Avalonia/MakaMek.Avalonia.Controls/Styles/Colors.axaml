@@ -127,12 +127,9 @@
     <SolidColorBrush x:Key="WeaponAttackPpcBrush" Color="{StaticResource WeaponAttackPpcColor}"/>
     <SolidColorBrush x:Key="WeaponAttackMissileBrush" Color="{StaticResource WeaponAttackMissileColor}"/>
     <SolidColorBrush x:Key="WeaponAttackBallisticBrush" Color="{StaticResource WeaponAttackBallisticColor}"/>
+    <!-- Particle recipes read the *Color resources directly; brushes are only for UI-drawn effects. -->
     <SolidColorBrush x:Key="WeaponAttackFlamerBrush" Color="{StaticResource WeaponAttackFlamerColor}"/>
     <SolidColorBrush x:Key="WeaponAttackFlamerCoreBrush" Color="{StaticResource WeaponAttackFlamerCoreColor}"/>
-    <SolidColorBrush x:Key="WeaponAttackFlamerEmberBrush" Color="{StaticResource WeaponAttackFlamerEmberColor}"/>
-    <SolidColorBrush x:Key="WeaponAttackSmokeBrush" Color="{StaticResource WeaponAttackSmokeColor}"/>
-    <SolidColorBrush x:Key="WeaponAttackSmokeLightBrush" Color="{StaticResource WeaponAttackSmokeLightColor}"/>
-    <SolidColorBrush x:Key="WeaponAttackSmokeDarkBrush" Color="{StaticResource WeaponAttackSmokeDarkColor}"/>
     
     <SolidColorBrush x:Key="OverlayBackgroundBrush" Color="{StaticResource OverlayBackgroundColor}"/>
     <SolidColorBrush x:Key="OverlayTransparentBrush" Color="{StaticResource OverlayTransparentColor}"/>
