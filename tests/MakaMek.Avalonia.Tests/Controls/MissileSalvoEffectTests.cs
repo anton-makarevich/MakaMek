@@ -115,6 +115,9 @@ public class MissileSalvoEffectTests
         smoke.Lifetime.Min.ShouldBeGreaterThan(0);
         smoke.Lifetime.Max.ShouldBeGreaterThanOrEqualTo(smoke.Lifetime.Min);
         smoke.Colors.Count.ShouldBeGreaterThanOrEqualTo(2);
+        smoke.Colors[0].R.ShouldBeGreaterThan(1,
+            "PrestoColor RGB channels are 0-255, not normalized to 0-1");
+        smoke.Colors[0].A.ShouldBeInRange(0, 1);
         smoke.EndColor.ShouldNotBeNull();
         impact.Burst.ShouldBeGreaterThan(smoke.Burst, "the impact puff is denser than a trail puff");
     }

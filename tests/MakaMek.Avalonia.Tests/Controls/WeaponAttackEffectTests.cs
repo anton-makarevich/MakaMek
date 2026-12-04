@@ -15,14 +15,14 @@ namespace MakaMek.Avalonia.Tests.Controls;
 /// be checked headlessly is its contract: it fills the board, starts hidden, fades in, holds, fades
 /// out, peaks lower under reduced motion, and removes itself when its bounded time is over. Presto
 /// runs on a manual frame source, so the envelope is driven by hand. The timings below belong to the
-/// flamer style (600 ms full, 220 ms reduced), the family this fallback still renders.
+/// flamer style (800 ms full, 300 ms reduced), the family this fallback still renders.
 /// </summary>
 public class WeaponAttackEffectTests
 {
     private const double MapWidth = 900;
     private const double MapHeight = 700;
-    private const double FlamerDuration = 600;
-    private const double FlamerReducedDuration = 220;
+    private const double FlamerDuration = 800;
+    private const double FlamerReducedDuration = 300;
     private const double ReducedPeakOpacity = 0.75;
 
     [Fact]
@@ -54,7 +54,7 @@ public class WeaponAttackEffectTests
         effect.AdvanceFrames(6); // 144 ms: still inside the hold
         effect.Control.Opacity.ShouldBe(1, 0.01);
 
-        effect.AdvanceFrames(21); // 480 ms: the fade-out is running
+        effect.AdvanceFrames(28); // 592 ms: the fade-out is running
         effect.Control.Opacity.ShouldBeInRange(0.1, 0.9, "the effect fades out before it is removed");
         effect.IsDone.ShouldBeFalse("the lifetime cap has not fired yet");
     });

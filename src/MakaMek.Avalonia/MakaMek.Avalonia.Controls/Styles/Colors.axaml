@@ -52,7 +52,7 @@
     <Color x:Key="WeaponAttackFlamerColor">#FF9A3D</Color>
     <Color x:Key="WeaponAttackFlamerCoreColor">#FFF3B0</Color>
     <Color x:Key="WeaponAttackFlamerEmberColor">#FF5A1F</Color>
-    <Color x:Key="WeaponAttackFlamerEndColor">#8E1F00</Color>
+    <Color x:Key="WeaponAttackFlamerEndColor">#FF3D00</Color>
     <Color x:Key="WeaponAttackSmokeColor">#9E978C</Color>
     <Color x:Key="WeaponAttackSmokeLightColor">#C7C0B5</Color>
     <Color x:Key="WeaponAttackSmokeDarkColor">#6E685F</Color>
