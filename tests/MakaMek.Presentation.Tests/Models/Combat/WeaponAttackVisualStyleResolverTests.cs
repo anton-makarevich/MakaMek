@@ -62,6 +62,22 @@ public class WeaponAttackVisualStyleResolverTests
     }
 
     [Fact]
+    public void Resolve_BallisticStylesCarryTheirFlightTokens()
+    {
+        foreach (var component in Enum.GetValues<MakaMekComponent>())
+        {
+            var style = component.Resolve();
+            if (style is not { Kind: WeaponAttackVisualKind.Ballistic }) continue;
+
+            style.BallisticSpeed.ShouldBeGreaterThan(0);
+            style.BallisticMinFlight.ShouldBeGreaterThan(0);
+        }
+
+        MakaMekComponent.MachineGun.Resolve()!.IsBurst.ShouldBeTrue();
+        MakaMekComponent.AC20.Resolve()!.IsBurst.ShouldBeFalse();
+    }
+
+    [Fact]
     public void ResolveSalvoCount_UsesMissileHits_AndCapsTheSalvo()
     {
         MakaMekComponent.LRM20.ResolveSalvoCount(12).ShouldBe(12);

@@ -12,9 +12,20 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// <param name="Thickness">Effect weight in unscaled map pixels.</param>
 /// <param name="Duration">Playback length with normal motion enabled.</param>
 /// <param name="ReducedDuration">Shorter playback length when reduced motion is requested.</param>
+/// <param name="BallisticSpeed">
+/// Pixels per millisecond a ballistic round travels; zero for other families.
+/// </param>
+/// <param name="BallisticMinFlight">
+/// Shortest flight of a ballistic round in milliseconds, so a point-blank shot still reads as a
+/// travelling round; zero for other families.
+/// </param>
+/// <param name="IsBurst">Whether a ballistic weapon draws several rounds instead of one.</param>
 public sealed record WeaponAttackVisualStyle(
     WeaponAttackVisualKind Kind,
     string ColorResourceKey,
     double Thickness,
     TimeSpan Duration,
-    TimeSpan ReducedDuration);
+    TimeSpan ReducedDuration,
+    double BallisticSpeed = 0,
+    double BallisticMinFlight = 0,
+    bool IsBurst = false);

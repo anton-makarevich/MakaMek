@@ -1,9 +1,9 @@
 namespace Sanet.MakaMek.Presentation.Models.Combat;
 
 /// <summary>
-/// Laser-specific presentation data derived from the resolved weapon attack. The style resolver
-/// owns the per-component colour and weight; this extension turns that weight into the stacked
-/// lines, flash sizes and flicker the beam renderer needs.
+/// Per-family presentation data derived from the resolved weapon attack. The style resolver owns
+/// the per-component colour and weight; this extension turns that weight and the shot geometry into
+/// the recipes the renderers need, so the Avalonia layer only draws what it is told.
 /// </summary>
 public static class WeaponAttackVisualExtensions
 {
@@ -14,6 +14,19 @@ public static class WeaponAttackVisualExtensions
     private const double ImpactRatio = 2.0;
     private const double FlickerDepth = 0.32;
     private const double FlickerMilliseconds = 70;
+
+    private const double TracerLengthRatio = 12;
+    private const double TracerWidthRatio = 1.0;
+    private const double HeadRadiusRatio = 1.35;
+    private const double BallisticMuzzleRadiusRatio = 2.2;
+    private const double HitImpactRadiusRatio = 2.6;
+    private const double MissImpactRadiusRatio = 1.6;
+    private const double BurstSpreadRatio = 3;
+    private const int MachineGunRounds = 4;
+    private const double MachineGunRoundIntervalMilliseconds = 18;
+    private const double MachineGunImpactMilliseconds = 45;
+    private const double AutocannonImpactMilliseconds = 55;
+    private const double ReducedImpactMilliseconds = 30;
 
     extension(WeaponAttackVisual visual)
     {
@@ -35,6 +48,60 @@ public static class WeaponAttackVisualExtensions
                 Math.Max(4, weight * ImpactRatio),
                 FlickerDepth,
                 TimeSpan.FromMilliseconds(FlickerMilliseconds));
+        }
+
+        /// <summary>
+        /// Builds the ballistic round profile, or <c>null</c> when the visual belongs to another
+        /// weapon family. The flight time grows with the shot distance and is capped so the whole
+        /// burst never outlives the published effect duration.
+        /// </summary>
+        public BallisticRoundProfile? ResolveBallisticProfile()
+        {
+            if (visual.Kind != WeaponAttackVisualKind.Ballistic) return null;
+            if (visual.WeaponComponent.Resolve() is not { } style) return null;
+
+            var burst = !visual.IsReducedMotion && style.IsBurst;
+            var weight = Math.Max(1, visual.Thickness);
+            var duration = Math.Max(0, visual.Duration.TotalMilliseconds);
+            var impact = TimeSpan.FromMilliseconds(Math.Min(
+                duration,
+                visual.IsReducedMotion
+                    ? ReducedImpactMilliseconds
+                    : burst ? MachineGunImpactMilliseconds : AutocannonImpactMilliseconds));
+
+            var roundCount = burst ? MachineGunRounds : 1;
+            var interval = burst
+                ? TimeSpan.FromMilliseconds(MachineGunRoundIntervalMilliseconds)
+                : TimeSpan.Zero;
+            var budget = duration - impact.TotalMilliseconds;
+            while (roundCount > 1 && interval.TotalMilliseconds * (roundCount - 1) + 1 > budget)
+            {
+                roundCount--;
+            }
+
+            if (roundCount == 1)
+            {
+                interval = TimeSpan.Zero;
+            }
+
+            var distance = Math.Sqrt(
+                Math.Pow(visual.Impact.X - visual.Origin.X, 2)
+                + Math.Pow(visual.Impact.Y - visual.Origin.Y, 2));
+            var flight = TimeSpan.FromMilliseconds(Math.Min(
+                Math.Max(distance / style.BallisticSpeed, style.BallisticMinFlight),
+                budget - interval.TotalMilliseconds * (roundCount - 1)));
+
+            return new BallisticRoundProfile(
+                roundCount,
+                interval,
+                flight,
+                impact,
+                Math.Max(6, weight * TracerLengthRatio),
+                Math.Max(1, weight * TracerWidthRatio),
+                Math.Max(1, weight * HeadRadiusRatio),
+                Math.Max(2, weight * BallisticMuzzleRadiusRatio),
+                Math.Max(2, weight * (visual.IsHit ? HitImpactRadiusRatio : MissImpactRadiusRatio)),
+                roundCount > 1 ? weight * BurstSpreadRatio : 0);
         }
     }
 }
