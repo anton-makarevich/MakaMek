@@ -1,3 +1,5 @@
+using Sanet.MakaMek.Core.Data.Units.Components;
+
 namespace Sanet.MakaMek.Presentation.Models.Combat;
 
 /// <summary>
@@ -102,6 +104,28 @@ public static class WeaponAttackVisualExtensions
                 Math.Max(2, weight * BallisticMuzzleRadiusRatio),
                 Math.Max(2, weight * (visual.IsHit ? HitImpactRadiusRatio : MissImpactRadiusRatio)),
                 roundCount > 1 ? weight * BurstSpreadRatio : 0);
+        }
+
+        /// <summary>
+        /// Builds the missile salvo profile, or <c>null</c> when the visual belongs to another weapon
+        /// family. The visible dot count follows the salvo/cluster data and the flight time follows
+        /// the shot distance, so the whole salvo never plays a fixed length.
+        /// </summary>
+        public MissileSalvoProfile? ResolveMissileProfile()
+        {
+            if (visual.Kind != WeaponAttackVisualKind.Missile) return null;
+            if (visual.WeaponComponent.Resolve() is not { } style) return null;
+
+            var distance = Math.Sqrt(
+                Math.Pow(visual.Impact.X - visual.Origin.X, 2)
+                + Math.Pow(visual.Impact.Y - visual.Origin.Y, 2));
+            return MissileSalvoProfile.Resolve(
+                style,
+                visual.WeaponComponent.ResolveWeaponDefinition(),
+                visual.SalvoCount,
+                visual.IsHit,
+                distance,
+                visual.IsReducedMotion);
         }
     }
 }

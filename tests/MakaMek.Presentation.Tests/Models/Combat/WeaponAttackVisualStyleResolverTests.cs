@@ -85,4 +85,21 @@ public class WeaponAttackVisualStyleResolverTests
         MakaMekComponent.LRM20.ResolveSalvoCount(99).ShouldBe(20);
         MakaMekComponent.MediumLaser.ResolveSalvoCount(12).ShouldBe(1);
     }
+
+    [Fact]
+    public void Resolve_MissileStylesCarryTheirFlightTokens()
+    {
+        foreach (var component in Enum.GetValues<MakaMekComponent>())
+        {
+            var style = component.Resolve();
+            if (style is not { Kind: WeaponAttackVisualKind.Missile }) continue;
+
+            style.MissileSpeed.ShouldBeGreaterThan(0);
+            style.MissileMinFlight.ShouldBeGreaterThan(0);
+        }
+
+        MakaMekComponent.LRM20.Resolve()!.MissileSpeed
+            .ShouldBeLessThan(MakaMekComponent.SRM6.Resolve()!.MissileSpeed,
+                "an LRM arcs and is slower than the flatter SRM");
+    }
 }

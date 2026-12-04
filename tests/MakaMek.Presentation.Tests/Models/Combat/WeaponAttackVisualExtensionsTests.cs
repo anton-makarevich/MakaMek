@@ -214,6 +214,208 @@ public class WeaponAttackVisualExtensionsTests
         hit.ImpactRadius.ShouldBeGreaterThan(miss.ImpactRadius);
     }
 
+    [Fact]
+    public void ResolveMissileProfile_ReturnsNull_ForOtherFamilies()
+    {
+        Visual(MakaMekComponent.MediumLaser, 3)
+            .ResolveMissileProfile().ShouldBeNull();
+        Visual(MakaMekComponent.AC20, 2.5, WeaponAttackVisualKind.Ballistic)
+            .ResolveMissileProfile().ShouldBeNull();
+        Visual(MakaMekComponent.Flamer, 6, WeaponAttackVisualKind.Flamer)
+            .ResolveMissileProfile().ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(MakaMekComponent.LRM5, 5, 1)]
+    [InlineData(MakaMekComponent.LRM10, 10, 2)]
+    [InlineData(MakaMekComponent.LRM15, 15, 3)]
+    [InlineData(MakaMekComponent.LRM20, 20, 4)]
+    public void ResolveMissileProfile_ShowsOneDotPerLrmCluster(
+        MakaMekComponent component,
+        int missilesHit,
+        int expectedDots)
+    {
+        var profile = MissileVisual(component, distance: 800, salvoCount: missilesHit)
+            .ResolveMissileProfile();
+
+        profile.ShouldNotBeNull();
+        profile.Tracks.Count.ShouldBe(expectedDots, "an LRM cluster of five is one dot");
+    }
+
+    [Theory]
+    [InlineData(MakaMekComponent.SRM2, 2)]
+    [InlineData(MakaMekComponent.SRM4, 4)]
+    [InlineData(MakaMekComponent.SRM6, 6)]
+    public void ResolveMissileProfile_ShowsEverySrm(
+        MakaMekComponent component,
+        int missilesHit)
+    {
+        var profile = MissileVisual(component, distance: 800, salvoCount: missilesHit)
+            .ResolveMissileProfile();
+
+        profile.ShouldNotBeNull();
+        profile.Tracks.Count.ShouldBe(missilesHit, "every SRM is its own missile");
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_RoundsAPartialLrmClusterUp()
+    {
+        var profile = MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 11)
+            .ResolveMissileProfile();
+
+        profile.ShouldNotBeNull();
+        profile.Tracks.Count.ShouldBe(3, "eleven hits cover two full clusters and a partial one");
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_ShowsTheFullVolleyOnAMiss()
+    {
+        MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 0, isHit: false)
+            .ResolveMissileProfile()!.Tracks.Count.ShouldBe(4);
+        MissileVisual(MakaMekComponent.SRM6, distance: 800, salvoCount: 0, isHit: false)
+            .ResolveMissileProfile()!.Tracks.Count.ShouldBe(6);
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_FlightTimeGrowsWithDistance()
+    {
+        var shortShot = MissileVisual(MakaMekComponent.LRM20, distance: 150, salvoCount: 20)
+            .ResolveMissileProfile();
+        var longShot = MissileVisual(MakaMekComponent.LRM20, distance: 1500, salvoCount: 20)
+            .ResolveMissileProfile();
+
+        shortShot.ShouldNotBeNull();
+        longShot.ShouldNotBeNull();
+        shortShot.FlightDuration.ShouldBeLessThan(longShot.FlightDuration,
+            "the salvo has no fixed playback length");
+        shortShot.TotalDuration.ShouldBeLessThan(longShot.TotalDuration);
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_FlightDurationFollowsTheConstantSpeed()
+    {
+        var style = MakaMekComponent.LRM20.Resolve();
+        style.ShouldNotBeNull();
+
+        var profile = MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 20)
+            .ResolveMissileProfile();
+
+        profile.ShouldNotBeNull();
+        profile.FlightDuration.TotalMilliseconds
+            .ShouldBe(800 / style.MissileSpeed, 0.001,
+                "the shot distance divided by the constant speed is the flight time");
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_ArcsLrmVolleysHigherThanSrmVolleys()
+    {
+        var lrm = MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 20)
+            .ResolveMissileProfile();
+        var srm = MissileVisual(MakaMekComponent.SRM6, distance: 800, salvoCount: 6)
+            .ResolveMissileProfile();
+
+        lrm.ShouldNotBeNull();
+        srm.ShouldNotBeNull();
+        lrm.Tracks[0].ArcHeight.ShouldBeGreaterThan(srm.Tracks[0].ArcHeight * 2);
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_HoldsThePhaseOnlyUntilTheLastImpact()
+    {
+        foreach (var component in Enum.GetValues<MakaMekComponent>())
+        {
+            var style = component.Resolve();
+            if (style is not { Kind: WeaponAttackVisualKind.Missile }) continue;
+
+            foreach (var distance in new[] { 0d, 250d, 1000d, 5000d })
+            {
+                var visual = MissileVisual(component, distance, salvoCount: 20);
+                var profile = visual.ResolveMissileProfile();
+
+                profile.ShouldNotBeNull();
+                profile.PhaseHoldDuration.ShouldBeLessThan(profile.TotalDuration,
+                    "the smoke fade must not block the phase");
+                profile.PhaseHoldDuration.ShouldBe(profile.FlightDuration
+                    + profile.LaunchInterval * Math.Max(0, profile.Tracks.Count - 1)
+                    + TimeSpan.FromMilliseconds(120));
+            }
+        }
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_UsesTheWeaponDefinitionClusters()
+    {
+        var lrm = MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 20)
+            .ResolveMissileProfile();
+        var srm = MissileVisual(MakaMekComponent.SRM6, distance: 800, salvoCount: 6)
+            .ResolveMissileProfile();
+
+        lrm.ShouldNotBeNull();
+        srm.ShouldNotBeNull();
+        lrm.Tracks.Count.ShouldBe(MakaMekComponent.LRM20.ResolveWeaponDefinition()!.Clusters);
+        srm.Tracks.Count.ShouldBe(MakaMekComponent.SRM6.ResolveWeaponDefinition()!.Clusters);
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_ReducedMotionIsStaticAndParticleFree()
+    {
+        var visual = MissileVisual(
+            MakaMekComponent.LRM20, distance: 800, salvoCount: 20, reducedMotion: true);
+        var profile = visual.ResolveMissileProfile();
+
+        profile.ShouldNotBeNull();
+        profile.Tracks.ShouldBeEmpty("reduced motion draws a single line, not missiles");
+        profile.SmokePuffsPerMissile.ShouldBe(0);
+        profile.TotalDuration.ShouldBe(visual.Duration);
+    }
+
+    [Fact]
+    public void ResolveMissileProfile_HitTracksConvergeMoreThanAMiss()
+    {
+        var hit = MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 20)
+            .ResolveMissileProfile();
+        var miss = MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 20, isHit: false)
+            .ResolveMissileProfile();
+
+        hit.ShouldNotBeNull();
+        miss.ShouldNotBeNull();
+        MaxImpactOffset(hit).ShouldBeLessThan(MaxImpactOffset(miss),
+            "hits converge on the target while a miss spreads across the hex edge");
+        hit.Tracks.ShouldAllBe(track => track.ArcHeight >= 0);
+    }
+
+    private static double MaxImpactOffset(MissileSalvoProfile profile) =>
+        profile.Tracks.Max(track => Math.Sqrt(
+            track.ImpactOffset.X * track.ImpactOffset.X
+            + track.ImpactOffset.Y * track.ImpactOffset.Y));
+
+    private static WeaponAttackVisual MissileVisual(
+        MakaMekComponent component,
+        double distance,
+        int salvoCount,
+        bool isHit = true,
+        bool reducedMotion = false)
+    {
+        var style = component.Resolve();
+        style.ShouldNotBeNull();
+        var playback = reducedMotion ? style.ReducedDuration : style.Duration;
+        return new WeaponAttackVisual(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            component,
+            WeaponAttackVisualKind.Missile,
+            "AttackerTint",
+            new WeaponAttackPoint(0, 0),
+            new WeaponAttackPoint(distance, 0),
+            isHit,
+            salvoCount,
+            style.ColorResourceKey,
+            style.Thickness,
+            playback,
+            reducedMotion ? TimeSpan.Zero : playback,
+            reducedMotion);
+    }
+
     private static WeaponAttackVisual BallisticVisual(
         MakaMekComponent component,
         double thickness,

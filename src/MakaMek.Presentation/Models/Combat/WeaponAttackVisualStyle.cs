@@ -10,7 +10,10 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// the presentation layer free of platform types while the UI still reads its palette from resources.
 /// </param>
 /// <param name="Thickness">Effect weight in unscaled map pixels.</param>
-/// <param name="Duration">Playback length with normal motion enabled.</param>
+/// <param name="Duration">
+/// Playback length with normal motion enabled; for a missile salvo it is the longest flight, while
+/// the shot distance decides the actual flight.
+/// </param>
 /// <param name="ReducedDuration">Shorter playback length when reduced motion is requested.</param>
 /// <param name="BallisticSpeed">
 /// Pixels per millisecond a ballistic round travels; zero for other families.
@@ -20,6 +23,13 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// travelling round; zero for other families.
 /// </param>
 /// <param name="IsBurst">Whether a ballistic weapon draws several rounds instead of one.</param>
+/// <param name="MissileSpeed">
+/// Pixels per millisecond a missile travels; zero for other families. A constant speed makes a
+/// longer shot take longer instead of every salvo playing a fixed length.
+/// </param>
+/// <param name="MissileMinFlight">
+/// Shortest missile flight in milliseconds, so a point-blank salvo still reads as travelling.
+/// </param>
 public sealed record WeaponAttackVisualStyle(
     WeaponAttackVisualKind Kind,
     string ColorResourceKey,
@@ -28,4 +38,6 @@ public sealed record WeaponAttackVisualStyle(
     TimeSpan ReducedDuration,
     double BallisticSpeed = 0,
     double BallisticMinFlight = 0,
-    bool IsBurst = false);
+    bool IsBurst = false,
+    double MissileSpeed = 0,
+    double MissileMinFlight = 0);
