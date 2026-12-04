@@ -175,7 +175,7 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect, IPartic
         if (_disposed) return;
 
         _particleLayer.Invoke<ParticleScene>(scene =>
-            scene.Add(MissileSmokeRecipe.CreateTrail(_profile, _smokePalette), point));
+            scene.Add(_profile.CreateTrail(_smokePalette), point));
     }
 
     private void EmitImpact(Missile missile, bool endsSalvo)
@@ -184,7 +184,7 @@ internal sealed class MissileSalvoControl : Canvas, IWeaponAttackEffect, IPartic
 
         missile.Head.Opacity = 0;
         _particleLayer.Invoke<ParticleScene>(scene =>
-            scene.Add(MissileSmokeRecipe.CreateImpact(_profile, _smokePalette), missile.End));
+            scene.Add(_profile.CreateImpact(_smokePalette), missile.End));
 
         if (endsSalvo) StartLifetime();
     }
