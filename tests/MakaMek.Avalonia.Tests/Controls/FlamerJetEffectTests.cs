@@ -151,25 +151,44 @@ public class FlamerJetEffectTests
 
         var layer = new Canvas { Width = MapWidth, Height = MapHeight };
         var window = new Window { Width = MapWidth, Height = MapHeight, Content = layer };
-        window.Show();
-
-        var particleLayer = new CompositorCanvas
+        var attached = false;
+        try
         {
-            Width = MapWidth,
-            Height = MapHeight,
-            IsHitTestVisible = false,
-            Scene = new ParticleScene()
-        };
-        layer.Children.Add(particleLayer);
+            window.Show();
 
-        var control = new FlamerJetControl(
-            visual, resolved, particleLayer, new AvaloniaResourcesLocator(),
-            layer.Width, layer.Height);
-        layer.Children.Add(control);
-        Dispatcher.UIThread.RunJobs();
+            var particleLayer = new CompositorCanvas
+            {
+                Width = MapWidth,
+                Height = MapHeight,
+                IsHitTestVisible = false,
+                Scene = new ParticleScene()
+            };
+            layer.Children.Add(particleLayer);
 
-        return new Effect(
-            layer, particleLayer, control, frames, () => Presto.Engine.FrameSource = previous, window);
+            var control = new FlamerJetControl(
+                visual, resolved, particleLayer, new AvaloniaResourcesLocator(),
+                layer.Width, layer.Height);
+            layer.Children.Add(control);
+            Dispatcher.UIThread.RunJobs();
+
+            attached = true;
+            return new Effect(
+                layer, particleLayer, control, frames, () => Presto.Engine.FrameSource = previous, window);
+        }
+        finally
+        {
+            if (!attached)
+            {
+                try
+                {
+                    if (window.IsVisible) window.Close();
+                }
+                finally
+                {
+                    Presto.Engine.FrameSource = previous;
+                }
+            }
+        }
     }
 
     private static WeaponAttackVisual CreateVisual(
