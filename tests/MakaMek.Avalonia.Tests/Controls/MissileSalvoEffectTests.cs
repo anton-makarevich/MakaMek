@@ -7,6 +7,7 @@ using MonacoLabs.Presto;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Services;
 using Sanet.MakaMek.Core.Data.Units.Components;
+using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Shouldly;
 
@@ -219,6 +220,8 @@ public class MissileSalvoEffectTests
     {
         var style = component.Resolve();
         style.ShouldNotBeNull();
+        var definition = new ClassicBattletechComponentProvider().GetDefinition(component)
+            as WeaponDefinition;
         var playback = reducedMotion ? style.ReducedDuration : style.Duration;
 
         return new WeaponAttackVisual(
@@ -235,7 +238,9 @@ public class MissileSalvoEffectTests
             style.Thickness,
             playback,
             reducedMotion ? TimeSpan.Zero : playback,
-            reducedMotion);
+            reducedMotion,
+            definition?.ClusterSize ?? 1,
+            definition?.Clusters ?? 1);
     }
 
     private static (double X, double Y) TranslationOf(Visual visual)

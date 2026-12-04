@@ -170,7 +170,9 @@ public class WeaponAttackGeometryTests
             true,
             "#FFFFFF",
             20,
-            style);
+            style,
+            ClusterSize: 5,
+            ClusterCount: 4);
 
         var near = WeaponAttackVisualFactory.Create(
             request, GeometryWithRect(0), GeometryWithRect(0, column: 1), 0, false);
@@ -199,7 +201,9 @@ public class WeaponAttackGeometryTests
             true,
             "#123456",
             6,
-            style);
+            style,
+            ClusterSize: 5,
+            ClusterCount: 2);
         var geometry = GeometryWithRect(0);
 
         var visual = WeaponAttackVisualFactory.Create(request, geometry, geometry, 0, false);

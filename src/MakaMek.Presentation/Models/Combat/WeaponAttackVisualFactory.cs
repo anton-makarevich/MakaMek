@@ -1,5 +1,3 @@
-using Sanet.MakaMek.Core.Data.Units.Components;
-
 namespace Sanet.MakaMek.Presentation.Models.Combat;
 
 /// <summary>
@@ -46,7 +44,9 @@ public static class WeaponAttackVisualFactory
             request.Style.Thickness,
             duration,
             reducedMotion ? TimeSpan.Zero : phaseHold,
-            reducedMotion);
+            reducedMotion,
+            request.ClusterSize,
+            request.ClusterCount);
     }
 
     /// <summary>
@@ -71,7 +71,8 @@ public static class WeaponAttackVisualFactory
             Math.Pow(impact.X - origin.X, 2) + Math.Pow(impact.Y - origin.Y, 2));
         var profile = MissileSalvoProfile.Resolve(
             request.Style,
-            request.WeaponComponent.ResolveWeaponDefinition(),
+            request.ClusterCount,
+            request.ClusterSize,
             request.SalvoCount,
             request.IsHit,
             distance,
