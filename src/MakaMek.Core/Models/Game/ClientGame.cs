@@ -196,6 +196,12 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         }
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested)
         {
+            // The acknowledgement completes the source and removes the pending entry
+            // immediately, but this wait's continuation can be delayed on a busy thread pool.
+            // If the acknowledgement already won the race, report its result instead of a
+            // spurious timeout (and do not fire CommandTimedOut for a command the server took).
+            if (tcs.Task.IsCompletedSuccessfully) return tcs.Task.Result;
+
             // Timeout: clean up and report failure
             tcs.TrySetResult(false);
             CommandTimedOut?.Invoke();

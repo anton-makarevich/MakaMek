@@ -28,7 +28,7 @@ public static class WeaponAttackVisualFactory
         var impact = request.IsHit
             ? WeaponAttackGeometry.ResolvePartCenter(target, request.TargetPart)
             : WeaponAttackGeometry.ResolveHexEdgePoint(target.Hex, missAngleDegrees);
-        var duration = reducedMotion ? request.Style.ReducedDuration : request.Style.Duration;
+        var (duration, phaseHold) = ResolveTiming(request, origin, impact, reducedMotion);
 
         return new WeaponAttackVisual(
             request.AttackerId,
@@ -43,7 +43,40 @@ public static class WeaponAttackVisualFactory
             request.Style.ColorResourceKey,
             request.Style.Thickness,
             duration,
-            reducedMotion ? TimeSpan.Zero : duration,
+            reducedMotion ? TimeSpan.Zero : phaseHold,
+            reducedMotion,
+            request.ClusterSize,
+            request.ClusterCount);
+    }
+
+    /// <summary>
+    /// A missile salvo derives its playback length from the shot distance and the style's constant
+    /// speed, and holds the phase only until the last impact plus a short settle; the smoke fade
+    /// keeps running after the phase has moved on. Every other family uses the style's bounded
+    /// duration for both.
+    /// </summary>
+    private static (TimeSpan Duration, TimeSpan PhaseHold) ResolveTiming(
+        WeaponAttackVisualRequest request,
+        WeaponAttackPoint origin,
+        WeaponAttackPoint impact,
+        bool reducedMotion)
+    {
+        if (request.Style.Kind != WeaponAttackVisualKind.Missile)
+        {
+            var playback = reducedMotion ? request.Style.ReducedDuration : request.Style.Duration;
+            return (playback, playback);
+        }
+
+        var distance = Math.Sqrt(
+            Math.Pow(impact.X - origin.X, 2) + Math.Pow(impact.Y - origin.Y, 2));
+        var profile = MissileSalvoProfile.Resolve(
+            request.Style,
+            request.ClusterCount,
+            request.ClusterSize,
+            request.SalvoCount,
+            request.IsHit,
+            distance,
             reducedMotion);
+        return (profile.TotalDuration, profile.PhaseHoldDuration);
     }
 }

@@ -50,6 +50,7 @@
     <Color x:Key="WeaponAttackMissileColor">#E0C060</Color>
     <Color x:Key="WeaponAttackBallisticColor">#FFE08A</Color>
     <Color x:Key="WeaponAttackFlamerColor">#FF9A3D</Color>
+    <Color x:Key="WeaponAttackSmokeColor">#9E978C</Color>
 
     <!-- Overlay Colors -->
     <Color x:Key="OverlayBackgroundColor">#E0E0E0</Color>
@@ -121,6 +122,7 @@
     <SolidColorBrush x:Key="WeaponAttackMissileBrush" Color="{StaticResource WeaponAttackMissileColor}"/>
     <SolidColorBrush x:Key="WeaponAttackBallisticBrush" Color="{StaticResource WeaponAttackBallisticColor}"/>
     <SolidColorBrush x:Key="WeaponAttackFlamerBrush" Color="{StaticResource WeaponAttackFlamerColor}"/>
+    <SolidColorBrush x:Key="WeaponAttackSmokeBrush" Color="{StaticResource WeaponAttackSmokeColor}"/>
     
     <SolidColorBrush x:Key="OverlayBackgroundBrush" Color="{StaticResource OverlayBackgroundColor}"/>
     <SolidColorBrush x:Key="OverlayTransparentBrush" Color="{StaticResource OverlayTransparentColor}"/>
