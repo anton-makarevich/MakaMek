@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
+using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Models;
 
@@ -68,6 +69,21 @@ public static class UnitExtensions
                 FiringArc.Rear => HitDirection.Rear,
                 _ => HitDirection.Front
             };
+        }
+
+        /// <summary>
+        /// The cluster split of the weapon mounted at an attack assignment on this unit. Reading it
+        /// from the weapon itself keeps the visual layer aligned with the definition the damage
+        /// resolution used; a missing weapon falls back to a single projectile.
+        /// </summary>
+        /// <param name="location">Mount location from the weapon's primary assignment.</param>
+        /// <param name="firstSlot">First critical slot from the weapon's primary assignment.</param>
+        public (int ClusterSize, int ClusterCount) GetMountedWeaponClusters(
+            PartLocation location,
+            int firstSlot)
+        {
+            var weapon = unit.GetMountedComponentAtLocation<Weapon>(location, firstSlot);
+            return (weapon?.ClusterSize ?? 1, weapon?.Clusters ?? 1);
         }
     }
 }

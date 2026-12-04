@@ -1074,8 +1074,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
         var missilesHit = command.ResolutionData.HitLocationsData?.MissilesHit ?? 0;
         var assignment = command.WeaponData.Assignments[0];
-        var (clusterSize, clusterCount) = ResolveWeaponClusters(
-            attacker, assignment.Location, assignment.FirstSlot);
+        var (clusterSize, clusterCount) = attacker.GetMountedWeaponClusters(
+            assignment.Location, assignment.FirstSlot);
         _weaponAttackVisuals.OnNext(new WeaponAttackVisualRequest(
             attacker.Id,
             target.Id,
@@ -1088,19 +1088,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             style,
             clusterSize,
             clusterCount));
-    }
-
-    /// <summary>
-    /// Reads the missile cluster split from the weapon that actually fired, so the visual uses the
-    /// same definition data as the damage resolution instead of a presentation-side table.
-    /// </summary>
-    private static (int ClusterSize, int ClusterCount) ResolveWeaponClusters(
-        IUnit attacker,
-        PartLocation location,
-        int firstSlot)
-    {
-        var weapon = attacker.GetMountedComponentAtLocation<Weapon>(location, firstSlot);
-        return (weapon?.ClusterSize ?? 1, weapon?.Clusters ?? 1);
     }
 
     private static PartLocation ResolveTargetPart(AttackResolutionData resolution)
