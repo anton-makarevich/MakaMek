@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Microsoft.Extensions.Logging;
 using MonacoLabs.Presto;
+using MonacoLabs.Presto.Compositor;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia.Services;
@@ -28,6 +29,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     private readonly List<WeaponAttackIndicatorControl> _weaponAttackIndicatorControls = [];
     private readonly Dictionary<Guid, PhysicalAttackIndicatorControl> _physicalAttackIndicators = [];
     private readonly List<IWeaponAttackEffect> _weaponAttackEffects = [];
+    private readonly HashSet<IWeaponAttackEffect> _activeParticleEffects = [];
     private IDisposable? _weaponAttackVisualSubscription;
 
     /// <summary>
@@ -368,7 +370,20 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         if (visual is null) return;
 
         var effect = CreateWeaponAttackEffect(visual);
-        effect.Completed += (_, _) => _weaponAttackEffects.Remove(effect);
+        var usesParticleLayer = effect is IParticleLayerEffect { UsesParticleLayer: true };
+        if (usesParticleLayer)
+        {
+            // The scene ticks every frame while it is attached, so it exists only while a particle
+            // effect is live instead of running an idle render loop on the map for the whole game.
+            MapCanvas.ParticleLayer.Scene ??= new ParticleScene();
+            _activeParticleEffects.Add(effect);
+        }
+
+        effect.Completed += (_, _) =>
+        {
+            _weaponAttackEffects.Remove(effect);
+            if (usesParticleLayer) ReleaseParticleScene(effect);
+        };
         _weaponAttackEffects.Add(effect);
         MapCanvas.AmbientAboveLayer.Children.Add(effect.Control);
 
@@ -397,10 +412,28 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             && visual.ResolveMissileProfile() is { } missile)
         {
             return new MissileSalvoControl(
-                visual, missile, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
+                visual, missile, MapCanvas.ParticleLayer, ResourcesLocator,
+                MapCanvas.Width, MapCanvas.Height);
+        }
+
+        if (visual.Kind == WeaponAttackVisualKind.Flamer
+            && visual.ResolveFlamerProfile() is { } flamer)
+        {
+            return new FlamerJetControl(
+                visual, flamer, MapCanvas.ParticleLayer, ResourcesLocator,
+                MapCanvas.Width, MapCanvas.Height);
         }
 
         return new WeaponAttackEffectControl(visual, ResourcesLocator, MapCanvas.Width, MapCanvas.Height);
+    }
+
+    private void ReleaseParticleScene(IWeaponAttackEffect effect)
+    {
+        _activeParticleEffects.Remove(effect);
+        if (_activeParticleEffects.Count == 0)
+        {
+            MapCanvas.ParticleLayer.Scene = null;
+        }
     }
 
     private void ClearWeaponAttackEffects()
@@ -411,6 +444,8 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         }
 
         _weaponAttackEffects.Clear();
+        _activeParticleEffects.Clear();
+        MapCanvas.ParticleLayer.Scene = null;
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

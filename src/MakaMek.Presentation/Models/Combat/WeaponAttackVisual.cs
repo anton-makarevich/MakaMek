@@ -17,7 +17,9 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// <param name="SalvoCount">Number of projectiles the effect may show.</param>
 /// <param name="ColorResourceKey">Brush resource the renderer resolves.</param>
 /// <param name="Thickness">Effect weight in unscaled map pixels.</param>
-/// <param name="Duration">Playback length.</param>
+/// <param name="Duration">
+/// Playback length. A flamer may keep its flame fading for a short, bounded time after this window.
+/// </param>
 /// <param name="PhaseHoldDuration">
 /// How long the phase gate may wait for this effect. Zero under reduced motion, because a reduced
 /// effect must never make the game wait.
