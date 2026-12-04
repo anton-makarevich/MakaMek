@@ -197,7 +197,11 @@ public class BattleMapViewModelTests
     /// Joins a local player that owns a unit, so it counts towards <see cref="IGame.Players"/>.
     /// JoinPlayer deliberately joins without units, which leaves the player unable to act.
     /// </summary>
-    private Player JoinPlayerWithUnit(string name, string tint, int unitCount = 1)
+    private Player JoinPlayerWithUnit(
+        string name,
+        string tint,
+        int unitCount = 1,
+        List<ComponentData>? equipment = null)
     {
         var player = new Player(Guid.NewGuid(), name, PlayerControlType.Human, tint);
         JoinGameCommand? sentJoinCommand = null;
@@ -209,7 +213,7 @@ public class BattleMapViewModelTests
             });
         _game.JoinGameWithUnits(player,
             Enumerable.Range(0, unitCount)
-                .Select(_ => MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid() }).ToList(), []);
+                .Select(_ => MechFactoryTests.CreateDummyMechData(equipment) with { Id = Guid.NewGuid() }).ToList(), []);
         sentJoinCommand.ShouldNotBeNull();
         _game.HandleCommand(sentJoinCommand.Value with { GameOriginId = Guid.NewGuid() });
         return player;
@@ -3075,6 +3079,61 @@ public class BattleMapViewModelTests
         received.MountedPart.ShouldBe(PartLocation.LeftTorso);
         received.TargetPart.ShouldBe(PartLocation.CenterTorso);
         received.Style.Kind.ShouldBe(WeaponAttackVisualKind.Laser);
+    }
+
+    [Fact]
+    public void WeaponAttackVisuals_CarryTheFiringWeaponClusters()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        var equipment = new List<ComponentData>
+        {
+            new()
+            {
+                Type = MakaMekComponent.LRM10,
+                Assignments = [new LocationSlotAssignment(PartLocation.RightArm, 1, 1)]
+            }
+        };
+        var attackerPlayer = JoinPlayerWithUnit("Attacker", "#FF0000", equipment: equipment);
+        var targetPlayer = JoinPlayerWithUnit("Target", "#00FF00");
+        var attacker = _game.Players.Single(p => p.Id == attackerPlayer.Id).Units.Single();
+        var target = _game.Players.Single(p => p.Id == targetPlayer.Id).Units.Single();
+        DeployOnFreshMap(attacker);
+        var targetPosition = new HexPosition(new HexCoordinates(1, 0), HexDirection.Top);
+        target.Deploy(targetPosition, _game.BattleMap!.GetHex(targetPosition.Coordinates));
+
+        var resolution = new AttackResolutionData(
+            ToHitNumber: 7,
+            AttackRoll: [new DiceResult(6)],
+            IsHit: true,
+            AttackDirection: HitDirection.Front,
+            ExternalHeat: 0,
+            HitLocationsData: new AttackHitLocationsData([], 10, [], 10));
+
+        WeaponAttackVisualRequest? received = null;
+        using var subscription = _sut.WeaponAttackVisuals.Subscribe(request => received = request);
+
+        // Act
+        _game.HandleCommand(new WeaponAttackResolutionCommand
+        {
+            ResolutionId = Guid.NewGuid(),
+            PlayerId = attackerPlayer.Id,
+            AttackerId = attacker.Id,
+            TargetId = target.Id,
+            WeaponData = new ComponentData
+            {
+                Type = MakaMekComponent.LRM10,
+                Assignments = [new LocationSlotAssignment(PartLocation.RightArm, 1, 1)]
+            },
+            ResolutionData = resolution,
+            GameOriginId = Guid.NewGuid()
+        });
+
+        // Assert
+        received.ShouldNotBeNull();
+        received.ClusterSize.ShouldBe(5, "the visual reads the cluster size from the fired weapon");
+        received.ClusterCount.ShouldBe(2, "the visual reads the cluster count from the fired weapon");
+        received.SalvoCount.ShouldBe(10);
     }
 
     [Fact]

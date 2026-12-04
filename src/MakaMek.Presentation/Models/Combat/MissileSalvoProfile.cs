@@ -1,5 +1,3 @@
-using Sanet.MakaMek.Core.Data.Units.Components;
-
 namespace Sanet.MakaMek.Presentation.Models.Combat;
 
 /// <summary>
@@ -39,7 +37,7 @@ public sealed record MissileSalvoProfile(
     private const double SmokeMilliseconds = 650;
     private const double ImpactSettleMilliseconds = 120;
     private const double LrmArcRatio = 0.14;
-    private const double SrmArcRatio = 0.04;
+    private const double SrmArcRatio = 0.01;
     private const double ArcVariation = 0.12;
     private const double LaunchSpreadRadius = 7;
     private const double HitConvergeRadius = 5;
@@ -56,9 +54,11 @@ public sealed record MissileSalvoProfile(
     /// missile speed, and only the smoke fade extends the ambient effect past the phase gate.
     /// </summary>
     /// <param name="style">Missile style carrying the speed, minimum flight and duration cap.</param>
-    /// <param name="definition">
-    /// Weapon definition the rules use, so the visible dots follow the same clusters and cluster
-    /// size as the damage resolution; <c>null</c> falls back to a single missile per salvo.
+    /// <param name="clusterCount">
+    /// Clusters the firing weapon launches, read from the weapon used for damage resolution.
+    /// </param>
+    /// <param name="clusterSize">
+    /// Missiles in one cluster, read from the same weapon definition; one for SRMs.
     /// </param>
     /// <param name="salvoCount">Missiles that hit, as reported by the resolution command.</param>
     /// <param name="isHit">Whether the shot hit; a miss shows the full volley flying to the edge.</param>
@@ -66,7 +66,8 @@ public sealed record MissileSalvoProfile(
     /// <param name="reducedMotion">Whether the static, particle-free variant is requested.</param>
     public static MissileSalvoProfile Resolve(
         WeaponAttackVisualStyle style,
-        WeaponDefinition? definition,
+        int clusterCount,
+        int clusterSize,
         int salvoCount,
         bool isHit,
         double distance,
@@ -74,7 +75,7 @@ public sealed record MissileSalvoProfile(
     {
         if (reducedMotion) return Reduced(style);
 
-        var missileCount = ResolveMissileCount(definition, salvoCount, isHit);
+        var missileCount = ResolveMissileCount(clusterCount, clusterSize, salvoCount, isHit);
         var maxFlight = Math.Max(0, style.Duration.TotalMilliseconds);
         var intervalMilliseconds = missileCount > 1
             ? Math.Min(LaunchIntervalMilliseconds, maxFlight / missileCount)
@@ -89,7 +90,7 @@ public sealed record MissileSalvoProfile(
 
         var weight = Math.Max(1, style.Thickness);
         return new MissileSalvoProfile(
-            CreateTracks(missileCount, distance, IsLrm(definition), isHit),
+            CreateTracks(missileCount, distance, clusterSize > 1, isHit),
             TimeSpan.FromMilliseconds(intervalMilliseconds),
             TimeSpan.FromMilliseconds(flightMilliseconds),
             TimeSpan.FromMilliseconds(smokeMilliseconds),
@@ -123,22 +124,20 @@ public sealed record MissileSalvoProfile(
     /// count on its way to the hex edge.
     /// </summary>
     private static int ResolveMissileCount(
-        WeaponDefinition? definition,
+        int clusterCount,
+        int clusterSize,
         int salvoCount,
         bool isHit)
     {
-        var clusterCount = Math.Max(1, definition?.Clusters ?? 1);
-        var clusterSize = Math.Max(1, definition?.ClusterSize ?? 1);
-        if (!isHit) return clusterCount;
+        var clusters = Math.Max(1, clusterCount);
+        var size = Math.Max(1, clusterSize);
+        if (!isHit) return clusters;
 
         var hits = Math.Max(1, salvoCount);
-        if (clusterSize == 1) return Math.Clamp(hits, 1, clusterCount);
+        if (size == 1) return Math.Clamp(hits, 1, clusters);
 
-        return Math.Clamp((hits + clusterSize - 1) / clusterSize, 1, clusterCount);
+        return Math.Clamp((hits + size - 1) / size, 1, clusters);
     }
-
-    private static bool IsLrm(WeaponDefinition? definition) =>
-        definition is { ClusterSize: > 1 };
 
     private static List<MissileTrack> CreateTracks(
         int missileCount,

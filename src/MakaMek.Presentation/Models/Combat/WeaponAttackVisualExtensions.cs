@@ -1,5 +1,3 @@
-using Sanet.MakaMek.Core.Data.Units.Components;
-
 namespace Sanet.MakaMek.Presentation.Models.Combat;
 
 /// <summary>
@@ -121,7 +119,8 @@ public static class WeaponAttackVisualExtensions
                 + Math.Pow(visual.Impact.Y - visual.Origin.Y, 2));
             return MissileSalvoProfile.Resolve(
                 style,
-                visual.WeaponComponent.ResolveWeaponDefinition(),
+                visual.ClusterCount,
+                visual.ClusterSize,
                 visual.SalvoCount,
                 visual.IsHit,
                 distance,

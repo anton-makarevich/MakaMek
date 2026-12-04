@@ -17,4 +17,6 @@ public sealed record WeaponAttackVisualRequest(
     bool IsHit,
     string AttackerTint,
     int SalvoCount,
-    WeaponAttackVisualStyle Style);
+    WeaponAttackVisualStyle Style,
+    int ClusterSize = 1,
+    int ClusterCount = 1);

@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Data.Units.Components;
+using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Shouldly;
 
@@ -309,14 +310,19 @@ public class WeaponAttackVisualExtensionsTests
     [Fact]
     public void ResolveMissileProfile_ArcsLrmVolleysHigherThanSrmVolleys()
     {
-        var lrm = MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 20)
+        const double distance = 800;
+        var lrm = MissileVisual(MakaMekComponent.LRM20, distance, salvoCount: 20)
             .ResolveMissileProfile();
-        var srm = MissileVisual(MakaMekComponent.SRM6, distance: 800, salvoCount: 6)
+        var srm = MissileVisual(MakaMekComponent.SRM6, distance, salvoCount: 6)
             .ResolveMissileProfile();
 
         lrm.ShouldNotBeNull();
         srm.ShouldNotBeNull();
-        lrm.Tracks[0].ArcHeight.ShouldBeGreaterThan(srm.Tracks[0].ArcHeight * 2);
+        lrm.Tracks[0].ArcHeight.ShouldBeGreaterThan(distance * 0.1,
+            "an LRM follows a clearly visible lob");
+        srm.Tracks[0].ArcHeight.ShouldBeLessThan(distance * 0.02,
+            "an SRM flies almost straight");
+        lrm.Tracks[0].ArcHeight.ShouldBeGreaterThan(srm.Tracks[0].ArcHeight * 5);
     }
 
     [Fact]
@@ -345,15 +351,21 @@ public class WeaponAttackVisualExtensionsTests
     [Fact]
     public void ResolveMissileProfile_UsesTheWeaponDefinitionClusters()
     {
+        var provider = new ClassicBattletechComponentProvider();
+        var lrmDefinition = provider.GetDefinition(MakaMekComponent.LRM20) as WeaponDefinition;
+        var srmDefinition = provider.GetDefinition(MakaMekComponent.SRM6) as WeaponDefinition;
+
         var lrm = MissileVisual(MakaMekComponent.LRM20, distance: 800, salvoCount: 20)
             .ResolveMissileProfile();
         var srm = MissileVisual(MakaMekComponent.SRM6, distance: 800, salvoCount: 6)
             .ResolveMissileProfile();
 
+        lrmDefinition.ShouldNotBeNull();
+        srmDefinition.ShouldNotBeNull();
         lrm.ShouldNotBeNull();
         srm.ShouldNotBeNull();
-        lrm.Tracks.Count.ShouldBe(MakaMekComponent.LRM20.ResolveWeaponDefinition()!.Clusters);
-        srm.Tracks.Count.ShouldBe(MakaMekComponent.SRM6.ResolveWeaponDefinition()!.Clusters);
+        lrm.Tracks.Count.ShouldBe(lrmDefinition.Clusters);
+        srm.Tracks.Count.ShouldBe(srmDefinition.Clusters);
     }
 
     [Fact]
@@ -398,6 +410,8 @@ public class WeaponAttackVisualExtensionsTests
     {
         var style = component.Resolve();
         style.ShouldNotBeNull();
+        var definition = new ClassicBattletechComponentProvider().GetDefinition(component)
+            as WeaponDefinition;
         var playback = reducedMotion ? style.ReducedDuration : style.Duration;
         return new WeaponAttackVisual(
             Guid.NewGuid(),
@@ -413,7 +427,9 @@ public class WeaponAttackVisualExtensionsTests
             style.Thickness,
             playback,
             reducedMotion ? TimeSpan.Zero : playback,
-            reducedMotion);
+            reducedMotion,
+            definition?.ClusterSize ?? 1,
+            definition?.Clusters ?? 1);
     }
 
     private static WeaponAttackVisual BallisticVisual(
