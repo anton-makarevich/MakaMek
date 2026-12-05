@@ -206,6 +206,19 @@ public class EndStateTests
     }
 
     [Fact]
+    public void HandleFacingSelection_DoesNothing()
+    {
+        // Arrange
+        _battleMapViewModel.SelectedUnit = _unit1;
+
+        // Act
+        _sut.HandleFacingSelection(HexDirection.Bottom);
+
+        // Assert
+        _battleMapViewModel.SelectedUnit.ShouldBe(_unit1);
+    }
+
+    [Fact]
     public void ExecutePlayerAction_SendsTurnEndedCommand_WhenActivePlayer()
     {
         // Act

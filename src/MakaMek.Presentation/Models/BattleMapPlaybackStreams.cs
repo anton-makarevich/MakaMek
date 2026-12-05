@@ -1,0 +1,103 @@
+using System.Reactive.Linq;
+using System.Reactive.Subjects;
+using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Data.Game.Commands.Client;
+using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation.Models.Combat;
+using Sanet.MakaMek.Presentation.Models.Movement;
+using Sanet.MakaMek.Presentation.Models.Settings;
+using Sanet.MakaMek.Presentation.ViewModels.Settings;
+
+namespace Sanet.MakaMek.Presentation.Models;
+
+/// <summary>
+/// The playback streams unit controls subscribe to: movement commands, placement interruptions and
+/// resolved weapon effects. Only publishing and disposal live here; the board decides when to reset.
+/// </summary>
+public sealed class BattleMapPlaybackStreams : IDisposable
+{
+    private readonly GamePresentationService? _gamePresentation;
+    private readonly Subject<MoveUnitCommand> _unitMoveCommands = new();
+    private readonly Subject<UnitPlaybackInterruption> _playbackInterruptions = new();
+    private readonly Subject<WeaponAttackVisualRequest> _weaponAttackVisuals = new();
+    private bool _disposed;
+
+    public BattleMapPlaybackStreams(GamePresentationService? gamePresentation = null)
+    {
+        _gamePresentation = gamePresentation;
+    }
+
+    /// <summary>
+    /// Movement commands, already delivered on the UI dispatcher, for unit controls to animate along
+    /// their path.
+    /// </summary>
+    public IObservable<MoveUnitCommand> UnitMoveCommands => _unitMoveCommands.AsObservable();
+
+    /// <summary>
+    /// Placement changes that must cancel a running movement playback.
+    /// </summary>
+    public IObservable<UnitPlaybackInterruption> UnitPlaybackInterruptions =>
+        _playbackInterruptions.AsObservable();
+
+    /// <summary>
+    /// Resolved weapon attacks that should be shown as a board effect.
+    /// </summary>
+    public IObservable<WeaponAttackVisualRequest> WeaponAttackVisuals =>
+        _weaponAttackVisuals.AsObservable();
+
+    /// <summary>
+    /// Length of one movement playback, from the user's settings. Units move instantly while unit
+    /// animations are disabled because no playback command is published in that case.
+    /// </summary>
+    public TimeSpan UnitAnimationDuration =>
+        _gamePresentation?.UnitAnimation.Duration
+        ?? UnitAnimationSettings.Default.Duration;
+
+    /// <summary>
+    /// Forwards playback-relevant commands to the unit controls. Movement commands animate along their
+    /// path; placement-changing commands cancel a playback that the model has already superseded.
+    /// </summary>
+    public void Publish(IGameCommand command)
+    {
+        if (_disposed) return;
+
+        if (command is MoveUnitCommand { MovementPath.Count: > 0 } move
+            && _gamePresentation?.UnitAnimation.IsEnabled == true
+            && move.MovementType != MovementType.StandingStill)
+        {
+            _unitMoveCommands.OnNext(move);
+            return;
+        }
+
+        if (command.TryGetPlaybackInterruption(out var interruption))
+            _playbackInterruptions.OnNext(interruption);
+    }
+
+    public void PublishWeaponAttackVisual(WeaponAttackVisualRequest request)
+    {
+        if (_disposed) return;
+        _weaponAttackVisuals.OnNext(request);
+    }
+
+    /// <summary>
+    /// Cancels every running playback; called when the game or the view is replaced.
+    /// </summary>
+    public void Reset()
+    {
+        if (_disposed) return;
+        _playbackInterruptions.OnNext(UnitPlaybackInterruption.ResetAll);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        _unitMoveCommands.OnCompleted();
+        _unitMoveCommands.Dispose();
+        _playbackInterruptions.OnCompleted();
+        _playbackInterruptions.Dispose();
+        _weaponAttackVisuals.OnCompleted();
+        _weaponAttackVisuals.Dispose();
+    }
+}

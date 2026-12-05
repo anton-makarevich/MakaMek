@@ -3,7 +3,7 @@ using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Presentation.Models.Movement;
 
-namespace Sanet.MakaMek.Presentation.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Models;
 
 /// <summary>
 /// Presentation-level classification of game commands: which ones drive a playback animation and

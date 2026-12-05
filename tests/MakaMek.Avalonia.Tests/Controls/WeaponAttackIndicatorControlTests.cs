@@ -30,6 +30,7 @@ public class WeaponAttackIndicatorControlTests
     {
         var control = new WeaponAttackIndicatorControl(new WeaponAttackIndicatorViewModel
         {
+            AttackerId = Guid.NewGuid(),
             From = new HexCoordinates(1, 1),
             To = new HexCoordinates(1, 1),
             Weapon = new MediumLaser(),

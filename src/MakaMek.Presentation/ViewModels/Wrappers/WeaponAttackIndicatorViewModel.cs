@@ -5,6 +5,7 @@ namespace Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
 public record WeaponAttackIndicatorViewModel
 {
+    public required Guid AttackerId { get; init; }
     public required HexCoordinates From { get; init; }
     public required HexCoordinates To { get; init; }
     public required Weapon Weapon { get; init; }

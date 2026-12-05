@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.Transport.SignalR.Client.Relay;
