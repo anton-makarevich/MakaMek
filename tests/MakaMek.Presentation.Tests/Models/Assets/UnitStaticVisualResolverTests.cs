@@ -32,11 +32,29 @@ public class UnitStaticVisualResolverTests
     }
 
     [Fact]
+    public void ShouldUseProneImage_IsTrue_ForADestroyedMechWithTheImage()
+    {
+        var mech = CreateMech();
+        mech.MarkDestroyed();
+
+        UnitStaticVisualResolver.ShouldUseProneImage(mech, hasProneImage: true).ShouldBeTrue();
+    }
+
+    [Fact]
     public void ShouldUseProneImage_IsFalse_ForAStandingMech()
     {
         var mech = CreateMech();
 
         UnitStaticVisualResolver.ShouldUseProneImage(mech, hasProneImage: true).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ShouldUseProneImage_IsFalse_ForADestroyedMechWithoutTheImage()
+    {
+        var mech = CreateMech();
+        mech.MarkDestroyed();
+
+        UnitStaticVisualResolver.ShouldUseProneImage(mech, hasProneImage: false).ShouldBeFalse();
     }
 
     [Fact]
