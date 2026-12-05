@@ -1,7 +1,7 @@
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 
-namespace Sanet.MakaMek.Presentation.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Models;
 
 /// <summary>
 /// Tracks the initiative rolls of a turn. A player who has already rolled opens a re-roll: the server

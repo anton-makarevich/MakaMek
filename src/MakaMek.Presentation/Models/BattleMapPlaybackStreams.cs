@@ -8,7 +8,7 @@ using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.Models.Settings;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 
-namespace Sanet.MakaMek.Presentation.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Models;
 
 /// <summary>
 /// The playback streams unit controls subscribe to: movement commands, placement interruptions and

@@ -26,7 +26,7 @@ using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.Models.Movement;
-using Sanet.MakaMek.Presentation.Models.Presentation;
+using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels.BattleMapIndicators;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;

@@ -2,10 +2,10 @@ using NSubstitute;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
-using Sanet.MakaMek.Presentation.Models.Presentation;
+using Sanet.MakaMek.Presentation.Models;
 using Shouldly;
 
-namespace Sanet.MakaMek.Presentation.Tests.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Tests.Models;
 
 public class GameUnitLookupExtensionsTests
 {
