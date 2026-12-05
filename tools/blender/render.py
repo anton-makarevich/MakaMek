@@ -497,8 +497,9 @@ def main(argv):
 
         # Measured over every frame this run renders, not just the pose `normalise` saw, so a limb
         # that swings past the rest footprint cannot be clipped by its own canvas. Each clip is measured
-        # with its own action active; the camera keeps looking at the world origin (the sprite is drawn
-        # centred in the hex), so the canvas must cover the largest extent on *either* side of the origin.
+        # with its own action active. The top-down camera keeps looking at the world origin (the sprite
+        # is drawn centred in the hex), so that canvas covers the largest extent on *either* side of the
+        # origin; a view camera is re-centred on the projected bbox after the fit instead.
         minimum = maximum = projected = None
 
         def _include_projected(low_u, high_u, low_v, high_v):
@@ -550,8 +551,11 @@ def main(argv):
 
         scene_module.reset_pose(imported)
         if use_view_camera:
-            preset["output"]["cellWidth"] = _fit(2 * max(-projected[0], projected[1]))
-            preset["output"]["cellHeight"] = _fit(2 * max(-projected[2], projected[3]))
+            # A pitched view sees the body volume, not just the ground footprint: keeping the
+            # footprint origin at the canvas centre pushes the silhouette forward in the hex.
+            # Size to the projected bbox and centre the camera on it instead.
+            preset["output"]["cellWidth"] = _fit(projected[1] - projected[0])
+            preset["output"]["cellHeight"] = _fit(projected[3] - projected[2])
         else:
             preset["output"]["cellWidth"] = _fit(2 * max(-minimum.x, maximum.x))
             preset["output"]["cellHeight"] = _fit(2 * max(-minimum.y, maximum.y))
@@ -567,6 +571,8 @@ def main(argv):
             view_spec["pitchDegrees"], view_spec["yawDegrees"])
         camera.location = direction * (3.0 * camera.data.ortho_scale)
         camera.data.clip_end = max(10000.0, camera.data.ortho_scale * 40.0)
+        if args.fit:
+            scene_module.centre_camera_on_projected(camera, *projected)
     else:
         # Board placement restored exactly as `add_camera` left it before the fit.
         camera.location = (0.0, 0.0, 3.0 * cell_width)

@@ -167,10 +167,10 @@ The preset owns named camera views, and `--view NAME` selects one for a driver i
   and is not part of `unit-sprites.png`/`unit-sprites.json`, so the sheet has no view metadata.
   `--model-pitch` tips the model about its side axis **before** normalisation re-grounds it; 85° is the
   accepted prone pose, and it is a static pose, not an authored clip.
-- **Prone framing is the driver's normal fit.** The still keeps the footprint origin at the canvas
-  centre (the same rule as `unit.png`), so the body extends forward from the hex centre. The #1832 spike
-  produced its accepted token with a spike-local bbox-centred fit; the batch uses the driver framing so
-  the standing and prone tokens share one anchor rule.
+- **Prone framing centres the projected silhouette.** A pitched view sees the body volume, not just the
+  ground footprint, so keeping the footprint origin at the canvas centre pushes the body forward in the
+  hex. The view-camera fit sizes the cell to the projected bbox and shifts the camera so that bbox is
+  centred; this matches the #1832 spike's accepted bbox-centred token and the top-down `unit.png` read.
 - **Rear axis, not azimuth.** The accepted prone view is yaw 180° (pitch 45°). The rendered image is
   already in the same board orientation as `unit.png`; do not add a 180° flip at runtime or on save.
   A yaw-135° rear-quarter reads the body length better in isolation but would need a non-axis-aligned
