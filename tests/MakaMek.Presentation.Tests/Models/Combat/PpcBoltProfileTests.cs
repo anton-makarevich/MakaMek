@@ -214,6 +214,85 @@ public class PpcBoltProfileTests
         hit.ImpactRadius.ShouldBeGreaterThan(miss.ImpactRadius);
     }
 
+    [Fact]
+    public void ResolvePpcProfile_ReportsWhetherTheShotHit()
+    {
+        var hit = Visual(distance: 400).ResolvePpcProfile();
+        var miss = Visual(distance: 400, isHit: false).ResolvePpcProfile();
+
+        hit.ShouldNotBeNull();
+        miss.ShouldNotBeNull();
+        hit.IsHit.ShouldBeTrue();
+        miss.IsHit.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ResolvePpcProfile_ZeroDistanceShot_FallsBackToAStableAxis()
+    {
+        var profile = Visual(distance: 0).ResolvePpcProfile();
+
+        profile.ShouldNotBeNull();
+        profile.Segments.Count.ShouldBe(6);
+        profile.Segments.ShouldAllBe(segment =>
+                !double.IsNaN(segment.Start.X) && !double.IsNaN(segment.Start.Y)
+                && !double.IsNaN(segment.End.X) && !double.IsNaN(segment.End.Y),
+            "a degenerate shot must not divide by a zero distance");
+        profile.Forks.ShouldNotBeEmpty();
+        profile.Forks.Any(fork => Math.Abs(fork.End.Y) > 0.5)
+            .ShouldBeTrue("the fallback axis still lets the forks branch sideways");
+    }
+
+    [Fact]
+    public void ResolvePlaybackDuration_WithoutPpcSpeed_FallsBackToTheDefaultFlightTokens()
+    {
+        var laserStyle = MakaMekComponent.MediumLaser.Resolve();
+        laserStyle.ShouldNotBeNull("a laser style exists but carries no PPC tokens");
+        laserStyle.PpcSpeed.ShouldBe(0);
+
+        var visual = Visual(
+            component: MakaMekComponent.MediumLaser,
+            kind: WeaponAttackVisualKind.Ppc,
+            distance: 500,
+            duration: laserStyle.Duration);
+        var profile = visual.ResolvePpcProfile();
+        var playback = PpcBoltProfile.ResolvePlaybackDuration(
+            laserStyle, distance: 500, reducedMotion: false);
+        var defaultSpeed = MakaMekComponent.PPC.Resolve()!.PpcSpeed;
+
+        profile.ShouldNotBeNull();
+        playback.ShouldBe(profile.TotalDuration,
+            "the factory fallback and the renderer fallback must agree");
+        profile.FlightDuration.TotalMilliseconds.ShouldBe(500 / defaultSpeed, 0.001,
+            "a style without PPC tokens uses the default bolt speed");
+    }
+
+    [Fact]
+    public void ResolvePpcProfile_ComponentWithoutRangedStyle_FallsBackToTheDefaultFlightTokens()
+    {
+        var visual = new WeaponAttackVisual(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            MakaMekComponent.HeatSink,
+            WeaponAttackVisualKind.Ppc,
+            "AttackerTint",
+            new WeaponAttackPoint(0, 0),
+            new WeaponAttackPoint(500, 0),
+            true,
+            1,
+            "WeaponAttackPpcBrush",
+            6,
+            TimeSpan.FromMilliseconds(PpcDuration),
+            TimeSpan.FromMilliseconds(PpcDuration),
+            false);
+        var defaultSpeed = MakaMekComponent.PPC.Resolve()!.PpcSpeed;
+
+        var profile = visual.ResolvePpcProfile();
+
+        profile.ShouldNotBeNull();
+        profile.FlightDuration.TotalMilliseconds.ShouldBe(500 / defaultSpeed, 0.001,
+            "a component without a ranged style still gets the default bolt speed");
+    }
+
     private static WeaponAttackVisual Visual(
         MakaMekComponent component = MakaMekComponent.PPC,
         WeaponAttackVisualKind kind = WeaponAttackVisualKind.Ppc,
