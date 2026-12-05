@@ -299,6 +299,25 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void MoveUnitCommand_IsNotPublished_WhenThereIsNoPresentationService()
+    {
+        // Arrange
+        var player = JoinPlayerWithUnit("Mover", "#FF0000");
+        var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
+        DeployOnFreshMap(unit);
+        var sut = CreateViewModel();
+        sut.Game = _game;
+        MoveUnitCommand? received = null;
+        using var subscription = sut.UnitMoveCommands.Subscribe(command => received = command);
+
+        // Act
+        _game.HandleCommand(CreateWalkMove(unit.Id, player.Id));
+
+        // Assert
+        received.ShouldBeNull();
+    }
+
+    [Fact]
     public void PhaseChange_IsDeferredUntilThePhaseAnimationDeadlineExpires()
     {
         // Arrange
@@ -1187,6 +1206,20 @@ public class BattleMapViewModelTests
 
         RollInitiative(player.Id, 11);
 
+        InitiativeAnnouncements().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void InitiativeWinner_IsNotAnnounced_WhenTheRollComesFromAnUnknownPlayer()
+    {
+        // Arrange
+        JoinPlayerWithUnit("Winner", "#FF0000");
+        SetPhase(PhaseNames.Initiative);
+
+        // Act
+        RollInitiative(Guid.NewGuid(), 10);
+
+        // Assert
         InitiativeAnnouncements().ShouldBeEmpty();
     }
 
@@ -2403,6 +2436,17 @@ public class BattleMapViewModelTests
         _sut.IsSurfaceSelectorVisible.ShouldBeFalse();
         _sut.SurfaceSelector.ShouldBeNull();
         _sut.SurfaceSelectorPosition.ShouldBeNull();
+    }
+
+    [Fact]
+    public void HideSurfaceSelectorCommand_ReturnsTheSameInstance_OnSubsequentReads()
+    {
+        // Act
+        var first = _sut.HideSurfaceSelectorCommand;
+        var second = _sut.HideSurfaceSelectorCommand;
+
+        // Assert
+        second.ShouldBeSameAs(first);
     }
 
     [Fact]

@@ -71,7 +71,7 @@ public sealed class PhaseAnimationGate
     public bool ShouldDefer(IGameCommand command, long nowMilliseconds)
     {
         if (!IsActive(nowMilliseconds)) return false;
-        if (IsPlaybackCommand(command)) return false;
+        if (command.IsPlaybackCommand()) return false;
         if (_deferEveryCommand) return true;
         if (!IsStateAdvancing(command)) return false;
 
@@ -105,14 +105,6 @@ public sealed class PhaseAnimationGate
         _deferredCommands.Clear();
         _deferEveryCommand = false;
     }
-
-    private static bool IsPlaybackCommand(IGameCommand command) =>
-        command is MoveUnitCommand
-            or DisplaceUnitCommand
-            or DfaLandingCommand
-            or MechSkidCommand
-            or MechFallCommand
-            or MechStandUpCommand;
 
     private static bool IsStateAdvancing(IGameCommand command) =>
         command is ChangePhaseCommand
