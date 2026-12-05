@@ -89,6 +89,111 @@ public class WeaponAttackIndicatorsViewModelTests
     }
 
     [Fact]
+    public void AddDeclaration_IgnoresAMissingAttacker()
+    {
+        // Arrange
+        var target = CreateMech(q: 1, r: 0);
+        var game = CreateGame(_attackerPlayer, CreatePlayerWith(target));
+
+        // Act
+        _sut.AddDeclaration(game, Declaration(_attackerPlayer.Id, Guid.NewGuid(),
+            WeaponTarget(target.Id, PartLocation.LeftTorso)));
+
+        // Assert
+        _sut.Indicators.ShouldBeNull();
+    }
+
+    [Fact]
+    public void AddDeclaration_IgnoresAnAttackerWithoutAnOwner()
+    {
+        // Arrange
+        var attacker = Substitute.For<IUnit>();
+        attacker.Id.Returns(Guid.NewGuid());
+        attacker.Position.Returns(new HexPosition(new HexCoordinates(0, 0), HexDirection.Top));
+        attacker.Owner.Returns((IPlayer?)null);
+        var attackerPlayer = Substitute.For<IPlayer>();
+        attackerPlayer.Units.Returns(new List<IUnit> { attacker });
+        var target = CreateMech(q: 1, r: 0);
+        var game = CreateGame(attackerPlayer, CreatePlayerWith(target));
+
+        // Act
+        _sut.AddDeclaration(game, Declaration(_attackerPlayer.Id, attacker.Id,
+            WeaponTarget(target.Id, PartLocation.LeftTorso)));
+
+        // Assert
+        _sut.Indicators.ShouldBeNull();
+    }
+
+    [Fact]
+    public void AddDeclaration_ThrowsWhenTheTargetIsMissing()
+    {
+        // Arrange
+        var attacker = CreateMech(weaponLocation: PartLocation.LeftTorso);
+        _attackerPlayer.AddUnit(attacker);
+        var game = CreateGame(_attackerPlayer);
+
+        // Act & Assert
+        Should.Throw<InvalidOperationException>(() => _sut.AddDeclaration(game,
+            Declaration(_attackerPlayer.Id, attacker.Id,
+                WeaponTarget(Guid.NewGuid(), PartLocation.LeftTorso))));
+    }
+
+    [Fact]
+    public void AddDeclaration_ThrowsWhenTheTargetIsNotDeployed()
+    {
+        // Arrange
+        var attacker = CreateMech(weaponLocation: PartLocation.LeftTorso);
+        _attackerPlayer.AddUnit(attacker);
+        var target = CreateMech(q: 1, r: 0, deploy: false);
+        var game = CreateGame(_attackerPlayer, CreatePlayerWith(target));
+
+        // Act & Assert
+        Should.Throw<InvalidOperationException>(() => _sut.AddDeclaration(game,
+            Declaration(_attackerPlayer.Id, attacker.Id,
+                WeaponTarget(target.Id, PartLocation.LeftTorso))));
+    }
+
+    [Fact]
+    public void AddDeclaration_ThrowsWhenTheWeaponIsNotMounted()
+    {
+        // Arrange
+        var attacker = CreateMech();
+        _attackerPlayer.AddUnit(attacker);
+        var target = CreateMech(q: 1, r: 0);
+        var game = CreateGame(_attackerPlayer, CreatePlayerWith(target));
+
+        // Act & Assert
+        Should.Throw<InvalidOperationException>(() => _sut.AddDeclaration(game,
+            Declaration(_attackerPlayer.Id, attacker.Id,
+                WeaponTarget(target.Id, PartLocation.LeftTorso))));
+    }
+
+    [Fact]
+    public void RemoveResolution_DoesNotNotifyWhenNothingMatches()
+    {
+        // Arrange
+        var attacker = CreateMech(weaponLocation: PartLocation.LeftTorso);
+        _attackerPlayer.AddUnit(attacker);
+        var target = CreateMech(q: 1, r: 0);
+        var game = CreateGame(_attackerPlayer, CreatePlayerWith(target));
+        _sut.AddDeclaration(game, Declaration(_attackerPlayer.Id, attacker.Id,
+            WeaponTarget(target.Id, PartLocation.LeftTorso)));
+        var notifications = 0;
+        _sut.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(WeaponAttackIndicatorsViewModel.Indicators))
+                notifications++;
+        };
+
+        // Act
+        _sut.RemoveResolution(Resolution(attacker.Id, target.Id, PartLocation.RightTorso));
+
+        // Assert
+        _sut.Indicators.ShouldHaveSingleItem();
+        notifications.ShouldBe(0);
+    }
+
+    [Fact]
     public void RemoveResolution_RemovesOnlyTheMatchingAttackerTargetAndSlot()
     {
         // Arrange
@@ -219,10 +324,10 @@ public class WeaponAttackIndicatorsViewModelTests
         GameOriginId = Guid.NewGuid()
     };
 
-    private static IClientGame CreateGame(params Player[] players)
+    private static IClientGame CreateGame(params IPlayer[] players)
     {
         var game = Substitute.For<IClientGame>();
-        game.Players.Returns(players.Cast<IPlayer>().ToList());
+        game.Players.Returns(players.ToList());
         return game;
     }
 
@@ -233,7 +338,8 @@ public class WeaponAttackIndicatorsViewModelTests
         return player;
     }
 
-    private static Mech CreateMech(PartLocation? weaponLocation = null, int q = 0, int r = 0)
+    private static Mech CreateMech(PartLocation? weaponLocation = null, int q = 0, int r = 0,
+        bool deploy = true)
     {
         var equipment = weaponLocation is { } location
             ? new List<ComponentData>
@@ -251,7 +357,8 @@ public class WeaponAttackIndicatorsViewModelTests
             Substitute.For<ILocalizationService>());
         var mech = mechFactory.Create(
             MechFactoryTests.CreateDummyMechData(equipment) with { Id = Guid.NewGuid() });
-        mech.Deploy(new HexPosition(new HexCoordinates(q, r), HexDirection.Top), null);
+        if (deploy)
+            mech.Deploy(new HexPosition(new HexCoordinates(q, r), HexDirection.Top), null);
         return mech;
     }
 }
