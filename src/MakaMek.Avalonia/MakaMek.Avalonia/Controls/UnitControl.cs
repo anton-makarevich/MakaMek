@@ -342,8 +342,9 @@ namespace Sanet.MakaMek.Avalonia.Controls
                     ApplyDamageVisuals(state.DestroyedPartSignature);
                     if (!_isPlaying)
                     {
-                        // A prone unit swaps the static image for the shipped standalone prone image;
-                        // the poll only fires on state changes, so this is not a per-frame assignment.
+                        // A prone or destroyed unit swaps the static image for the shipped standalone
+                        // prone image; the poll only fires on state changes, so this is not a
+                        // per-frame assignment.
                         ShowAuthoritativeVisual();
                     }
 
@@ -655,7 +656,8 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
         /// <summary>
         /// Shows the still visual a package and the rules agree on: the standalone <c>unit-prone.png</c>
-        /// when the unit is a prone 'Mech and the package ships it, otherwise the static <c>unit.png</c>.
+        /// when the unit is a prone or destroyed 'Mech and the package ships it, otherwise the static
+        /// <c>unit.png</c>.
         /// </summary>
         private void ShowAuthoritativeVisual()
         {
