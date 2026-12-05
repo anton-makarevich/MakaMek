@@ -45,7 +45,7 @@ public static class WeaponAttackVisualStyleResolver
                     WeaponAttackVisualKind.Flamer, "WeaponAttackFlamerBrush", 6,
                     TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(300)),
                 MakaMekComponent.MachineGun => Ballistic(
-                    180, 80, speed: 9, minFlight: 45, thickness: 1.5, burst: true),
+                    1000, 100, speed: 9, minFlight: 45, thickness: 1.5, burst: true),
                 MakaMekComponent.AC2 => Ballistic(240, 100, speed: 6, minFlight: 60),
                 MakaMekComponent.AC5 => Ballistic(240, 100, speed: 5, minFlight: 70),
                 MakaMekComponent.AC10 => Ballistic(240, 100, speed: 4.4, minFlight: 80),

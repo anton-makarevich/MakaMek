@@ -22,8 +22,8 @@ public static class WeaponAttackVisualExtensions
     private const double HitImpactRadiusRatio = 2.6;
     private const double MissImpactRadiusRatio = 1.6;
     private const double BurstSpreadRatio = 3;
-    private const int MachineGunRounds = 4;
-    private const double MachineGunRoundIntervalMilliseconds = 18;
+    private const int MachineGunRounds = 15;
+    private const double MachineGunRoundIntervalMilliseconds = 60;
     private const double MachineGunImpactMilliseconds = 45;
     private const double AutocannonImpactMilliseconds = 55;
     private const double ReducedImpactMilliseconds = 30;
@@ -53,7 +53,8 @@ public static class WeaponAttackVisualExtensions
         /// <summary>
         /// Builds the ballistic round profile, or <c>null</c> when the visual belongs to another
         /// weapon family. The flight time grows with the shot distance and is capped so the whole
-        /// burst never outlives the published effect duration.
+        /// burst never outlives the published effect duration. A machine gun is a sustained stream
+        /// of small rounds, so it fills its roughly one-second window instead of firing one round.
         /// </summary>
         public BallisticRoundProfile? ResolveBallisticProfile()
         {

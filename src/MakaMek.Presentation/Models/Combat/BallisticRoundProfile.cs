@@ -3,10 +3,10 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// <summary>
 /// The round recipe for a ballistic weapon: how many rounds to show, how they are staggered, how
 /// long one round flies and how big its tracer, muzzle flash and impact dust are. A machine gun
-/// resolves one attack in the rules but reads as a short burst, so the visual round count is a
-/// renderer decision kept here where it can be tested.
+/// resolves one attack in the rules but reads as a sustained stream of small rounds, so the visual
+/// round count is a renderer decision kept here where it can be tested.
 /// </summary>
-/// <param name="RoundCount">Number of visible rounds; one for an autocannon, a small burst for a machine gun.</param>
+/// <param name="RoundCount">Number of visible rounds; one for an autocannon, a sustained stream for a machine gun.</param>
 /// <param name="RoundInterval">Delay between consecutive rounds of a burst.</param>
 /// <param name="FlightDuration">Time one round takes from the muzzle to its endpoint.</param>
 /// <param name="ImpactDuration">How long the dust at the endpoint lives after the round arrives.</param>
