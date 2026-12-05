@@ -12,10 +12,11 @@ using Sanet.MakaMek.Presentation.Models.Combat;
 namespace Sanet.MakaMek.Avalonia.Controls;
 
 /// <summary>
-/// The PPC renderer for one resolved attack: a jagged, forked bolt of blue lightning whose bright
-/// head travels from the muzzle to the target, lighting each piece on its way. A charge flash opens
-/// the shot and a short radial burst marks the impact. It draws in map/content coordinates, so the
-/// map's pan/zoom transform applies without being mirrored inside the control.
+/// The PPC renderer for one resolved attack: a straight trail of blue lightning with a bright head
+/// that travels from the muzzle to the target, lighting each piece on its way, plus short forks
+/// that crackle and fade around the head. A charge flash opens the shot and a radial burst marks the
+/// impact. It draws in map/content coordinates, so the map's pan/zoom transform applies without
+/// being mirrored inside the control.
 /// </summary>
 /// <remarks>
 /// Every bolt piece is a canvas holding a faint halo, a glow and a bright core. The piece canvas is
@@ -37,6 +38,7 @@ internal sealed class PpcBoltControl : Canvas, IWeaponAttackEffect
     private const double ReducedOpacity = 0.8;
     private const double ReducedImpactOpacity = 0.7;
     private const double SegmentLightMilliseconds = 70;
+    private const double ForkFadeMilliseconds = 140;
     private const double HeadFadeMilliseconds = 60;
     private const double MuzzleFlashMilliseconds = 110;
     private const double MuzzleScale = 1.8;
@@ -136,7 +138,7 @@ internal sealed class PpcBoltControl : Canvas, IWeaponAttackEffect
 
         for (var index = 0; index < _forks.Count; index++)
         {
-            AnimateSegment(_forks[index], _profile.Forks[index]);
+            AnimateSegment(_forks[index], _profile.Forks[index], transient: true);
         }
 
         AnimateHead();
@@ -150,10 +152,10 @@ internal sealed class PpcBoltControl : Canvas, IWeaponAttackEffect
 
     /// <summary>
     /// Holds a piece invisible until the bright head reaches its start ratio, lights it, then fades
-    /// it into the tail. The pieces behind the head keep fading as the head advances, so the bolt
-    /// reads as a travelling discharge instead of a beam appearing all at once.
+    /// it. A fork is transient and fades on its own short clock, so the crackle never becomes part
+    /// of the straight trail left behind the head.
     /// </summary>
-    private void AnimateSegment(Canvas group, PpcBoltSegment segment)
+    private void AnimateSegment(Canvas group, PpcBoltSegment segment, bool transient = false)
     {
         var total = Math.Max(1, _profile.TotalDuration.TotalMilliseconds);
         var flight = Math.Max(0, _profile.FlightDuration.TotalMilliseconds);
@@ -162,7 +164,9 @@ internal sealed class PpcBoltControl : Canvas, IWeaponAttackEffect
             Math.Max(0, total - 1));
         var remaining = Math.Max(1, total - start);
         var light = Math.Max(1, Math.Min(SegmentLightMilliseconds, remaining * 0.6));
-        var fade = Math.Max(1, remaining - light);
+        var fade = transient
+            ? Math.Max(1, Math.Min(ForkFadeMilliseconds, Math.Max(1, remaining - light)))
+            : Math.Max(1, remaining - light);
 
         Track(group.Animate(b => b.Keyframes(k =>
         {

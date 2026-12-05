@@ -1,10 +1,11 @@
 namespace Sanet.MakaMek.Presentation.Models.Combat;
 
 /// <summary>
-/// The recipe for one PPC shot: a jagged bolt that travels from the muzzle to the impact, the
-/// piece-by-piece reveal ratios, a couple of short forks, the charge and impact bursts, and the
-/// bounded timings. The bolt flies like a missile: a straight line at a constant speed, about twice
-/// the SRM speed, so a long shot visibly reaches across the board instead of playing a fixed flash.
+/// The recipe for one PPC shot: a straight trail that travels from the muzzle to the impact, the
+/// piece-by-piece reveal ratios, a couple of short-lived forks, the charge and impact bursts, and
+/// the bounded timings. The bolt flies like a missile: a straight line at a constant speed, about
+/// twice the SRM speed, so a long shot visibly reaches across the board instead of playing a fixed
+/// flash.
 /// </summary>
 /// <param name="Segments">The main bolt pieces, ordered from the muzzle to the impact.</param>
 /// <param name="Forks">Short side discharges that branch off the main bolt.</param>
@@ -93,8 +94,7 @@ public sealed record PpcBoltProfile(
         var (direction, perpendicular) = ResolveAxes(offsetX, offsetY, distance);
         var amplitude = Math.Clamp(
             distance / segmentCount * JitterToSegmentRatio, MinJitter, MaxJitter);
-        var points = BuildPoints(
-            visual.Origin, visual.Impact, direction, perpendicular, distance, segmentCount, amplitude);
+        var points = BuildPoints(visual.Origin, visual.Impact, segmentCount);
         var (speed, minFlight) = ResolveFlightTokens(visual);
         var (flight, tail, impact) = visual.IsReducedMotion
             ? (TimeSpan.Zero, visual.Duration, TimeSpan.Zero)
@@ -129,26 +129,24 @@ public sealed record PpcBoltProfile(
     }
 
     /// <summary>
-    /// Builds the jittered joints of the bolt. The endpoints stay exact so the bolt always starts
-    /// at the weapon and ends on the target; the interior joints wobble perpendicular to the shot.
+    /// Splits the straight muzzle-to-impact line into equal pieces. The joints stay exactly on the
+    /// line so the persistent trail reads like a laser beam; only the short forks add lateral ink,
+    /// and they fade away early instead of becoming part of the trail.
     /// </summary>
     private static List<WeaponAttackPoint> BuildPoints(
         WeaponAttackPoint origin,
         WeaponAttackPoint impact,
-        (double X, double Y) direction,
-        (double X, double Y) perpendicular,
-        double distance,
-        int segmentCount,
-        double amplitude)
+        int segmentCount)
     {
+        var offsetX = impact.X - origin.X;
+        var offsetY = impact.Y - origin.Y;
         var points = new List<WeaponAttackPoint>(segmentCount + 1) { origin };
         for (var index = 1; index < segmentCount; index++)
         {
             var progress = (double)index / segmentCount;
-            var wobble = Wobble(index) * amplitude;
             points.Add(new WeaponAttackPoint(
-                origin.X + direction.X * distance * progress + perpendicular.X * wobble,
-                origin.Y + direction.Y * distance * progress + perpendicular.Y * wobble));
+                origin.X + offsetX * progress,
+                origin.Y + offsetY * progress));
         }
 
         points.Add(impact);

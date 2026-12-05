@@ -13,10 +13,10 @@ namespace MakaMek.Avalonia.Tests.Controls;
 
 /// <summary>
 /// The PPC effect is motion on the board, so what can be checked headlessly is its contract: a
-/// jagged, forked bolt made of stacked halo/glow/core pieces, a bright head that reaches the target
-/// before the impact burst, the piece-by-piece reveal, the static reduced-motion fallback, and that
-/// the effect disposes itself. Presto runs on a manual frame source, so the sequence is driven by
-/// hand instead of by the wall clock.
+/// straight, laser-like trail with short crackle forks, made of stacked halo/glow/core pieces; a
+/// bright head that reaches the target before the impact burst; the piece-by-piece reveal; the
+/// static reduced-motion fallback; and that the effect disposes itself. Presto runs on a manual
+/// frame source, so the sequence is driven by hand instead of by the wall clock.
 /// </summary>
 public class PpcBoltEffectTests
 {
@@ -24,12 +24,12 @@ public class PpcBoltEffectTests
     private const double MapHeight = 700;
 
     [Fact]
-    public Task APpcShotDrawsAJaggedForkedBolt() => Dispatch(() =>
+    public Task APpcShotDrawsAStraightTrailWithForks() => Dispatch(() =>
     {
         using var effect = Show(CreateVisual(distance: 400));
 
         var segments = effect.Segments();
-        segments.Count.ShouldBeGreaterThanOrEqualTo(6, "a bolt is several jagged pieces");
+        segments.Count.ShouldBeGreaterThanOrEqualTo(6, "a trail is several revealed pieces");
 
         var forks = effect.Forks();
         forks.Count.ShouldBeGreaterThanOrEqualTo(4, "each fork is two pieces");
@@ -47,6 +47,12 @@ public class PpcBoltEffectTests
             lines.ShouldAllBe(line => !line.IsHitTestVisible);
             (LineLength(lines[0])).ShouldBeGreaterThan(0.5, "a piece has to have real length");
         }
+
+        segments
+            .SelectMany(piece => piece.Children.OfType<Line>())
+            .ShouldAllBe(line =>
+                    Math.Abs(line.StartPoint.Y) < 0.001 && Math.Abs(line.EndPoint.Y) < 0.001,
+                "the persistent trail must stay on the straight shot line, like a laser");
 
         effect.Control.IsHitTestVisible.ShouldBeFalse(
             "a click has to reach the map under the effect");

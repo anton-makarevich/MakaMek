@@ -52,13 +52,16 @@ public class PpcBoltProfileTests
     }
 
     [Fact]
-    public void ResolvePpcProfile_JittersTheBoltOffTheStraightLine()
+    public void ResolvePpcProfile_LeavesAStraightTrailWithCrackleForks()
     {
         var profile = Visual(distance: 600).ResolvePpcProfile();
 
         profile.ShouldNotBeNull();
-        profile.Segments.Any(segment => Math.Abs(segment.End.Y) > 0.5)
-            .ShouldBeTrue("the interior joints wobble perpendicular to the shot");
+        profile.Segments.ShouldAllBe(
+            segment => Math.Abs(segment.Start.Y) < 0.001 && Math.Abs(segment.End.Y) < 0.001,
+            "the persistent trail must stay on the straight shot line, like a laser");
+        profile.Forks.Any(fork => Math.Abs(fork.End.Y) > 0.5)
+            .ShouldBeTrue("the short forks are the only lateral crackle");
         profile.Segments.ShouldAllBe(segment => segment.End.X > segment.Start.X,
             "the bolt only advances straight toward the target");
     }
