@@ -136,5 +136,15 @@ public static class WeaponAttackVisualExtensions
             visual.Kind == WeaponAttackVisualKind.Flamer
                 ? FlamerJetProfile.Resolve(visual)
                 : null;
+
+        /// <summary>
+        /// Builds the PPC bolt profile, or <c>null</c> when the visual belongs to another weapon
+        /// family. Its flight time follows the shot distance and is bounded by the visual's
+        /// duration, so a long shot reads as a travelling bolt instead of a fixed flash.
+        /// </summary>
+        public PpcBoltProfile? ResolvePpcProfile() =>
+            visual.Kind == WeaponAttackVisualKind.Ppc
+                ? PpcBoltProfile.Resolve(visual)
+                : null;
     }
 }

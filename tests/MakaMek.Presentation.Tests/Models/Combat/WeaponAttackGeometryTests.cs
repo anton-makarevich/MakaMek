@@ -188,6 +188,39 @@ public class WeaponAttackGeometryTests
     }
 
     [Fact]
+    public void Factory_UsesTheDistanceDerivedPpcDuration()
+    {
+        var style = MakaMekComponent.PPC.Resolve();
+        style.ShouldNotBeNull();
+        var request = new WeaponAttackVisualRequest(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            MakaMekComponent.PPC,
+            PartLocation.CenterTorso,
+            PartLocation.CenterTorso,
+            true,
+            "#FFFFFF",
+            1,
+            style);
+
+        var near = WeaponAttackVisualFactory.Create(
+            request, GeometryWithRect(0), GeometryWithRect(0, column: 1), 0, false);
+        var far = WeaponAttackVisualFactory.Create(
+            request, GeometryWithRect(0), GeometryWithRect(0, column: 20), 0, false);
+
+        near.ShouldNotBeNull();
+        far.ShouldNotBeNull();
+        near.Duration.ShouldBeLessThan(far.Duration,
+            "the bolt flies at a constant speed, so a longer shot takes longer");
+        near.Duration.ShouldBeLessThan(style.Duration,
+            "a short shot releases the phase before the style cap");
+        near.PhaseHoldDuration.ShouldBe(near.Duration,
+            "the gate waits for the whole bolt, unlike a missile salvo's smoke tail");
+        far.PhaseHoldDuration.ShouldBe(far.Duration);
+        far.Duration.ShouldBeLessThanOrEqualTo(style.Duration);
+    }
+
+    [Fact]
     public void Factory_MapsEveryRequestFieldOntoTheVisual()
     {
         var style = MakaMekComponent.LRM10.Resolve();

@@ -10,7 +10,7 @@ public class WeaponAttackVisualStyleResolverTests
     [InlineData(MakaMekComponent.SmallLaser, WeaponAttackVisualKind.Laser)]
     [InlineData(MakaMekComponent.MediumLaser, WeaponAttackVisualKind.Laser)]
     [InlineData(MakaMekComponent.LargeLaser, WeaponAttackVisualKind.Laser)]
-    [InlineData(MakaMekComponent.PPC, WeaponAttackVisualKind.Laser)]
+    [InlineData(MakaMekComponent.PPC, WeaponAttackVisualKind.Ppc)]
     [InlineData(MakaMekComponent.LRM10, WeaponAttackVisualKind.Missile)]
     [InlineData(MakaMekComponent.SRM6, WeaponAttackVisualKind.Missile)]
     [InlineData(MakaMekComponent.AC20, WeaponAttackVisualKind.Ballistic)]
