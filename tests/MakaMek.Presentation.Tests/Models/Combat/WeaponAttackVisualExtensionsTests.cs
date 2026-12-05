@@ -101,8 +101,32 @@ public class WeaponAttackVisualExtensionsTests
         profile.SpreadRadius.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData(MakaMekComponent.MachineGun)]
+    [InlineData(MakaMekComponent.AC2)]
+    [InlineData(MakaMekComponent.AC5)]
+    [InlineData(MakaMekComponent.AC10)]
+    [InlineData(MakaMekComponent.AC20)]
+    public void ResolvePlaybackDuration_GrowsWithDistanceForEveryBallisticWeapon(
+        MakaMekComponent component)
+    {
+        var style = component.Resolve();
+        style.ShouldNotBeNull();
+
+        var near = BallisticRoundProfile.ResolvePlaybackDuration(
+            style, distance: 300, reducedMotion: false);
+        var far = BallisticRoundProfile.ResolvePlaybackDuration(
+            style, distance: 500, reducedMotion: false);
+        var capped = BallisticRoundProfile.ResolvePlaybackDuration(
+            style, distance: 5000, reducedMotion: false);
+
+        far.ShouldBeGreaterThan(near, "the round speed, not a fixed duration, decides the playback");
+        capped.ShouldBeLessThanOrEqualTo(style.Duration,
+            "the style duration is only the upper bound");
+    }
+
     [Fact]
-    public void ResolveBallisticProfile_ShowsAFastBurstForMachineGun()
+    public void ResolveBallisticProfile_ShowsASustainedBurstForMachineGun()
     {
         var style = MakaMekComponent.MachineGun.Resolve();
         style.ShouldNotBeNull();
@@ -111,11 +135,14 @@ public class WeaponAttackVisualExtensionsTests
             .ResolveBallisticProfile();
 
         profile.ShouldNotBeNull();
-        profile.RoundCount.ShouldBeInRange(3, 5);
-        profile.RoundInterval.ShouldBeGreaterThan(TimeSpan.Zero);
+        profile.RoundCount.ShouldBeInRange(13, 17, "machine gun fire is a stream, not one round");
+        profile.RoundInterval.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(50));
         profile.SpreadRadius.ShouldBeGreaterThan(0);
         profile.TracerLength.ShouldBeGreaterThan(profile.TracerWidth);
         profile.MuzzleRadius.ShouldBeGreaterThan(profile.HeadRadius);
+        profile.TotalDuration.ShouldBeGreaterThan(TimeSpan.FromMilliseconds(800),
+            "the stream keeps firing for roughly a second");
+        profile.TotalDuration.ShouldBeLessThanOrEqualTo(style.Duration);
     }
 
     [Fact]
@@ -184,17 +211,16 @@ public class WeaponAttackVisualExtensionsTests
     }
 
     [Fact]
-    public void ResolveBallisticProfile_MachineGunResolvesFasterThanAC20AtLongRange()
+    public void ResolveBallisticProfile_MachineGunRoundsFlyFasterThanAC20Rounds()
     {
-        var machineGun = BallisticVisual(MakaMekComponent.MachineGun, 1.5, distance: 3000)
+        var machineGun = BallisticVisual(MakaMekComponent.MachineGun, 1.5, distance: 1000)
             .ResolveBallisticProfile();
-        var autocannon = BallisticVisual(MakaMekComponent.AC20, 2.5, distance: 3000)
+        var autocannon = BallisticVisual(MakaMekComponent.AC20, 2.5, distance: 1000)
             .ResolveBallisticProfile();
 
         machineGun.ShouldNotBeNull();
         autocannon.ShouldNotBeNull();
         machineGun.FlightDuration.ShouldBeLessThan(autocannon.FlightDuration);
-        machineGun.TotalDuration.ShouldBeLessThan(autocannon.TotalDuration);
     }
 
     [Fact]

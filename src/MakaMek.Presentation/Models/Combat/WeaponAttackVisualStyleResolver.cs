@@ -45,11 +45,11 @@ public static class WeaponAttackVisualStyleResolver
                     WeaponAttackVisualKind.Flamer, "WeaponAttackFlamerBrush", 6,
                     TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(300)),
                 MakaMekComponent.MachineGun => Ballistic(
-                    180, 80, speed: 9, minFlight: 45, thickness: 1.5, burst: true),
-                MakaMekComponent.AC2 => Ballistic(240, 100, speed: 6, minFlight: 60),
-                MakaMekComponent.AC5 => Ballistic(240, 100, speed: 5, minFlight: 70),
-                MakaMekComponent.AC10 => Ballistic(240, 100, speed: 4.4, minFlight: 80),
-                MakaMekComponent.AC20 => Ballistic(240, 100, speed: 3.6, minFlight: 90),
+                    1000, 100, speed: 9, minFlight: 45, thickness: 1.5, burst: true),
+                MakaMekComponent.AC2 => Ballistic(1000, 100, speed: 6, minFlight: 60),
+                MakaMekComponent.AC5 => Ballistic(1000, 100, speed: 5, minFlight: 70),
+                MakaMekComponent.AC10 => Ballistic(1000, 100, speed: 4.4, minFlight: 80),
+                MakaMekComponent.AC20 => Ballistic(1000, 100, speed: 3.6, minFlight: 90),
                 MakaMekComponent.LRM5 => Missile(0.8, 180),
                 MakaMekComponent.LRM10 => Missile(0.8, 180),
                 MakaMekComponent.LRM15 => Missile(0.8, 180),
@@ -85,6 +85,10 @@ public static class WeaponAttackVisualStyleResolver
             TimeSpan.FromMilliseconds(durationMilliseconds),
             TimeSpan.FromMilliseconds(reducedDurationMilliseconds));
 
+    /// <summary>
+    /// A ballistic style. Its duration is the maximum playback; the shot distance and the round
+    /// speed decide the actual flight, like a missile or a PPC bolt.
+    /// </summary>
     private static WeaponAttackVisualStyle Ballistic(
         double durationMilliseconds,
         double reducedDurationMilliseconds,

@@ -11,9 +11,9 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// </param>
 /// <param name="Thickness">Effect weight in unscaled map pixels.</param>
 /// <param name="Duration">
-/// Playback length with normal motion enabled; for a missile salvo it is the longest flight, while
-/// the shot distance decides the actual flight, and for a flamer it is the emission window, while
-/// the last flame outlives it.
+/// Playback length with normal motion enabled; for a missile salvo it is the longest flight and for
+/// a ballistic weapon the maximum playback, while the shot distance decides the actual flight; for
+/// a flamer it is the emission window, while the last flame outlives it.
 /// </param>
 /// <param name="ReducedDuration">Shorter playback length when reduced motion is requested.</param>
 /// <param name="BallisticSpeed">
@@ -23,7 +23,7 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// Shortest flight of a ballistic round in milliseconds, so a point-blank shot still reads as a
 /// travelling round; zero for other families.
 /// </param>
-/// <param name="IsBurst">Whether a ballistic weapon draws several rounds instead of one.</param>
+/// <param name="IsBurst">Whether a ballistic weapon draws a sustained stream of rounds instead of one.</param>
 /// <param name="MissileSpeed">
 /// Pixels per millisecond a missile travels; zero for other families. A constant speed makes a
 /// longer shot take longer instead of every salvo playing a fixed length.
