@@ -136,9 +136,10 @@ A broken or incomplete sprite pair never drops the unit: the reader reports the 
 **Standalone prone token (`unit-prone.png`).** The prone visual is not an atlas row. A package may ship one
 optional root-level still image, `unit-prone.png`, rendered from the accepted rear view and saved in the
 same board orientation as `unit.png`. **Current runtime:** `UnitCachingService` caches it, `CachedImageService.GetUnitProneImage`
-decodes it, and `UnitControl` draws it with the same `facing × 60` rotation as `unit.png` for a prone, living
-'Mech; packages without it keep `unit.png` + the downed marker. The sheet schema is unchanged and only holds
-Walk/Run. The render-side decision and measured cells are in
+decodes it, and `UnitControl` draws it with the same `facing × 60` rotation as `unit.png` for a living prone 'Mech
+and for a destroyed one (kept under the whole-unit cross). Packages without it keep `unit.png`: a living
+prone 'Mech keeps the downed marker, a destroyed one keeps the whole-unit cross. The sheet schema is
+unchanged and only holds Walk/Run. The render-side decision and measured cells are in
 [prone-rear-view-render-spike.md](prone-rear-view-render-spike.md).
 
 ```bash

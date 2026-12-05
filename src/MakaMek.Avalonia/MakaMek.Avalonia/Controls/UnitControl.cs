@@ -340,10 +340,12 @@ namespace Sanet.MakaMek.Avalonia.Controls
                     // Phase 1: Update state-based visuals (independent of positioning)
                     UpdateDestroyedState(destroyedCross);
                     ApplyDamageVisuals(state.DestroyedPartSignature);
-                    if (!_isPlaying)
+                    if (!_isPlaying || _unit.IsDestroyed)
                     {
-                        // A prone unit swaps the static image for the shipped standalone prone image;
-                        // the poll only fires on state changes, so this is not a per-frame assignment.
+                        // A prone or destroyed unit swaps the static image for the shipped standalone
+                        // prone image. Destruction also overrides a running playback so no Walk/Run
+                        // frame survives it. The poll only fires on state changes, so this is not a
+                        // per-frame assignment.
                         ShowAuthoritativeVisual();
                     }
 
@@ -655,7 +657,8 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
         /// <summary>
         /// Shows the still visual a package and the rules agree on: the standalone <c>unit-prone.png</c>
-        /// when the unit is a prone 'Mech and the package ships it, otherwise the static <c>unit.png</c>.
+        /// when the unit is a prone or destroyed 'Mech and the package ships it, otherwise the static
+        /// <c>unit.png</c>.
         /// </summary>
         private void ShowAuthoritativeVisual()
         {
@@ -801,10 +804,10 @@ namespace Sanet.MakaMek.Avalonia.Controls
 
         private void UpdateSpriteFrame(MovementPlaybackSample sample)
         {
-            // A prone 'Mech never plays Walk/Run, including turn-only facing changes: keep the
-            // authoritative still (prone image when shipped, otherwise unit.png) for the whole playback
-            // and let the control rotation carry the turn.
-            if (_unit is Mech { IsProne: true, IsDestroyed: false })
+            // A prone or destroyed 'Mech never plays Walk/Run, including turn-only facing changes:
+            // keep the authoritative still (prone image when shipped, otherwise unit.png) for the whole
+            // playback and let the control rotation carry the turn.
+            if (_unit.IsDestroyed || _unit is Mech { IsProne: true })
             {
                 ShowAuthoritativeVisual();
                 return;
