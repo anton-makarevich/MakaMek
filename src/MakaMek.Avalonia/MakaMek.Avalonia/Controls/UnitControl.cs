@@ -340,7 +340,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
                     // Phase 1: Update state-based visuals (independent of positioning)
                     UpdateDestroyedState(destroyedCross);
                     ApplyDamageVisuals(state.DestroyedPartSignature);
-                    if (!_isPlaying || UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(_unit))
+                    if (!_isPlaying || _unit.ShouldKeepAuthoritativeStill())
                     {
                         // A prone or destroyed unit swaps the static image for the shipped standalone
                         // prone image. Destruction also overrides a running playback so no Walk/Run
@@ -807,7 +807,7 @@ namespace Sanet.MakaMek.Avalonia.Controls
             // A living prone 'Mech and any destroyed unit never play Walk/Run, including turn-only
             // facing changes: keep the authoritative still (prone image when shipped, otherwise
             // unit.png) for the whole playback and let the control rotation carry the turn.
-            if (UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(_unit))
+            if (_unit.ShouldKeepAuthoritativeStill())
             {
                 ShowAuthoritativeVisual();
                 return;
