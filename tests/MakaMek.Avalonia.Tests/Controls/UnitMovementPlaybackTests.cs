@@ -205,6 +205,21 @@ public class UnitMovementPlaybackTests
     });
 
     [Fact]
+    public Task ADestroyedMech_NeverShowsWalkFrames() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        using var harness = new Harness();
+        harness.Unit.IsDestroyed.Returns(true);
+
+        harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
+        var image = ImageOf(harness.Control);
+
+        engine.Advance(2500);
+        Canvas.GetLeft(harness.Control).ShouldBe(75, 1, "the path is still replayed");
+        image.Source.ShouldBeSameAs(harness.StaticImage, "a destroyed unit must not show Walk frames");
+    });
+
+    [Fact]
     public Task FullMotion_Charge_EndsInTheApproachHex_WithoutSnapping() => Dispatch(() =>
     {
         using var engine = StartEngine();

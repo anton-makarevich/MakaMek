@@ -136,9 +136,10 @@ A broken or incomplete sprite pair never drops the unit: the reader reports the 
 **Standalone prone token (`unit-prone.png`).** The prone visual is not an atlas row. A package may ship one
 optional root-level still image, `unit-prone.png`, rendered from the accepted rear view and saved in the
 same board orientation as `unit.png`. **Current runtime:** `UnitCachingService` caches it, `CachedImageService.GetUnitProneImage`
-decodes it, and `UnitControl` draws it with the same `facing × 60` rotation as `unit.png` for a prone, living
-'Mech; packages without it keep `unit.png` + the downed marker. The sheet schema is unchanged and only holds
-Walk/Run. The render-side decision and measured cells are in
+decodes it, and `UnitControl` draws it with the same `facing × 60` rotation as `unit.png` for a living prone 'Mech
+and for a destroyed one (kept under the whole-unit cross). Packages without it keep `unit.png`: a living
+prone 'Mech keeps the downed marker, a destroyed one keeps the whole-unit cross. The sheet schema is
+unchanged and only holds Walk/Run. The render-side decision and measured cells are in
 [prone-rear-view-render-spike.md](prone-rear-view-render-spike.md).
 
 ```bash
@@ -189,10 +190,10 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
   facing, signed travelled distance and the clip.
 - `UnitControl` keeps presentation-only position/facing while playing, restores the authoritative model
   state on completion/cancellation, and never writes display state back to the unit. Sprite units are
-  drawn 1:1 at the sheet cell; v1 units keep the historical 84% box. A prone 'Mech swaps `unit.png` for
-  the standalone `unit-prone.png` through `UnitStaticVisualResolver`; both use the same facing rotation,
-  and the sheet is cropped with one cell for every row. The 32 ms state poll never starts or restarts
-  playback.
+  drawn 1:1 at the sheet cell; v1 units keep the historical 84% box. `UnitStaticVisualResolver` swaps
+  `unit.png` for the standalone `unit-prone.png` for a living prone or a destroyed 'Mech; both use the
+  same facing rotation, and the sheet is cropped with one cell for every row. A destroyed unit never
+  plays Walk/Run frames, and the 32 ms state poll never starts or restarts playback.
 - Frame phase is `floor(±distance / distancePerCycle × frameCount) mod frameCount`. Reversed segments
   use negative distance, which plays the cycle backwards; phase is continuous across segments of one
   command. Frames are pre-cropped `CroppedBitmap`s; the tint mask reads the same sub-rectangle from the

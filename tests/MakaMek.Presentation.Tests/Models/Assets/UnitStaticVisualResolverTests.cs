@@ -1,3 +1,4 @@
+using NSubstitute;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Presentation.Models.Assets;
@@ -32,11 +33,73 @@ public class UnitStaticVisualResolverTests
     }
 
     [Fact]
+    public void ShouldKeepAuthoritativeStill_IsTrue_ForAProneMech()
+    {
+        var mech = CreateMech();
+        mech.SetProne();
+
+        mech.ShouldKeepAuthoritativeStill().ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsTrue_ForADestroyedMech()
+    {
+        var mech = CreateMech();
+        mech.MarkDestroyed();
+
+        mech.ShouldKeepAuthoritativeStill().ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsTrue_ForAnyDestroyedUnit()
+    {
+        var unit = Substitute.For<IUnit>();
+        unit.IsDestroyed.Returns(true);
+
+        unit.ShouldKeepAuthoritativeStill().ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsFalse_ForAStandingMech()
+    {
+        var mech = CreateMech();
+
+        mech.ShouldKeepAuthoritativeStill().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsFalse_ForAStandingNonMech()
+    {
+        var unit = Substitute.For<IUnit>();
+        unit.IsDestroyed.Returns(false);
+
+        unit.ShouldKeepAuthoritativeStill().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ShouldUseProneImage_IsTrue_ForADestroyedMechWithTheImage()
+    {
+        var mech = CreateMech();
+        mech.MarkDestroyed();
+
+        UnitStaticVisualResolver.ShouldUseProneImage(mech, hasProneImage: true).ShouldBeTrue();
+    }
+
+    [Fact]
     public void ShouldUseProneImage_IsFalse_ForAStandingMech()
     {
         var mech = CreateMech();
 
         UnitStaticVisualResolver.ShouldUseProneImage(mech, hasProneImage: true).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ShouldUseProneImage_IsFalse_ForADestroyedMechWithoutTheImage()
+    {
+        var mech = CreateMech();
+        mech.MarkDestroyed();
+
+        UnitStaticVisualResolver.ShouldUseProneImage(mech, hasProneImage: false).ShouldBeFalse();
     }
 
     [Fact]
