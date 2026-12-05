@@ -7,8 +7,11 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// </summary>
 public enum WeaponAttackVisualKind
 {
-    /// <summary>Direct-fire energy weapons: lasers and the PPC.</summary>
+    /// <summary>Direct-fire energy weapons: the laser classes.</summary>
     Laser,
+
+    /// <summary>The PPC's crackling bolt of energy.</summary>
+    Ppc,
 
     /// <summary>Missile launchers, including LRM and SRM families.</summary>
     Missile,

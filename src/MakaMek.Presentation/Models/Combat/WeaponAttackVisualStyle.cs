@@ -31,6 +31,13 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// <param name="MissileMinFlight">
 /// Shortest missile flight in milliseconds, so a point-blank salvo still reads as travelling.
 /// </param>
+/// <param name="PpcSpeed">
+/// Pixels per millisecond the PPC bolt travels; zero for other families. Like a missile, the bolt
+/// flies in a straight line at a constant speed, so a longer shot takes longer.
+/// </param>
+/// <param name="PpcMinFlight">
+/// Shortest PPC flight in milliseconds, so a point-blank bolt still reads as travelling.
+/// </param>
 public sealed record WeaponAttackVisualStyle(
     WeaponAttackVisualKind Kind,
     string ColorResourceKey,
@@ -41,4 +48,6 @@ public sealed record WeaponAttackVisualStyle(
     double BallisticMinFlight = 0,
     bool IsBurst = false,
     double MissileSpeed = 0,
-    double MissileMinFlight = 0);
+    double MissileMinFlight = 0,
+    double PpcSpeed = 0,
+    double PpcMinFlight = 0);

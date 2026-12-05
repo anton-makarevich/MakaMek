@@ -9,6 +9,15 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// </summary>
 public static class WeaponAttackVisualStyleResolver
 {
+    /// <summary>
+    /// The PPC bolt's constant speed in map pixels per millisecond: twice the SRM speed, so it
+    /// visibly streaks across the board like a lightning discharge.
+    /// </summary>
+    private const double PpcSpeed = 1.9;
+
+    /// <summary>Shortest PPC flight, so a point-blank shot still reads as travelling.</summary>
+    private const double PpcMinFlight = 80;
+
     extension(MakaMekComponent component)
     {
         /// <summary>
@@ -28,7 +37,10 @@ public static class WeaponAttackVisualStyleResolver
                 MakaMekComponent.SmallLaser => Laser("WeaponAttackLaserSmallBrush", 2, 680, 480),
                 MakaMekComponent.MediumLaser => Laser("WeaponAttackLaserMediumBrush", 3, 720, 500),
                 MakaMekComponent.LargeLaser => Laser("WeaponAttackLaserLargeBrush", 5, 880, 620),
-                MakaMekComponent.PPC => Laser("WeaponAttackPpcBrush", 6, 920, 730),
+                MakaMekComponent.PPC => new WeaponAttackVisualStyle(
+                    WeaponAttackVisualKind.Ppc, "WeaponAttackPpcBrush", 6,
+                    TimeSpan.FromMilliseconds(1200), TimeSpan.FromMilliseconds(320),
+                    PpcSpeed: PpcSpeed, PpcMinFlight: PpcMinFlight),
                 MakaMekComponent.Flamer => new WeaponAttackVisualStyle(
                     WeaponAttackVisualKind.Flamer, "WeaponAttackFlamerBrush", 6,
                     TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(300)),
