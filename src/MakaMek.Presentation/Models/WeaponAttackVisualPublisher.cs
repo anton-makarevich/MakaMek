@@ -5,7 +5,7 @@ using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 
-namespace Sanet.MakaMek.Presentation.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Models;
 
 /// <summary>
 /// Turns a weapon attack resolution into the request the board uses to draw the attack. A resolution

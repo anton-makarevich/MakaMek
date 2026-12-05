@@ -3,7 +3,7 @@ using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 
-namespace Sanet.MakaMek.Presentation.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Models;
 
 /// <summary>
 /// Computes and caches the boundary outlines for the currently highlighted hexes. Every mutating

@@ -1,10 +1,10 @@
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Services;
-using Sanet.MakaMek.Presentation.Models.Presentation;
+using Sanet.MakaMek.Presentation.Models;
 using Shouldly;
 
-namespace Sanet.MakaMek.Presentation.Tests.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Tests.Models;
 
 public class HighlightBoundaryOutlineTrackerTests
 {

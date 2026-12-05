@@ -14,12 +14,12 @@ using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Combat;
-using Sanet.MakaMek.Presentation.Models.Presentation;
+using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 using Shouldly;
 
-namespace Sanet.MakaMek.Presentation.Tests.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Tests.Models;
 
 public class WeaponAttackVisualPublisherTests : IDisposable
 {

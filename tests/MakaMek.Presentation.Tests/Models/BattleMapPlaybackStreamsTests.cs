@@ -11,13 +11,13 @@ using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Movement;
-using Sanet.MakaMek.Presentation.Models.Presentation;
+using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.Models.Settings;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 using Shouldly;
 
-namespace Sanet.MakaMek.Presentation.Tests.Models.Presentation;
+namespace Sanet.MakaMek.Presentation.Tests.Models;
 
 public class BattleMapPlaybackStreamsTests : IDisposable
 {
