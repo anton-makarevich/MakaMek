@@ -304,7 +304,7 @@ The look lives in `presets/*.json`, not in code:
 Two consequences worth designing around:
 
 - **Facing is the only depth cue in the standing rows.** Frames differ only in plan-view silhouette, so walk/run legs must splay rather than step "forward", and the light rig should be constant in world space (a per-mech rotating key light would make identical poses look different at different facings).
-- **Prone stays on the rear axis.** A yaw-135° rear-quarter camera shows the lying body length better in isolation, but its non-axis-aligned draw rotation makes the hex facing ambiguous — the wrong trade for a board token. Keep yaw 180° and save the render as-is into `unit-prone.png` (same board up axis as `unit.png`); let the authored pose carry the prone read and give the token its own fitted cell. The downed marker stays only as the fallback for packages without the image. **Review gate (Atlas + Locust, 1× on hex): C 90/0 and B 90/180 are rejected; R 45/180 is the accepted single view; A 65/180 was tested and not selected; yaw-135° candidates are rejected for facing ambiguity.** Measured cells and full tables: [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md).
+- **Prone stays on the rear axis.** A yaw-135° rear-quarter camera shows the lying body length better in isolation, but its non-axis-aligned draw rotation makes the hex facing ambiguous — the wrong trade for a board token. Keep yaw 180° and save the render as-is into `unit-prone.png` (same board up axis as `unit.png`); let the authored pose carry the prone read and give the token its own fitted cell centred on the projected silhouette. The downed marker stays only as the fallback for packages without the image. **Review gate (Atlas + Locust, 1× on hex): C 90/0 and B 90/180 are rejected; R 45/180 is the accepted single view; A 65/180 was tested and not selected; yaw-135° candidates are rejected for facing ambiguity.** Measured cells and full tables: [../analysis/prone-rear-view-render-spike.md](../analysis/prone-rear-view-render-spike.md).
 
 ### 4.3 Scale: tonnage-volume normalisation
 
@@ -446,12 +446,13 @@ python tools/blender/sheet.py \
 `unit-sprites.json`/`clips.csv`/`clips.json`, draws a labelled contact sheet on neutral and hex backgrounds,
 and emits a 4× GIF per clip for a motion sanity check. It needs Pillow; the render path does not.
 
-Frames are rendered at the **fitted per-model cell** (`--fit`): the plan-view projection plus a 2 px margin,
-drawn 1:1 centred in the 100 × 86.6 hex. 4× supersampling is the default quality path for the shipped sheet;
+Frames are rendered at the **fitted per-model cell** (`--fit`): the plan-view projection (the projected
+silhouette for a named view) plus a 2 px margin, drawn 1:1 centred in the 100 × 86.6 hex. 4× supersampling is the default quality path for the shipped sheet;
 `sheet.py` does the box downsample. A fixed 84×72 cell is the legacy layout, not the contract. The atlas
 stays a simple one-row-per-clip fixed grid: `unit-sprites.json` holds only animated rows (Walk/Run) and no
 view metadata. The prone token is a **separate still image**, `unit-prone.png`, fitted from `views.prone`
-and saved in the same board orientation as `unit.png`; the runtime shows it for a prone, living 'Mech and
+with its projected silhouette centred in the cell and saved in the same board orientation as `unit.png`;
+the runtime shows it for a prone, living 'Mech and
 hides the downed marker. A package without it keeps `unit.png` + the marker.
 
 The atlas exists so the MakaMek runtime change is mechanical: `.mmux` v2 adds `unit-sprites.png` + `unit-sprites.json` next to the unchanged `unit.png`, and `UnitControl` swaps its `Image` for a Presto `SpriteSheet`.

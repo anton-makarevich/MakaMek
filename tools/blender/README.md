@@ -212,8 +212,9 @@ blender -b --factory-startup -noaudio --python-exit-code 1 \
 `--model-pitch 85` tips the static model face-down about its side axis **before** normalisation
 re-grounds it; `prone` is the preset's 45°/180° view. `--clips ""` renders only the static frame, so
 `<out>/frames-static/001.png` is the 4× still — box-downsample it by `--supersample` to 1× and save it
-as `unit-prone.png`. The still uses the driver's normal fit, so the footprint origin stays at the canvas
-centre exactly like `unit.png`.
+as `unit-prone.png`. The view-camera fit centres the projected silhouette in the cell, so the fallen
+body reads centred in the hex even though a pitched view no longer keeps the footprint origin on the
+canvas centre line.
 
 ## Unit preview (unit cards and squad tiles)
 
