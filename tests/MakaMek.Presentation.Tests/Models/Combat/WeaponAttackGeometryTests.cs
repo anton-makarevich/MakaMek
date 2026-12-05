@@ -188,6 +188,37 @@ public class WeaponAttackGeometryTests
     }
 
     [Fact]
+    public void Factory_UsesTheDistanceDerivedBallisticDuration()
+    {
+        var style = MakaMekComponent.AC20.Resolve();
+        style.ShouldNotBeNull();
+        var request = new WeaponAttackVisualRequest(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            MakaMekComponent.AC20,
+            PartLocation.CenterTorso,
+            PartLocation.CenterTorso,
+            true,
+            "#FFFFFF",
+            1,
+            style);
+
+        var near = WeaponAttackVisualFactory.Create(
+            request, GeometryWithRect(0), GeometryWithRect(0, column: 3), 0, false);
+        var far = WeaponAttackVisualFactory.Create(
+            request, GeometryWithRect(0), GeometryWithRect(0, column: 5), 0, false);
+
+        near.ShouldNotBeNull();
+        far.ShouldNotBeNull();
+        near.Duration.ShouldBeLessThan(far.Duration,
+            "a ballistic round flies at a constant speed, so a longer shot takes longer");
+        near.PhaseHoldDuration.ShouldBe(near.Duration,
+            "the gate waits for the whole round and its impact");
+        far.PhaseHoldDuration.ShouldBe(far.Duration);
+        far.Duration.ShouldBeLessThanOrEqualTo(style.Duration);
+    }
+
+    [Fact]
     public void Factory_UsesTheDistanceDerivedPpcDuration()
     {
         var style = MakaMekComponent.PPC.Resolve();
