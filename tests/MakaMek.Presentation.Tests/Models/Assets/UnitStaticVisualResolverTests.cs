@@ -38,7 +38,7 @@ public class UnitStaticVisualResolverTests
         var mech = CreateMech();
         mech.SetProne();
 
-        UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(mech).ShouldBeTrue();
+        mech.ShouldKeepAuthoritativeStill().ShouldBeTrue();
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class UnitStaticVisualResolverTests
         var mech = CreateMech();
         mech.MarkDestroyed();
 
-        UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(mech).ShouldBeTrue();
+        mech.ShouldKeepAuthoritativeStill().ShouldBeTrue();
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class UnitStaticVisualResolverTests
         var unit = Substitute.For<IUnit>();
         unit.IsDestroyed.Returns(true);
 
-        UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(unit).ShouldBeTrue();
+        unit.ShouldKeepAuthoritativeStill().ShouldBeTrue();
     }
 
     [Fact]
@@ -64,7 +64,16 @@ public class UnitStaticVisualResolverTests
     {
         var mech = CreateMech();
 
-        UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(mech).ShouldBeFalse();
+        mech.ShouldKeepAuthoritativeStill().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsFalse_ForAStandingNonMech()
+    {
+        var unit = Substitute.For<IUnit>();
+        unit.IsDestroyed.Returns(false);
+
+        unit.ShouldKeepAuthoritativeStill().ShouldBeFalse();
     }
 
     [Fact]
