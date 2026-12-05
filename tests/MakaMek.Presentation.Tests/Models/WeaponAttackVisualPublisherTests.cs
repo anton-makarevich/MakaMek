@@ -82,6 +82,79 @@ public class WeaponAttackVisualPublisherTests : IDisposable
     }
 
     [Fact]
+    public void CreateRequest_WithoutAGame_ReturnsNull()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        var (attacker, target) = CreateUnits(MakaMekComponent.MediumLaser, PartLocation.LeftTorso);
+        var publisher = new WeaponAttackVisualPublisher(_gamePresentation);
+
+        // Act
+        var request = publisher.CreateRequest(null, Command(attacker, target,
+            MakaMekComponent.MediumLaser, PartLocation.LeftTorso));
+
+        // Assert
+        request.ShouldBeNull();
+    }
+
+    [Fact]
+    public void CreateRequest_WithoutAPresentationService_ReturnsNull()
+    {
+        // Arrange
+        var (attacker, target) = CreateUnits(MakaMekComponent.MediumLaser, PartLocation.LeftTorso);
+        var publisher = new WeaponAttackVisualPublisher(null);
+
+        // Act
+        var request = publisher.CreateRequest(_game, Command(attacker, target,
+            MakaMekComponent.MediumLaser, PartLocation.LeftTorso));
+
+        // Assert
+        request.ShouldBeNull();
+    }
+
+    [Fact]
+    public void CreateRequest_WhenTheAttackerIsMissing_ReturnsNull()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        var (attacker, target) = CreateUnits(MakaMekComponent.MediumLaser, PartLocation.LeftTorso);
+        var publisher = new WeaponAttackVisualPublisher(_gamePresentation);
+
+        // Act
+        var request = publisher.CreateRequest(_game, Command(attacker, target,
+            MakaMekComponent.MediumLaser, PartLocation.LeftTorso) with
+        {
+            AttackerId = Guid.NewGuid()
+        });
+
+        // Assert
+        request.ShouldBeNull();
+    }
+
+    [Fact]
+    public void CreateRequest_WhenTheAttackerHasNoOwner_UsesTheDefaultTint()
+    {
+        // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        var (attacker, target) = CreateUnits(MakaMekComponent.MediumLaser, PartLocation.LeftTorso);
+        var ownerlessAttacker = Substitute.For<IUnit>();
+        ownerlessAttacker.Id.Returns(attacker.Id);
+        ownerlessAttacker.Owner.Returns((IPlayer?)null);
+        var player = Substitute.For<IPlayer>();
+        player.Units.Returns(new List<IUnit> { ownerlessAttacker, target });
+        _game.Players.Returns(new List<IPlayer> { player });
+        var publisher = new WeaponAttackVisualPublisher(_gamePresentation);
+
+        // Act
+        var request = publisher.CreateRequest(_game, Command(attacker, target,
+            MakaMekComponent.MediumLaser, PartLocation.LeftTorso));
+
+        // Assert
+        request.ShouldNotBeNull();
+        request.AttackerTint.ShouldBe("#FFFFFF");
+    }
+
+    [Fact]
     public void CreateRequest_WithoutAssignments_ReturnsNull()
     {
         // Arrange

@@ -218,6 +218,98 @@ public class PhysicalAttackIndicatorsViewModelTests
     }
 
     [Fact]
+    public void Upsert_IgnoresAnAttackerWithoutAnOwner()
+    {
+        // Arrange
+        var attacker = CreateUnit(hasOwner: false);
+        var target = CreateUnit(q: 1);
+
+        // Act
+        _sut.Upsert(attacker, target, Declaration(PhysicalAttackType.Punch, target,
+            PartLocation.LeftArm));
+
+        // Assert
+        _sut.Indicators.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Upsert_IgnoresAnUndeployedAttacker()
+    {
+        // Arrange
+        var attacker = CreateUnit(isDeployed: false);
+        var target = CreateUnit(q: 1);
+
+        // Act
+        _sut.Upsert(attacker, target, Declaration(PhysicalAttackType.Punch, target,
+            PartLocation.LeftArm));
+
+        // Assert
+        _sut.Indicators.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Upsert_IgnoresAnUndeployedTarget()
+    {
+        // Arrange
+        var attacker = CreateUnit();
+        var target = CreateUnit(q: 1, isDeployed: false);
+
+        // Act
+        _sut.Upsert(attacker, target, Declaration(PhysicalAttackType.Punch, target,
+            PartLocation.LeftArm));
+
+        // Assert
+        _sut.Indicators.ShouldBeNull();
+    }
+
+    [Fact]
+    public void RemoveVoided_KeepsBadgesForNonMovementAttacks()
+    {
+        // Arrange
+        var chargeAttacker = CreateUnit(hasPendingMovementAttack: false);
+        var punchAttacker = CreateUnit(hasPendingMovementAttack: false);
+        var target = CreateUnit(q: 1);
+        _sut.Upsert(chargeAttacker, target, Declaration(PhysicalAttackType.Charge, target));
+        _sut.Upsert(punchAttacker, target, Declaration(PhysicalAttackType.Punch, target,
+            PartLocation.LeftArm));
+        var game = CreateGame(chargeAttacker, punchAttacker, target);
+
+        // Act
+        _sut.RemoveVoided(game);
+
+        // Assert
+        _sut.Indicators.ShouldHaveSingleItem().AttackerId.ShouldBe(punchAttacker.Id);
+    }
+
+    [Fact]
+    public void ApplyResolution_FallsBackToLimbRemovalForAnAttackWithoutADefinition()
+    {
+        // Arrange
+        const PhysicalAttackType unsupportedAttack = (PhysicalAttackType)int.MaxValue;
+        var attacker = CreateUnit();
+        var target = CreateUnit(q: 1);
+        _sut.Upsert(attacker, target, Declaration(unsupportedAttack, target,
+            PartLocation.LeftArm));
+
+        // Act
+        _sut.ApplyResolution(Resolution(attacker, target, unsupportedAttack,
+            PartLocation.LeftArm));
+
+        // Assert
+        _sut.Indicators.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Clear_DoesNothingWhenThereAreNoIndicators()
+    {
+        // Act
+        _sut.Clear();
+
+        // Assert
+        _sut.Indicators.ShouldBeNull();
+    }
+
+    [Fact]
     public void Clear_RemovesEveryIndicator()
     {
         // Arrange
@@ -324,14 +416,18 @@ public class PhysicalAttackIndicatorsViewModelTests
         string tint = "#FF0000",
         int q = 0,
         int r = 0,
-        bool hasPendingMovementAttack = false)
+        bool hasPendingMovementAttack = false,
+        bool hasOwner = true,
+        bool isDeployed = true)
     {
         var owner = Substitute.For<IPlayer>();
         owner.Tint.Returns(tint);
         var unit = Substitute.For<IUnit>();
         unit.Id.Returns(Guid.NewGuid());
-        unit.Position.Returns(new HexPosition(new HexCoordinates(q, r), HexDirection.Top));
-        unit.Owner.Returns(owner);
+        unit.Position.Returns(isDeployed
+            ? new HexPosition(new HexCoordinates(q, r), HexDirection.Top)
+            : null);
+        unit.Owner.Returns(hasOwner ? owner : null);
         unit.HasPendingMovementAttack.Returns(hasPendingMovementAttack);
         return unit;
     }
