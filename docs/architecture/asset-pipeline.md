@@ -452,9 +452,9 @@ silhouette for a named view) plus a 2 px margin, drawn 1:1 centred in the 100 ×
 stays a simple one-row-per-clip fixed grid: `unit-sprites.json` holds only animated rows (Walk/Run) and no
 view metadata. The prone token is a **separate still image**, `unit-prone.png`, fitted from `views.prone`
 with its projected silhouette centred in the cell and saved in the same board orientation as `unit.png`;
-the runtime shows it for a prone 'Mech and for a
-destroyed one (which lies on the board the same way, under the whole-unit cross), and hides the
-downed marker. A package without it keeps `unit.png` + the marker.
+the runtime shows it for a living prone 'Mech (hiding the downed marker) and for a destroyed one (which
+lies on the board the same way, under the whole-unit cross). A package without it keeps `unit.png`: a
+living prone 'Mech keeps the downed marker, a destroyed one keeps the whole-unit cross.
 
 The atlas exists so the MakaMek runtime change is mechanical: `.mmux` v2 adds `unit-sprites.png` + `unit-sprites.json` next to the unchanged `unit.png`, and `UnitControl` swaps its `Image` for a Presto `SpriteSheet`.
 
@@ -584,8 +584,9 @@ The **prone token** is a fourth optional payload and the simplest one: a single 
 version and is read for every supported version. `MmuxPackager --sprites-source` looks for
 `<Model>/unit-prone.png` and copies it as a root-level sibling; `unit`/`unit-prone` are independent
 (static-only packages can ship it). The runtime draws it with the same `facing × 60` rotation as
-`unit.png` for a prone 'Mech and for a destroyed one; a package without it keeps `unit.png` and the
-`PR` marker.
+`unit.png` for a living prone 'Mech and for a destroyed one. A package without it keeps `unit.png`:
+a living prone 'Mech keeps the `PR` marker, while a destroyed 'Mech hides that marker and keeps the
+whole-unit cross.
 The image must already be in board orientation — the accepted rear-view render is saved as-is, so the
 runtime has no view offset and the prone token faces the same way as `unit.png`.
 
