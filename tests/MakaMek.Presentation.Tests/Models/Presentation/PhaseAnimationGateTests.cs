@@ -1,6 +1,8 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Data.Game.Mechanics;
+using Sanet.MakaMek.Core.Data.Game.Mechanics.PilotingSkillRollContexts;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Map.Data;
@@ -91,6 +93,25 @@ public class PhaseAnimationGateTests
 
         _sut.ShouldDefer(Move(), Now + 1000).ShouldBeFalse();
         _sut.ShouldDefer(Fall(), Now + 1000).ShouldBeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(PlaybackCommands))]
+    public void EveryPlaybackCommand_IsNotDeferredWhileDeadlineIsActive(IGameCommand command)
+    {
+        _sut.Arm(Now, TimeSpan.FromSeconds(5));
+
+        _sut.ShouldDefer(command, Now + 1000).ShouldBeFalse();
+    }
+
+    public static IEnumerable<object[]> PlaybackCommands()
+    {
+        yield return [Move()];
+        yield return [Displace()];
+        yield return [Landing()];
+        yield return [Skid()];
+        yield return [Fall()];
+        yield return [StandUp()];
     }
 
     [Fact]
@@ -193,6 +214,46 @@ public class PhaseAnimationGateTests
         GameOriginId = Guid.NewGuid(),
         UnitId = Guid.NewGuid(),
         DamageData = null
+    };
+
+    private static DisplaceUnitCommand Displace() => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        UnitId = Guid.NewGuid(),
+        FromCoordinates = new HexCoordinateData(0, 0),
+        ToCoordinates = new HexCoordinateData(1, 0)
+    };
+
+    private static DfaLandingCommand Landing() => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        UnitId = Guid.NewGuid(),
+        LandingKind = DfaLandingKind.AttackerLanding
+    };
+
+    private static MechSkidCommand Skid() => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        UnitId = Guid.NewGuid(),
+        SkidDistance = 1,
+        DamageData = null
+    };
+
+    private static MechStandUpCommand StandUp() => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        UnitId = Guid.NewGuid(),
+        PilotingSkillRoll = new PilotingSkillRollData
+        {
+            RollContext = new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt),
+            DiceResults = [3, 4],
+            IsSuccessful = true,
+            PsrBreakdown = new PsrBreakdown
+            {
+                BasePilotingSkill = 4,
+                Modifiers = []
+            }
+        }
     };
 
     private static BridgeCollapsedCommand BridgeCollapse() => new()
