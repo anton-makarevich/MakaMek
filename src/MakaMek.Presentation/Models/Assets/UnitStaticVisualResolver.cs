@@ -17,9 +17,16 @@ namespace Sanet.MakaMek.Presentation.Models.Assets;
 public static class UnitStaticVisualResolver
 {
     /// <summary>
+    /// True when the unit must keep a still visual instead of playing Walk/Run sprite frames: a
+    /// living prone 'Mech and any destroyed unit.
+    /// </summary>
+    public static bool ShouldKeepAuthoritativeStill(IUnit unit) =>
+        unit.IsDestroyed || unit is Mech { IsProne: true };
+
+    /// <summary>
     /// True when the prone image should replace the static image: the unit is a prone or destroyed
     /// 'Mech and the package actually ships <c>unit-prone.png</c>.
     /// </summary>
     public static bool ShouldUseProneImage(IUnit unit, bool hasProneImage) =>
-        hasProneImage && unit is Mech && (unit.IsProne || unit.IsDestroyed);
+        hasProneImage && unit is Mech && ShouldKeepAuthoritativeStill(unit);
 }

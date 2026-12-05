@@ -1,3 +1,4 @@
+using NSubstitute;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Presentation.Models.Assets;
@@ -29,6 +30,41 @@ public class UnitStaticVisualResolverTests
         mech.SetProne();
 
         UnitStaticVisualResolver.ShouldUseProneImage(mech, hasProneImage: true).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsTrue_ForAProneMech()
+    {
+        var mech = CreateMech();
+        mech.SetProne();
+
+        UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(mech).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsTrue_ForADestroyedMech()
+    {
+        var mech = CreateMech();
+        mech.MarkDestroyed();
+
+        UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(mech).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsTrue_ForAnyDestroyedUnit()
+    {
+        var unit = Substitute.For<IUnit>();
+        unit.IsDestroyed.Returns(true);
+
+        UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(unit).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ShouldKeepAuthoritativeStill_IsFalse_ForAStandingMech()
+    {
+        var mech = CreateMech();
+
+        UnitStaticVisualResolver.ShouldKeepAuthoritativeStill(mech).ShouldBeFalse();
     }
 
     [Fact]
