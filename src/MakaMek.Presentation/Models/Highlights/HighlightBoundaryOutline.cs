@@ -1,6 +1,6 @@
 using Sanet.MakaMek.Map.Models.Highlights;
 
-namespace Sanet.MakaMek.Presentation.ViewModels;
+namespace Sanet.MakaMek.Presentation.Models.Highlights;
 
 /// <summary>
 /// Border outline rendering data for a highlighted hex.
