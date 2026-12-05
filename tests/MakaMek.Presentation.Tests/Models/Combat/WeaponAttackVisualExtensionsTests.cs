@@ -11,7 +11,6 @@ public class WeaponAttackVisualExtensionsTests
     [InlineData(MakaMekComponent.SmallLaser)]
     [InlineData(MakaMekComponent.MediumLaser)]
     [InlineData(MakaMekComponent.LargeLaser)]
-    [InlineData(MakaMekComponent.PPC)]
     public void ResolveLaserProfile_UsesTheStyleThickness(MakaMekComponent component)
     {
         var style = component.Resolve();
@@ -50,6 +49,8 @@ public class WeaponAttackVisualExtensionsTests
         Visual(MakaMekComponent.AC20, 2.5, WeaponAttackVisualKind.Ballistic)
             .ResolveLaserProfile().ShouldBeNull();
         Visual(MakaMekComponent.Flamer, 6, WeaponAttackVisualKind.Flamer)
+            .ResolveLaserProfile().ShouldBeNull();
+        Visual(MakaMekComponent.PPC, 6, WeaponAttackVisualKind.Ppc)
             .ResolveLaserProfile().ShouldBeNull();
     }
 

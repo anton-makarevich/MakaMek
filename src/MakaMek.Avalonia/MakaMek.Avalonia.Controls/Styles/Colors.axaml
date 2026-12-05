@@ -46,7 +46,7 @@
     <Color x:Key="WeaponAttackLaserSmallColor">#FF5A5A</Color>
     <Color x:Key="WeaponAttackLaserMediumColor">#4DFF7A</Color>
     <Color x:Key="WeaponAttackLaserLargeColor">#4DB8FF</Color>
-    <Color x:Key="WeaponAttackPpcColor">#9B8CFF</Color>
+    <Color x:Key="WeaponAttackPpcColor">#4C7DFF</Color>
     <Color x:Key="WeaponAttackMissileColor">#E0C060</Color>
     <Color x:Key="WeaponAttackBallisticColor">#FFE08A</Color>
     <Color x:Key="WeaponAttackFlamerColor">#FF9A3D</Color>

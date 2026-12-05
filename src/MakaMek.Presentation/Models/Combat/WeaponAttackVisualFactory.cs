@@ -61,6 +61,15 @@ public static class WeaponAttackVisualFactory
         WeaponAttackPoint impact,
         bool reducedMotion)
     {
+        if (request.Style.Kind == WeaponAttackVisualKind.Ppc)
+        {
+            var ppcDistance = Math.Sqrt(
+                Math.Pow(impact.X - origin.X, 2) + Math.Pow(impact.Y - origin.Y, 2));
+            var playback = PpcBoltProfile.ResolvePlaybackDuration(
+                request.Style, ppcDistance, reducedMotion);
+            return (playback, playback);
+        }
+
         if (request.Style.Kind != WeaponAttackVisualKind.Missile)
         {
             var playback = reducedMotion ? request.Style.ReducedDuration : request.Style.Duration;
