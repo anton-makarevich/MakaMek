@@ -27,6 +27,7 @@ using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models.Combat;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.Models.Presentation;
@@ -40,14 +41,6 @@ using Sanet.MVVM.Core.ViewModels;
 
 
 namespace Sanet.MakaMek.Presentation.ViewModels;
-
-/// <summary>
-/// Border outline rendering data for a highlighted hex.
-/// </summary>
-/// <param name="EdgeMask">The 6-bit edge mask to draw.</param>
-/// <param name="HighlightType">The highlight the outline belongs to; the renderer resolves its themed brush.</param>
-/// <param name="Thickness">The outline stroke thickness.</param>
-public sealed record HighlightBoundaryOutline(byte EdgeMask, IHexHighlightType HighlightType, double Thickness);
 
 public class BattleMapViewModel : BaseViewModel, IDisposable
 {
@@ -91,21 +84,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly GamePresentationService? _gamePresentation;
     private List<UiEventViewModel> _selectedUnitEvents = [];
     private readonly PropertyChangedEventHandler? _hexConfigurationChangedHandler;
-    /// <summary>
-    /// The latest roll of each player, kept only to report the roll that decided initiative.
-    /// </summary>
-    private readonly Dictionary<Guid, int> _initiativeRolls = [];
-    /// <summary>
-    /// The initiative rolls of the turn, re-rolls included, ordered the way the server orders them:
-    /// the first round settles who leads and a re-roll only breaks the tie it was called for.
-    /// </summary>
-    private readonly InitiativeOrder _initiativeOrder = new();
-    /// <summary>
-    /// The players whose roll decides the round being resolved: everyone alive for the first round,
-    /// the players tied at the previous highest roll for every re-roll after that.
-    /// </summary>
-    private IReadOnlyList<IPlayer> _initiativeRoundRollers = [];
-    private bool _initiativeWinnerAnnounced;
+    private readonly InitiativeTracker _initiativeTracker = new();
 
     /// <summary>
     /// The phase as of the command currently being processed, which is not the same thing as
@@ -213,7 +192,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         SurfaceSelectorPosition = null;
     }
 
-    public ICommand HideSurfaceSelectorCommand => new AsyncCommand(() =>
+    public ICommand HideSurfaceSelectorCommand => field ??= new AsyncCommand(() =>
     {
         HideSurfaceSelector();
         return Task.CompletedTask;
@@ -672,7 +651,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         switch (command)
         {
             case TurnIncrementedCommand turnCommand:
-                ResetInitiativeTracking();
+                _initiativeTracker.Reset();
                 AnnounceTurn(turnCommand.TurnNumber);
                 break;
             case ChangePhaseCommand phaseCommand:
@@ -813,9 +792,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         // Initiative never publishes a phase-step change: its step is captured from the live game
         // when an assignment arrives. A snapshot taken before that assignment still carries the
         // previous phase's step, so applying it would revert the player the presentation shows.
-        // Initiative never publishes a phase-step change: its step is captured from the live game
-        // when an assignment arrives. A snapshot taken before that assignment still carries the
-        // previous phase's step, so applying it would revert the player the presentation shows.
         _presentedPhaseStepState = state.Phase == PhaseNames.Initiative
             ? Game?.PhaseStepState
             : state.State;
@@ -914,31 +890,16 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         if (_playbackStreamsDisposed) return;
 
-        switch (command)
+        if (command is MoveUnitCommand { MovementPath.Count: > 0 } move
+            && _gamePresentation?.UnitAnimation.IsEnabled == true
+            && move.MovementType != MovementType.StandingStill)
         {
-            case MoveUnitCommand { MovementPath.Count: > 0 } move
-                when _gamePresentation?.UnitAnimation.IsEnabled == true
-                     && move.MovementType != MovementType.StandingStill:
-                _unitMoveCommands.OnNext(move);
-                break;
-            case DisplaceUnitCommand displacement:
-                _playbackInterruptions.OnNext(new UnitPlaybackInterruption(displacement.UnitId));
-                break;
-            case DfaLandingCommand landing:
-                _playbackInterruptions.OnNext(new UnitPlaybackInterruption(landing.UnitId));
-                break;
-            case MechSkidCommand skid:
-                _playbackInterruptions.OnNext(new UnitPlaybackInterruption(skid.UnitId));
-                break;
-            // A fall command is also published when the piloting skill roll succeeds and the mech
-            // stays upright; only a real fall changes its place on the board.
-            case MechFallCommand { DamageData: not null } fall:
-                _playbackInterruptions.OnNext(new UnitPlaybackInterruption(fall.UnitId));
-                break;
-            case MechStandUpCommand standUp:
-                _playbackInterruptions.OnNext(new UnitPlaybackInterruption(standUp.UnitId));
-                break;
+            _unitMoveCommands.OnNext(move);
+            return;
         }
+
+        if (command.TryGetPlaybackInterruption(out var interruption))
+            _playbackInterruptions.OnNext(interruption);
     }
 
     /// <summary>
@@ -984,9 +945,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         if (Game == null) return;
 
-        var attacker = Game.Players
-            .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == command.UnitId);
+        var units = Game.GetAllUnits();
+        var attacker = units.FirstOrDefault(unit => unit.Id == command.UnitId);
 
         if (attacker?.Position == null || attacker.Owner == null) return;
 
@@ -1002,9 +962,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
                 var assignment = wt.Weapon.Assignments.Count > 0 ? wt.Weapon.Assignments[0] : null;
                 if (assignment is null) return null;
 
-                var target = Game.Players
-                    .SelectMany(p => p.Units)
-                    .FirstOrDefault(u => u.Id == wt.TargetId);
+                var target = units.FirstOrDefault(unit => unit.Id == wt.TargetId);
 
                 if (target?.Position == null) throw new InvalidOperationException("The target should be deployed");
 
@@ -1091,7 +1049,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         var style = command.WeaponData.Type.Resolve();
         if (style is null) return;
 
-        var units = Game.Players.SelectMany(player => player.Units).ToList();
+        var units = Game.GetAllUnits();
         var attacker = units.FirstOrDefault(unit => unit.Id == command.AttackerId);
         var target = units.FirstOrDefault(unit => unit.Id == command.TargetId);
         if (attacker == null || target == null) return;
@@ -1135,14 +1093,10 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         // A null declaration means the unit makes no attack this turn, which is the common case.
         if (command.Declaration is not { } declaration) return;
 
-        var attacker = Game.Players
-            .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == command.UnitId);
+        var attacker = Game.FindUnit(command.UnitId);
         if (attacker == null) return;
 
-        var target = Game.Players
-            .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == declaration.TargetId);
+        var target = Game.FindUnit(declaration.TargetId);
         if (target == null) return;
 
         UpsertPhysicalAttackIndicator(attacker, target, declaration);
@@ -1157,14 +1111,10 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         if (Game == null || command.Declaration is null) return;
 
-        var attacker = Game.Players
-            .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == command.UnitId);
+        var attacker = Game.FindUnit(command.UnitId);
         if (attacker?.DeclaredPhysicalAttack is not { } declaration) return;
 
-        var target = Game.Players
-            .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == declaration.TargetId);
+        var target = Game.FindUnit(declaration.TargetId);
         if (target == null) return;
 
         UpsertPhysicalAttackIndicator(attacker, target, declaration);
@@ -1203,9 +1153,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
                 PhysicalAttackDefinitions.IsMovementAttack(indicator.AttackType)))
             return;
 
-        var unitsById = Game.Players
-            .SelectMany(p => p.Units)
-            .ToDictionary(unit => unit.Id);
+        var unitsById = Game.GetAllUnits().ToDictionary(unit => unit.Id);
 
         var removed = PhysicalAttackIndicators.RemoveAll(indicator =>
             PhysicalAttackDefinitions.IsMovementAttack(indicator.AttackType)
@@ -1357,33 +1305,44 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         NotifySelectedUnitChanged();
     }
 
+    private static readonly string[] StateChangedPropertyNames =
+    [
+        nameof(Turn),
+        nameof(TurnPhaseName),
+        nameof(ActivePlayerName),
+        nameof(IsLocalPlayerTurn),
+        nameof(ActivePlayerTint),
+        nameof(ActionInfoLabel),
+        nameof(IsCommandFeedbackVisible),
+        nameof(IsUserActionLabelVisible),
+        nameof(AreUnitsToDeployVisible),
+        nameof(WeaponSelectionItems),
+        nameof(IsAttackOverlayVisible),
+        nameof(Attacker),
+        nameof(PhysicalAttackOptions),
+        nameof(PhysicalAttackTarget),
+        nameof(IsPhysicalAttackDeclarationVisible),
+        nameof(IsPlayerActionButtonVisible),
+        nameof(PlayerActionLabel),
+        nameof(AvailableActions),
+        nameof(LocalUnits),
+        nameof(IsSquadStatusBarVisible),
+        nameof(IsNextAvailableUnitVisible)
+    ];
+
     public void NotifyStateChanged()
     {
-        NotifyPropertyChanged(nameof(Turn));
-        NotifyPropertyChanged(nameof(TurnPhaseName));
-        NotifyPropertyChanged(nameof(ActivePlayerName));
-        NotifyPropertyChanged(nameof(IsLocalPlayerTurn));
-        NotifyPropertyChanged(nameof(ActivePlayerTint));
-        NotifyPropertyChanged(nameof(ActionInfoLabel));
-        NotifyPropertyChanged(nameof(IsCommandFeedbackVisible));
-        NotifyPropertyChanged(nameof(IsUserActionLabelVisible));
-        NotifyPropertyChanged(nameof(AreUnitsToDeployVisible));
-        NotifyPropertyChanged(nameof(WeaponSelectionItems));
-        NotifyPropertyChanged(nameof(IsAttackOverlayVisible));
-        NotifyPropertyChanged(nameof(Attacker));
-        NotifyPropertyChanged(nameof(PhysicalAttackOptions));
-        NotifyPropertyChanged(nameof(PhysicalAttackTarget));
-        NotifyPropertyChanged(nameof(IsPhysicalAttackDeclarationVisible));
-        NotifyPropertyChanged(nameof(IsPlayerActionButtonVisible));
-        NotifyPropertyChanged(nameof(PlayerActionLabel));
-        NotifyPropertyChanged(nameof(AvailableActions));
-        NotifyPropertyChanged(nameof(LocalUnits));
-        NotifyPropertyChanged(nameof(IsSquadStatusBarVisible));
-        NotifyPropertyChanged(nameof(IsNextAvailableUnitVisible));
+        NotifyStatePropertiesChanged();
         (SelectSquadUnitCommand as AsyncCommand<IUnit>)?.RaiseCanExecuteChanged();
 
         // Update heat projection when the attacker changes
         HeatProjection.Unit = Attacker;
+    }
+
+    private void NotifyStatePropertiesChanged()
+    {
+        foreach (var propertyName in StateChangedPropertyNames)
+            NotifyPropertyChanged(propertyName);
     }
 
     /// <summary>
@@ -1649,74 +1608,23 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     public string ActivePlayerTint => _presentedPhaseStepState?.ActivePlayer.Tint ?? "#FFFFFF";
 
     /// <summary>
-    /// Records a roll for the initiative banner. A player who has already rolled opens a re-roll:
-    /// the server only asks a player to roll twice when they tied the previous round's highest
-    /// roll, and that tie is the one this round decides.
+    /// Records an initiative roll and announces the winner once the deciding round is complete.
     /// </summary>
     private void ProcessInitiativeRoll(DiceRolledCommand command)
     {
-        if (Game?.Players.FirstOrDefault(p => p.Id == command.PlayerId) is not { } player) return;
+        if (Game is not { } game
+            || game.Players.FirstOrDefault(p => p.Id == command.PlayerId) is not { } player)
+            return;
 
-        if (_initiativeOrder.HasPlayerRolledInCurrentRound(player))
-        {
-            _initiativeRoundRollers = _initiativeOrder.GetTiedPlayers();
-            _initiativeOrder.StartNewRoll();
-        }
-        else if (!_initiativeOrder.HasPlayer(player))
-        {
-            _initiativeRoundRollers = Game.AlivePlayers;
-        }
+        if (_initiativeTracker.Record(player, command.Roll, game.AlivePlayers) is not { } winner)
+            return;
 
-        _initiativeRolls[player.Id] = command.Roll;
-        _initiativeOrder.AddResult(player, command.Roll);
-
-        AnnounceInitiativeWinner();
-    }
-
-    /// <summary>
-    /// Announces who won initiative, once the round that decides it has been rolled in full and one
-    /// player is clear of the rest. A tie is re-rolled server side, so this runs again for the
-    /// re-rolls; a turn gets a single announcement because the phase moves on as soon as there is a
-    /// winner.
-    /// </summary>
-    private void AnnounceInitiativeWinner()
-    {
-        if (_initiativeWinnerAnnounced) return;
-        if (!_initiativeRoundRollers.All(_initiativeOrder.HasPlayerRolledInCurrentRound)) return;
-        if (GetInitiativeWinner() is not { } winner) return;
-
-        _initiativeWinnerAnnounced = true;
         Announce(new TurnNotification(
             TurnNotificationKind.Initiative,
             string.Format(CultureInfo.InvariantCulture,
                 _localizationService.GetString("BattleMap_Notification_InitiativeWinner"),
-                winner.Name, _initiativeRolls[winner.Id]).ToUpperInvariant(),
-            winner.Tint));
-    }
-
-    /// <summary>
-    /// The player the server orders first, or null while the lead is still tied. The order settles
-    /// the winner of the first round and lets every re-roll break only the tie it was called for,
-    /// so a tie left in the round being rolled means another one is still to come. Only called once
-    /// a roll has been recorded, so the order is never empty here.
-    /// </summary>
-    private IPlayer? GetInitiativeWinner()
-    {
-        if (_initiativeOrder.HasTies()) return null;
-
-        var orderedPlayers = _initiativeOrder.GetOrderedPlayers();
-        return orderedPlayers.Count > 0 ? orderedPlayers[0] : null;
-    }
-
-    /// <summary>
-    /// Clears what the initiative phase of a turn collected, which no later turn can contribute to.
-    /// </summary>
-    private void ResetInitiativeTracking()
-    {
-        _initiativeRolls.Clear();
-        _initiativeOrder.Clear();
-        _initiativeRoundRollers = [];
-        _initiativeWinnerAnnounced = false;
+                winner.Player.Name, winner.Roll).ToUpperInvariant(),
+            winner.Player.Tint));
     }
 
     public bool AreActionsMenuOffMap => _platformService.IsMobile;
