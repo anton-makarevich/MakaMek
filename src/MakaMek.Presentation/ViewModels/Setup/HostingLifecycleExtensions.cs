@@ -1,6 +1,5 @@
 using System.Globalization;
 using AsyncAwaitBestPractices;
-using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MVVM.Core.Services;
 
