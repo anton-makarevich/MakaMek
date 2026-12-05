@@ -13,9 +13,9 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 
 /// <summary>
 /// The ballistic renderer for one resolved attack: a muzzle flash, then one fast round for an
-/// autocannon or a short burst for a machine gun, each trailing a tapered tracer and ending in a
-/// puff of impact dust. It draws in map/content coordinates, so the map's pan/zoom transform
-/// applies without being mirrored inside the control.
+/// autocannon or a sustained stream of small rounds for a machine gun, each trailing a tapered
+/// tracer and ending in a puff of impact dust. It draws in map/content coordinates, so the map's
+/// pan/zoom transform applies without being mirrored inside the control.
 /// </summary>
 /// <remarks>
 /// Rounds are small canvases translated by the <c>X</c>/<c>Y</c> shorthands, which compose into a
@@ -50,7 +50,7 @@ internal sealed class BallisticRoundControl : Canvas, IWeaponAttackEffect
     private readonly List<Canvas> _rounds = [];
     private readonly List<Point> _endpoints = [];
     private Ellipse? _muzzleFlash;
-    private Canvas? _reducedGroup;
+    private readonly Canvas? _reducedGroup;
     private Timer? _lifetime;
     private bool _started;
     private bool _disposed;

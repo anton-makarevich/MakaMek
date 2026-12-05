@@ -23,7 +23,7 @@ namespace Sanet.MakaMek.Presentation.Models.Combat;
 /// Shortest flight of a ballistic round in milliseconds, so a point-blank shot still reads as a
 /// travelling round; zero for other families.
 /// </param>
-/// <param name="IsBurst">Whether a ballistic weapon draws several rounds instead of one.</param>
+/// <param name="IsBurst">Whether a ballistic weapon draws a sustained stream of rounds instead of one.</param>
 /// <param name="MissileSpeed">
 /// Pixels per millisecond a missile travels; zero for other families. A constant speed makes a
 /// longer shot take longer instead of every salvo playing a fixed length.
