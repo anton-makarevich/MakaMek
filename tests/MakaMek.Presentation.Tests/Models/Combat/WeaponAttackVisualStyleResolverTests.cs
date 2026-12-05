@@ -78,6 +78,34 @@ public class WeaponAttackVisualStyleResolverTests
     }
 
     [Fact]
+    public void Resolve_BallisticStylesShareAOneSecondCap()
+    {
+        foreach (var component in Enum.GetValues<MakaMekComponent>())
+        {
+            var style = component.Resolve();
+            if (style is not { Kind: WeaponAttackVisualKind.Ballistic }) continue;
+
+            style.Duration.ShouldBe(TimeSpan.FromSeconds(1),
+                "ballistic playback is distance-derived; the duration is only a shared cap");
+        }
+    }
+
+    [Fact]
+    public void Resolve_SmallerAutocannonsFireFasterRounds()
+    {
+        var machineGun = MakaMekComponent.MachineGun.Resolve()!;
+        var ac2 = MakaMekComponent.AC2.Resolve()!;
+        var ac5 = MakaMekComponent.AC5.Resolve()!;
+        var ac10 = MakaMekComponent.AC10.Resolve()!;
+        var ac20 = MakaMekComponent.AC20.Resolve()!;
+
+        machineGun.BallisticSpeed.ShouldBeGreaterThan(ac2.BallisticSpeed);
+        ac2.BallisticSpeed.ShouldBeGreaterThan(ac5.BallisticSpeed);
+        ac5.BallisticSpeed.ShouldBeGreaterThan(ac10.BallisticSpeed);
+        ac10.BallisticSpeed.ShouldBeGreaterThan(ac20.BallisticSpeed);
+    }
+
+    [Fact]
     public void ResolveSalvoCount_UsesMissileHits_AndCapsTheSalvo()
     {
         MakaMekComponent.LRM20.ResolveSalvoCount(12).ShouldBe(12);

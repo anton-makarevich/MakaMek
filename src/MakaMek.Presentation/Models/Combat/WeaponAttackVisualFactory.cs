@@ -50,10 +50,9 @@ public static class WeaponAttackVisualFactory
     }
 
     /// <summary>
-    /// A missile salvo derives its playback length from the shot distance and the style's constant
-    /// speed, and holds the phase only until the last impact plus a short settle; the smoke fade
-    /// keeps running after the phase has moved on. Every other family uses the style's bounded
-    /// duration for both.
+    /// Missile salvos and PPC bolts derive their playback length from the shot distance and their
+    /// constant speed, and a ballistic weapon does the same with its round speed; the style
+    /// duration only caps the effect. Every other family uses the style's bounded duration for both.
     /// </summary>
     private static (TimeSpan Duration, TimeSpan PhaseHold) ResolveTiming(
         WeaponAttackVisualRequest request,
@@ -67,6 +66,15 @@ public static class WeaponAttackVisualFactory
                 Math.Pow(impact.X - origin.X, 2) + Math.Pow(impact.Y - origin.Y, 2));
             var playback = PpcBoltProfile.ResolvePlaybackDuration(
                 request.Style, ppcDistance, reducedMotion);
+            return (playback, playback);
+        }
+
+        if (request.Style.Kind == WeaponAttackVisualKind.Ballistic)
+        {
+            var ballisticDistance = Math.Sqrt(
+                Math.Pow(impact.X - origin.X, 2) + Math.Pow(impact.Y - origin.Y, 2));
+            var playback = BallisticRoundProfile.ResolvePlaybackDuration(
+                request.Style, ballisticDistance, reducedMotion);
             return (playback, playback);
         }
 

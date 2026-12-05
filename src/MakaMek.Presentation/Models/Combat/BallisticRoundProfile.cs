@@ -31,7 +31,76 @@ public sealed record BallisticRoundProfile(
     double ImpactRadius,
     double SpreadRadius)
 {
+    private const double MachineGunImpactMilliseconds = 45;
+    private const double AutocannonImpactMilliseconds = 55;
+    private const double ReducedImpactMilliseconds = 30;
+    private const int MachineGunRounds = 15;
+    private const double MachineGunRoundIntervalMilliseconds = 60;
+    private const double Epsilon = 1e-6;
+
     /// <summary>Time from the first muzzle flash to the last impact dust.</summary>
     public TimeSpan TotalDuration =>
         RoundInterval * (RoundCount - 1) + FlightDuration + ImpactDuration;
+
+    /// <summary>
+    /// The playback length for a style and shot distance, so the attack factory can hold the phase
+    /// for exactly as long as the rounds are visible. Like a missile salvo or a PPC bolt, a longer
+    /// shot takes longer; the style duration is only the cap that keeps the effect bounded.
+    /// </summary>
+    public static TimeSpan ResolvePlaybackDuration(
+        WeaponAttackVisualStyle style,
+        double distance,
+        bool reducedMotion)
+    {
+        if (reducedMotion) return style.ReducedDuration;
+
+        var (roundCount, interval, flight, impact) = ResolveTiming(
+            style, distance, style.Duration.TotalMilliseconds, false);
+        return interval * (roundCount - 1) + flight + impact;
+    }
+
+    /// <summary>
+    /// Resolves the round count, launch stagger, flight and impact timing for a playback budget.
+    /// The budget is the style duration when the factory pre-computes the playback, and the
+    /// resulting playback when the renderer resolves the profile from the finished visual; both
+    /// describe the same sequence.
+    /// </summary>
+    internal static (int RoundCount, TimeSpan RoundInterval, TimeSpan FlightDuration, TimeSpan ImpactDuration)
+        ResolveTiming(
+            WeaponAttackVisualStyle style,
+            double distance,
+            double playbackBudgetMilliseconds,
+            bool reducedMotion)
+    {
+        var burst = !reducedMotion && style.IsBurst;
+        var budgetMilliseconds = Math.Max(0, playbackBudgetMilliseconds);
+        var impact = TimeSpan.FromMilliseconds(Math.Min(
+            budgetMilliseconds,
+            reducedMotion
+                ? ReducedImpactMilliseconds
+                : burst ? MachineGunImpactMilliseconds : AutocannonImpactMilliseconds));
+
+        var roundCount = burst ? MachineGunRounds : 1;
+        var interval = burst
+            ? TimeSpan.FromMilliseconds(MachineGunRoundIntervalMilliseconds)
+            : TimeSpan.Zero;
+        var available = budgetMilliseconds - impact.TotalMilliseconds;
+        while (roundCount > 1 && interval.TotalMilliseconds * (roundCount - 1) + 1 > available)
+        {
+            roundCount--;
+        }
+
+        if (roundCount == 1)
+        {
+            interval = TimeSpan.Zero;
+        }
+
+        var speed = Math.Max(Epsilon, style.BallisticSpeed);
+        var flightBudget = Math.Max(0, available - interval.TotalMilliseconds * (roundCount - 1));
+        var flight = TimeSpan.FromMilliseconds(Math.Min(
+            Math.Max(distance / speed, style.BallisticMinFlight),
+            flightBudget));
+
+        return (roundCount, interval, flight, impact);
+    }
 }

@@ -101,6 +101,30 @@ public class WeaponAttackVisualExtensionsTests
         profile.SpreadRadius.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData(MakaMekComponent.MachineGun)]
+    [InlineData(MakaMekComponent.AC2)]
+    [InlineData(MakaMekComponent.AC5)]
+    [InlineData(MakaMekComponent.AC10)]
+    [InlineData(MakaMekComponent.AC20)]
+    public void ResolvePlaybackDuration_GrowsWithDistanceForEveryBallisticWeapon(
+        MakaMekComponent component)
+    {
+        var style = component.Resolve();
+        style.ShouldNotBeNull();
+
+        var near = BallisticRoundProfile.ResolvePlaybackDuration(
+            style, distance: 300, reducedMotion: false);
+        var far = BallisticRoundProfile.ResolvePlaybackDuration(
+            style, distance: 500, reducedMotion: false);
+        var capped = BallisticRoundProfile.ResolvePlaybackDuration(
+            style, distance: 5000, reducedMotion: false);
+
+        far.ShouldBeGreaterThan(near, "the round speed, not a fixed duration, decides the playback");
+        capped.ShouldBeLessThanOrEqualTo(style.Duration,
+            "the style duration is only the upper bound");
+    }
+
     [Fact]
     public void ResolveBallisticProfile_ShowsASustainedBurstForMachineGun()
     {
