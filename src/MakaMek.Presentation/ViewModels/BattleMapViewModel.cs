@@ -676,18 +676,11 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
                 AnnounceTurn(turnCommand.TurnNumber);
                 break;
             case ChangePhaseCommand phaseCommand:
-                // Declarations outlive the phase they were made in: a charge or a death from above
-                // is declared while moving, a punch during the physical attack phase, and all of
-                // them resolve in the physical attack resolution. That is therefore the only phase
-                // whose end drops whatever is left, and it is also what clears the limbs the gates
-                // rejected, since those publish no resolution of their own.
-                if (_commandStreamPhase == PhaseNames.PhysicalAttackResolution)
-                    ClearPhysicalAttackIndicators();
-                _commandStreamPhase = phaseCommand.Phase;
+                TrackPhaseChange(phaseCommand.Phase);
                 AnnouncePhase(phaseCommand.Phase);
                 break;
             case ChangeActivePlayerCommand { PlayerId: { } activePlayerId }:
-                AnnounceActivePlayer(activePlayerId);
+                AnnounceActivePlayerIfActing(activePlayerId);
                 break;
             case DiceRolledCommand diceRolledCommand when _commandStreamPhase == PhaseNames.Initiative:
                 ProcessInitiativeRoll(diceRolledCommand);
@@ -735,6 +728,37 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
         RemoveVoidedMovementAttackIndicators();
         NotifyStateChanged();
+    }
+
+    /// <summary>
+    /// Applies a phase change to the command stream. Declarations outlive the phase they were made
+    /// in: a charge or a death from above is declared while moving, a punch during the physical
+    /// attack phase, and all of them resolve in the physical attack resolution. That is therefore
+    /// the only phase whose end drops whatever is left, and it is also what clears the limbs the
+    /// gates rejected, since those publish no resolution of their own.
+    ///
+    /// Entering initiative clears the last active-player announcement: initiative only assigns an
+    /// active player to attribute each roll, so without the reset the first player of the new turn
+    /// could stay de-duplicated and never be announced when the movement phase starts.
+    /// </summary>
+    private void TrackPhaseChange(PhaseNames phase)
+    {
+        if (_commandStreamPhase == PhaseNames.PhysicalAttackResolution)
+            ClearPhysicalAttackIndicators();
+        _commandStreamPhase = phase;
+        if (phase == PhaseNames.Initiative)
+            _announcedActivePlayerId = null;
+    }
+
+    /// <summary>
+    /// Announces an active-player change only in a phase where the player actually acts.
+    /// Initiative assigns each roller as active, but nobody acts there; announcing those would
+    /// queue "your turn" banners that drain after the movement phase has already started.
+    /// </summary>
+    private void AnnounceActivePlayerIfActing(Guid playerId)
+    {
+        if (_commandStreamPhase == PhaseNames.Initiative) return;
+        AnnounceActivePlayer(playerId);
     }
 
     /// <summary>

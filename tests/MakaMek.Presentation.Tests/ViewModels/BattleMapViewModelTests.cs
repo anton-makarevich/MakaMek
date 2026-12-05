@@ -925,16 +925,18 @@ public class BattleMapViewModelTests
         SetActivePlayer(loser);
         RollInitiative(loser.Id, 4);
         SetPhase(PhaseNames.Movement);
+        SetActivePlayer(winner);
 
         // Position, not just presence. The first version of this test asserted only that an
         // Initiative notification existed, which passed while the banner was being announced
         // before the phase it reports on - the maintainer found that by playing the game.
+        // Initiative's own active-player changes are not announced: they only attribute rolls,
+        // so only the movement phase's player gets a banner.
         _sut.TurnNotifications.Select(n => n.Kind).ShouldBe([
             TurnNotificationKind.Turn,
             TurnNotificationKind.Phase,        // initiative phase
             TurnNotificationKind.Initiative,   // who won it
             TurnNotificationKind.Phase,        // movement phase
-            TurnNotificationKind.ActivePlayer,
             TurnNotificationKind.ActivePlayer
         ]);
     }
@@ -1317,6 +1319,45 @@ public class BattleMapViewModelTests
 
         _sut.TurnNotifications.Count(n => n.Kind == TurnNotificationKind.ActivePlayer)
             .ShouldBe(1, "several commands can arrive while one player is still active");
+    }
+
+    [Fact]
+    public void TurnNotifications_DoNotAnnounceInitiativeAssignments()
+    {
+        // The server assigns each roller as active so the roll can be attributed to them, but no
+        // player acts in the initiative phase. Those assignments must not queue "your turn".
+        _localizationService.GetString("BattleMap_Notification_YourTurn").Returns("your turn");
+        var local = JoinPlayerWithUnit("Local", "#FF0000");
+        var remote = JoinPlayer("Remote", "#0000FF", isLocal: false);
+
+        SetPhase(PhaseNames.Initiative);
+        SetActivePlayer(local);
+        SetActivePlayer(remote);
+
+        _sut.TurnNotifications.ShouldNotContain(n => n.Kind == TurnNotificationKind.ActivePlayer);
+    }
+
+    [Fact]
+    public void TurnNotifications_AnnounceTheFirstMovementPlayerWhenTheyWereAlreadyActiveBeforeInitiative()
+    {
+        // A player can be last active at the end of one turn and first in the next. Entering
+        // initiative clears the de-duplication so the new turn still announces their movement.
+        _localizationService.GetString("BattleMap_Notification_YourTurn").Returns("your turn");
+        var local = JoinPlayerWithUnit("Local", "#FF0000");
+
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer(local);
+        _sut.TurnNotifications.Clear();
+
+        SetPhase(PhaseNames.Initiative);
+        SetActivePlayer(local);
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer(local);
+
+        _sut.TurnNotifications
+            .Where(n => n.Kind == TurnNotificationKind.ActivePlayer)
+            .ShouldHaveSingleItem()
+            .Text.ShouldBe("YOUR TURN");
     }
 
     [Fact]
