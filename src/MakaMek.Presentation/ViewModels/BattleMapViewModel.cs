@@ -3,24 +3,20 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
-using System.Reactive.Subjects;
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Assets.Services;
-using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Models.Game;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
-using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.Localization;
 using Sanet.MakaMek.Map.Models;
@@ -31,8 +27,8 @@ using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.Models.Presentation;
-using Sanet.MakaMek.Presentation.Models.Settings;
 using Sanet.MakaMek.Presentation.UiStates;
+using Sanet.MakaMek.Presentation.ViewModels.BattleMapIndicators;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
@@ -47,11 +43,11 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private IClientGame? _game;
     private IDisposable? _gameSubscription;
     private IDisposable? _commandSubscription;
-    private readonly Subject<MoveUnitCommand> _unitMoveCommands = new();
-    private readonly Subject<UnitPlaybackInterruption> _playbackInterruptions = new();
-    private readonly Subject<WeaponAttackVisualRequest> _weaponAttackVisuals = new();
-    private readonly HashSet<Guid> _shownWeaponResolutions = [];
-    private bool _playbackStreamsDisposed;
+    private readonly BattleMapPlaybackStreams _playbackStreams;
+    private readonly WeaponAttackVisualPublisher _weaponAttackVisualPublisher;
+    private readonly WeaponAttackIndicatorsViewModel _weaponAttackIndicators = new();
+    private readonly PhysicalAttackIndicatorsViewModel _physicalAttackIndicators = new();
+    private readonly HighlightBoundaryOutlineTracker _boundaryOutlineTracker;
     /// <summary>
     /// Coordinates phase animations with the command stream. A single deadline replaces per-animation
     /// bookkeeping: commands that would advance the phase wait until the configured animation time
@@ -81,7 +77,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly ICombatUiStateFactory _combatUiStateFactory;
     private readonly IPdfExportService? _pdfExportService;
     private readonly IFileService? _fileService;
-    private readonly GamePresentationService? _gamePresentation;
     private List<UiEventViewModel> _selectedUnitEvents = [];
     private readonly PropertyChangedEventHandler? _hexConfigurationChangedHandler;
     private readonly InitiativeTracker _initiativeTracker = new();
@@ -96,9 +91,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     private PhaseNames? _commandStreamPhase;
     private IClientGame? _commandFeedbackGame;
-
-    private Dictionary<HexCoordinates, HighlightBoundaryOutline> _highlightBoundaryOutlines =
-        new Dictionary<HexCoordinates, HighlightBoundaryOutline>();
 
 
     public HexCoordinates? DirectionSelectorPosition
@@ -125,27 +117,21 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         private set => SetProperty(ref field, value);
     }
 
-    public List<WeaponAttackIndicatorViewModel>? WeaponAttackIndicators
-    {
-        get;
-        private set => SetProperty(ref field, value);
-    }
+    public List<WeaponAttackIndicatorViewModel>? WeaponAttackIndicators =>
+        _weaponAttackIndicators.Indicators;
 
     /// <summary>
     /// The physical attacks declared for the current turn and not yet fully resolved. One entry per
     /// attacker because a unit declares at most one physical attack per turn.
     /// </summary>
-    public List<PhysicalAttackIndicatorViewModel>? PhysicalAttackIndicators
-    {
-        get;
-        private set => SetProperty(ref field, value);
-    }
+    public List<PhysicalAttackIndicatorViewModel>? PhysicalAttackIndicators =>
+        _physicalAttackIndicators.Indicators;
 
     /// <summary>
     /// Boundary outlines for the current highlighted coordinate group.
     /// </summary>
     public IReadOnlyDictionary<HexCoordinates, HighlightBoundaryOutline> HighlightBoundaryOutlines =>
-        _highlightBoundaryOutlines;
+        _boundaryOutlineTracker.Outlines;
 
     public AimedShotLocationSelectorViewModel? UnitPartSelector
     {
@@ -225,6 +211,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         IUnitSpriteService? unitSpriteService = null,
         GamePresentationService? gamePresentation = null)
     {
+        _playbackStreams = CreatePlaybackStreams(gamePresentation);
+        _weaponAttackVisualPublisher = CreateVisualPublisher(gamePresentation);
+        _boundaryOutlineTracker = CreateOutlineTracker(terrainBitmaskService);
+        _weaponAttackIndicators.PropertyChanged += OnWeaponAttackIndicatorsChanged;
+        _physicalAttackIndicators.PropertyChanged += OnPhysicalAttackIndicatorsChanged;
+
         ImageService = imageService;
         TerrainAssetService = terrainAssetService;
         TerrainBitmaskService = terrainBitmaskService;
@@ -235,46 +227,91 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _platformService = platformService;
         _pdfExportService = pdfExportService;
         _fileService = fileService;
-        _gamePresentation = gamePresentation;
-        CurrentState = new IdleState();
-        HideBodyPartSelectorCommand = new AsyncCommand(() =>
-        {
-            HideAimedShotLocationSelector();
-            return Task.CompletedTask;
-        });
-        HeatProjection = new HeatProjectionViewModel(_localizationService, rulesProvider);
-        SelectedUnitHeatProjection = new HeatProjectionViewModel(_localizationService, rulesProvider);
-        LeaveGameCommand = new AsyncCommand(LeaveGame);
-        NextAvailableUnitCommand = new AsyncCommand(SelectNextAvailableUnit);
-        SelectSquadUnitCommand = new AsyncCommand<IUnit>(unit =>
-        {
-            SelectSquadUnit(unit);
-            return Task.CompletedTask;
-        }, parameter => parameter is IUnit unit && IsUnitAvailableForNavigation(unit));
-        TurnNotificationShownCommand = new AsyncCommand<TurnNotification>(notification =>
+        CurrentState = CreateInitialState();
+        HideBodyPartSelectorCommand = CreateHideBodyPartSelectorCommand();
+        HeatProjection = CreateHeatProjection(rulesProvider);
+        SelectedUnitHeatProjection = CreateHeatProjection(rulesProvider);
+        LeaveGameCommand = CreateLeaveGameCommand();
+        NextAvailableUnitCommand = CreateNextAvailableUnitCommand();
+        SelectSquadUnitCommand = CreateSelectSquadUnitCommand();
+        TurnNotificationShownCommand = CreateTurnNotificationShownCommand();
+        SurfaceSelectedCommand = CreateSurfaceSelectedCommand();
+        DirectionSelectedCommand = CreateDirectionSelectedCommand();
+        HexConfiguration = CreateHexConfiguration();
+        _hexConfigurationChangedHandler = (_, _) => NotifyPropertyChanged(nameof(HexConfiguration));
+        HexConfiguration.PropertyChanged += _hexConfigurationChangedHandler;
+        ConnectionStatus = CreateConnectionStatus(logger);
+        _connectionStatusSource = commandPublisher.Adapter.ConnectionStatusChanges;
+        ConnectionStatus.PropertyChanged += OnConnectionStatusPropertyChanged;
+    }
+
+    private static BattleMapPlaybackStreams CreatePlaybackStreams(
+        GamePresentationService? gamePresentation) => new(gamePresentation);
+
+    private static WeaponAttackVisualPublisher CreateVisualPublisher(
+        GamePresentationService? gamePresentation) => new(gamePresentation);
+
+    private static HighlightBoundaryOutlineTracker CreateOutlineTracker(
+        ITerrainBitmaskService? terrainBitmaskService) => new(terrainBitmaskService);
+
+    private static IdleState CreateInitialState() => new();
+
+    private AsyncCommand CreateHideBodyPartSelectorCommand() => new(() =>
+    {
+        HideAimedShotLocationSelector();
+        return Task.CompletedTask;
+    });
+
+    private HeatProjectionViewModel CreateHeatProjection(IRulesProvider rulesProvider) =>
+        new(_localizationService, rulesProvider);
+
+    private AsyncCommand CreateLeaveGameCommand() => new(LeaveGame);
+
+    private AsyncCommand CreateNextAvailableUnitCommand() => new(SelectNextAvailableUnit);
+
+    private AsyncCommand<IUnit> CreateSelectSquadUnitCommand() => new(unit =>
+    {
+        SelectSquadUnit(unit);
+        return Task.CompletedTask;
+    }, parameter => parameter is IUnit unit && IsUnitAvailableForNavigation(unit));
+
+    private AsyncCommand<TurnNotification> CreateTurnNotificationShownCommand() =>
+        new(notification =>
         {
             if (notification != null)
                 TurnNotifications.Remove(notification);
             return Task.CompletedTask;
         });
-        SurfaceSelectedCommand = new AsyncCommand<HexSurface>(surface =>
-        {
-            if (IsPresentationCatchingUp) return Task.CompletedTask;
-            SurfaceSelector?.SelectSurface(surface);
-            return Task.CompletedTask;
-        });
-        DirectionSelectedCommand = new AsyncCommand<HexDirection>(direction =>
-        {
-            if (IsPresentationCatchingUp) return Task.CompletedTask;
-            CurrentState.HandleFacingSelection(direction);
-            return Task.CompletedTask;
-        });
-        HexConfiguration = new HexRenderConfigurationViewModel();
-        _hexConfigurationChangedHandler = (_, _) => NotifyPropertyChanged(nameof(HexConfiguration));
-        HexConfiguration.PropertyChanged += _hexConfigurationChangedHandler;
-        ConnectionStatus = new ConnectionStatusViewModel(null, Scheduler, logger);
-        _connectionStatusSource = commandPublisher.Adapter.ConnectionStatusChanges;
-        ConnectionStatus.PropertyChanged += OnConnectionStatusPropertyChanged;
+
+    private AsyncCommand<HexSurface> CreateSurfaceSelectedCommand() => new(surface =>
+    {
+        if (IsPresentationCatchingUp) return Task.CompletedTask;
+        SurfaceSelector?.SelectSurface(surface);
+        return Task.CompletedTask;
+    });
+
+    private AsyncCommand<HexDirection> CreateDirectionSelectedCommand() => new(direction =>
+    {
+        if (IsPresentationCatchingUp) return Task.CompletedTask;
+        CurrentState.HandleFacingSelection(direction);
+        return Task.CompletedTask;
+    });
+
+    private static HexRenderConfigurationViewModel CreateHexConfiguration() => new();
+
+    private ConnectionStatusViewModel CreateConnectionStatus(ILogger<BattleMapViewModel> logger) =>
+        new(null, Scheduler, logger);
+
+    private void OnWeaponAttackIndicatorsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WeaponAttackIndicatorsViewModel.Indicators))
+            NotifyPropertyChanged(nameof(WeaponAttackIndicators));
+    }
+
+    private void OnPhysicalAttackIndicatorsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PhysicalAttackIndicatorsViewModel.Indicators))
+            NotifyPropertyChanged(nameof(PhysicalAttackIndicators));
     }
 
     /// <summary>
@@ -410,22 +447,20 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// MMUX v2 sprite packages. Subscribers must not treat this as state: the unit model already holds
     /// the destination.
     /// </summary>
-    public IObservable<MoveUnitCommand> UnitMoveCommands => _unitMoveCommands.AsObservable();
+    public IObservable<MoveUnitCommand> UnitMoveCommands => _playbackStreams.UnitMoveCommands;
 
     /// <summary>
     /// Length of one movement playback, from the user's settings. Units move instantly while unit
     /// animations are disabled because no playback command is published in that case.
     /// </summary>
-    public TimeSpan UnitAnimationDuration =>
-        _gamePresentation?.UnitAnimation.Duration
-        ?? UnitAnimationSettings.Default.Duration;
+    public TimeSpan UnitAnimationDuration => _playbackStreams.UnitAnimationDuration;
 
     /// <summary>
     /// Placement changes that must cancel a running movement playback: displacement, skid, fall,
     /// stand-up, and the reset published when the game or the view is replaced.
     /// </summary>
     public IObservable<UnitPlaybackInterruption> UnitPlaybackInterruptions =>
-        _playbackInterruptions.AsObservable();
+        _playbackStreams.UnitPlaybackInterruptions;
 
     /// <summary>
     /// Resolved weapon attacks that should be shown as a board effect. Only published while unit
@@ -433,7 +468,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// checks that the package carries the MMUX v2 part metadata the effect needs.
     /// </summary>
     public IObservable<WeaponAttackVisualRequest> WeaponAttackVisuals =>
-        _weaponAttackVisuals.AsObservable();
+        _playbackStreams.WeaponAttackVisuals;
 
     /// <summary>
     /// Gets the latest server rejection message for display without opening the command log.
@@ -888,18 +923,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     private void PublishPlaybackEvents(IGameCommand command)
     {
-        if (_playbackStreamsDisposed) return;
-
-        if (command is MoveUnitCommand { MovementPath.Count: > 0 } move
-            && _gamePresentation?.UnitAnimation.IsEnabled == true
-            && move.MovementType != MovementType.StandingStill)
-        {
-            _unitMoveCommands.OnNext(move);
-            return;
-        }
-
-        if (command.TryGetPlaybackInterruption(out var interruption))
-            _playbackInterruptions.OnNext(interruption);
+        _playbackStreams.Publish(command);
     }
 
     /// <summary>
@@ -912,14 +936,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _phaseReleaseSchedule = null;
         _phaseGate.Reset();
         _deferredGameState = null;
-        _shownWeaponResolutions.Clear();
-
-        if (_playbackStreamsDisposed) return;
+        _weaponAttackVisualPublisher.Reset();
 
         _isResettingPresentation = true;
         try
         {
-            _playbackInterruptions.OnNext(UnitPlaybackInterruption.ResetAll);
+            _playbackStreams.Reset();
         }
         finally
         {
@@ -944,142 +966,15 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private void ProcessWeaponAttackDeclaration(WeaponAttackDeclarationCommand command)
     {
         if (Game == null) return;
-
-        var units = Game.GetAllUnits();
-        var attacker = units.FirstOrDefault(unit => unit.Id == command.UnitId);
-
-        if (attacker?.Position == null || attacker.Owner == null) return;
-
-        // Initialize the collection if it's null
-        WeaponAttackIndicators ??= [];
-
-        // Dictionary to track offsets per target
-        var targetOffsets = new Dictionary<Guid, int>();
-
-        var newIndicators = command.WeaponTargets
-            .Select(wt =>
-            {
-                var assignment = wt.Weapon.Assignments.Count > 0 ? wt.Weapon.Assignments[0] : null;
-                if (assignment is null) return null;
-
-                var target = units.FirstOrDefault(unit => unit.Id == wt.TargetId);
-
-                if (target?.Position == null) throw new InvalidOperationException("The target should be deployed");
-
-                // Get or initialize offset for this target
-                var offset = targetOffsets.GetValueOrDefault(target.Id, 5);
-
-                // Initial offset for new target
-                // Get the actual weapon from the attacker
-                var weapon = attacker.GetMountedComponentAtLocation<Weapon>(
-                    assignment.Location,
-                    assignment.FirstSlot);
-
-                if (weapon == null) throw new InvalidOperationException("The weapon is not found");
-
-                var indicator = new WeaponAttackIndicatorViewModel
-                {
-                    From = attacker.Position!.Coordinates,
-                    To = target.Position!.Coordinates,
-                    Weapon = weapon,
-                    AttackerTint = attacker.Owner.Tint,
-                    LineOffset = offset,
-                    TargetId = target.Id
-                };
-
-                // Increment and save offset for this target
-                targetOffsets[target.Id] = offset + 5;
-
-                return indicator;
-            })
-            .Where(indicator => indicator is not null)
-            .Select(indicator => indicator!)
-            .ToList();
-
-        WeaponAttackIndicators.AddRange(newIndicators);
-        NotifyPropertyChanged(nameof(WeaponAttackIndicators));
+        _weaponAttackIndicators.AddDeclaration(Game, command);
     }
 
     private void ProcessWeaponAttackResolution(WeaponAttackResolutionCommand command)
     {
-        RemoveWeaponAttackIndicator(command);
-        PublishWeaponAttackVisual(command);
-    }
+        _weaponAttackIndicators.RemoveResolution(command);
 
-    /// <summary>
-    /// Removes the declaration badge a resolution replaces. The visual is published separately so
-    /// an animation still runs when the declaration was never shown on this client.
-    /// </summary>
-    private void RemoveWeaponAttackIndicator(WeaponAttackResolutionCommand command)
-    {
-        if (Game == null || WeaponAttackIndicators == null || WeaponAttackIndicators.Count == 0) return;
-
-        var assignment = command.WeaponData.Assignments.Count > 0 ? command.WeaponData.Assignments[0] : null;
-        if (assignment is null) return;
-
-        var indicatorsToRemove = WeaponAttackIndicators
-            .Where(indicator =>
-                indicator.Weapon.SlotAssignments.Count > 0
-                && indicator.Weapon.SlotAssignments[0] is { } slotAssignment
-                && slotAssignment.Location == assignment.Location
-                && slotAssignment.FirstSlot == assignment.FirstSlot
-                && indicator.TargetId == command.TargetId)
-            .ToList();
-
-        if (indicatorsToRemove.Count == 0) return;
-
-        foreach (var indicator in indicatorsToRemove)
-        {
-            WeaponAttackIndicators.Remove(indicator);
-        }
-
-        NotifyPropertyChanged(nameof(WeaponAttackIndicators));
-    }
-
-    /// <summary>
-    /// Turns a resolution into the request the board uses to draw an attack. The gate is armed by
-    /// the view only after it has confirmed the units carry the v2 part metadata the effect needs.
-    /// </summary>
-    private void PublishWeaponAttackVisual(WeaponAttackResolutionCommand command)
-    {
-        if (Game == null || _gamePresentation?.UnitAnimation.IsEnabled != true) return;
-        if (command.WeaponData.Assignments.Count == 0) return;
-        if (!_shownWeaponResolutions.Add(command.ResolutionId)) return;
-
-        var style = command.WeaponData.Type.Resolve();
-        if (style is null) return;
-
-        var units = Game.GetAllUnits();
-        var attacker = units.FirstOrDefault(unit => unit.Id == command.AttackerId);
-        var target = units.FirstOrDefault(unit => unit.Id == command.TargetId);
-        if (attacker == null || target == null) return;
-
-        var missilesHit = command.ResolutionData.HitLocationsData?.MissilesHit ?? 0;
-        var assignment = command.WeaponData.Assignments[0];
-        var (clusterSize, clusterCount) = attacker.GetMountedWeaponClusters(
-            assignment.Location, assignment.FirstSlot);
-        _weaponAttackVisuals.OnNext(new WeaponAttackVisualRequest(
-            attacker.Id,
-            target.Id,
-            command.WeaponData.Type,
-            assignment.Location,
-            ResolveTargetPart(command.ResolutionData),
-            command.ResolutionData.IsHit,
-            attacker.Owner?.Tint ?? "#FFFFFF",
-            command.WeaponData.Type.ResolveSalvoCount(missilesHit),
-            style,
-            clusterSize,
-            clusterCount));
-    }
-
-    private static PartLocation ResolveTargetPart(AttackResolutionData resolution)
-    {
-        var hitLocation = resolution.HitLocationsData?.HitLocations.FirstOrDefault();
-        if (hitLocation is null) return PartLocation.CenterTorso;
-
-        return hitLocation.Damage.Count > 0
-            ? hitLocation.Damage[0].Location
-            : hitLocation.InitialLocation;
+        var visual = _weaponAttackVisualPublisher.CreateRequest(Game, command);
+        if (visual != null) _playbackStreams.PublishWeaponAttackVisual(visual);
     }
 
     /// <summary>
@@ -1123,120 +1018,21 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private void UpsertPhysicalAttackIndicator(IUnit attacker, IUnit target,
         PhysicalAttackDeclarationData declaration)
     {
-        if (attacker.Position is not { } attackerPosition || attacker.Owner == null) return;
-        if (target.Position is not { } targetPosition) return;
-
-        PhysicalAttackIndicators ??= [];
-        PhysicalAttackIndicators.RemoveAll(indicator => indicator.AttackerId == attacker.Id);
-        PhysicalAttackIndicators.Add(new PhysicalAttackIndicatorViewModel
-        {
-            AttackerId = attacker.Id,
-            TargetId = target.Id,
-            AttackType = declaration.AttackType,
-            From = attackerPosition.Coordinates,
-            To = targetPosition.Coordinates,
-            AttackerTint = attacker.Owner.Tint,
-            PendingLimbs = declaration.AttackerLimbs.ToList()
-        });
-        NotifyPropertyChanged(nameof(PhysicalAttackIndicators));
+        _physicalAttackIndicators.Upsert(attacker, target, declaration);
     }
 
-    /// <summary>
-    /// Drops a movement-origin badge once its attacker no longer holds the declaration. The unit
-    /// clears a Charge or DFA when it is destroyed, so this is how a voided declaration leaves the
-    /// map without a resolution.
-    /// </summary>
     private void RemoveVoidedMovementAttackIndicators()
     {
-        if (Game == null || PhysicalAttackIndicators is not { Count: > 0 }) return;
-        if (!PhysicalAttackIndicators.Any(indicator =>
-                PhysicalAttackDefinitions.IsMovementAttack(indicator.AttackType)))
-            return;
-
-        var unitsById = Game.GetAllUnits().ToDictionary(unit => unit.Id);
-
-        var removed = PhysicalAttackIndicators.RemoveAll(indicator =>
-            PhysicalAttackDefinitions.IsMovementAttack(indicator.AttackType)
-            && (!unitsById.TryGetValue(indicator.AttackerId, out var attacker)
-                || !attacker.HasPendingMovementAttack));
-
-        if (removed > 0) NotifyPropertyChanged(nameof(PhysicalAttackIndicators));
+        if (Game is null) return;
+        _physicalAttackIndicators.RemoveVoided(Game);
     }
 
-    /// <summary>
-    /// Removes the limb a resolution reports from its badge; the badge itself only goes when the
-    /// last declared limb is resolved. Hits and misses both count, and a command that reports an
-    /// already resolved limb changes nothing.
-    /// </summary>
     private void ProcessPhysicalAttackResolution(PhysicalAttackResolutionCommand command)
     {
-        if (PhysicalAttackIndicators is not { Count: > 0 }) return;
-
-        // A charge or a DFA declared against one unit can resolve against another unit that
-        // replaced it in the target hex. The badge belongs to the declared target, so match that
-        // instead; Charge and Dfa are mutually exclusive.
-        var originalTargetId = command.ResolutionData.Charge?.OriginalTargetId;
-        if (originalTargetId is null
-            && command.ResolutionData.Dfa is { IsReplacementTarget: true } dfaResolution)
-            originalTargetId = dfaResolution.OriginalTargetId;
-
-        var indicatorTargetId = originalTargetId ?? command.TargetId;
-
-        var index = PhysicalAttackIndicators.FindIndex(indicator =>
-            indicator.AttackerId == command.AttackerId
-            && indicator.TargetId == indicatorTargetId
-            && indicator.AttackType == command.ResolutionData.AttackType);
-        if (index < 0) return;
-
-        var indicator = PhysicalAttackIndicators[index];
-
-        // A movement-origin attack resolves once for the whole declaration and has no limb
-        // remainder, so the badge simply goes away when its resolution is reported.
-        if (PhysicalAttackDefinitions.IsMovementAttack(command.ResolutionData.AttackType))
-        {
-            PhysicalAttackIndicators.RemoveAt(index);
-            NotifyPropertyChanged(nameof(PhysicalAttackIndicators));
-            return;
-        }
-
-        // A paired-arm attack such as Push resolves once for the whole declaration, so its badge
-        // has no per-limb remainder. Punch and Kick still clear one limb per resolution.
-        if (PhysicalAttackDefinitions.TryGet(command.ResolutionData.AttackType, out var definition)
-            && definition.ResolvesAsSingleAttack)
-        {
-            PhysicalAttackIndicators.RemoveAt(index);
-            NotifyPropertyChanged(nameof(PhysicalAttackIndicators));
-            return;
-        }
-
-        var remainingLimbs = indicator.PendingLimbs
-            .Where(limb => limb != command.ResolutionData.AttackerLimb)
-            .ToList();
-
-        // The limb was not declared, or it was already resolved.
-        if (remainingLimbs.Count == indicator.PendingLimbs.Count) return;
-
-        if (remainingLimbs.Count == 0)
-        {
-            PhysicalAttackIndicators.RemoveAt(index);
-        }
-        else
-        {
-            PhysicalAttackIndicators[index] = indicator with { PendingLimbs = remainingLimbs };
-        }
-
-        NotifyPropertyChanged(nameof(PhysicalAttackIndicators));
+        _physicalAttackIndicators.ApplyResolution(command);
     }
 
-    /// <summary>
-    /// Drops every declaration badge, which happens when the game leaves the physical attack phases.
-    /// </summary>
-    private void ClearPhysicalAttackIndicators()
-    {
-        if (PhysicalAttackIndicators is not { Count: > 0 }) return;
-        PhysicalAttackIndicators.Clear();
-        NotifyPropertyChanged(nameof(PhysicalAttackIndicators));
-    }
+    private void ClearPhysicalAttackIndicators() => _physicalAttackIndicators.Clear();
 
     private void UpdateGamePhase()
     {
@@ -1279,13 +1075,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         }
     }
 
-    private void ClearWeaponAttackIndicators()
-    {
-        // Clear weapon attacks during phase transitions
-        if (WeaponAttackIndicators is not { Count: > 0 }) return;
-        WeaponAttackIndicators.Clear();
-        NotifyPropertyChanged(nameof(WeaponAttackIndicators));
-    }
+    private void ClearWeaponAttackIndicators() => _weaponAttackIndicators.Clear();
 
     private void ShowUnitsToDeploy()
     {
@@ -1354,7 +1144,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         var hexesToHighlight = Game?.BattleMap?.GetHexes().Where(h => coordinates.Contains(h.Coordinates)).ToList();
         if (hexesToHighlight == null) return;
-        UpdateHighlightBoundaryOutlines(coordinates, highlightType);
+        if (_boundaryOutlineTracker.UpdateFor(coordinates, highlightType))
+            NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
         foreach (var hex in hexesToHighlight)
         {
             hex.AddHighlight(highlightType);
@@ -1366,34 +1157,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         if (perHexHighlights.Count == 0) return;
 
-        if (TerrainBitmaskService == null)
-        {
-            ClearHighlightBoundaryOutlines();
-        }
-        else
-        {
-            // Group coordinates by highlight type for boundary computation
-            var groups = new Dictionary<Type, (IHexHighlightType Highlight, HashSet<HexCoordinates> Coords)>();
-            foreach (var (coord, highlight) in perHexHighlights)
-            {
-                var highlightType = highlight.GetType();
-                if (!groups.TryGetValue(highlightType, out _))
-                    groups[highlightType] = (highlight, []);
-                groups[highlightType].Coords.Add(coord);
-            }
-
-            var merged = new Dictionary<HexCoordinates, HighlightBoundaryOutline>();
-            foreach (var (highlight, coords) in groups.Values)
-            {
-                var outliner = ComputeBoundaryOutlines(coords, highlight);
-                // Sets are disjoint per type, so simple addition is safe
-                foreach (var (coord, outline) in outliner)
-                    merged[coord] = outline;
-            }
-
-            _highlightBoundaryOutlines = merged;
+        if (_boundaryOutlineTracker.BuildForRegions(perHexHighlights))
             NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
-        }
 
         // Apply per-hex highlights
         if (Game?.BattleMap == null) return;
@@ -1419,7 +1184,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             hex.RemoveHighlight<T>();
         }
 
-        RemoveHighlightBoundaryOutlines(coordinates);
+        if (_boundaryOutlineTracker.RemoveFor(coordinates))
+            NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
     }
 
     /// <summary>
@@ -1434,58 +1200,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             hex.ClearHighlights();
         }
 
-        ClearHighlightBoundaryOutlines();
-    }
-
-    private void UpdateHighlightBoundaryOutlines(
-        IReadOnlySet<HexCoordinates> coordinates,
-        IHexHighlightType highlightType)
-    {
-        if (TerrainBitmaskService == null)
-        {
-            ClearHighlightBoundaryOutlines();
-            return;
-        }
-
-        var newOutlines = ComputeBoundaryOutlines(coordinates, highlightType);
-        var merged = new Dictionary<HexCoordinates, HighlightBoundaryOutline>(_highlightBoundaryOutlines);
-        foreach (var (coord, outline) in newOutlines)
-            merged[coord] = outline;
-        _highlightBoundaryOutlines = merged;
-        NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
-    }
-
-    private Dictionary<HexCoordinates, HighlightBoundaryOutline> ComputeBoundaryOutlines(
-        IReadOnlySet<HexCoordinates> coordinates, IHexHighlightType highlightType)
-    {
-        const double outlineThickness = 2;
-        return coordinates
-            .Select(c => new
-            {
-                Coordinates = c,
-                Mask = TerrainBitmaskService!.ComputeBoundaryMask(c, coordinates)
-            })
-            .Where(x => x.Mask != 0)
-            .ToDictionary(x => x.Coordinates, x => new HighlightBoundaryOutline(x.Mask, highlightType, outlineThickness));
-    }
-
-    private void RemoveHighlightBoundaryOutlines(IReadOnlySet<HexCoordinates> coordinates)
-    {
-        if (_highlightBoundaryOutlines.Count == 0) return;
-
-        _highlightBoundaryOutlines = _highlightBoundaryOutlines
-            .Where(item => !coordinates.Contains(item.Key))
-            .ToDictionary(item => item.Key, item => item.Value);
-
-        NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
-    }
-
-    private void ClearHighlightBoundaryOutlines()
-    {
-        if (_highlightBoundaryOutlines.Count == 0) return;
-
-        _highlightBoundaryOutlines = new Dictionary<HexCoordinates, HighlightBoundaryOutline>();
-        NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
+        if (_boundaryOutlineTracker.Clear())
+            NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
     }
 
     public List<IUnit> UnitsToDeploy
@@ -2096,13 +1812,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _commandSubscription?.Dispose();
         UnsubscribeFromCommandFeedback();
         ResetPresentation();
-        _playbackStreamsDisposed = true;
-        _unitMoveCommands.OnCompleted();
-        _unitMoveCommands.Dispose();
-        _playbackInterruptions.OnCompleted();
-        _playbackInterruptions.Dispose();
-        _weaponAttackVisuals.OnCompleted();
-        _weaponAttackVisuals.Dispose();
+        _playbackStreams.Dispose();
         if (Game is { IsDisposed: false })
         {
             Game.Dispose();
