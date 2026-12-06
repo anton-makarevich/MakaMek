@@ -29,6 +29,7 @@ public class SquadNavigationViewModelTests
     private IUnit? _selected;
     private bool _isCatchingUp;
     private bool _acceptSelection = true;
+    private bool _hasPresentedPhaseStepState = true;
 
     public SquadNavigationViewModelTests()
     {
@@ -77,12 +78,28 @@ public class SquadNavigationViewModelTests
         return new EndState(viewModel);
     }
 
+    /// <summary>
+    /// A state that is neither the end phase nor a concrete action phase, so it reaches the
+    /// player/ownership checks and the switch fallback of the availability rules.
+    /// </summary>
+    private IUiState CreateControllableState()
+    {
+        var state = Substitute.For<IUiState>();
+        state.IsPresentationCatchingUp.Returns(false);
+        state.Game.Returns(_game);
+        state.CanSelectUnit(Arg.Any<IUnit>()).Returns(true);
+        _game.PhaseStepState.Returns(new PhaseStepState(PhaseNames.End, _player, 0));
+        return state;
+    }
+
     private SquadNavigationViewModel CreateSut()
     {
         var sut = new SquadNavigationViewModel(
             () => _state,
             () => _selected,
-            () => new PhaseStepState(PhaseNames.End, _player, _units.Count),
+            () => _hasPresentedPhaseStepState
+                ? new PhaseStepState(PhaseNames.End, _player, _units.Count)
+                : null,
             () => _game,
             () => _isCatchingUp,
             unit =>
@@ -145,6 +162,17 @@ public class SquadNavigationViewModelTests
         var sut = CreateSut();
 
         sut.LocalUnits.ShouldNotBeSameAs(sut.LocalUnits);
+    }
+
+    [Fact]
+    public void LocalUnits_IsEmpty_WhenNoPhaseStepStateIsPresented()
+    {
+        AddUnit();
+        var sut = CreateSut();
+        _hasPresentedPhaseStepState = false;
+
+        sut.LocalUnits.ShouldBeEmpty();
+        sut.IsSquadStatusBarVisible.ShouldBeFalse();
     }
 
     [Fact]
@@ -304,5 +332,61 @@ public class SquadNavigationViewModelTests
         await ((AsyncCommand)sut.NextAvailableUnitCommand).ExecuteAsync();
 
         _selected.ShouldBe(unit);
+    }
+
+    [Fact]
+    public async Task SelectNextAvailableUnit_WithoutFocusCallback_StillSelectsTheUnit()
+    {
+        var unit = AddUnit();
+        var sut = CreateSut();
+        sut.FocusUnit = null;
+
+        await sut.SelectNextAvailableUnit();
+
+        _selected.ShouldBe(unit);
+    }
+
+    [Fact]
+    public void IsNextAvailableUnitVisible_IsFalse_WhenTheActivePlayerCannotAct()
+    {
+        AddUnit();
+        _state = CreateControllableState();
+        _game.CanActivePlayerAct.Returns(false);
+        var sut = CreateSut();
+
+        sut.IsNextAvailableUnitVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsNextAvailableUnitVisible_IsFalse_WhenTheUnitBelongsToAnotherPlayer()
+    {
+        var unit = AddUnit();
+        var otherPlayer = CreatePlayer("Other", PlayerControlType.Human);
+        unit.Owner.Returns(otherPlayer);
+        _state = CreateControllableState();
+        var sut = CreateSut();
+
+        sut.IsNextAvailableUnitVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsNextAvailableUnitVisible_IsFalse_WhenTheUnitHasNoOwner()
+    {
+        var unit = AddUnit();
+        unit.Owner.Returns((IPlayer?)null);
+        _state = CreateControllableState();
+        var sut = CreateSut();
+
+        sut.IsNextAvailableUnitVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsNextAvailableUnitVisible_IsFalse_ForAStateWithoutNavigationRules()
+    {
+        AddUnit();
+        _state = CreateControllableState();
+        var sut = CreateSut();
+
+        sut.IsNextAvailableUnitVisible.ShouldBeFalse();
     }
 }

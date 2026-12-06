@@ -141,4 +141,20 @@ public class MapExportViewModelTests
 
         Should.NotThrow(() => sut.CenterMapCommand.Execute(null));
     }
+
+    [Fact]
+    public void CenterMapCommand_IsCreatedOnlyOnce()
+    {
+        var sut = CreateSut(_pdfExportService, _fileService);
+
+        sut.CenterMapCommand.ShouldBeSameAs(sut.CenterMapCommand);
+    }
+
+    [Fact]
+    public void ExportMapToPdfCommand_IsCreatedOnlyOnce()
+    {
+        var sut = CreateSut(_pdfExportService, _fileService);
+
+        sut.ExportMapToPdfCommand.ShouldBeSameAs(sut.ExportMapToPdfCommand);
+    }
 }
