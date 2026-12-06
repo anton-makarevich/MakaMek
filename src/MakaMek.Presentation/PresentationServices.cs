@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.UiStates;
+using Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 
 namespace Sanet.MakaMek.Presentation;
 
@@ -15,6 +17,20 @@ public static class PresentationServices
     public static IServiceCollection AddCombatUiStateFactory(this IServiceCollection services)
     {
         services.AddTransient<ICombatUiStateFactory, CombatUiStateFactory>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the phase-state factory, the phase-animation scheduler and the battle-map child
+    /// composition factory. The battle map receives them through constructor injection.
+    /// </summary>
+    public static IServiceCollection AddBattleMapServices(this IServiceCollection services)
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddTransient<PhaseAnimationGate>();
+        services.AddTransient<PhaseAnimationScheduler>();
+        services.AddTransient<IUiStateFactory, BattleMapUiStateFactory>();
+        services.AddTransient<BattleMapChildViewModelsFactory>();
         return services;
     }
 }

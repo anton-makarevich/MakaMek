@@ -647,7 +647,7 @@ public class JoinGameViewModelTests
         var navigationService = Substitute.For<INavigationService>();
         var localizationService = Substitute.For<ILocalizationService>();
         var imageService = Substitute.For<IImageService>();
-        var battleMapViewModel = new BattleMapViewModel(imageService,
+        var battleMapViewModel = BattleMapViewModelTestFactory.Create(imageService,
             Substitute.For<ITerrainAssetService>(),
             localizationService,
             Substitute.For<IDispatcherService>(),
@@ -683,7 +683,7 @@ public class JoinGameViewModelTests
         var navigationService = Substitute.For<INavigationService>();
         var localizationService = Substitute.For<ILocalizationService>();
         var imageService = Substitute.For<IImageService>();
-        var battleMapViewModel = new BattleMapViewModel(imageService,
+        var battleMapViewModel = BattleMapViewModelTestFactory.Create(imageService,
             Substitute.For<ITerrainAssetService>(),
             localizationService,
             Substitute.For<IDispatcherService>(),

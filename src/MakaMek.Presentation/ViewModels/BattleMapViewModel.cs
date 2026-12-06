@@ -14,7 +14,6 @@ using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
-using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.Localization;
@@ -29,7 +28,6 @@ using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 using Sanet.MakaMek.Presentation.ViewModels.BattleMapIndicators;
-using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.ViewModels;
@@ -44,8 +42,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private IDisposable? _commandSubscription;
     private readonly BattleMapPlaybackStreams _playbackStreams;
     private readonly WeaponAttackVisualPublisher _weaponAttackVisualPublisher;
-    private readonly WeaponAttackIndicatorsViewModel _weaponAttackIndicators = new();
-    private readonly PhysicalAttackIndicatorsViewModel _physicalAttackIndicators = new();
+    private readonly WeaponAttackIndicatorsViewModel _weaponAttackIndicators;
+    private readonly PhysicalAttackIndicatorsViewModel _physicalAttackIndicators;
     private readonly HighlightBoundaryOutlineTracker _boundaryOutlineTracker;
     /// <summary>
     /// Coordinates phase animations with the command stream. A single deadline replaces per-animation
@@ -65,16 +63,15 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private int _presentedTurn;
     private PhaseNames _presentedPhase = PhaseNames.Start;
     private PhaseStepState? _presentedPhaseStepState;
-    private readonly IObservable<ConnectionStatus>? _connectionStatusSource;
     private readonly ObservableCollection<string> _commandLog = [];
     private readonly ILocalizationService _localizationService;
     private readonly IDispatcherService _dispatcherService;
     private readonly IPlatformService _platformService;
-    private readonly BattleMapUiStateFactory _uiStateFactory;
+    private readonly IUiStateFactory _uiStateFactory;
     private readonly BattleMapSessionLifecycleViewModel _sessionLifecycle;
     private List<UiEventViewModel> _selectedUnitEvents = [];
     private readonly PropertyChangedEventHandler? _hexConfigurationChangedHandler;
-    private readonly InitiativeTracker _initiativeTracker = new();
+    private readonly InitiativeTracker _initiativeTracker;
     private readonly TurnNotificationsViewModel _turnNotifications;
     private readonly CommandFeedbackViewModel _commandFeedback;
     private readonly SquadNavigationViewModel _squadNavigation;
@@ -90,6 +87,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// must read this, not the game.
     /// </summary>
     private PhaseNames? _commandStreamPhase;
+
+    /// <summary>
+    /// The transport connection-status stream the view subscribes to when it attaches. Kept apart
+    /// from the constructor so the construction graph does not also depend on the transport adapter.
+    /// </summary>
+    private IObservable<ConnectionStatus>? _connectionStatusSource;
 
 
     public HexCoordinates? DirectionSelectorPosition
@@ -199,84 +202,61 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         ITerrainAssetService terrainAssetService,
         ILocalizationService localizationService,
         IDispatcherService dispatcherService,
-        IRulesProvider rulesProvider,
         IPlatformService platformService,
-        ICombatUiStateFactory combatUiStateFactory,
         ICommandPublisher commandPublisher,
         ILogger<BattleMapViewModel> logger,
-        IPdfExportService? pdfExportService = null,
-        IFileService? fileService = null,
+        IUiStateFactory uiStateFactory,
+        PhaseAnimationScheduler phaseAnimationScheduler,
+        BattleMapChildViewModelsFactory childViewModelsFactory,
         ITerrainBitmaskService? terrainBitmaskService = null,
-        IUnitSpriteService? unitSpriteService = null,
-        GamePresentationService? gamePresentation = null)
+        IUnitSpriteService? unitSpriteService = null)
     {
-        _playbackStreams = CreatePlaybackStreams(gamePresentation);
-        _weaponAttackVisualPublisher = CreateVisualPublisher(gamePresentation);
-        _boundaryOutlineTracker = CreateOutlineTracker(terrainBitmaskService);
-        WireIndicatorNotifications();
-
         ImageService = imageService;
         TerrainAssetService = terrainAssetService;
         TerrainBitmaskService = terrainBitmaskService;
         UnitSpriteService = unitSpriteService;
-        _uiStateFactory = CreateUiStateFactory(combatUiStateFactory);
+        _uiStateFactory = uiStateFactory;
         _localizationService = localizationService;
         _dispatcherService = dispatcherService;
         _platformService = platformService;
-        _phaseScheduler = CreatePhaseAnimationScheduler(dispatcherService);
-        CurrentState = CreateInitialState();
-        _turnNotifications = CreateTurnNotifications(localizationService);
-        _commandFeedback = CreateCommandFeedback(localizationService, dispatcherService);
+        _phaseScheduler = phaseAnimationScheduler;
+
+        var children = childViewModelsFactory.Create(this, logger);
+        _playbackStreams = children.PlaybackStreams;
+        _weaponAttackVisualPublisher = children.VisualPublisher;
+        _boundaryOutlineTracker = children.OutlineTracker;
+        _weaponAttackIndicators = children.WeaponAttackIndicators;
+        _physicalAttackIndicators = children.PhysicalAttackIndicators;
+        _initiativeTracker = children.InitiativeTracker;
+        _turnNotifications = children.TurnNotifications;
+        _commandFeedback = children.CommandFeedback;
+        _squadNavigation = children.SquadNavigation;
+        _utilityPanels = children.UtilityPanels;
+        _mapExport = children.MapExport;
+        _sessionLifecycle = children.SessionLifecycle;
+        HeatProjection = children.HeatProjection;
+        SelectedUnitHeatProjection = children.SelectedUnitHeatProjection;
+        HexConfiguration = children.HexConfiguration;
+        ConnectionStatus = children.ConnectionStatus;
+
+        WireIndicatorNotifications();
         _commandFeedback.PropertyChanged += OnCommandFeedbackPropertyChanged;
-        _squadNavigation = CreateSquadNavigation();
-        _utilityPanels = CreateUtilityPanels();
         _utilityPanels.PropertyChanged += OnUtilityPanelsPropertyChanged;
-        _mapExport = CreateMapExport(localizationService, pdfExportService, fileService);
-        _sessionLifecycle = CreateSessionLifecycle();
         _sessionLifecycle.PropertyChanged += OnSessionLifecyclePropertyChanged;
+        CurrentState = CreateInitialState();
         HideBodyPartSelectorCommand = CreateHideBodyPartSelectorCommand();
-        HeatProjection = CreateHeatProjection(rulesProvider);
-        SelectedUnitHeatProjection = CreateHeatProjection(rulesProvider);
         SurfaceSelectedCommand = CreateSurfaceSelectedCommand();
         DirectionSelectedCommand = CreateDirectionSelectedCommand();
-        HexConfiguration = CreateHexConfiguration();
         _hexConfigurationChangedHandler = (_, _) => NotifyPropertyChanged(nameof(HexConfiguration));
         HexConfiguration.PropertyChanged += _hexConfigurationChangedHandler;
-        ConnectionStatus = CreateConnectionStatus(logger);
-        _connectionStatusSource = commandPublisher.Adapter.ConnectionStatusChanges;
-        ConnectionStatus.PropertyChanged += OnConnectionStatusPropertyChanged;
+        WireConnectionStatus(commandPublisher);
     }
 
-    private SquadNavigationViewModel CreateSquadNavigation() => new(
-        () => CurrentState,
-        () => SelectedUnit,
-        () => _presentedPhaseStepState,
-        () => Game,
-        () => IsPresentationCatchingUp,
-        unit => SelectedUnit = unit);
-
-    private TurnNotificationsViewModel CreateTurnNotifications(ILocalizationService localizationService) =>
-        new(localizationService, () => Game, () => ActivePlayerTint);
-
-    private static CommandFeedbackViewModel CreateCommandFeedback(
-        ILocalizationService localizationService,
-        IDispatcherService dispatcherService) => new(localizationService, dispatcherService);
-
-    private static UtilityPanelsViewModel CreateUtilityPanels() => new();
-
-    private MapExportViewModel CreateMapExport(
-        ILocalizationService localizationService,
-        IPdfExportService? pdfExportService,
-        IFileService? fileService) => new(localizationService, pdfExportService, fileService, () => Game);
-
-    private static BattleMapPlaybackStreams CreatePlaybackStreams(
-        GamePresentationService? gamePresentation) => new(gamePresentation);
-
-    private static WeaponAttackVisualPublisher CreateVisualPublisher(
-        GamePresentationService? gamePresentation) => new(gamePresentation);
-
-    private static HighlightBoundaryOutlineTracker CreateOutlineTracker(
-        ITerrainBitmaskService? terrainBitmaskService) => new(terrainBitmaskService);
+    private void WireConnectionStatus(ICommandPublisher commandPublisher)
+    {
+        ConnectionStatus.PropertyChanged += OnConnectionStatusPropertyChanged;
+        _connectionStatusSource = commandPublisher.Adapter.ConnectionStatusChanges;
+    }
 
     private static IdleState CreateInitialState() => new();
 
@@ -286,27 +266,11 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         return Task.CompletedTask;
     });
 
-    private HeatProjectionViewModel CreateHeatProjection(IRulesProvider rulesProvider) =>
-        new(_localizationService, rulesProvider);
-
-    private static PhaseAnimationScheduler CreatePhaseAnimationScheduler(
-        IDispatcherService dispatcherService) => new(dispatcherService);
-
-    private static BattleMapUiStateFactory CreateUiStateFactory(ICombatUiStateFactory combatUiStateFactory) =>
-        new(combatUiStateFactory);
-
     private void WireIndicatorNotifications()
     {
         _weaponAttackIndicators.PropertyChanged += OnWeaponAttackIndicatorsChanged;
         _physicalAttackIndicators.PropertyChanged += OnPhysicalAttackIndicatorsChanged;
     }
-
-    private BattleMapSessionLifecycleViewModel CreateSessionLifecycle() => new(
-        _localizationService,
-        () => Game,
-        game => Game = game,
-        () => NavigationService,
-        NotifyStateChanged);
 
     private AsyncCommand<HexSurface> CreateSurfaceSelectedCommand() => new(surface =>
     {
@@ -321,11 +285,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         CurrentState.HandleFacingSelection(direction);
         return Task.CompletedTask;
     });
-
-    private static HexRenderConfigurationViewModel CreateHexConfiguration() => new();
-
-    private ConnectionStatusViewModel CreateConnectionStatus(ILogger<BattleMapViewModel> logger) =>
-        new(null, Scheduler, logger);
 
     private void OnWeaponAttackIndicatorsChanged(object? sender, PropertyChangedEventArgs e)
     {

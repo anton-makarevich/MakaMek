@@ -12,16 +12,14 @@ namespace Sanet.MakaMek.Presentation.Tests.Models;
 
 public class PhaseAnimationSchedulerTests : IDisposable
 {
-    private const long Start = 10_000;
-
     private readonly IDispatcherService _dispatcherService = Substitute.For<IDispatcherService>();
+    private readonly ManualTimeProvider _timeProvider = new();
     private readonly PhaseAnimationScheduler _sut;
-    private long _now = Start;
 
     public PhaseAnimationSchedulerTests()
     {
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
-        _sut = new PhaseAnimationScheduler(_dispatcherService, () => _now);
+        _sut = new PhaseAnimationScheduler(new PhaseAnimationGate(), _dispatcherService, _timeProvider);
     }
 
     [Fact]
@@ -31,10 +29,10 @@ public class PhaseAnimationSchedulerTests : IDisposable
 
         _sut.IsActive.ShouldBeTrue();
 
-        _now += 4_999;
+        _timeProvider.Advance(4_999);
         _sut.IsActive.ShouldBeTrue();
 
-        _now += 1;
+        _timeProvider.Advance(1);
         _sut.IsActive.ShouldBeFalse();
     }
 
@@ -51,14 +49,14 @@ public class PhaseAnimationSchedulerTests : IDisposable
     {
         _sut.Arm(TimeSpan.FromSeconds(5));
 
-        _now += 1_000;
+        _timeProvider.Advance(1_000);
         _sut.Arm(TimeSpan.FromSeconds(2));
 
         _sut.IsActive.ShouldBeTrue("a shorter animation must keep the original deadline");
 
-        _now += 3_999;
+        _timeProvider.Advance(3_999);
         _sut.IsActive.ShouldBeTrue();
-        _now += 1;
+        _timeProvider.Advance(1);
         _sut.IsActive.ShouldBeFalse();
     }
 
@@ -67,12 +65,12 @@ public class PhaseAnimationSchedulerTests : IDisposable
     {
         _sut.Arm(TimeSpan.FromSeconds(2));
 
-        _now += 1_000;
+        _timeProvider.Advance(1_000);
         _sut.Arm(TimeSpan.FromSeconds(5));
 
-        _now += 4_000;
+        _timeProvider.Advance(4_000);
         _sut.IsActive.ShouldBeTrue("the later animation moved the deadline forward");
-        _now += 1_000;
+        _timeProvider.Advance(1_000);
         _sut.IsActive.ShouldBeFalse();
     }
 
@@ -141,7 +139,7 @@ public class PhaseAnimationSchedulerTests : IDisposable
 
         _sut.ShouldHoldGameState.ShouldBeTrue();
 
-        _now += 5_000;
+        _timeProvider.Advance(5_000);
         _sut.ShouldHoldGameState.ShouldBeFalse();
     }
 
@@ -152,7 +150,7 @@ public class PhaseAnimationSchedulerTests : IDisposable
         _sut.ShouldDefer(PhaseChange(PhaseNames.Movement)).ShouldBeTrue();
         _sut.FinishCatchUp();
         _sut.Enqueue(PhaseChange(PhaseNames.Movement));
-        _now += 5_000;
+        _timeProvider.Advance(5_000);
 
         _sut.ShouldHoldGameState.ShouldBeTrue();
     }
@@ -161,7 +159,7 @@ public class PhaseAnimationSchedulerTests : IDisposable
     public void ReleaseIfDue_ReleasesOnceTheDeadlineHasPassed()
     {
         _sut.Arm(TimeSpan.FromSeconds(1));
-        _now += 1_000;
+        _timeProvider.Advance(1_000);
         var released = false;
 
         _sut.ReleaseIfDue(() => released = true);
@@ -185,7 +183,7 @@ public class PhaseAnimationSchedulerTests : IDisposable
     {
         _sut.Arm(TimeSpan.FromSeconds(5));
         _sut.ShouldDefer(PhaseChange(PhaseNames.Movement)).ShouldBeTrue();
-        _now += 1_000;
+        _timeProvider.Advance(1_000);
         var released = false;
 
         _sut.ReleaseIfDue(() => released = true);
@@ -193,7 +191,7 @@ public class PhaseAnimationSchedulerTests : IDisposable
         released.ShouldBeFalse("a coarse clock fired early; the queued command must keep waiting");
         _sut.HasScheduledRelease.ShouldBeTrue();
 
-        _now += 4_000;
+        _timeProvider.Advance(4_000);
         _sut.ReleaseIfDue(() => released = true);
 
         released.ShouldBeTrue();
@@ -272,4 +270,15 @@ public class PhaseAnimationSchedulerTests : IDisposable
         Coordinates = new HexCoordinateData(0, 0),
         TriggeringUnitId = Guid.NewGuid()
     };
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        private long _timestamp;
+
+        public override long TimestampFrequency => 1_000;
+
+        public override long GetTimestamp() => _timestamp;
+
+        public void Advance(long milliseconds) => _timestamp += milliseconds;
+    }
 }

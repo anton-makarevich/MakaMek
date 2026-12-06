@@ -235,7 +235,7 @@ public class BattleMapUiStateFactoryTests
             Substitute.For<IHashService>(),
             Substitute.For<ILogger<ClientGame>>());
 
-        var viewModel = new BattleMapViewModel(
+        var viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             Substitute.For<ILocalizationService>(),

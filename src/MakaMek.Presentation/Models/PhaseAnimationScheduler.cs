@@ -12,38 +12,46 @@ namespace Sanet.MakaMek.Presentation.Models;
 /// </summary>
 public sealed class PhaseAnimationScheduler
 {
-    private readonly PhaseAnimationGate _gate = new();
+    private readonly PhaseAnimationGate _gate;
     private readonly IDispatcherService _dispatcherService;
-    private readonly Func<long> _nowMilliseconds;
+    private readonly TimeProvider _timeProvider;
+    private readonly long _startTimestamp;
     private IDisposable? _releaseSchedule;
 
+    /// <param name="gate">The gate that decides which commands wait.</param>
     /// <param name="dispatcherService">Marshals the actual release back to the UI thread.</param>
-    /// <param name="nowMilliseconds">
-    /// Monotonic clock used to measure the deadline. Defaults to <see cref="Environment.TickCount64"/>
-    /// so wall-clock changes cannot stretch or skip a wait; tests supply a controllable clock.
+    /// <param name="timeProvider">
+    /// Monotonic clock used to measure the deadline, so wall-clock changes cannot stretch or skip a
+    /// wait. Production registers <see cref="TimeProvider.System"/>; tests supply a controllable clock.
     /// </param>
     public PhaseAnimationScheduler(
+        PhaseAnimationGate gate,
         IDispatcherService dispatcherService,
-        Func<long>? nowMilliseconds = null)
+        TimeProvider timeProvider)
     {
+        _gate = gate;
         _dispatcherService = dispatcherService;
-        _nowMilliseconds = nowMilliseconds ?? (static () => Environment.TickCount64);
+        _timeProvider = timeProvider;
+        _startTimestamp = timeProvider.GetTimestamp();
     }
 
+    private long NowMilliseconds =>
+        (long)_timeProvider.GetElapsedTime(_startTimestamp).TotalMilliseconds;
+
     /// <summary>True while the phase animation deadline is still in the future.</summary>
-    public bool IsActive => _gate.IsActive(_nowMilliseconds());
+    public bool IsActive => _gate.IsActive(NowMilliseconds);
 
     /// <summary>True once a state-advancing command had to wait for a phase animation.</summary>
     public bool IsCatchingUp => _gate.IsCatchingUp;
 
     /// <summary>True when the presentation must not apply a new game state yet.</summary>
-    public bool ShouldHoldGameState => _gate.ShouldHoldGameState(_nowMilliseconds());
+    public bool ShouldHoldGameState => _gate.ShouldHoldGameState(NowMilliseconds);
 
     /// <summary>True while a release timer is armed. Used by tests to detect a leaked timer.</summary>
     internal bool HasScheduledRelease => _releaseSchedule is not null;
 
     /// <summary>True when the command has to be queued until the presentation catches up.</summary>
-    public bool ShouldDefer(IGameCommand command) => _gate.ShouldDefer(command, _nowMilliseconds());
+    public bool ShouldDefer(IGameCommand command) => _gate.ShouldDefer(command, NowMilliseconds);
 
     /// <summary>Queues a command for later replay.</summary>
     public void Enqueue(IGameCommand command) => _gate.Enqueue(command);
@@ -58,7 +66,7 @@ public sealed class PhaseAnimationScheduler
     /// Pushes the deadline to at least <paramref name="duration"/> from now. Overlapping animations
     /// extend the same deadline; a shorter value never shortens an existing wait.
     /// </summary>
-    public void Arm(TimeSpan duration) => _gate.Arm(_nowMilliseconds(), duration);
+    public void Arm(TimeSpan duration) => _gate.Arm(NowMilliseconds, duration);
 
     /// <summary>
     /// Releases the queued commands once the deadline has passed, or keeps the timer waiting when a
@@ -67,7 +75,7 @@ public sealed class PhaseAnimationScheduler
     /// </summary>
     public void ReleaseIfDue(Action release)
     {
-        if (!_gate.IsDue(_nowMilliseconds()))
+        if (!_gate.IsDue(NowMilliseconds))
         {
             if (_gate.IsCatchingUp)
                 ScheduleRelease(release);
@@ -87,7 +95,7 @@ public sealed class PhaseAnimationScheduler
     {
         CancelRelease();
 
-        if (_gate.Remaining(_nowMilliseconds()) is not { } remaining) return;
+        if (_gate.Remaining(NowMilliseconds) is not { } remaining) return;
 
         if (remaining <= TimeSpan.Zero)
         {

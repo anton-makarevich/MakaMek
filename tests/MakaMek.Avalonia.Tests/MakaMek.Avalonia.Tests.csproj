@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\TestHelpers\BattleMapViewModelTestFactory.cs" Link="TestHelpers\BattleMapViewModelTestFactory.cs" />
   </ItemGroup>
 
   <ItemGroup>

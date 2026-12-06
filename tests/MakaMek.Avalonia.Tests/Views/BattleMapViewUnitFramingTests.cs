@@ -72,7 +72,7 @@ public class BattleMapViewUnitFramingTests
             dispatcher.RunOnUIThread(Arg.InvokeDelegate<Action>());
             dispatcher.Scheduler.Returns(Scheduler.Immediate);
 
-            var viewModel = new BattleMapViewModel(
+            var viewModel = Sanet.MakaMek.TestHelpers.BattleMapViewModelTestFactory.Create(
                 imageService,
                 Substitute.For<ITerrainAssetService>(),
                 Substitute.For<ILocalizationService>(),
@@ -82,10 +82,8 @@ public class BattleMapViewUnitFramingTests
                 Substitute.For<ICombatUiStateFactory>(),
                 Substitute.For<ICommandPublisher>(),
                 NullLogger<BattleMapViewModel>.Instance,
-                unitSpriteService: spriteService)
-            {
-                Game = GameWithOneDeployedUnit()
-            };
+                unitSpriteService: spriteService);
+            viewModel.Game = GameWithOneDeployedUnit();
 
             var view = new BattleMapView();
             ((IBaseView)view).ViewModel = viewModel;
