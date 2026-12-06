@@ -149,6 +149,43 @@ public class TurnNotificationsViewModelTests
     }
 
     [Fact]
+    public void AnnounceActivePlayer_WithoutAGame_DoesNothing()
+    {
+        var sut = new TurnNotificationsViewModel(_localizationService, () => null, () => _tint);
+
+        sut.AnnounceActivePlayer(Guid.NewGuid());
+
+        sut.TurnNotifications.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AnnounceActivePlayer_WhenTheGameIsDetachedMidAnnouncement_TreatsThePlayerAsRemote()
+    {
+        var remote = AddPlayer("Remote", "#0000FF", isLocal: false);
+        var calls = 0;
+        var sut = new TurnNotificationsViewModel(
+            _localizationService,
+            () => calls++ == 0 ? _game : null,
+            () => _tint);
+
+        sut.AnnounceActivePlayer(remote.Id);
+
+        sut.TurnNotifications.ShouldHaveSingleItem().Text.ShouldBe("REMOTE'S TURN");
+    }
+
+    [Fact]
+    public void AnnounceActivePlayer_NamesABotOpponent()
+    {
+        var bot = AddPlayer("Bot", "#0000FF", isLocal: false);
+        bot.ControlType.Returns(PlayerControlType.Bot);
+        var sut = CreateSut();
+
+        sut.AnnounceActivePlayer(bot.Id);
+
+        sut.TurnNotifications.ShouldHaveSingleItem().Text.ShouldBe("BOT'S TURN");
+    }
+
+    [Fact]
     public void SimultaneousNotifications_AreOrderedTurnThenPhaseThenActivePlayer()
     {
         var local = AddPlayer("Local", "#00FF00", isLocal: true);
@@ -194,5 +231,16 @@ public class TurnNotificationsViewModelTests
         sut.TurnNotificationShownCommand.Execute(notification);
 
         sut.TurnNotifications.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TurnNotificationShownCommand_WithNoNotification_KeepsTheQueue()
+    {
+        var sut = CreateSut();
+        sut.AnnounceTurn(1);
+
+        sut.TurnNotificationShownCommand.Execute(null);
+
+        sut.TurnNotifications.Count.ShouldBe(1);
     }
 }
