@@ -9,6 +9,7 @@ namespace Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 /// does not construct them itself; build instances through <see cref="BattleMapChildViewModelsFactory"/>.
 /// </summary>
 public sealed record BattleMapChildViewModels(
+    PhasePresentationCoordinator Presentation,
     BattleMapPlaybackStreams PlaybackStreams,
     WeaponAttackVisualPublisher VisualPublisher,
     HighlightBoundaryOutlineTracker OutlineTracker,

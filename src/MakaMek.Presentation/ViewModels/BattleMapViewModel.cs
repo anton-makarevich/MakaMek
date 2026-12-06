@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Reactive.Concurrency;
-using System.Reactive.Linq;
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
@@ -38,31 +37,16 @@ namespace Sanet.MakaMek.Presentation.ViewModels;
 public class BattleMapViewModel : BaseViewModel, IDisposable
 {
     private IClientGame? _game;
-    private IDisposable? _gameSubscription;
-    private IDisposable? _commandSubscription;
     private readonly BattleMapPlaybackStreams _playbackStreams;
     private readonly WeaponAttackVisualPublisher _weaponAttackVisualPublisher;
     private readonly WeaponAttackIndicatorsViewModel _weaponAttackIndicators;
     private readonly PhysicalAttackIndicatorsViewModel _physicalAttackIndicators;
     private readonly HighlightBoundaryOutlineTracker _boundaryOutlineTracker;
     /// <summary>
-    /// Coordinates phase animations with the command stream. A single deadline replaces per-animation
-    /// bookkeeping: commands that would advance the phase wait until the configured animation time
-    /// has elapsed, so a broken animation can never block the game forever.
+    /// Owns the phase-animation scheduler, the presented snapshot and the deferred command/state
+    /// queue, so the view model only reacts to the orchestration instead of implementing it.
     /// </summary>
-    private readonly PhaseAnimationScheduler _phaseScheduler;
-    private (int Turn, PhaseNames Phase, PhaseStepState? State)? _deferredGameState;
-    private bool _isProcessingCommand;
-    private bool _isResettingPresentation;
-
-    /// <summary>
-    /// The turn/phase/active player the presentation has actually applied. While an animation runs,
-    /// the game may already be in the next phase; the status bar reads this snapshot so it keeps
-    /// describing the phase the player is still watching.
-    /// </summary>
-    private int _presentedTurn;
-    private PhaseNames _presentedPhase = PhaseNames.Start;
-    private PhaseStepState? _presentedPhaseStepState;
+    private readonly PhasePresentationCoordinator _presentation;
     private readonly ObservableCollection<string> _commandLog = [];
     private readonly ILocalizationService _localizationService;
     private readonly IDispatcherService _dispatcherService;
@@ -77,16 +61,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly SquadNavigationViewModel _squadNavigation;
     private readonly UtilityPanelsViewModel _utilityPanels;
     private readonly MapExportViewModel _mapExport;
-
-    /// <summary>
-    /// The phase as of the command currently being processed, which is not the same thing as
-    /// <see cref="IClientGame.TurnPhase"/>. Commands are delivered through ObserveOn, so a handler
-    /// runs after the command arrived, and the server publishes a whole phase worth of commands in
-    /// one synchronous burst: by the time a deferred handler runs, the live phase has often moved
-    /// on. Anything in ProcessCommand that needs to know "which phase was this command part of"
-    /// must read this, not the game.
-    /// </summary>
-    private PhaseNames? _commandStreamPhase;
 
     /// <summary>
     /// The transport connection-status stream the view subscribes to when it attaches. Kept apart
@@ -206,7 +180,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         ICommandPublisher commandPublisher,
         ILogger<BattleMapViewModel> logger,
         IUiStateFactory uiStateFactory,
-        PhaseAnimationScheduler phaseAnimationScheduler,
         BattleMapChildViewModelsFactory childViewModelsFactory,
         ITerrainBitmaskService? terrainBitmaskService = null,
         IUnitSpriteService? unitSpriteService = null)
@@ -219,9 +192,9 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _localizationService = localizationService;
         _dispatcherService = dispatcherService;
         _platformService = platformService;
-        _phaseScheduler = phaseAnimationScheduler;
 
         var children = childViewModelsFactory.Create(this, logger);
+        _presentation = children.Presentation;
         _playbackStreams = children.PlaybackStreams;
         _weaponAttackVisualPublisher = children.VisualPublisher;
         _boundaryOutlineTracker = children.OutlineTracker;
@@ -350,14 +323,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// True while the phase animation deadline is still in the future. Ambient animation does not
     /// arm the deadline and therefore never makes this true.
     /// </summary>
-    public bool IsPhaseAnimationActive => _phaseScheduler.IsActive;
+    public bool IsPhaseAnimationActive => _presentation.IsPhaseAnimationActive;
 
     /// <summary>
     /// True while the presentation is holding back at least one command so the board can finish its
     /// phase animation. Input is refused in this window because the game has already moved on to a
     /// phase the player cannot see yet.
     /// </summary>
-    public bool IsPresentationCatchingUp => _phaseScheduler.IsCatchingUp;
+    public bool IsPresentationCatchingUp => _presentation.IsCatchingUp;
 
     /// <summary>
     /// The phase-step state a UI state must be built for: the presented snapshot, because that is
@@ -365,7 +338,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// captured. A queued change can have advanced the live game past the snapshot, so the two must
     /// not be mixed when a state captures its active player.
     /// </summary>
-    internal PhaseStepState? TransitionPhaseStepState => _presentedPhaseStepState ?? Game?.PhaseStepState;
+    internal PhaseStepState? TransitionPhaseStepState =>
+        _presentation.PresentedPhaseStepState ?? Game?.PhaseStepState;
 
     /// <summary>
     /// Movement commands, already delivered on the UI dispatcher, for unit controls to animate along
@@ -476,37 +450,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void SubscribeToGameChanges()
     {
-        _gameSubscription?.Dispose();
-        _commandSubscription?.Dispose();
+        _presentation.Detach();
         _commandFeedback.Detach();
         ResetPresentation();
 
         if (Game is null) return;
 
         _commandFeedback.Attach(Game);
-
-        _commandStreamPhase = Game.TurnPhase;
-        CapturePresentedGameState();
-        _commandSubscription = Game.Commands
-            .ObserveOn(_dispatcherService.Scheduler)
-            .Subscribe(OnCommandReceived);
-
-        _gameSubscription = Game.TurnChanges
-            .StartWith(Game.Turn)
-            .CombineLatest(Game.PhaseChanges.StartWith(Game.TurnPhase),
-                Game.PhaseStepChanges.StartWith(Game.PhaseStepState),
-                (turn, phase, state) => (turn, phase, state))
-            .ObserveOn(_dispatcherService.Scheduler)
-            .Subscribe(state =>
-            {
-                if (_phaseScheduler.ShouldHoldGameState)
-                {
-                    _deferredGameState = state;
-                    return;
-                }
-
-                ApplyGameStateChange(state);
-            });
+        _presentation.Attach(Game);
     }
 
     /// <summary>
@@ -529,34 +480,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         NotifyPropertyChanged(nameof(IsRecordSheetPanelVisible));
     }
 
-    private void OnCommandReceived(IGameCommand command)
-    {
-        if (Game == null) return;
-
-        ReleasePhaseAnimationIfDue();
-
-        if (_phaseScheduler.ShouldDefer(command))
-        {
-            _phaseScheduler.Enqueue(command);
-            NotifyStateChanged();
-            _phaseScheduler.ScheduleRelease(ReleaseDeferredPresentation);
-            return;
-        }
-
-        _isProcessingCommand = true;
-        try
-        {
-            ProcessCommand(command);
-        }
-        finally
-        {
-            _isProcessingCommand = false;
-        }
-
-        ReleaseDeferredPresentation();
-    }
-
-    private void ProcessCommand(IGameCommand command)
+    internal void ProcessCommand(IGameCommand command)
     {
         if (Game != null)
         {
@@ -589,7 +513,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             case ChangeActivePlayerCommand { PlayerId: { } activePlayerId }:
                 AnnounceActivePlayerIfActing(activePlayerId);
                 break;
-            case DiceRolledCommand diceRolledCommand when _commandStreamPhase == PhaseNames.Initiative:
+            case DiceRolledCommand diceRolledCommand when _presentation.CommandStreamPhase == PhaseNames.Initiative:
                 ProcessInitiativeRoll(diceRolledCommand);
                 break;
             case WeaponAttackDeclarationCommand weaponCommand:
@@ -629,7 +553,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         // the server assigns the next player to roll.
         if (Game?.TurnPhase == PhaseNames.Initiative && command is ChangeActivePlayerCommand)
         {
-            CapturePresentedGameState();
+            _presentation.CapturePresentedGameState();
             UpdateGamePhase();
         }
 
@@ -650,9 +574,9 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     private void TrackPhaseChange(PhaseNames phase)
     {
-        if (_commandStreamPhase == PhaseNames.PhysicalAttackResolution)
+        if (_presentation.CommandStreamPhase == PhaseNames.PhysicalAttackResolution)
             ClearPhysicalAttackIndicators();
-        _commandStreamPhase = phase;
+        _presentation.SetCommandStreamPhase(phase);
         if (phase == PhaseNames.Initiative)
             _turnNotifications.ResetActivePlayerAnnouncement();
     }
@@ -664,80 +588,19 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     private void AnnounceActivePlayerIfActing(Guid playerId)
     {
-        if (_commandStreamPhase == PhaseNames.Initiative) return;
+        if (_presentation.CommandStreamPhase == PhaseNames.Initiative) return;
         _turnNotifications.AnnounceActivePlayer(playerId);
     }
 
     /// <summary>
-    /// Replays the commands that arrived while the phase animation was playing, then applies the
-    /// newest game state they led to. Stops again if a replayed animation command arms a new deadline.
+    /// Applies the presented snapshot to the UI after the coordinator has accepted a new game
+    /// state. The coordinator owns the snapshot; the view model owns the states built from it.
     /// </summary>
-    private void ReleaseDeferredPresentation()
+    internal void OnPresentedStateChanged()
     {
-        if (_isProcessingCommand || _isResettingPresentation || _phaseScheduler.IsActive)
-            return;
-
-        var wasCatchingUp = _phaseScheduler.IsCatchingUp;
-
-        while (_phaseScheduler.TryDequeue(out var command) && command is not null)
-        {
-            _isProcessingCommand = true;
-            try
-            {
-                ProcessCommand(command);
-            }
-            finally
-            {
-                _isProcessingCommand = false;
-            }
-
-            if (_phaseScheduler.IsActive)
-            {
-                _phaseScheduler.ScheduleRelease(ReleaseDeferredPresentation);
-                return;
-            }
-        }
-
-        _phaseScheduler.FinishCatchUp();
-
-        if (_deferredGameState is { } gameState)
-        {
-            _deferredGameState = null;
-            ApplyGameStateChange(gameState);
-            return;
-        }
-
-        // The catch-up can end without a new game state (an active player or turn change need not
-        // publish one). Refresh the dependent action bindings they were suppressed for.
-        if (wasCatchingUp)
-            NotifyStateChanged();
-    }
-
-    private void ApplyGameStateChange((int Turn, PhaseNames Phase, PhaseStepState? State) state)
-    {
-        _presentedTurn = state.Turn;
-        _presentedPhase = state.Phase;
-        // Initiative never publishes a phase-step change: its step is captured from the live game
-        // when an assignment arrives. A snapshot taken before that assignment still carries the
-        // previous phase's step, so applying it would revert the player the presentation shows.
-        _presentedPhaseStepState = state.Phase == PhaseNames.Initiative
-            ? Game?.PhaseStepState
-            : state.State;
-
         ClearSelection();
         UpdateGamePhase();
         NotifyStateChanged();
-    }
-
-    /// <summary>
-    /// Takes the current game state as the one the presentation shows. Used on attach and for the
-    /// Initiative phase, which never publishes a phase-step change of its own.
-    /// </summary>
-    private void CapturePresentedGameState()
-    {
-        _presentedTurn = Game?.Turn ?? 0;
-        _presentedPhase = Game?.TurnPhase ?? PhaseNames.Start;
-        _presentedPhaseStepState = Game?.PhaseStepState;
     }
 
     /// <summary>
@@ -746,27 +609,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// duration is the only input and there is no completion report, so a broken animation can only
     /// delay the presentation by this bounded amount.
     /// </summary>
-    public void NotifyPhaseAnimationStarted(TimeSpan duration)
-    {
-        if (_isResettingPresentation) return;
-        _phaseScheduler.Arm(duration);
-
-        // A phase command may already be waiting. Extend its timer to the new deadline; otherwise
-        // the next command that waits will start the timer when it is queued.
-        if (_phaseScheduler.IsCatchingUp)
-            _phaseScheduler.ScheduleRelease(ReleaseDeferredPresentation);
-    }
-
-    /// <summary>
-    /// Releases queued commands once the deadline has passed. Safe to call more than once: a newer
-    /// animation may have moved the deadline forward, in which case this does nothing.
-    /// </summary>
-    private void ReleasePhaseAnimationIfDue() =>
-        _phaseScheduler.ReleaseIfDue(ReleaseDeferredPresentation);
+    public void NotifyPhaseAnimationStarted(TimeSpan duration) =>
+        _presentation.NotifyPhaseAnimationStarted(duration);
 
     /// <summary>Test seam: pretends the configured animation time has elapsed.</summary>
     internal void ExpirePhaseAnimationDeadline() =>
-        _phaseScheduler.Expire(ReleaseDeferredPresentation);
+        _presentation.ExpirePhaseAnimationDeadline();
 
     /// <summary>
     /// Forwards playback-relevant commands to the unit controls. Movement commands animate along their
@@ -783,20 +631,17 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     private void ResetPresentation()
     {
-        _phaseScheduler.Reset();
-        _deferredGameState = null;
+        _presentation.BeginReset();
         _weaponAttackVisualPublisher.Reset();
 
-        _isResettingPresentation = true;
         try
         {
             _playbackStreams.Reset();
         }
         finally
         {
-            _isResettingPresentation = false;
             // Controls may report a start while they cancel; the reset above is authoritative.
-            _phaseScheduler.Reset();
+            _presentation.EndReset();
         }
     }
 
@@ -885,14 +730,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void UpdateGamePhase()
     {
-        if (_presentedPhaseStepState is not { } phaseState)
+        if (_presentation.PresentedPhaseStepState is not { } phaseState)
         {
             return;
         }
 
-        var newState = _uiStateFactory.Create(_presentedPhase, phaseState, this);
+        var newState = _uiStateFactory.Create(_presentation.PresentedPhase, phaseState, this);
 
-        if (_presentedPhase == PhaseNames.End)
+        if (_presentation.PresentedPhase == PhaseNames.End)
             ClearWeaponAttackIndicators();
 
         TransitionToState(newState);
@@ -907,7 +752,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void ShowUnitsToDeploy()
     {
-        if (_presentedPhaseStepState is not { UnitsToPlay: >= 1 } phaseState)
+        if (_presentation.PresentedPhaseStepState is not { UnitsToPlay: >= 1 } phaseState)
         {
             UnitsToDeploy = [];
             return;
@@ -1044,29 +889,29 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     public bool AreUnitsToDeployVisible => Game is not null
                                            && Game.CanActivePlayerAct
-                                           && _presentedPhaseStepState?.ActivePlayer.ControlType == PlayerControlType.Human
+                                           && _presentation.PresentedPhaseStepState?.ActivePlayer.ControlType == PlayerControlType.Human
                                            && CurrentState is DeploymentState
                                            && UnitsToDeploy.Count > 0
                                            && SelectedUnit == null;
 
-    public int Turn => _presentedTurn;
+    public int Turn => _presentation.PresentedTurn;
 
     public string TurnPhaseName
     {
         get
         {
-            var key = $"Phase_{_presentedPhase}";
+            var key = $"Phase_{_presentation.PresentedPhase}";
             return _localizationService.GetString(key);
         }
     }
 
-    public string ActivePlayerName => _presentedPhaseStepState?.ActivePlayer.Name ?? string.Empty;
+    public string ActivePlayerName => _presentation.PresentedPhaseStepState?.ActivePlayer.Name ?? string.Empty;
 
     /// <summary>
     /// Indicates whether the active player is a local human player.
     /// </summary>
     public bool IsLocalPlayerTurn => Game is { } game
-        && _presentedPhaseStepState is
+        && _presentation.PresentedPhaseStepState is
             { ActivePlayer: { Id: var playerId, ControlType: PlayerControlType.Human } }
         && game.LocalPlayers.Contains(playerId);
 
@@ -1082,7 +927,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     public ICommand TurnNotificationShownCommand => _turnNotifications.TurnNotificationShownCommand;
 
-    public string ActivePlayerTint => _presentedPhaseStepState?.ActivePlayer.Tint ?? "#FFFFFF";
+    public string ActivePlayerTint => _presentation.PresentedPhaseStepState?.ActivePlayer.Tint ?? "#FFFFFF";
 
     /// <summary>
     /// Records an initiative roll and announces the winner once the deciding round is complete.
@@ -1394,8 +1239,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _commandFeedback.Detach();
         _utilityPanels.PropertyChanged -= OnUtilityPanelsPropertyChanged;
         _sessionLifecycle.PropertyChanged -= OnSessionLifecyclePropertyChanged;
-        _gameSubscription?.Dispose();
-        _commandSubscription?.Dispose();
+        _presentation.Detach();
         ResetPresentation();
         _playbackStreams.Dispose();
         if (Game is { IsDisposed: false })
@@ -1427,8 +1271,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         HexConfiguration.PropertyChanged -= _hexConfigurationChangedHandler;
         base.DetachHandlers();
-        _gameSubscription?.Dispose();
-        _commandSubscription?.Dispose();
+        _presentation.Detach();
         _commandFeedback.Detach();
         ResetPresentation();
         ConnectionStatus.Subscribe(null, Scheduler);

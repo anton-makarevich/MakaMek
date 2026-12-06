@@ -195,10 +195,16 @@ public class BattleMapUiStateFactoryTests
         PhaseStepState phaseState)
     {
         var type = typeof(BattleMapViewModel);
-        type.GetField("_presentedPhase", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(viewModel, phase);
-        type.GetField("_presentedPhaseStepState", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(viewModel, phaseState);
+        var presentation = type
+            .GetField("_presentation", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(viewModel)!;
+        var presentationType = presentation.GetType();
+        presentationType
+            .GetField("_presentedPhase", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(presentation, phase);
+        presentationType
+            .GetField("_presentedPhaseStepState", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(presentation, phaseState);
     }
 
     private static IUiStateFactory CreateFactory() =>

@@ -20,6 +20,7 @@ public sealed class BattleMapChildViewModelsFactory(
     ILocalizationService localizationService,
     IDispatcherService dispatcherService,
     IRulesProvider rulesProvider,
+    PhaseAnimationScheduler phaseAnimationScheduler,
     IPdfExportService? pdfExportService,
     IFileService? fileService,
     ITerrainBitmaskService? terrainBitmaskService,
@@ -31,6 +32,13 @@ public sealed class BattleMapChildViewModelsFactory(
     /// <param name="parent">The battle map the children read state from and act on.</param>
     /// <param name="logger">The battle map's logger, used for the connection-status child.</param>
     public BattleMapChildViewModels Create(BattleMapViewModel parent, ILogger logger) => new(
+        new PhasePresentationCoordinator(
+            phaseAnimationScheduler,
+            dispatcherService,
+            () => parent.Game,
+            parent.ProcessCommand,
+            parent.OnPresentedStateChanged,
+            parent.NotifyStateChanged),
         new BattleMapPlaybackStreams(gamePresentation),
         new WeaponAttackVisualPublisher(gamePresentation),
         new HighlightBoundaryOutlineTracker(terrainBitmaskService),
