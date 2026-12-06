@@ -15,7 +15,60 @@ namespace Sanet.MakaMek.Presentation.UiStates;
 /// </summary>
 public static class MovementActionBuilder
 {
-    public static List<StateAction> BuildNormal(
+    /// <summary>
+    /// The action menu for the current step: the confirm-attack row, the prone menu, or the normal
+    /// movement menu.
+    /// </summary>
+    public static IEnumerable<StateAction> Build(
+        MovementStep step,
+        ILocalizationService localization,
+        IUnit? unit,
+        IClientGame? game,
+        Func<string> confirmAttackLabel,
+        Action executePlayerAction,
+        Action stayProne,
+        Action<MovementType> selectMovementType,
+        Action<MovementType> attemptStandup,
+        Action<Mech> changeFacing)
+    {
+        if (step == MovementStep.ConfirmMovementAttack)
+        {
+            return [new StateAction(confirmAttackLabel(), true, executePlayerAction)];
+        }
+
+        if (step != MovementStep.SelectingMovementType || unit == null) return [];
+
+        if (unit is Mech { IsProne: true } mech && game is { } activeGame)
+        {
+            // Post-fall: MovementTaken being non-null means the unit was already moving when it fell.
+            // Lock the standup to the originally declared movement type
+            return mech.MovementTaken != null
+                ? BuildLockedProne(localization, activeGame, mech, stayProne, attemptStandup, changeFacing)
+                : BuildStartOfPhaseProne(localization, activeGame, mech, stayProne, attemptStandup, changeFacing);
+        }
+
+        return BuildNormal(localization, unit, game, selectMovementType);
+    }
+
+    /// <summary>
+    /// The action label for the confirmation step: continue moving or just confirm.
+    /// </summary>
+    public static string ConfirmLabel(MovementPath? path, IUnit? unit, ILocalizationService localization)
+    {
+        var remainingMp = MovementPathfinder.RemainingMovementPoints(unit, path);
+        var movementType = path?.MovementType;
+
+        // Check if we can continue movement (walk/run with remaining MPs)
+        if (movementType is MovementType.Walk or MovementType.Run && remainingMp > 0)
+        {
+            return localization.GetString("Action_ConfirmOrSelectNextHex");
+        }
+
+        // No more movement possible, just confirm
+        return localization.GetString("Action_ConfirmMovement");
+    }
+
+    private static List<StateAction> BuildNormal(
         ILocalizationService localization,
         IUnit unit,
         IClientGame? game,
@@ -99,7 +152,7 @@ public static class MovementActionBuilder
         return actions;
     }
 
-    public static List<StateAction> BuildStartOfPhaseProne(
+    private static List<StateAction> BuildStartOfPhaseProne(
         ILocalizationService localization,
         IClientGame game,
         Mech mech,

@@ -71,6 +71,13 @@ public sealed class MovementAttackCoordinator(BattleMapViewModel viewModel)
 
     public void ClearHighlights(IReadOnlyDictionary<IUnit, MovementAttackCandidate> candidates)
     {
+        ClearHighlights(viewModel, candidates);
+    }
+
+    public static void ClearHighlights(
+        BattleMapViewModel viewModel,
+        IReadOnlyDictionary<IUnit, MovementAttackCandidate> candidates)
+    {
         if (candidates.Count == 0) return;
 
         var coordinates = candidates.Keys

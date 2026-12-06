@@ -191,7 +191,7 @@ public class MovementStateTests
         _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
 
         _battleMapViewModel.Game = _game;
-        _sut = new MovementState(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel));
+        _sut = new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
         BindViewModelCurrentStateTo(_sut, _battleMapViewModel);
     }
 
@@ -387,7 +387,7 @@ public class MovementStateTests
         // Arrange
         _battleMapViewModel.Game=null;
         // Act & Assert
-        Should.Throw<InvalidOperationException>(() => new MovementState(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
+        Should.Throw<InvalidOperationException>(() => new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel))));
     }
 
     [Fact]
@@ -409,7 +409,7 @@ public class MovementStateTests
         viewModel.Game = gameWithNullPlayer;
 
         // Act & Assert
-        Should.Throw<InvalidOperationException>(() => new MovementState(viewModel, null, new MovementAttackCoordinator(viewModel)));
+        Should.Throw<InvalidOperationException>(() => new MovementState(MovementSession.Create(viewModel, null, new MovementAttackCoordinator(viewModel))));
     }
 
     [Fact]
@@ -435,11 +435,12 @@ public class MovementStateTests
         _game.PhaseStepState.Returns((PhaseStepState?)null);
 
         // Act
-        var state = Should.NotThrow(() => new MovementState(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
+        var session = Should.NotThrow(() => MovementSession.Create(
+            _battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
 
-        // Assert - the state is built for the player the snapshot shows, not for the live step.
-        state.Board.FriendlyUnitHexes.ShouldContain(friendlyPosition.Coordinates);
-        state.Board.ProhibitedHexes.ShouldContain(enemyPosition.Coordinates);
+        // Assert - the snapshot is built for the player the snapshot shows, not for the live step.
+        session.Board.FriendlyUnitHexes.ShouldContain(friendlyPosition.Coordinates);
+        session.Board.ProhibitedHexes.ShouldContain(enemyPosition.Coordinates);
     }
 
     [Fact]
@@ -1789,9 +1790,7 @@ public class MovementStateTests
 
         // Set _selectedUnit directly via reflection to simulate being in SelectingUnit
         // with a unit already selected — a state not reachable through the public setter
-        var selectedUnitField = typeof(MovementState)
-            .GetField("_selectedUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        selectedUnitField.SetValue(_sut, unit);
+        _sut.Session.SelectedUnit = unit;
 
         var unitHex = new Hex(position.Coordinates);
 
@@ -2448,9 +2447,7 @@ public class MovementStateTests
         _sut.HandleUnitSelectionFromList(mech);
         _sut.HandleMovementTypeSelection(MovementType.Walk);
 
-        var selectedUnitField = typeof(MovementState)
-            .GetField("_selectedUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        selectedUnitField.SetValue(_sut, null);
+        _sut.Session.SelectedUnit = null;
 
         _sut.ResumeMovementAfterFall(mech.Id);
 
@@ -2710,9 +2707,7 @@ public class MovementStateTests
         _sut.HandleUnitSelectionFromList(mech);
         _sut.HandleMovementTypeSelection(MovementType.Walk);
 
-        var selectedUnitField = typeof(MovementState)
-            .GetField("_selectedUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        selectedUnitField.SetValue(_sut, null);
+        _sut.Session.SelectedUnit = null;
 
         _sut.ResumeMovementAfterStandup(mech.Id);
 
@@ -2735,9 +2730,7 @@ public class MovementStateTests
         _sut.HandleUnitSelectionFromList(mech);
         _sut.HandleMovementTypeSelection(MovementType.Walk);
 
-        var selectedUnitField = typeof(MovementState)
-            .GetField("_selectedUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        selectedUnitField.SetValue(_sut, _unit2);
+        _sut.Session.SelectedUnit = _unit2;
 
         _sut.ResumeMovementAfterStandup(mech.Id);
 
@@ -2873,7 +2866,7 @@ public class MovementStateTests
 
         // a phase-step refresh replaced the state: no selected unit, no movement path
         ApplyFailedStandupFall(mech);
-        var freshState = new MovementState(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel));
+        var freshState = new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
         BindViewModelCurrentStateTo(freshState, _battleMapViewModel);
 
         Should.NotThrow(() => freshState.ResumeMovementAfterFall(mech.Id));
@@ -2897,7 +2890,7 @@ public class MovementStateTests
         _game.Players.Returns(new List<IPlayer> { _player, foreignPlayer });
         _game.AlivePlayers.Returns(new List<IPlayer> { _player, foreignPlayer });
 
-        var freshState = new MovementState(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel));
+        var freshState = new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
         BindViewModelCurrentStateTo(freshState, _battleMapViewModel);
 
         Should.NotThrow(() => freshState.ResumeMovementAfterFall(foreignMech.Id));
@@ -3295,7 +3288,7 @@ public class MovementStateTests
         // Arrange: a state created after deployment treats enemy hexes as prohibited for pathfinding.
         var targetPosition = DeployChargePair();
         _game.PhysicalAttackCalculator.Returns(new PhysicalAttackCalculator(_rulesProvider));
-        var freshState = new MovementState(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel));
+        var freshState = new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
         BindViewModelCurrentStateTo(freshState, _battleMapViewModel);
 
         // Act

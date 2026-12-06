@@ -1,0 +1,201 @@
+using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.Highlights;
+
+namespace Sanet.MakaMek.Presentation.UiStates;
+
+/// <summary>
+/// Movement-type and path selection for <see cref="MovementState"/>: reachability and its
+/// highlights, the target hex, surface and facing steps, and confirming the built path. Kept out of
+/// the state so the state does not depend on the reachability and highlight types.
+/// </summary>
+internal static class MovementPathController
+{
+    public static void SelectMovementType(IMovementHost host, MovementType movementType)
+    {
+        if (!host.CanPlayerAct) return;
+
+        var unit = host.SelectedUnit;
+        if (unit?.Position == null) return;
+        if (host.Step != MovementStep.SelectingMovementType) return;
+
+        if (movementType == MovementType.StandingStill)
+        {
+            // For standing still, we create an empty movement path
+            host.Builder.SetMovementPath(MovementPath.CreateSingleSegmentPath(unit.Position));
+            host.CompleteMovement();
+            return;
+        }
+
+        host.SelectedPath = new MovementPath([
+                new PathSegment(unit.Position, unit.Position, [])],
+            movementType);
+        host.HighlightReachableHexes();
+        host.TransitionTo(MovementStep.SelectingTargetHex);
+    }
+
+    public static void Highlight(IMovementHost host, MovementAttackCoordinator attacks)
+    {
+        if (host.SelectedPath is not { } path) return;
+        var movementType = path.MovementType;
+
+        ClearHighlighting(host);
+
+        var remainingMp = MovementPathfinder.RemainingMovementPoints(host.SelectedUnit, path);
+
+        if (host.SelectedUnit is { } unit && host.Game?.BattleMap is { } battleMap)
+        {
+            var reachable = MovementPathfinder.ReachableFrom(unit, path, battleMap, host.Board);
+            host.Reachability = reachable.Area;
+
+            host.ViewModel.HighlightCoordinates(
+                reachable.Area.AllReachableCoordinates,
+                new MovementReachableHighlight(movementType));
+
+            MovementDeclarationController.UpdateCandidates(host, attacks, movementType, remainingMp);
+        }
+
+        host.ViewModel.NotifyStateChanged();
+    }
+
+    public static void ClearHighlighting(IMovementHost host)
+    {
+        if (host.Reachability is { } reachability)
+            host.ViewModel.RemoveHighlight<MovementReachableHighlight>(reachability.AllReachableCoordinates);
+        host.Reachability = null;
+        MovementAttackCoordinator.ClearHighlights(host.ViewModel, host.AttackCandidates);
+    }
+
+    public static void HandleTargetHex(IMovementHost host, Hex hex, MovementAttackCoordinator attacks)
+    {
+        if (host.SelectedUnit?.Position == null
+            || host.SelectedPath == null
+            || host.Game == null
+            || host.Reachability is not { } reachability) return;
+
+        // An enemy hex is never reachable. If it can be legally charged or DFA'd it opens the
+        // declaration; an ineligible enemy is ignored instead of cancelling the move.
+        if (MovementDeclarationController.TryHandleEnemyHex(host, attacks, hex)) return;
+
+        // Reset selection if clicked outside reachable hexes during target hex selection
+        // BUT NOT if the unit is in post-standup movement state (must complete declared movement)
+        if (!reachability.IsHexReachable(hex.Coordinates))
+        {
+            MovementUnitSelectionController.Reset(host);
+            return;
+        }
+
+        var availableSurfaces = reachability
+            .GetReachableSurfacesForCoordinate(hex.Coordinates)
+            .DistinctBy(s => s.Surface)
+            .ToList();
+
+        // If only one surface, proceed directly
+        if (availableSurfaces.Count == 1)
+        {
+            BuildPaths(host, hex.Coordinates, availableSurfaces[0].Surface);
+            return;
+        }
+
+        // Multiple surfaces - pause for user selection
+        host.TargetHex = hex.Coordinates;
+        host.AvailableSurfaces = availableSurfaces;
+        host.TransitionTo(MovementStep.SelectingSurface);
+    }
+
+    public static void HandleSurfaceSelection(IMovementHost host, HexSurface surface)
+    {
+        if (host.Step != MovementStep.SelectingSurface) return;
+        if (host.TargetHex is not { } targetHex) return;
+
+        BuildPaths(host, targetHex, surface);
+    }
+
+    private static void BuildPaths(IMovementHost host, HexCoordinates targetHex, HexSurface? surface)
+    {
+        if (host.Game is not { } game
+            || host.SelectedUnit is not { } unit
+            || host.SelectedPath is not { } path
+            || host.Reachability is not { } reachability) return;
+
+        host.PossibleDirections = MovementPathfinder.PathsToHex(
+            game, unit, path, reachability,
+            MovementPathfinder.RemainingMovementPoints(unit, path), host.Board, targetHex, surface);
+        host.TargetHex = targetHex;
+        host.TransitionTo(MovementStep.SelectingDirection);
+    }
+
+    public static void ConfirmDirection(IMovementHost host, HexDirection direction)
+    {
+        if (host.Step != MovementStep.SelectingDirection) return;
+        if (!host.PossibleDirections.TryGetValue(direction, out var path)) return;
+
+        host.SelectedPath = host.SelectedPath?.Append(path) ?? path;
+        host.Builder.SetMovementPath(host.SelectedPath);
+
+        host.ViewModel.ShowDirectionSelector(path.Destination.Coordinates, [direction]);
+        host.ViewModel.ShowMovementPath(host.SelectedPath);
+
+        var movementType = host.SelectedPath.MovementType;
+        var remainingMp = MovementPathfinder.RemainingMovementPoints(host.SelectedUnit, host.SelectedPath);
+        host.TransitionTo(MovementStep.ConfirmMovement);
+        if (movementType is MovementType.Walk or MovementType.Run && remainingMp > 0)
+        {
+            host.HighlightReachableHexes();
+        }
+        else
+        {
+            // Reachability is not recomputed from the new destination (a jump or a path that
+            // used every MP), so the candidates and their highlights are stale.
+            MovementAttackCoordinator.ClearHighlights(host.ViewModel, host.AttackCandidates);
+            host.AttackCandidates = new Dictionary<IUnit, MovementAttackCandidate>();
+        }
+        host.ViewModel.NotifyStateChanged();
+    }
+
+    public static void ConfirmMovement(IMovementHost host)
+    {
+        if (host.Step != MovementStep.ConfirmMovement) return;
+
+        var direction = host.ViewModel.AvailableDirections?.FirstOrDefault();
+        if (direction == null || !host.PossibleDirections.TryGetValue(direction.Value, out var path))
+        {
+            // A cancelled movement-attack declaration restores the confirmation step after the
+            // direction selector is gone; the path built so far is the move to confirm.
+            if (host.SelectedPath is not { TotalCost: > 0 } pathSoFar) return;
+            host.Builder.SetMovementPath(pathSoFar);
+            host.CompleteMovement();
+            return;
+        }
+
+        if (host.ViewModel.MovementPath == null || host.ViewModel.MovementPath.Last().To != path.Destination)
+        {
+            if (host.SelectedUnit?.Position == null) return;
+            path = MovementPath.CreateSingleSegmentPath(host.SelectedUnit.Position);
+            host.Builder.SetMovementPath(path);
+        }
+
+        host.CompleteMovement();
+    }
+
+    public static void HandleHexSelectionInConfirmStep(
+        IMovementHost host,
+        Hex hex,
+        MovementAttackCoordinator attacks)
+    {
+        // An enemy hex can open a Charge/DFA declaration even in the confirmation step.
+        if (MovementDeclarationController.TryHandleEnemyHex(host, attacks, hex)) return;
+
+        // Reset selection if clicked outside reachable hexes during the confirmation step
+        // This matches the behavior in the target and direction steps
+        if (host.Reachability is { } reachability && !reachability.IsHexReachable(hex.Coordinates))
+        {
+            MovementUnitSelectionController.Reset(host);
+            return;
+        }
+
+        if (host.SelectedPath?.MovementType is not (MovementType.Walk or MovementType.Run)) return;
+        if (MovementPathfinder.RemainingMovementPoints(host.SelectedUnit, host.SelectedPath) <= 0) return;
+        HandleTargetHex(host, hex, attacks);
+    }
+}
