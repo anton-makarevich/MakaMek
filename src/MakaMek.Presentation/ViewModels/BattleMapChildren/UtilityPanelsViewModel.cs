@@ -11,7 +11,16 @@ public class UtilityPanelsViewModel : BaseViewModel
     public bool IsCommandLogExpanded
     {
         get;
-        set => SetProperty(ref field, value);
+        set
+        {
+            if (value && !field)
+            {
+                IsRecordSheetExpanded = false;
+                IsMapSettingsPanelVisible = false;
+            }
+
+            SetProperty(ref field, value);
+        }
     }
 
     public bool IsRecordSheetExpanded
@@ -32,22 +41,21 @@ public class UtilityPanelsViewModel : BaseViewModel
     public bool IsMapSettingsPanelVisible
     {
         get;
-        set => SetProperty(ref field, value);
+        set
+        {
+            if (value && !field)
+            {
+                IsRecordSheetExpanded = false;
+                IsCommandLogExpanded = false;
+            }
+
+            SetProperty(ref field, value);
+        }
     }
 
-    /// <summary>
-    /// Opens or closes the command log while keeping other utility panels exclusive.
-    /// </summary>
     public void ToggleCommandLog()
     {
-        var shouldExpand = !IsCommandLogExpanded;
-        if (shouldExpand)
-        {
-            IsRecordSheetExpanded = false;
-            IsMapSettingsPanelVisible = false;
-        }
-
-        IsCommandLogExpanded = shouldExpand;
+        IsCommandLogExpanded = !IsCommandLogExpanded;
     }
 
     public void ToggleRecordSheet()
@@ -55,18 +63,8 @@ public class UtilityPanelsViewModel : BaseViewModel
         IsRecordSheetExpanded = !IsRecordSheetExpanded;
     }
 
-    /// <summary>
-    /// Opens or closes map settings while keeping other utility panels exclusive.
-    /// </summary>
     public void ToggleMapSettings()
     {
-        var shouldShow = !IsMapSettingsPanelVisible;
-        if (shouldShow)
-        {
-            IsRecordSheetExpanded = false;
-            IsCommandLogExpanded = false;
-        }
-
-        IsMapSettingsPanelVisible = shouldShow;
+        IsMapSettingsPanelVisible = !IsMapSettingsPanelVisible;
     }
 }
