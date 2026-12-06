@@ -6598,6 +6598,37 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void FocusUnit_ForwardsToSquadNavigation()
+    {
+        Action<IUnit> callback = _ => { };
+
+        _sut.FocusUnit = callback;
+
+        _sut.FocusUnit.ShouldBeSameAs(callback);
+    }
+
+    [Fact]
+    public void CaptureMap_ForwardsToMapExport()
+    {
+        Func<Task<(byte[] PngBytes, int WidthPixels, int HeightPixels)>> callback =
+            () => Task.FromResult((Array.Empty<byte>(), 1, 1));
+
+        _sut.CaptureMap = callback;
+
+        _sut.CaptureMap.ShouldBeSameAs(callback);
+    }
+
+    [Fact]
+    public void CenterMap_ForwardsToMapExport()
+    {
+        Action callback = () => { };
+
+        _sut.CenterMap = callback;
+
+        _sut.CenterMap.ShouldBeSameAs(callback);
+    }
+
+    [Fact]
     public async Task ExportMapToPdfCommand_DoesNothing_WhenCaptureMapIsNull()
     {
         var pdfService = Substitute.For<IPdfExportService>();
@@ -6915,6 +6946,24 @@ public class BattleMapViewModelTests
         _sut.IsNextAvailableUnitVisible.ShouldBeTrue();
         _sut.SelectedUnit.ShouldBe(squad[0]);
         focused.ShouldHaveSingleItem().ShouldBe(squad[0]);
+    }
+
+    [Fact]
+    public void IsNextAvailableUnitVisible_IsFalse_DuringPhysicalAttackDeclaration()
+    {
+        _localizationService.GetString("PhysicalAttackType_Punch").Returns("Punch");
+        _localizationService.GetString("PhysicalAttackType_Kick").Returns("Kick");
+        var enemyPlayer = JoinPlayerWithUnit("Enemy", "#00FF00");
+        var squad = SetUpSquadNavigation(PhaseNames.PhysicalAttack);
+        var enemy = _sut.Units.First(unit => unit.Owner!.Id == enemyPlayer.Id);
+        squad[0].Deploy(new HexPosition(2, 3, HexDirection.Top), null);
+        enemy.Deploy(new HexPosition(2, 2, HexDirection.Bottom), null);
+        var state = _sut.CurrentState.ShouldBeOfType<PhysicalAttackState>();
+        state.HandleHexSelection(new Hex(squad[0].Position!.Coordinates));
+        state.HandleHexSelection(new Hex(enemy.Position!.Coordinates));
+        state.CurrentStep.ShouldBe(PhysicalAttackStep.Declaration);
+
+        _sut.IsNextAvailableUnitVisible.ShouldBeFalse();
     }
 
     [Fact]
