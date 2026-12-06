@@ -120,14 +120,15 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
     /// </summary>
     public async Task NavigateToEndGame()
     {
-        if (GameEndReason != GameEndReason.Victory || _gameAccessor() is not { } game)
+        if (GameEndReason != GameEndReason.Victory)
         {
             await GoToMainMenu();
             return;
         }
 
         var endGameViewModel = await _navigationServiceAccessor().GetNewViewModelAsync<EndGameViewModel>();
-        if (endGameViewModel == null)
+        // Leaving the game during the lookup disposes and clears it; the results must not show it.
+        if (endGameViewModel == null || _gameAccessor() is not { IsDisposed: false } game)
         {
             await GoToMainMenu();
             return;

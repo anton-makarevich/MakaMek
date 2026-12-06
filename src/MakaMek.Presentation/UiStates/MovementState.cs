@@ -53,7 +53,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public bool CanSelectUnit(IUnit? unit) => this.ResolveCanSelectUnit(unit);
 
-    public MovementState(BattleMapViewModel viewModel)
+    public MovementState(BattleMapViewModel viewModel, PhaseStepState? phaseState = null)
     {
         _viewModel = viewModel;
         if (_viewModel.Game == null)
@@ -61,9 +61,10 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
             throw new InvalidOperationException("Game is null");
         }
 
-        // The presented snapshot selects this state, so it must also supply the player: while a
-        // queued phase change is catching up, the live step can already belong to another phase.
-        if (_viewModel.TransitionPhaseStepState?.ActivePlayer is not { } activePlayer)
+        // The snapshot that selected this state must also supply the player: while a queued phase
+        // change is catching up, the live step can already belong to another phase. Callers that do
+        // not supply a snapshot fall back to the view model's presented state.
+        if ((phaseState ?? _viewModel.TransitionPhaseStepState)?.ActivePlayer is not { } activePlayer)
         {
             throw new InvalidOperationException("Active player is null");
         }
