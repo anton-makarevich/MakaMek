@@ -77,7 +77,7 @@ public class WeaponsAttackStateTests
         _localizationService.GetString("Action_SkipAttack").Returns("Skip Attack");
         _localizationService.GetString("Action_DeclareAttack").Returns("Declare Attack");
         
-        _battleMapViewModel = new BattleMapViewModel(imageService,
+        _battleMapViewModel = TestHelpers.BattleMapViewModelTestFactory.Create(imageService,
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
             Substitute.For<IDispatcherService>(),
@@ -693,8 +693,8 @@ public class WeaponsAttackStateTests
         foreach (var hex in highlightedHexes)
         {
             var highlight = hex.Highlights.OfType<AttackReachableHighlight>().Single();
-            var expectedNames = _sut.GetWeaponsInRange(hex.Coordinates).Select(w => w.Name).OrderBy(n => n).ToList();
-            highlight.WeaponNames.OrderBy(n => n).ToList().ShouldBe(expectedNames);
+            var expectedNames = _sut.GetWeaponsInRange(hex.Coordinates).Select(w => w.Name).OrderBy(n => n, StringComparer.InvariantCulture).ToList();
+            highlight.WeaponNames.OrderBy(n => n, StringComparer.InvariantCulture).ToList().ShouldBe(expectedNames);
         }
     }
     

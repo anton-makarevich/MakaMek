@@ -45,7 +45,7 @@ public class DeploymentStateTests
     {
         var imageService = Substitute.For<IImageService>();
         
-        _battleMapViewModel = new BattleMapViewModel(
+        _battleMapViewModel = BattleMapViewModelTestFactory.Create(
             imageService,
             Substitute.For<ITerrainAssetService>(),
             _localizationService,

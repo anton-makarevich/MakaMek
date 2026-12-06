@@ -67,7 +67,7 @@ public class WeaponsAttackSelectionPolicyTests
     public void Decide_WithEnemyUnitWhileSelectingAttacker_IgnoresTheRequest()
     {
         var enemy = Substitute.For<IUnit>();
-        enemy.Owner.Returns(new Core.Models.Game.Players.Player(Guid.NewGuid(), "Enemy", Core.Models.Game.Players.PlayerControlType.Human));
+        enemy.Owner.Returns(new Player(Guid.NewGuid(), "Enemy", PlayerControlType.Human));
 
         var result = Decide(WeaponsAttackStep.SelectingUnit, enemy, canAct: true, NoRanges);
 

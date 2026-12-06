@@ -100,28 +100,26 @@ public class BattleMapViewRenderReconciliationTests
     private sealed class Harness : IDisposable
     {
         private readonly Window _window;
-        private readonly TestUnit _first;
         private readonly TestUnit _second;
-        private readonly IPlayer _player;
         private readonly List<IUnit> _units;
         private readonly List<IUnit> _aliveUnits;
 
         public Harness()
         {
-            _first = new TestUnit(new HexCoordinates(1, 1));
+            var first = new TestUnit(new HexCoordinates(1, 1));
             _second = new TestUnit(new HexCoordinates(2, 1));
-            _units = [_first.Unit, _second.Unit];
-            _aliveUnits = [_first.Unit, _second.Unit];
+            _units = [first.Unit, _second.Unit];
+            _aliveUnits = [first.Unit, _second.Unit];
 
-            _player = Substitute.For<IPlayer>();
-            _player.Id.Returns(Guid.NewGuid());
-            _player.Units.Returns(_units);
-            _player.AliveUnits.Returns(_aliveUnits);
+            var player = Substitute.For<IPlayer>();
+            player.Id.Returns(Guid.NewGuid());
+            player.Units.Returns(_units);
+            player.AliveUnits.Returns(_aliveUnits);
 
             Game = Substitute.For<IClientGame>();
             Game.Logger.Returns(NullLogger.Instance);
-            Game.Players.Returns([_player]);
-            Game.AlivePlayers.Returns([_player]);
+            Game.Players.Returns([player]);
+            Game.AlivePlayers.Returns([player]);
             Game.Commands.Returns(Observable.Empty<IGameCommand>());
             Game.TurnChanges.Returns(Observable.Empty<int>());
             Game.PhaseChanges.Returns(Observable.Empty<PhaseNames>());
@@ -135,7 +133,7 @@ public class BattleMapViewRenderReconciliationTests
             dispatcher.RunOnUIThread(Arg.InvokeDelegate<Action>());
             dispatcher.Scheduler.Returns(Scheduler.Immediate);
 
-            var viewModel = new BattleMapViewModel(
+            var viewModel = Sanet.MakaMek.TestHelpers.BattleMapViewModelTestFactory.Create(
                 imageService,
                 Substitute.For<ITerrainAssetService>(),
                 Substitute.For<ILocalizationService>(),
@@ -145,10 +143,8 @@ public class BattleMapViewRenderReconciliationTests
                 Substitute.For<ICombatUiStateFactory>(),
                 Substitute.For<ICommandPublisher>(),
                 NullLogger<BattleMapViewModel>.Instance,
-                unitSpriteService: spriteService)
-            {
-                Game = Game
-            };
+                unitSpriteService: spriteService);
+            viewModel.Game = Game;
 
             View = new BattleMapView();
             ((IBaseView)View).ViewModel = viewModel;

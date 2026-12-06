@@ -59,7 +59,7 @@ public class PhysicalAttackStateTests
                 Arg.Any<Guid?>(), Arg.Any<int>(), Arg.Any<string?>())
             .Returns(_idempotencyKey);
 
-        _viewModel = new BattleMapViewModel(
+        _viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,

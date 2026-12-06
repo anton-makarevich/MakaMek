@@ -8,7 +8,7 @@ namespace Sanet.MakaMek.Presentation.UiStates;
 /// Maps the presented phase and phase step to the UI state that owns input for it. Combat phases
 /// delegate to the combat factory so their policies and analyzers stay out of the view model.
 /// </summary>
-internal sealed class BattleMapUiStateFactory(ICombatUiStateFactory combatUiStateFactory)
+public sealed class BattleMapUiStateFactory(ICombatUiStateFactory combatUiStateFactory)
     : IUiStateFactory
 {
     public IUiState Create(PhaseNames phase, PhaseStepState phaseStepState, BattleMapViewModel viewModel) =>

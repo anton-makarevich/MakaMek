@@ -554,7 +554,7 @@ public class UnitMovementPlaybackTests
                 Substitute.For<ILogger<GamePresentationService>>());
             gamePresentation.SetUnitAnimationDurationSeconds(5);
 
-            var viewModel = new BattleMapViewModel(
+            var viewModel = Sanet.MakaMek.TestHelpers.BattleMapViewModelTestFactory.Create(
                 Substitute.For<IImageService>(),
                 Substitute.For<ITerrainAssetService>(),
                 Substitute.For<ILocalizationService>(),

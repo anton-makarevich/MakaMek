@@ -151,6 +151,7 @@ public static class CoreServices
         // Combat UiStates are composed by a presentation-layer factory so the board view model does
         // not construct the selection policies and range analyzers itself.
         services.AddCombatUiStateFactory();
+        services.AddBattleMapServices();
 
         // Register CommandTransportAdapter with just the RxTransportPublisher initially
         // The network publisher will be added dynamically when needed. Both the adapter and the
