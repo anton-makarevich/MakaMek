@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using System.Windows.Input;
@@ -28,6 +27,7 @@ using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.UiStates;
+using Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 using Sanet.MakaMek.Presentation.ViewModels.BattleMapIndicators;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -75,11 +75,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly IDispatcherService _dispatcherService;
     private readonly IPlatformService _platformService;
     private readonly ICombatUiStateFactory _combatUiStateFactory;
-    private readonly IPdfExportService? _pdfExportService;
-    private readonly IFileService? _fileService;
     private List<UiEventViewModel> _selectedUnitEvents = [];
     private readonly PropertyChangedEventHandler? _hexConfigurationChangedHandler;
     private readonly InitiativeTracker _initiativeTracker = new();
+    private readonly TurnNotificationsViewModel _turnNotifications;
+    private readonly CommandFeedbackViewModel _commandFeedback;
+    private readonly SquadNavigationViewModel _squadNavigation;
+    private readonly UtilityPanelsViewModel _utilityPanels;
+    private readonly MapExportViewModel _mapExport;
 
     /// <summary>
     /// The phase as of the command currently being processed, which is not the same thing as
@@ -90,7 +93,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// must read this, not the game.
     /// </summary>
     private PhaseNames? _commandStreamPhase;
-    private IClientGame? _commandFeedbackGame;
 
 
     public HexCoordinates? DirectionSelectorPosition
@@ -225,16 +227,18 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _localizationService = localizationService;
         _dispatcherService = dispatcherService;
         _platformService = platformService;
-        _pdfExportService = pdfExportService;
-        _fileService = fileService;
         CurrentState = CreateInitialState();
+        _turnNotifications = CreateTurnNotifications(localizationService);
+        _commandFeedback = CreateCommandFeedback(localizationService, dispatcherService);
+        _commandFeedback.PropertyChanged += OnCommandFeedbackPropertyChanged;
+        _squadNavigation = CreateSquadNavigation();
+        _utilityPanels = CreateUtilityPanels();
+        _utilityPanels.PropertyChanged += OnUtilityPanelsPropertyChanged;
+        _mapExport = CreateMapExport(localizationService, pdfExportService, fileService);
         HideBodyPartSelectorCommand = CreateHideBodyPartSelectorCommand();
         HeatProjection = CreateHeatProjection(rulesProvider);
         SelectedUnitHeatProjection = CreateHeatProjection(rulesProvider);
         LeaveGameCommand = CreateLeaveGameCommand();
-        NextAvailableUnitCommand = CreateNextAvailableUnitCommand();
-        SelectSquadUnitCommand = CreateSelectSquadUnitCommand();
-        TurnNotificationShownCommand = CreateTurnNotificationShownCommand();
         SurfaceSelectedCommand = CreateSurfaceSelectedCommand();
         DirectionSelectedCommand = CreateDirectionSelectedCommand();
         HexConfiguration = CreateHexConfiguration();
@@ -244,6 +248,28 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _connectionStatusSource = commandPublisher.Adapter.ConnectionStatusChanges;
         ConnectionStatus.PropertyChanged += OnConnectionStatusPropertyChanged;
     }
+
+    private SquadNavigationViewModel CreateSquadNavigation() => new(
+        () => CurrentState,
+        () => SelectedUnit,
+        () => _presentedPhaseStepState,
+        () => Game,
+        () => IsPresentationCatchingUp,
+        unit => SelectedUnit = unit);
+
+    private TurnNotificationsViewModel CreateTurnNotifications(ILocalizationService localizationService) =>
+        new(localizationService, () => Game, () => ActivePlayerTint);
+
+    private static CommandFeedbackViewModel CreateCommandFeedback(
+        ILocalizationService localizationService,
+        IDispatcherService dispatcherService) => new(localizationService, dispatcherService);
+
+    private static UtilityPanelsViewModel CreateUtilityPanels() => new();
+
+    private MapExportViewModel CreateMapExport(
+        ILocalizationService localizationService,
+        IPdfExportService? pdfExportService,
+        IFileService? fileService) => new(localizationService, pdfExportService, fileService, () => Game);
 
     private static BattleMapPlaybackStreams CreatePlaybackStreams(
         GamePresentationService? gamePresentation) => new(gamePresentation);
@@ -266,22 +292,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         new(_localizationService, rulesProvider);
 
     private AsyncCommand CreateLeaveGameCommand() => new(LeaveGame);
-
-    private AsyncCommand CreateNextAvailableUnitCommand() => new(SelectNextAvailableUnit);
-
-    private AsyncCommand<IUnit> CreateSelectSquadUnitCommand() => new(unit =>
-    {
-        SelectSquadUnit(unit);
-        return Task.CompletedTask;
-    }, parameter => parameter is IUnit unit && IsUnitAvailableForNavigation(unit));
-
-    private AsyncCommand<TurnNotification> CreateTurnNotificationShownCommand() =>
-        new(notification =>
-        {
-            if (notification != null)
-                TurnNotifications.Remove(notification);
-            return Task.CompletedTask;
-        });
 
     private AsyncCommand<HexSurface> CreateSurfaceSelectedCommand() => new(surface =>
     {
@@ -410,7 +420,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         get => _game;
         set
         {
-            CommandFeedbackLabel = null;
+            _commandFeedback.Clear();
             SetProperty(ref _game, value);
             SubscribeToGameChanges();
         }
@@ -473,22 +483,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// <summary>
     /// Gets the latest server rejection message for display without opening the command log.
     /// </summary>
-    public string? CommandFeedbackLabel
-    {
-        get;
-        private set
-        {
-            var changed = !string.Equals(field, value, StringComparison.Ordinal);
-            SetProperty(ref field, value);
-            if (changed)
-                NotifyPropertyChanged(nameof(IsCommandFeedbackVisible));
-        }
-    }
+    public string? CommandFeedbackLabel => _commandFeedback.CommandFeedbackLabel;
 
     /// <summary>
     /// Gets whether a command rejection should be shown in the turn-status area.
     /// </summary>
-    public bool IsCommandFeedbackVisible => !string.IsNullOrWhiteSpace(CommandFeedbackLabel);
+    public bool IsCommandFeedbackVisible => _commandFeedback.IsCommandFeedbackVisible;
 
     public bool IsGameOver
     {
@@ -563,14 +563,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         _gameSubscription?.Dispose();
         _commandSubscription?.Dispose();
-        UnsubscribeFromCommandFeedback();
+        _commandFeedback.Detach();
         ResetPresentation();
 
         if (Game is null) return;
 
-        _commandFeedbackGame = Game;
-        _commandFeedbackGame.CommandTimedOut += OnCommandTimedOut;
-        _commandFeedbackGame.CommandRejectedLocally += OnCommandRejectedLocally;
+        _commandFeedback.Attach(Game);
 
         _commandStreamPhase = Game.TurnPhase;
         CapturePresentedGameState();
@@ -597,40 +595,23 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     }
 
     /// <summary>
-    /// Detaches the game event behind the command feedback. Safe to call more than once, and
-    /// called from every teardown path so a detached view model never outlives its subscription.
+    /// Forwards the feedback label changes so bindings on the parent keep working while the
+    /// child owns the state.
     /// </summary>
-    private void UnsubscribeFromCommandFeedback()
+    private void OnCommandFeedbackPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_commandFeedbackGame != null)
-        {
-            _commandFeedbackGame.CommandTimedOut -= OnCommandTimedOut;
-            _commandFeedbackGame.CommandRejectedLocally -= OnCommandRejectedLocally;
-        }
-        _commandFeedbackGame = null;
+        if (string.IsNullOrEmpty(e.PropertyName)) return;
+        NotifyPropertyChanged(e.PropertyName);
     }
 
-    /// <summary>
-    /// Reports a command the client refused to send. These never reach the server, so no
-    /// <see cref="ErrorCommand"/> comes back and this is the only way the player sees them.
-    /// </summary>
-    private void OnCommandRejectedLocally(ErrorCode errorCode)
+    private void OnUtilityPanelsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _dispatcherService.RunOnUIThread(() =>
-        {
-            CommandFeedbackLabel = string.Format(
-                CultureInfo.InvariantCulture,
-                _localizationService.GetString("BattleMap_CommandRejected"),
-                _localizationService.GetString($"Command_Error_{errorCode}"));
-        });
-    }
+        if (string.IsNullOrEmpty(e.PropertyName)) return;
+        NotifyPropertyChanged(e.PropertyName);
+        if (e.PropertyName != nameof(UtilityPanelsViewModel.IsRecordSheetExpanded)) return;
 
-    private void OnCommandTimedOut()
-    {
-        _dispatcherService.RunOnUIThread(() =>
-        {
-            CommandFeedbackLabel = _localizationService.GetString("BattleMap_CommandTimedOut");
-        });
+        NotifyPropertyChanged(nameof(IsRecordSheetButtonVisible));
+        NotifyPropertyChanged(nameof(IsRecordSheetPanelVisible));
     }
 
     private void OnCommandReceived(IGameCommand command)
@@ -670,14 +651,11 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
             if (command is ErrorCommand)
             {
-                CommandFeedbackLabel = string.Format(
-                    CultureInfo.InvariantCulture,
-                    _localizationService.GetString("BattleMap_CommandRejected"),
-                    formattedCommand);
+                _commandFeedback.ShowError(formattedCommand);
             }
-            else if (CommandFeedbackLabel != null)
+            else
             {
-                CommandFeedbackLabel = null;
+                _commandFeedback.Clear();
             }
         }
 
@@ -687,11 +665,11 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         {
             case TurnIncrementedCommand turnCommand:
                 _initiativeTracker.Reset();
-                AnnounceTurn(turnCommand.TurnNumber);
+                _turnNotifications.AnnounceTurn(turnCommand.TurnNumber);
                 break;
             case ChangePhaseCommand phaseCommand:
                 TrackPhaseChange(phaseCommand.Phase);
-                AnnouncePhase(phaseCommand.Phase);
+                _turnNotifications.AnnouncePhase(phaseCommand.Phase);
                 break;
             case ChangeActivePlayerCommand { PlayerId: { } activePlayerId }:
                 AnnounceActivePlayerIfActing(activePlayerId);
@@ -761,7 +739,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             ClearPhysicalAttackIndicators();
         _commandStreamPhase = phase;
         if (phase == PhaseNames.Initiative)
-            _announcedActivePlayerId = null;
+            _turnNotifications.ResetActivePlayerAnnouncement();
     }
 
     /// <summary>
@@ -772,7 +750,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private void AnnounceActivePlayerIfActing(Guid playerId)
     {
         if (_commandStreamPhase == PhaseNames.Initiative) return;
-        AnnounceActivePlayer(playerId);
+        _turnNotifications.AnnounceActivePlayer(playerId);
     }
 
     /// <summary>
@@ -1247,79 +1225,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// animates them one at a time and reports each one back through
     /// <see cref="TurnNotificationShownCommand"/>, which is what removes it.
     /// </summary>
-    public ObservableCollection<TurnNotification> TurnNotifications { get; } = [];
+    public ObservableCollection<TurnNotification> TurnNotifications => _turnNotifications.TurnNotifications;
 
     /// <summary>
     /// Invoked by the banner once a notification has finished animating.
     /// </summary>
-    public ICommand TurnNotificationShownCommand { get; }
-
-    private Guid? _announcedActivePlayerId;
-
-    /// <summary>
-    /// Queues an announcement, keeping simultaneous ones in <see cref="TurnNotificationKind"/>
-    /// order so a new turn always reads turn, then phase, then whose turn it is, whatever order
-    /// the server's commands arrive in.
-    /// </summary>
-    private void Announce(TurnNotification notification)
-    {
-        var rank = notification.Kind.AnnouncementRank();
-        var index = 0;
-        while (index < TurnNotifications.Count && TurnNotifications[index].Kind.AnnouncementRank() <= rank)
-            index++;
-        TurnNotifications.Insert(index, notification);
-    }
-
-    private void AnnounceTurn(int turnNumber) => Announce(new TurnNotification(
-        TurnNotificationKind.Turn,
-        string.Format(CultureInfo.InvariantCulture,
-            _localizationService.GetString("BattleMap_Notification_Turn"), turnNumber)
-            .ToUpperInvariant(),
-        ActivePlayerTint));
-
-    /// <summary>
-    /// Announces a phase change, skipping the resolution phases: they are book-keeping steps
-    /// rather than phases a player acts in.
-    /// </summary>
-    private void AnnouncePhase(PhaseNames phase)
-    {
-        if (phase.ToString().EndsWith("AttackResolution", StringComparison.Ordinal)) return;
-
-        Announce(new TurnNotification(
-            TurnNotificationKind.Phase,
-            string.Format(CultureInfo.InvariantCulture, _localizationService.GetString("BattleMap_Notification_Phase"),
-                _localizationService.GetString($"Phase_{phase}")).ToUpperInvariant(),
-            ActivePlayerTint));
-    }
-
-    /// <summary>
-    /// Announces whose turn it is, once per change. Re-announcing the same player is suppressed:
-    /// several commands can arrive while one player is still active.
-    /// </summary>
-    private void AnnounceActivePlayer(Guid playerId)
-    {
-        if (Game?.Players.FirstOrDefault(p => p.Id == playerId) is not { } activePlayer) return;
-        if (_announcedActivePlayerId == activePlayer.Id) return;
-        _announcedActivePlayerId = activePlayer.Id;
-
-        // Announce the player the command names, not the live active player: a queued change is
-        // replayed after a later one already reached the game, so the live state would announce the
-        // wrong player and suppress the correct one.
-        var text = IsLocalHumanPlayer(activePlayer)
-            ? _localizationService.GetString("BattleMap_Notification_YourTurn")
-            : string.Format(CultureInfo.InvariantCulture,
-                _localizationService.GetString("BattleMap_Notification_PlayersTurn"),
-                activePlayer.Name);
-
-        Announce(new TurnNotification(
-            TurnNotificationKind.ActivePlayer,
-            text.ToUpperInvariant(),
-            activePlayer.Tint));
-    }
-
-    private bool IsLocalHumanPlayer(IPlayer player) =>
-        player.ControlType == PlayerControlType.Human
-        && Game?.LocalPlayers.Contains(player.Id) == true;
+    public ICommand TurnNotificationShownCommand => _turnNotifications.TurnNotificationShownCommand;
 
     public string ActivePlayerTint => _presentedPhaseStepState?.ActivePlayer.Tint ?? "#FFFFFF";
 
@@ -1335,12 +1246,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         if (_initiativeTracker.Record(player, command.Roll, game.AlivePlayers) is not { } winner)
             return;
 
-        Announce(new TurnNotification(
-            TurnNotificationKind.Initiative,
-            string.Format(CultureInfo.InvariantCulture,
-                _localizationService.GetString("BattleMap_Notification_InitiativeWinner"),
-                winner.Player.Name, winner.Roll).ToUpperInvariant(),
-            winner.Player.Tint));
+        _turnNotifications.AnnounceInitiativeWinner(winner);
     }
 
     public bool AreActionsMenuOffMap => _platformService.IsMobile;
@@ -1429,31 +1335,20 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     public bool IsCommandLogExpanded
     {
-        get;
-        set => SetProperty(ref field, value);
+        get => _utilityPanels.IsCommandLogExpanded;
+        set => _utilityPanels.IsCommandLogExpanded = value;
     }
 
     public bool IsRecordSheetExpanded
     {
-        get;
-        set
-        {
-            if (value && !field)
-            {
-                IsCommandLogExpanded = false;
-                IsMapSettingsPanelVisible = false;
-            }
-
-            SetProperty(ref field, value);
-            NotifyPropertyChanged(nameof(IsRecordSheetButtonVisible));
-            NotifyPropertyChanged(nameof(IsRecordSheetPanelVisible));
-        }
+        get => _utilityPanels.IsRecordSheetExpanded;
+        set => _utilityPanels.IsRecordSheetExpanded = value;
     }
 
     public bool IsMapSettingsPanelVisible
     {
-        get;
-        set => SetProperty(ref field, value);
+        get => _utilityPanels.IsMapSettingsPanelVisible;
+        set => _utilityPanels.IsMapSettingsPanelVisible = value;
     }
 
     /// <summary>
@@ -1468,136 +1363,52 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// Gets the units for the squad status bar: the active player's, including unavailable ones,
     /// while that player is a local human. Empty on a remote player's or a bot's turn.
     /// </summary>
-    public IEnumerable<IUnit> LocalUnits => IsLocalPlayerTurn
-        // A new list each time: the bar rebuilds its tiles from it, which is how they refresh.
-        ? _presentedPhaseStepState?.ActivePlayer.Units.ToList() ?? []
-        : [];
+    public IEnumerable<IUnit> LocalUnits => _squadNavigation.LocalUnits;
 
-    public bool IsSquadStatusBarVisible => LocalUnits.Any();
+    public bool IsSquadStatusBarVisible => _squadNavigation.IsSquadStatusBarVisible;
 
     /// <summary>
     /// Gets whether a local unit is available for selection in the current phase.
     /// </summary>
-    public bool IsNextAvailableUnitVisible => LocalUnits.Any(IsUnitAvailableForNavigation);
+    public bool IsNextAvailableUnitVisible => _squadNavigation.IsNextAvailableUnitVisible;
 
-    private bool IsUnitAvailableForNavigation(IUnit unit)
-    {
-        if (unit.IsOutOfCommission || unit.IsShutdown || !CurrentState.CanSelectUnit(unit))
-            return false;
+    public Task SelectNextAvailableUnit() => _squadNavigation.SelectNextAvailableUnit();
 
-        // The end phase permits browsing. Action phases must also respect the active
-        // player's turn and completed actions; target selection is not squad navigation.
-        if (CurrentState is EndState) return true;
-        if (!CurrentState.CanHumanPlayerAct() || !CurrentState.IsActiveHumanPlayer()
-            || unit.Owner?.Id != _presentedPhaseStepState?.ActivePlayer.Id)
-            return false;
-
-        return CurrentState switch
-        {
-            DeploymentState => SelectedUnit == null && !unit.IsDeployed,
-            MovementState => !unit.HasMoved,
-            WeaponsAttackState weapons =>
-                weapons.CurrentStep is WeaponsAttackStep.SelectingUnit or WeaponsAttackStep.ActionSelection
-                && !unit.HasDeclaredWeaponAttack,
-            PhysicalAttackState physical =>
-                physical.CurrentStep is PhysicalAttackStep.SelectingUnit or PhysicalAttackStep.TargetSelection
-                && !unit.HasDeclaredPhysicalAttack,
-            _ => false
-        };
-    }
-
-    /// <summary>
-    /// Selects the next available local unit in squad order without opening the record sheet.
-    /// </summary>
-    public Task SelectNextAvailableUnit()
-    {
-        if (IsPresentationCatchingUp) return Task.CompletedTask;
-
-        var availableUnits = LocalUnits
-            .Where(IsUnitAvailableForNavigation)
-            .ToList();
-        if (availableUnits.Count == 0) return Task.CompletedTask;
-
-        var currentIndex = SelectedUnit is { } selectedUnit
-            ? availableUnits.IndexOf(selectedUnit)
-            : -1;
-        var nextUnit = availableUnits[(currentIndex + 1) % availableUnits.Count];
-
-        // Reselecting the same unit would restart its unfinished movement or attack.
-        if (SelectedUnit != nextUnit)
-            SelectedUnit = nextUnit;
-        if (SelectedUnit == nextUnit)
-            FocusUnit?.Invoke(nextUnit);
-        return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Selects a unit from the squad bar under the current state's own selection rules and
-    /// centers the map on it, without opening the record sheet.
-    /// </summary>
-    public void SelectSquadUnit(IUnit? unit)
-    {
-        if (IsPresentationCatchingUp) return;
-        if (unit == null) return;
-        // Reselecting the same unit would restart its unfinished movement or attack.
-        if (SelectedUnit != unit)
-            SelectedUnit = unit;
-        if (SelectedUnit == unit)
-            FocusUnit?.Invoke(unit);
-    }
+    public void SelectSquadUnit(IUnit? unit) => _squadNavigation.SelectSquadUnit(unit);
 
     /// <summary>
     /// Opens or closes the command log while keeping other utility panels exclusive.
     /// </summary>
-    public void ToggleCommandLog()
-    {
-        var shouldExpand = !IsCommandLogExpanded;
-        if (shouldExpand)
-        {
-            IsRecordSheetExpanded = false;
-            IsMapSettingsPanelVisible = false;
-        }
+    public void ToggleCommandLog() => _utilityPanels.ToggleCommandLog();
 
-        IsCommandLogExpanded = shouldExpand;
-    }
-
-    public void ToggleRecordSheet()
-    {
-        IsRecordSheetExpanded = !IsRecordSheetExpanded;
-    }
+    public void ToggleRecordSheet() => _utilityPanels.ToggleRecordSheet();
 
     /// <summary>
     /// Opens or closes map settings while keeping other utility panels exclusive.
     /// </summary>
-    public void ToggleMapSettings()
-    {
-        var shouldShow = !IsMapSettingsPanelVisible;
-        if (shouldShow)
-        {
-            IsRecordSheetExpanded = false;
-            IsCommandLogExpanded = false;
-        }
-
-        IsMapSettingsPanelVisible = shouldShow;
-    }
+    public void ToggleMapSettings() => _utilityPanels.ToggleMapSettings();
 
     public IEnumerable<IUnit> Units => Game?.AlivePlayers.SelectMany(p => p.AliveUnits) ?? [];
 
     /// <summary>
     /// Gets the command that advances to the next available local unit.
     /// </summary>
-    public ICommand NextAvailableUnitCommand { get; }
+    public ICommand NextAvailableUnitCommand => _squadNavigation.NextAvailableUnitCommand;
 
     /// <summary>
     /// Gets the command that selects the unit of a clicked squad tile. It cannot execute for a
     /// unit that is not available, which is what disables that unit's tile.
     /// </summary>
-    public ICommand SelectSquadUnitCommand { get; }
+    public ICommand SelectSquadUnitCommand => _squadNavigation.SelectSquadUnitCommand;
 
     /// <summary>
     /// Callback used after successful squad navigation, without adding a separate map control.
     /// </summary>
-    public Action<IUnit>? FocusUnit { get; set; }
+    public Action<IUnit>? FocusUnit
+    {
+        get => _squadNavigation.FocusUnit;
+        set => _squadNavigation.FocusUnit = value;
+    }
 
     public IUiState CurrentState { get; private set; }
 
@@ -1685,51 +1496,26 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// Callback provided by the view to capture the current map as PNG bytes.
     /// Returns (PngBytes, WidthPixels, HeightPixels).
     /// </summary>
-    public Func<Task<(byte[] PngBytes, int WidthPixels, int HeightPixels)>>? CaptureMap { get; set; }
+    public Func<Task<(byte[] PngBytes, int WidthPixels, int HeightPixels)>>? CaptureMap
+    {
+        get => _mapExport.CaptureMap;
+        set => _mapExport.CaptureMap = value;
+    }
 
     /// <summary>
     /// Callback provided by the view to center the map viewport.
     /// </summary>
-    public Action? CenterMap { get; set; }
-
-    public IAsyncCommand CenterMapCommand => field ??= new AsyncCommand(() =>
+    public Action? CenterMap
     {
-        CenterMap?.Invoke();
-        return Task.CompletedTask;
-    });
+        get => _mapExport.CenterMap;
+        set => _mapExport.CenterMap = value;
+    }
 
-    public IAsyncCommand ExportMapToPdfCommand => field ??= new AsyncCommand(async () =>
-    {
-        if (CaptureMap == null || _pdfExportService == null || _fileService == null) return;
-        try
-        {
-            var (pngBytes, widthPixels, heightPixels) = await CaptureMap();
-            if (pngBytes.Length == 0) return;
-            var widthPoints = widthPixels * 72 / 96;
-            var heightPoints = heightPixels * 72 / 96;
-            var pdfBytes = await _pdfExportService.GeneratePdfFromPngAsync(
-                pngBytes, widthPoints, heightPoints);
-            await _fileService.SaveBinaryFile(
-                _localizationService.GetString("BattleMap_ExportPdfDialogTitle"),
-                "map.pdf",
-                pdfBytes,
-                "pdf",
-                "PDF files");
-        }
-        catch (Exception ex)
-        {
-            Game?.Logger.LogPdfMapExportFailed(ex);
-        }
-    });
+    public IAsyncCommand CenterMapCommand => _mapExport.CenterMapCommand;
 
-    private readonly bool _canExportPdf =
-#if DEBUG
-        true;
-#else
-        false;
-#endif
+    public IAsyncCommand ExportMapToPdfCommand => _mapExport.ExportMapToPdfCommand;
 
-    public bool CanExportPdf => _canExportPdf;
+    public bool CanExportPdf => _mapExport.CanExportPdf;
 
     public ITerrainAssetService TerrainAssetService { get; }
 
@@ -1808,9 +1594,11 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         HexConfiguration.PropertyChanged -= _hexConfigurationChangedHandler;
         ConnectionStatus.PropertyChanged -= OnConnectionStatusPropertyChanged;
         ConnectionStatus.Dispose();
+        _commandFeedback.PropertyChanged -= OnCommandFeedbackPropertyChanged;
+        _commandFeedback.Detach();
+        _utilityPanels.PropertyChanged -= OnUtilityPanelsPropertyChanged;
         _gameSubscription?.Dispose();
         _commandSubscription?.Dispose();
-        UnsubscribeFromCommandFeedback();
         ResetPresentation();
         _playbackStreams.Dispose();
         if (Game is { IsDisposed: false })
@@ -1844,7 +1632,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         base.DetachHandlers();
         _gameSubscription?.Dispose();
         _commandSubscription?.Dispose();
-        UnsubscribeFromCommandFeedback();
+        _commandFeedback.Detach();
         ResetPresentation();
         ConnectionStatus.Subscribe(null, Scheduler);
     }
