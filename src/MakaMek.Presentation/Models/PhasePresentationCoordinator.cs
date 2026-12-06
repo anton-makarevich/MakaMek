@@ -99,6 +99,11 @@ public sealed class PhasePresentationCoordinator
         _commandSubscription?.Dispose();
         _gameSubscription = null;
         _commandSubscription = null;
+
+        // Drop anything the detached game had deferred; its timer must not replay a command into
+        // the next game.
+        _scheduler.Reset();
+        _deferredGameState = null;
     }
 
     /// <summary>

@@ -42,7 +42,7 @@ internal static class MovementDeclarationController
         foreach (var enemy in enemies)
         {
             if (!host.AttackCandidates.TryGetValue(enemy, out var candidate)) continue;
-            MovementAttackDeclarationController.Open(host, attacks, candidate);
+            host.OpenDeclaration(attacks, candidate);
             break;
         }
 
@@ -62,6 +62,6 @@ internal static class MovementDeclarationController
         if (otherUnit == null) return;
 
         if (host.AttackCandidates.TryGetValue(otherUnit, out var candidate))
-            MovementAttackDeclarationController.Open(host, attacks, candidate);
+            host.OpenDeclaration(attacks, candidate);
     }
 }
