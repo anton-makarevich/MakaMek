@@ -2,11 +2,13 @@ using System.Reactive.Concurrency;
 using System.Reactive.Subjects;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Map.Data;
+using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Services;
 using Shouldly;
@@ -179,6 +181,63 @@ public class PhasePresentationCoordinatorTests : IDisposable
         _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
 
         _sut.IsPhaseAnimationActive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Attach_WithoutAPhaseStep_KeepsTheInitiativeSnapshotEmpty()
+    {
+        _sut.Attach(_game);
+        _currentGame = null;
+
+        _phaseChanges.OnNext(PhaseNames.Initiative);
+
+        _sut.PresentedPhase.ShouldBe(PhaseNames.Initiative);
+        _sut.PresentedPhaseStepState.ShouldBeNull("there is no live game to take the step from");
+    }
+
+    [Fact]
+    public void ReleaseTriggeredWhileACommandIsProcessed_WaitsForThatCommandToFinish()
+    {
+        var dispatcherService = Substitute.For<IDispatcherService>();
+        dispatcherService.Scheduler.Returns(Scheduler.Immediate);
+        dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
+
+        var scheduler = new PhaseAnimationScheduler(
+            new PhaseAnimationGate(),
+            dispatcherService,
+            TimeProvider.System);
+        var processed = new List<IGameCommand>();
+        List<IGameCommand>? processedInsideTheCallback = null;
+        PhasePresentationCoordinator? coordinator = null;
+        coordinator = new PhasePresentationCoordinator(
+            scheduler,
+            dispatcherService,
+            () => _game,
+            command =>
+            {
+                processed.Add(command);
+                if (processedInsideTheCallback != null) return;
+                coordinator!.ExpirePhaseAnimationDeadline();
+                processedInsideTheCallback = [.. processed];
+            },
+            () => { },
+            () => { });
+
+        coordinator.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+        var deferred = PhaseChange(PhaseNames.WeaponsAttack);
+        coordinator.HandleCommand(deferred);
+        var playback = new MoveUnitCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            UnitId = Guid.NewGuid(),
+            MovementType = MovementType.Walk,
+            MovementPath = []
+        };
+
+        coordinator.HandleCommand(playback);
+
+        processedInsideTheCallback.ShouldBe([playback]);
+        processed.ShouldBe([playback, deferred], "the deferred command replays once the playback has been applied");
     }
 
     [Fact]

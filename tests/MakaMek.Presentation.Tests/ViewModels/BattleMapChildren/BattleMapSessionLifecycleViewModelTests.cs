@@ -153,6 +153,41 @@ public class BattleMapSessionLifecycleViewModelTests
     }
 
     [Fact]
+    public async Task ProcessGameEnded_PlayersLeftWithoutAGame_ShowsTheInterruptionDialog()
+    {
+        AllowDialog();
+        _currentGame = null;
+
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.PlayersLeft,
+            PlayerId = Guid.NewGuid()
+        });
+
+        await _navigationService.Received(1).AskForActionAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<UiAction>());
+        await _navigationService.Received(1).NavigateToRootAsync();
+    }
+
+    [Fact]
+    public async Task LeaveGame_StopsLeavingPlayers_WhenTheGameDisappearsMidFlow()
+    {
+        var firstPlayer = Guid.NewGuid();
+        var secondPlayer = Guid.NewGuid();
+        _game.LocalPlayers.Returns([firstPlayer, secondPlayer]);
+        _game.When(game => game.LeaveGame(firstPlayer)).Do(_ => _currentGame = null);
+        ConfigureLeaveDialog(0);
+
+        await ((AsyncCommand)_sut.LeaveGameCommand).ExecuteAsync();
+
+        _game.Received(1).LeaveGame(firstPlayer);
+        _game.DidNotReceive().LeaveGame(secondPlayer);
+        _currentGame.ShouldBeNull();
+        await _navigationService.DidNotReceive().NavigateToRootAsync();
+    }
+
+    [Fact]
     public async Task ProcessGameEnded_Victory_RecordsTheResultWithoutADialog()
     {
         await _sut.ProcessGameEnded(new GameEndedCommand

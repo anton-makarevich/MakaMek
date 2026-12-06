@@ -166,6 +166,12 @@ public class BattleMapViewModelTests
         _sut.ActivePlayerTint.ShouldBe("#FF0000");
     }
 
+    [Fact]
+    public void ActivePlayerName_WithoutAPresentedPhaseStep_IsEmpty()
+    {
+        _sut.ActivePlayerName.ShouldBeEmpty();
+    }
+
     /// <summary>
     /// Joins a player to the game. Local players are also registered with <see cref="ClientGame"/>
     /// through JoinGameWithUnits; remote players only arrive as a broadcast join.

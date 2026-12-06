@@ -219,6 +219,39 @@ public class PhaseAnimationSchedulerTests : IDisposable
     }
 
     [Fact]
+    public void ScheduleRelease_WhenTheDeadlineIsAlreadyDue_ReleasesImmediately()
+    {
+        _sut.Arm(TimeSpan.FromSeconds(5));
+        _timeProvider.Advance(5_000);
+        var released = false;
+
+        _sut.ScheduleRelease(() => released = true);
+
+        released.ShouldBeTrue("a deadline that has already passed cannot wait for a timer");
+        _sut.HasScheduledRelease.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ScheduleRelease_WhenTheTimerFires_ReleasesThroughTheUiThread()
+    {
+        var dispatcherService = Substitute.For<IDispatcherService>();
+        dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
+        var sut = new PhaseAnimationScheduler(
+            new PhaseAnimationGate(),
+            dispatcherService,
+            TimeProvider.System);
+        using var released = new ManualResetEventSlim();
+        sut.Arm(TimeSpan.FromMilliseconds(50));
+
+        sut.ScheduleRelease(released.Set);
+        var fired = released.Wait(TimeSpan.FromSeconds(5));
+        sut.Reset();
+
+        fired.ShouldBeTrue("the release timer must fire once the deadline passes");
+        dispatcherService.Received(1).RunOnUIThread(Arg.Any<Action>());
+    }
+
+    [Fact]
     public void Expire_CancelsTheTimerAndReleasesImmediately()
     {
         _sut.Arm(TimeSpan.FromSeconds(5));
