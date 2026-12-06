@@ -165,7 +165,10 @@ public class WeaponsAttackStateTests
     }
 
     private WeaponsAttackState CreateState() =>
-        new(_battleMapViewModel);
+        new(_battleMapViewModel,
+            new WeaponRangeHighlighter(_battleMapViewModel),
+            new WeaponSelectionPresenter(_battleMapViewModel, _game),
+            new WeaponsConfigurationController(_battleMapViewModel, _game));
 
     private void AddPlayerUnits(Guid joinCommandIdempotencyKey)
     {

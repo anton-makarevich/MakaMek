@@ -62,13 +62,17 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         }
     }
 
-    internal WeaponsAttackState(BattleMapViewModel viewModel)
+    internal WeaponsAttackState(
+        BattleMapViewModel viewModel,
+        WeaponRangeHighlighter rangeHighlighter,
+        WeaponSelectionPresenter presenter,
+        WeaponsConfigurationController configuration)
     {
         Game = viewModel.Game! ?? throw new InvalidOperationException("Game is not client game");
         _viewModel = viewModel;
-        _rangeHighlighter = new WeaponRangeHighlighter(viewModel);
-        _presenter = new WeaponSelectionPresenter(viewModel, Game);
-        _configuration = new WeaponsConfigurationController(viewModel, Game);
+        _rangeHighlighter = rangeHighlighter;
+        _presenter = presenter;
+        _configuration = configuration;
         if (viewModel.TransitionPhaseStepState?.ActivePlayer == null)
         {
             throw new InvalidOperationException("Active player is null");

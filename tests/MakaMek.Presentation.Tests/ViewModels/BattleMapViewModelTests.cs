@@ -5916,7 +5916,7 @@ public class BattleMapViewModelTests
         game.PhaseStepChanges.Returns(_game.PhaseStepChanges);
         game.CanActivePlayerAct.Returns(true);
         _sut.Game = game;
-        var state = new MovementState(_sut);
+        var state = new MovementState(_sut, null, new MovementAttackCoordinator(_sut));
         SetCurrentState(_sut, state);
         state.CanSelectUnit(unit).ShouldBeTrue();
         var focused = new List<IUnit>();
