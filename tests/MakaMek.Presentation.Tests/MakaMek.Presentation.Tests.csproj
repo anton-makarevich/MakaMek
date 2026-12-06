@@ -33,7 +33,6 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\TestHelpers\TestLocalizationService.cs" Link="TestHelpers\TestLocalizationService.cs" />
-    <Compile Include="..\TestHelpers\BattleMapViewModelTestFactory.cs" Link="TestHelpers\BattleMapViewModelTestFactory.cs" />
   </ItemGroup>
 
   <ItemGroup>
