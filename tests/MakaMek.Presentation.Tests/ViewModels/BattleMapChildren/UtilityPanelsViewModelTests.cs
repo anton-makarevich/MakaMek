@@ -85,6 +85,32 @@ public class UtilityPanelsViewModelTests
     }
 
     [Fact]
+    public void SettingCommandLogExpanded_ClosesOtherPanels()
+    {
+        _sut.IsMapSettingsPanelVisible = true;
+        _sut.IsRecordSheetExpanded = true;
+
+        _sut.IsCommandLogExpanded = true;
+
+        _sut.IsCommandLogExpanded.ShouldBeTrue();
+        _sut.IsMapSettingsPanelVisible.ShouldBeFalse();
+        _sut.IsRecordSheetExpanded.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void SettingMapSettingsPanelVisible_ClosesOtherPanels()
+    {
+        _sut.IsCommandLogExpanded = true;
+        _sut.IsRecordSheetExpanded = true;
+
+        _sut.IsMapSettingsPanelVisible = true;
+
+        _sut.IsMapSettingsPanelVisible.ShouldBeTrue();
+        _sut.IsCommandLogExpanded.ShouldBeFalse();
+        _sut.IsRecordSheetExpanded.ShouldBeFalse();
+    }
+
+    [Fact]
     public void ToggleCommandLog_RaisesAPropertyChange()
     {
         var changed = new List<string?>();
