@@ -42,8 +42,9 @@ public static class MovementActionBuilder
         {
             // Post-fall: MovementTaken being non-null means the unit was already moving when it fell.
             // Lock the standup to the originally declared movement type
-            return mech.MovementTaken != null
-                ? BuildLockedProne(localization, activeGame, mech, stayProne, attemptStandup, changeFacing)
+            return mech.MovementTaken is { } movementTaken
+                ? BuildLockedProne(
+                    localization, activeGame, mech, movementTaken.MovementType, stayProne, attemptStandup, changeFacing)
                 : BuildStartOfPhaseProne(localization, activeGame, mech, stayProne, attemptStandup, changeFacing);
         }
 
@@ -124,15 +125,15 @@ public static class MovementActionBuilder
         return actions;
     }
 
-    public static List<StateAction> BuildLockedProne(
+    private static List<StateAction> BuildLockedProne(
         ILocalizationService localization,
         IClientGame game,
         Mech mech,
+        MovementType lockedType,
         Action stayProne,
         Action<MovementType> attemptStandup,
         Action<Mech> changeFacing)
     {
-        var lockedType = mech.MovementTaken!.MovementType;
         var actions = new List<StateAction>
         {
             StayProne(localization, stayProne)

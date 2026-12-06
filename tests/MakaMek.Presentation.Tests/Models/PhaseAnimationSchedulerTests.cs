@@ -234,13 +234,20 @@ public class PhaseAnimationSchedulerTests : IDisposable
     [Fact]
     public void ScheduleRelease_WhenTheTimerFires_ReleasesThroughTheUiThread()
     {
+        var clock = new ManualTimeProvider();
         var dispatcherService = Substitute.For<IDispatcherService>();
-        dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
+        using var released = new ManualResetEventSlim();
+        dispatcherService
+            .When(service => service.RunOnUIThread(Arg.Any<Action>()))
+            .Do(call =>
+            {
+                clock.Advance(50);
+                call.Arg<Action>().Invoke();
+            });
         var sut = new PhaseAnimationScheduler(
             new PhaseAnimationGate(),
             dispatcherService,
-            TimeProvider.System);
-        using var released = new ManualResetEventSlim();
+            clock);
         sut.Arm(TimeSpan.FromMilliseconds(50));
 
         sut.ScheduleRelease(released.Set);

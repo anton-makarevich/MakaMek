@@ -22,6 +22,10 @@ internal static class MovementUnitSelectionController
         if (!host.CanPlayerAct) return;
         // A pending Charge/DFA declaration owns the unit until it is confirmed or cancelled.
         if (host.PendingAttack != null) return;
+        // The post-standup flow owns the selected unit until the move completes, matching Reset's
+        // guard so a switch cannot discard the remaining movement. An empty selection still falls
+        // through so recovery paths can re-adopt the unit.
+        if (host.IsPostStandupMovement && host.SelectedUnit is not null) return;
 
         if (value == null)
         {
@@ -68,7 +72,7 @@ internal static class MovementUnitSelectionController
 
         host.SelectedUnit = null;
         host.Builder.Reset();
-        MovementAttackDeclarationController.ClearPending(host);
+        host.ClearPendingDeclaration();
         host.ViewModel.HideMovementPath();
         host.ViewModel.HideDirectionSelector();
         host.ViewModel.HideSurfaceSelector();

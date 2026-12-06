@@ -49,7 +49,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public void HandleUnitSelectionFromList(IUnit? unit)
     {
-        if (unit != null && _session.SelectedUnit != null && _session.SelectedUnit != unit)
+        if (unit != null && _session.PendingAttack == null
+            && _session.SelectedUnit != null && _session.SelectedUnit != unit)
         {
             lock (_stateLock)
             {
@@ -145,7 +146,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
         lock (_stateLock)
         {
             if (!IsDeclarationOpen) return;
-            MovementAttackDeclarationController.Cancel(_session);
+            _session.CancelDeclaration();
         }
     }
 
@@ -227,7 +228,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     {
         lock (_stateLock)
         {
-            MovementAttackDeclarationController.Confirm(_session);
+            _session.ConfirmDeclaration();
         }
     }
 

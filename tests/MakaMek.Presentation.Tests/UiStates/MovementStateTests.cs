@@ -2706,14 +2706,25 @@ public class MovementStateTests
             .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
 
         _sut.HandleUnitSelectionFromList(mech);
-        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.GetAvailableActions().First(a => a.Label.StartsWith("Walk")).OnExecute();
+        _sut.HandleFacingSelection(HexDirection.Top);
 
+        // The server confirms the stand-up. The selection (and with it the builder) lost the unit,
+        // so resuming has to adopt both from the view model.
+        mech.RegisterStandupAttempt(MovementType.Walk);
+        mech.StandUp(HexDirection.Top);
         _sut.Session.SelectedUnit = null;
 
         _sut.ResumeMovementAfterStandup(mech.Id);
 
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
         _battleMapViewModel.SelectedUnit.ShouldBe(mech);
+
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.ExecutePlayerAction();
+
+        _game.Received(1).MoveUnit(Arg.Is<MoveUnitCommand>(cmd => cmd.UnitId == mech.Id));
     }
 
     [Fact]
@@ -2729,13 +2740,52 @@ public class MovementStateTests
             .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
 
         _sut.HandleUnitSelectionFromList(mech);
-        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.GetAvailableActions().First(a => a.Label.StartsWith("Walk")).OnExecute();
+        _sut.HandleFacingSelection(HexDirection.Top);
 
+        mech.RegisterStandupAttempt(MovementType.Walk);
+        mech.StandUp(HexDirection.Top);
         _sut.Session.SelectedUnit = _unit2;
 
         _sut.ResumeMovementAfterStandup(mech.Id);
 
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+        _battleMapViewModel.SelectedUnit.ShouldBe(mech);
+
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.ExecutePlayerAction();
+
+        _game.Received(1).MoveUnit(Arg.Is<MoveUnitCommand>(cmd => cmd.UnitId == mech.Id));
+    }
+
+    [Fact]
+    public void HandleUnitSelectionFromList_AfterStandup_KeepsThePostStandupUnitAndStep()
+    {
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        mech!.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        mech.SetProne();
+
+        _pilotingSkillCalculator.GetPsrBreakdown(mech, new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt))
+            .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
+
+        _sut.HandleUnitSelectionFromList(mech);
+        _sut.GetAvailableActions().First(a => a.Label.StartsWith("Walk")).OnExecute();
+        _sut.HandleFacingSelection(HexDirection.Top);
+        mech.RegisterStandupAttempt(MovementType.Walk);
+        mech.StandUp(HexDirection.Top);
+        _sut.ResumeMovementAfterStandup(mech.Id);
+        _sut.Session.IsPostStandupMovement.ShouldBeTrue();
+
+        // Act: another unit is picked from the list while the stood-up mech still owns the move.
+        _sut.HandleUnitSelectionFromList(_unit2);
+
+        // Assert: the switch is refused, so the post-standup movement is not discarded.
+        _sut.Session.SelectedUnit.ShouldBe(mech);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+        _sut.Session.IsPostStandupMovement.ShouldBeTrue();
     }
 
     [Fact]
@@ -2991,6 +3041,27 @@ public class MovementStateTests
         _battleMapViewModel.PhysicalAttackOptions.ShouldHaveSingleItem();
         _battleMapViewModel.Attacker.ShouldBe(_unit1);
     }
+
+    [Fact]
+    public void HandleUnitSelectionFromList_WhileDeclarationPending_KeepsTheDeclarationAndUnit()
+    {
+        // Arrange
+        var targetPosition = DeployChargePair();
+        _game.PhysicalAttackCalculator.Returns(new PhysicalAttackCalculator(_rulesProvider));
+        SelectAttackerAndMovementType(MovementType.Walk);
+        _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
+        _sut.IsDeclarationOpen.ShouldBeTrue();
+
+        // Act: another unit is picked from the list while the Charge is pending.
+        _sut.HandleUnitSelectionFromList(_unit2);
+
+        // Assert: the declaration owns the attacker, so the switch is refused.
+        _sut.Session.SelectedUnit.ShouldBe(_unit1);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovementAttack);
+        _sut.IsDeclarationOpen.ShouldBeTrue();
+        _sut.DeclarationTarget.ShouldBe(_unit2);
+    }
+
     [Fact]
     public void ExecutePlayerAction_ConfirmingCharge_SendsMoveUnitWithChargeDeclaration()
     {

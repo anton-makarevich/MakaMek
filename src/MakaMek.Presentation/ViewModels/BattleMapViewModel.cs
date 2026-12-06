@@ -441,7 +441,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         };
 
     /// <summary>
-    /// Closes the declaration dialog and returns to target selection, keeping the attacker.
+    /// Closes the declaration dialog, keeping the attacker and returning to the step the dialog was
+    /// opened from.
     /// </summary>
     public void ClosePhysicalAttackDeclarationCommand()
     {

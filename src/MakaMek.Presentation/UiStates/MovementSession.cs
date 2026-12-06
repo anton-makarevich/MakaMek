@@ -115,7 +115,7 @@ internal sealed class MovementSession : IMovementHost
 
     public void TransitionTo(MovementStep step)
     {
-        MovementStepPresenter.Enter(this, step);
+        this.Enter(step);
         Step = step;
         ViewModel.NotifyStateChanged();
     }
@@ -123,7 +123,7 @@ internal sealed class MovementSession : IMovementHost
     public void CompleteMovement()
     {
         DeferredUnitId = null;
-        MovementAttackDeclarationController.ClearPending(this);
+        this.ClearPendingDeclaration();
 
         ClearHighlighting();
         SelectedUnit = null;
@@ -155,5 +155,5 @@ internal sealed class MovementSession : IMovementHost
     public void HandlePendingHexSelection(Hex hex) =>
         MovementDeclarationController.HandlePendingHexSelection(this, _attacks, hex);
 
-    public string AttackActionLabel => MovementAttackDeclarationController.ActionLabel(this, _attacks);
+    public string AttackActionLabel => this.DeclarationActionLabel(_attacks);
 }

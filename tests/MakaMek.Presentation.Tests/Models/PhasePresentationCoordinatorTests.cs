@@ -100,6 +100,22 @@ public class PhasePresentationCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public void Detach_DropsCommandsDeferredForTheDetachedGame()
+    {
+        _sut.Attach(_game);
+        _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+        _commands.OnNext(PhaseChange(PhaseNames.WeaponsAttack));
+        _processedCommands.ShouldBeEmpty();
+
+        _sut.Detach();
+
+        _sut.IsCatchingUp.ShouldBeFalse();
+        _sut.ExpirePhaseAnimationDeadline();
+
+        _processedCommands.ShouldBeEmpty("a detached game's deferred command must not replay");
+    }
+
+    [Fact]
     public void DeferredCommands_ReplayInArrivalOrder()
     {
         _sut.Attach(_game);
