@@ -120,7 +120,10 @@ public class WeaponsAttackStateRefactoredStepsTests
         _game.LocalPlayers.Returns([playerId]);
 
         battleMapViewModel.Game = _game;
-        _sut = new WeaponsAttackState(battleMapViewModel);
+        _sut = new WeaponsAttackState(battleMapViewModel,
+            new WeaponRangeHighlighter(battleMapViewModel),
+            new WeaponSelectionPresenter(battleMapViewModel, _game),
+            new WeaponsConfigurationController(battleMapViewModel, _game));
         BindViewModelCurrentStateTo(_sut, battleMapViewModel);
     }
 

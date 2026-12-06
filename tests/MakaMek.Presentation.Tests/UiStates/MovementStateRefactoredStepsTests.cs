@@ -102,7 +102,7 @@ public class MovementStateRefactoredStepsTests
         _game.LocalPlayers.Returns([playerId]);
 
         battleMapViewModel.Game = _game;
-        _sut = new MovementState(battleMapViewModel);
+        _sut = new MovementState(battleMapViewModel, null, new MovementAttackCoordinator(battleMapViewModel));
         BindViewModelCurrentStateTo(_sut, battleMapViewModel);
     }
 
