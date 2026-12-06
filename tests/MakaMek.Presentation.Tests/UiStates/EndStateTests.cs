@@ -58,7 +58,7 @@ public class EndStateTests
         dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
         
-        _battleMapViewModel = new BattleMapViewModel(imageService,
+        _battleMapViewModel = TestHelpers.BattleMapViewModelTestFactory.Create(imageService,
             Substitute.For<ITerrainAssetService>(),
             localizationService,
             dispatcherService,

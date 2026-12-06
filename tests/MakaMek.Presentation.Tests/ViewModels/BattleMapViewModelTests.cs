@@ -84,7 +84,7 @@ public class BattleMapViewModelTests
             .Returns(_idempotencyKey);
         var imageService = Substitute.For<IImageService>();
         var dispatcherService = Substitute.For<IDispatcherService>();
-        _sut = new BattleMapViewModel(imageService,
+        _sut = TestHelpers.BattleMapViewModelTestFactory.Create(imageService,
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
             dispatcherService,
@@ -1854,7 +1854,7 @@ public class BattleMapViewModelTests
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
 
         // Act
-        var viewModel = new BattleMapViewModel(
+        var viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             imageService,
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -1889,7 +1889,7 @@ public class BattleMapViewModelTests
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
 
         // Act
-        var viewModel = new BattleMapViewModel(
+        var viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -1927,7 +1927,7 @@ public class BattleMapViewModelTests
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
 
         // Act
-        var viewModel = new BattleMapViewModel(
+        var viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             imageService,
             terrainAssetService,
             _localizationService,
@@ -6370,7 +6370,7 @@ public class BattleMapViewModelTests
         dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
 
-        return new BattleMapViewModel(
+        return TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -6391,7 +6391,7 @@ public class BattleMapViewModelTests
         var commandPublisher = Substitute.For<ICommandPublisher>();
         commandPublisher.Adapter.ConnectionStatusChanges.Returns(subject);
 
-        return new BattleMapViewModel(
+        return TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -6633,7 +6633,7 @@ public class BattleMapViewModelTests
     {
         var pdfService = Substitute.For<IPdfExportService>();
         var fileService = Substitute.For<IFileService>();
-        var sut = new BattleMapViewModel(
+        var sut = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -6656,7 +6656,7 @@ public class BattleMapViewModelTests
     public async Task ExportMapToPdfCommand_DoesNothing_WhenPdfExportServiceIsNull()
     {
         var fileService = Substitute.For<IFileService>();
-        var sut = new BattleMapViewModel(
+        var sut = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -6679,7 +6679,7 @@ public class BattleMapViewModelTests
     public async Task ExportMapToPdfCommand_DoesNothing_WhenFileServiceIsNull()
     {
         var pdfService = Substitute.For<IPdfExportService>();
-        var sut = new BattleMapViewModel(
+        var sut = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -6702,7 +6702,7 @@ public class BattleMapViewModelTests
     {
         var pdfService = Substitute.For<IPdfExportService>();
         var fileService = Substitute.For<IFileService>();
-        var sut = new BattleMapViewModel(
+        var sut = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -6729,7 +6729,7 @@ public class BattleMapViewModelTests
         var pdfService = Substitute.For<IPdfExportService>();
         pdfService.GeneratePdfFromPngAsync(pngBytes, 150, 225).Returns(pdfBytes);
         var fileService = Substitute.For<IFileService>();
-        var sut = new BattleMapViewModel(
+        var sut = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -6759,7 +6759,7 @@ public class BattleMapViewModelTests
     {
         var pdfService = Substitute.For<IPdfExportService>();
         var fileService = Substitute.For<IFileService>();
-        var sut = new BattleMapViewModel(
+        var sut = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,

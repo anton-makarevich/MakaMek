@@ -109,7 +109,7 @@ public class MovementStateTests
         var dispatcherService = Substitute.For<IDispatcherService>();
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
 
-         _battleMapViewModel = new BattleMapViewModel(_imageService,
+         _battleMapViewModel = TestHelpers.BattleMapViewModelTestFactory.Create(_imageService,
              _terrainAssetsService,
              _localizationService,
              dispatcherService,
@@ -399,16 +399,14 @@ public class MovementStateTests
 
         var dispatcherService = Substitute.For<IDispatcherService>();
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
-        var viewModel = new BattleMapViewModel(_imageService,
+        var viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(_imageService,
             _terrainAssetsService,
             _localizationService, dispatcherService, _rulesProvider,
             Substitute.For<IPlatformService>(),
             TestCombatUiStateFactory.Create(_localizationService),
             Substitute.For<ICommandPublisher>(),
-            Substitute.For<ILogger<BattleMapViewModel>>())
-            {
-                Game = gameWithNullPlayer
-            };
+            Substitute.For<ILogger<BattleMapViewModel>>());
+        viewModel.Game = gameWithNullPlayer;
 
         // Act & Assert
         Should.Throw<InvalidOperationException>(() => new MovementState(viewModel));
@@ -424,10 +422,14 @@ public class MovementStateTests
         _unit1.Deploy(friendlyPosition, null);
         _unit2.Deploy(enemyPosition, null);
 
-        typeof(BattleMapViewModel)
+        var presentation = typeof(BattleMapViewModel)
+            .GetField("_presentation",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(_battleMapViewModel)!;
+        presentation.GetType()
             .GetField("_presentedPhaseStepState",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .SetValue(_battleMapViewModel, new PhaseStepState(PhaseNames.Movement, _player, 1));
+            .SetValue(presentation, new PhaseStepState(PhaseNames.Movement, _player, 1));
 
         _game.TurnPhase.Returns(PhaseNames.WeaponsAttack);
         _game.PhaseStepState.Returns((PhaseStepState?)null);
