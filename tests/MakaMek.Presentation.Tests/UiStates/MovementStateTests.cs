@@ -422,10 +422,14 @@ public class MovementStateTests
         _unit1.Deploy(friendlyPosition, null);
         _unit2.Deploy(enemyPosition, null);
 
-        typeof(BattleMapViewModel)
+        var presentation = typeof(BattleMapViewModel)
+            .GetField("_presentation",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(_battleMapViewModel)!;
+        presentation.GetType()
             .GetField("_presentedPhaseStepState",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .SetValue(_battleMapViewModel, new PhaseStepState(PhaseNames.Movement, _player, 1));
+            .SetValue(presentation, new PhaseStepState(PhaseNames.Movement, _player, 1));
 
         _game.TurnPhase.Returns(PhaseNames.WeaponsAttack);
         _game.PhaseStepState.Returns((PhaseStepState?)null);

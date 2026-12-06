@@ -38,6 +38,7 @@ using Shouldly;
 using System.Reactive.Concurrency;
 using System.Reactive.Subjects;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Presentation.Tests.TestHelpers;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 

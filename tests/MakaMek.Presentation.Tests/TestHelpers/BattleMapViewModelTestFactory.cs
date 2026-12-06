@@ -11,7 +11,7 @@ using Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 
-namespace Sanet.MakaMek.TestHelpers;
+namespace Sanet.MakaMek.Presentation.Tests.TestHelpers;
 
 /// <summary>
 /// Builds <see cref="BattleMapViewModel"/> for tests with the same dependency signature the view
@@ -46,6 +46,7 @@ public static class BattleMapViewModelTestFactory
             localizationService,
             dispatcherService,
             rulesProvider,
+            scheduler,
             pdfExportService,
             fileService,
             terrainBitmaskService,
@@ -60,7 +61,6 @@ public static class BattleMapViewModelTestFactory
             commandPublisher,
             logger,
             uiStateFactory,
-            scheduler,
             childViewModelsFactory,
             terrainBitmaskService,
             unitSpriteService);

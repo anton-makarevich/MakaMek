@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MakaMek.Avalonia.Tests.TestHelpers;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Sanet.Localization;
@@ -133,7 +134,7 @@ public class BattleMapViewRenderReconciliationTests
             dispatcher.RunOnUIThread(Arg.InvokeDelegate<Action>());
             dispatcher.Scheduler.Returns(Scheduler.Immediate);
 
-            var viewModel = Sanet.MakaMek.TestHelpers.BattleMapViewModelTestFactory.Create(
+            var viewModel = BattleMapViewModelTestFactory.Create(
                 imageService,
                 Substitute.For<ITerrainAssetService>(),
                 Substitute.For<ILocalizationService>(),
