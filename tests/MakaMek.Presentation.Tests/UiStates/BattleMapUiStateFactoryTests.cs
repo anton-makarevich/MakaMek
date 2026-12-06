@@ -1,20 +1,15 @@
-using System.Reflection;
+using System.Reactive.Linq;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Sanet.Localization;
 using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Models.Game;
-using Sanet.MakaMek.Core.Models.Game.Mechanics;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.Mechs.Falling;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
-using Sanet.MakaMek.Core.Services.Cryptography;
 using Sanet.MakaMek.Core.Services.Transport;
-using Sanet.MakaMek.Core.Utils;
-using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Services;
@@ -175,9 +170,9 @@ public class BattleMapUiStateFactoryTests
     }
 
     /// <summary>
-    /// The UI states read the active player from the presented snapshot on the view model, so the
-    /// test has to publish the same snapshot the parent would have captured before asking the
-    /// factory for a state.
+    /// The UI states read the active player from the presented snapshot, which the coordinator
+    /// captures from the game when the view model attaches to it. The test therefore publishes the
+    /// same snapshot through an attached game fixture before asking the factory for a state.
     /// </summary>
     private static IUiState CreateState(
         IUiStateFactory factory,
@@ -185,26 +180,28 @@ public class BattleMapUiStateFactoryTests
         PhaseStepState phaseState,
         BattleMapViewModel viewModel)
     {
-        SetPresentedState(viewModel, phase, phaseState);
+        AttachGame(viewModel, phase, phaseState);
         return factory.Create(phase, phaseState, viewModel);
     }
 
-    private static void SetPresentedState(
+    private static void AttachGame(
         BattleMapViewModel viewModel,
         PhaseNames phase,
         PhaseStepState phaseState)
     {
-        var type = typeof(BattleMapViewModel);
-        var presentation = type
-            .GetField("_presentation", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(viewModel)!;
-        var presentationType = presentation.GetType();
-        presentationType
-            .GetField("_presentedPhase", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(presentation, phase);
-        presentationType
-            .GetField("_presentedPhaseStepState", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(presentation, phaseState);
+        var game = Substitute.For<IClientGame>();
+        game.Turn.Returns(1);
+        game.TurnPhase.Returns(phase);
+        game.PhaseStepState.Returns(phaseState);
+        game.Players.Returns([]);
+        game.AlivePlayers.Returns([]);
+        game.LocalPlayers.Returns([]);
+        game.Commands.Returns(Observable.Never<IGameCommand>());
+        game.TurnChanges.Returns(Observable.Never<int>());
+        game.PhaseChanges.Returns(Observable.Never<PhaseNames>());
+        game.PhaseStepChanges.Returns(Observable.Never<PhaseStepState?>());
+
+        viewModel.Game = game;
     }
 
     private static IUiStateFactory CreateFactory() =>
@@ -226,22 +223,7 @@ public class BattleMapUiStateFactoryTests
         dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         dispatcherService.Scheduler.Returns(System.Reactive.Concurrency.Scheduler.Immediate);
 
-        var game = new ClientGame(
-            new TotalWarfareRulesProvider(),
-            Substitute.For<IMechFactory>(),
-            Substitute.For<ICommandPublisher>(),
-            Substitute.For<IToHitCalculator>(),
-            Substitute.For<IPilotingSkillCalculator>(),
-            Substitute.For<IConsciousnessCalculator>(),
-            Substitute.For<IHeatEffectsCalculator>(),
-            new PhysicalAttackEligibility(),
-            Substitute.For<IPhysicalAttackCalculator>(),
-            Substitute.For<IMovementAttackValidator>(),
-            Substitute.For<IBattleMapFactory>(),
-            Substitute.For<IHashService>(),
-            Substitute.For<ILogger<ClientGame>>());
-
-        var viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
+        return TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             Substitute.For<ILocalizationService>(),
@@ -251,8 +233,6 @@ public class BattleMapUiStateFactoryTests
             TestCombatUiStateFactory.Create(),
             Substitute.For<ICommandPublisher>(),
             Substitute.For<ILogger<BattleMapViewModel>>());
-        viewModel.Game = game;
-        return viewModel;
     }
 
     private sealed class RecordingCombatUiStateFactory(ICombatUiStateFactory inner)

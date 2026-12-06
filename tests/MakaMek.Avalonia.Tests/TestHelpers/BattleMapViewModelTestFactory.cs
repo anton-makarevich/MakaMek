@@ -44,7 +44,6 @@ public static class BattleMapViewModelTestFactory
         var uiStateFactory = new BattleMapUiStateFactory(combatUiStateFactory);
         var childViewModelsFactory = new BattleMapChildViewModelsFactory(
             localizationService,
-            dispatcherService,
             rulesProvider,
             scheduler,
             pdfExportService,

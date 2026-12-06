@@ -193,7 +193,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _dispatcherService = dispatcherService;
         _platformService = platformService;
 
-        var children = childViewModelsFactory.Create(this, logger);
+        var children = childViewModelsFactory.Create(this, logger, _dispatcherService);
         _presentation = children.Presentation;
         _playbackStreams = children.PlaybackStreams;
         _weaponAttackVisualPublisher = children.VisualPublisher;

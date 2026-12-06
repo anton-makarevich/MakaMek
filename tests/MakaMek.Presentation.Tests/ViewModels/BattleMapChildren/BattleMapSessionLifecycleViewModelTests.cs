@@ -327,6 +327,32 @@ public class BattleMapSessionLifecycleViewModelTests
     }
 
     [Fact]
+    public async Task NavigateToEndGame_WhenTheGameIsClearedDuringTheLookup_NavigatesToRoot()
+    {
+        var endGameViewModel = new EndGameViewModel(
+            _localizationService,
+            Substitute.For<IMechFactory>(),
+            Substitute.For<IImageService>());
+        _navigationService.GetNewViewModelAsync<EndGameViewModel>()
+            .Returns(_ =>
+            {
+                // Leaving the game finishes while the results view model is being resolved.
+                _currentGame = null;
+                return Task.FromResult<EndGameViewModel?>(endGameViewModel);
+            });
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.Victory
+        });
+
+        await _sut.NavigateToEndGame();
+
+        await _navigationService.Received(1).NavigateToRootAsync();
+        await _navigationService.DidNotReceive().NavigateToViewModelAsync(Arg.Any<EndGameViewModel>());
+    }
+
+    [Fact]
     public async Task ProcessGameEnded_RaisesPropertyChangedForBothForwardedFlags()
     {
         var changed = new List<string?>();

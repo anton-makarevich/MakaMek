@@ -18,20 +18,26 @@ namespace Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 /// </summary>
 public sealed class BattleMapChildViewModelsFactory(
     ILocalizationService localizationService,
-    IDispatcherService dispatcherService,
     IRulesProvider rulesProvider,
     PhaseAnimationScheduler phaseAnimationScheduler,
-    IPdfExportService? pdfExportService,
-    IFileService? fileService,
-    ITerrainBitmaskService? terrainBitmaskService,
-    GamePresentationService? gamePresentation)
+    IPdfExportService? pdfExportService = null,
+    IFileService? fileService = null,
+    ITerrainBitmaskService? terrainBitmaskService = null,
+    GamePresentationService? gamePresentation = null)
 {
     /// <summary>
     /// Creates every child collaborator for one battle map.
     /// </summary>
     /// <param name="parent">The battle map the children read state from and act on.</param>
     /// <param name="logger">The battle map's logger, used for the connection-status child.</param>
-    public BattleMapChildViewModels Create(BattleMapViewModel parent, ILogger logger) => new(
+    /// <param name="dispatcherService">
+    /// The dispatcher the battle map received. Children that marshal work or subscribe on a
+    /// dispatcher must use the same one as their parent, not a separately resolved instance.
+    /// </param>
+    public BattleMapChildViewModels Create(
+        BattleMapViewModel parent,
+        ILogger logger,
+        IDispatcherService dispatcherService) => new(
         new PhasePresentationCoordinator(
             phaseAnimationScheduler,
             dispatcherService,
