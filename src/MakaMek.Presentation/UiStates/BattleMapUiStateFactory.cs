@@ -21,7 +21,10 @@ public sealed class BattleMapUiStateFactory(ICombatUiStateFactory combatUiStateF
                 new DeploymentState(viewModel, phaseStepState),
 
             PhaseNames.Movement when phaseStepState.UnitsToPlay > 0 =>
-                new MovementState(viewModel, phaseStepState, new MovementAttackCoordinator(viewModel)),
+                new MovementState(MovementSession.Create(
+                    viewModel,
+                    phaseStepState,
+                    new MovementAttackCoordinator(viewModel))),
 
             PhaseNames.WeaponsAttack when phaseStepState.UnitsToPlay > 0 =>
                 combatUiStateFactory.CreateWeaponsAttackState(viewModel),
