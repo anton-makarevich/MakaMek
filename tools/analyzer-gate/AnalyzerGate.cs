@@ -66,7 +66,7 @@ internal static class Program
     private const string UsingScopePrefix = "using:";
 
     /// <summary>
-    /// The rules the style pass enforces. Non-mobile Avalonia projects run only this pass, so their
+    /// The rules the style pass enforces. Shared Avalonia projects run only this pass, so their
     /// suppression scan must not reject analyzer rules that are not enabled there.
     /// </summary>
     private static readonly string[] StyleRules = [UnusedUsingRule];
@@ -152,10 +152,9 @@ internal static class Program
     ];
 
     /// <summary>
-    /// The non-mobile Avalonia projects that get only the style pass (today <c>IDE0005</c>). The
-    /// analyzer suite stays limited to the reusable libraries, and the mobile/wasm heads are excluded
-    /// because the analyzer workflow does not install their workloads. The desktop head is included:
-    /// it is not mobile, and its own C# files still deserve the unused-using check.
+    /// Shared Avalonia projects that get only the style pass (today <c>IDE0005</c>). The analyzer
+    /// suite stays limited to the reusable libraries, and the mobile/wasm heads are excluded because
+    /// the analyzer workflow does not install their workloads.
     /// </summary>
     private static readonly string[] StyleOnlyProjectPrefixes =
     [
@@ -2245,7 +2244,7 @@ internal static class Program
     /// <summary>
     /// Runs the diff-scoped passes for one project. Reusable libraries get both: the analyzer pass
     /// covers the compiler/Sonar rules and the style pass covers the opted-in code-style rules.
-    /// Non-mobile Avalonia projects get only the style pass (<paramref name="runAnalyzers"/> is false).
+    /// Shared Avalonia projects get only the style pass (<paramref name="runAnalyzers"/> is false).
     /// Each pass reports into its own directory, and the findings are merged into the single
     /// allowlist/Finding path. The second pass reuses the restore of the first.
     /// </summary>
