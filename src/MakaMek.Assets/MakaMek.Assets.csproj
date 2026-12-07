@@ -19,7 +19,7 @@
     
     <ItemGroup>
       <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
-      <PackageReference Update="SonarAnalyzer.CSharp" Version="10.37.0.15768" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+      <PackageReference Update="SonarAnalyzer.CSharp" Version="10.38.0.16364" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
     </ItemGroup>
     
     <ItemGroup>

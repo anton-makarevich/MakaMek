@@ -14,8 +14,8 @@
     <ItemGroup>
         <PackageReference Include="OpenTelemetry.Api" Version="1.21.0" />
         <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-        <PackageReference Include="Pulumi" Version="3.121.0" />
-        <PackageReference Include="Pulumi.Cloudflare" Version="6.24.0" />
+        <PackageReference Include="Pulumi" Version="3.121.1" />
+        <PackageReference Include="Pulumi.Cloudflare" Version="6.25.0" />
     </ItemGroup>
 
 </Project>
