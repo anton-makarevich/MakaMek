@@ -973,7 +973,7 @@ public class SuppressionScanTests
     [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.iOS/A.cs", false)]
     [InlineData("src/MakaMek.Avalonia/MakaMek.Services.Avalonia.Browser/A.cs", false)]
     [InlineData("tests/MakaMek.Core.Tests/A.cs", false)]
-    public void IsGatedFile_CoversLibrariesAndNonMobileAvaloniaOnly(string file, bool expected) =>
+    public void IsGatedFile_CoversLibrariesAndSharedAvaloniaOnly(string file, bool expected) =>
         Program.IsGatedFile(file).ShouldBe(expected);
 
     [Theory]
@@ -983,7 +983,7 @@ public class SuppressionScanTests
     [InlineData("src/MakaMek.Avalonia/MakaMek.Services.Avalonia/MakaMek.Services.Avalonia.csproj", true)]
     [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Android/MakaMek.Avalonia.Android.csproj", false)]
     [InlineData("src/MakaMek.Core/MakaMek.Core.csproj", false)]
-    public void IsStyleOnlyProject_OnlyNonMobileAvaloniaProjects(string project, bool expected) =>
+    public void IsStyleOnlyProject_OnlySharedAvaloniaProjects(string project, bool expected) =>
         Program.IsStyleOnlyProject(project).ShouldBe(expected);
 
     [Fact]
