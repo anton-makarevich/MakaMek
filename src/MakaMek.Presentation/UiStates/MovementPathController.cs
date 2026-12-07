@@ -1,3 +1,5 @@
+using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
+using Sanet.MakaMek.Core.Models.Map;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Highlights;
@@ -41,18 +43,18 @@ internal static class MovementPathController
 
         ClearHighlighting(host);
 
-        var remainingMp = MovementPathfinder.RemainingMovementPoints(host.SelectedUnit, path);
-
         if (host.SelectedUnit is { } unit && host.Game?.BattleMap is { } battleMap)
         {
-            var reachable = MovementPathfinder.ReachableFrom(unit, path, battleMap, host.Board);
+            var reachable = battleMap.GetReachableMovement(
+                unit, path, host.Board.ProhibitedHexes, host.Board.FriendlyUnitHexes);
             host.Reachability = reachable.Area;
 
             host.ViewModel.HighlightCoordinates(
                 reachable.Area.AllReachableCoordinates,
                 new MovementReachableHighlight(movementType));
 
-            MovementDeclarationController.UpdateCandidates(host, attacks, movementType, remainingMp);
+            MovementDeclarationController.UpdateCandidates(
+                host, attacks, movementType, reachable.RemainingMovementPoints);
         }
 
         host.ViewModel.NotifyStateChanged();
@@ -118,9 +120,11 @@ internal static class MovementPathController
             || host.SelectedPath is not { } path
             || host.Reachability is not { } reachability) return;
 
-        host.PossibleDirections = MovementPathfinder.PathsToHex(
-            game, unit, path, reachability,
-            MovementPathfinder.RemainingMovementPoints(unit, path), host.Board, targetHex, surface);
+        host.PossibleDirections = game.BattleMap is { } map
+            ? map.GetPathsToHex(
+                unit, path, reachability, host.Board.ProhibitedHexes, targetHex, surface,
+                game.RulesProvider.GetDfaAirborneBaseOffset())
+            : new Dictionary<HexDirection, MovementPath>();
         host.TargetHex = targetHex;
         host.TransitionTo(MovementStep.SelectingDirection);
     }
@@ -137,7 +141,7 @@ internal static class MovementPathController
         host.ViewModel.ShowMovementPath(host.SelectedPath);
 
         var movementType = host.SelectedPath.MovementType;
-        var remainingMp = MovementPathfinder.RemainingMovementPoints(host.SelectedUnit, host.SelectedPath);
+        var remainingMp = host.SelectedPath?.RemainingMovementPoints(host.SelectedUnit) ?? 0;
         host.TransitionTo(MovementStep.ConfirmMovement);
         if (movementType is MovementType.Walk or MovementType.Run && remainingMp > 0)
         {
@@ -195,7 +199,7 @@ internal static class MovementPathController
         }
 
         if (host.SelectedPath?.MovementType is not (MovementType.Walk or MovementType.Run)) return;
-        if (MovementPathfinder.RemainingMovementPoints(host.SelectedUnit, host.SelectedPath) <= 0) return;
+        if ((host.SelectedPath?.RemainingMovementPoints(host.SelectedUnit) ?? 0) <= 0) return;
         HandleTargetHex(host, hex, attacks);
     }
 }

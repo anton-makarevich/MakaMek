@@ -1,6 +1,6 @@
 using Sanet.MakaMek.Map.Models;
 
-namespace Sanet.MakaMek.Presentation.UiStates;
+namespace Sanet.MakaMek.Core.Models.Map;
 
 /// <summary>
 /// Remaining movement points and the area they cover, computed together because reachability is a
