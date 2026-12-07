@@ -27,6 +27,7 @@ public class PhasePresentationCoordinatorTests : IDisposable
     private readonly List<string> _notifications = [];
     private IClientGame? _currentGame;
     private readonly PhasePresentationCoordinator _sut;
+    private readonly PhaseAnimationScheduler _scheduler;
 
     public PhasePresentationCoordinatorTests()
     {
@@ -38,6 +39,7 @@ public class PhasePresentationCoordinatorTests : IDisposable
             new PhaseAnimationGate(),
             dispatcherService,
             TimeProvider.System);
+        _scheduler = scheduler;
 
         _currentGame = _game;
         _game.Commands.Returns(_commands);
@@ -141,6 +143,32 @@ public class PhasePresentationCoordinatorTests : IDisposable
         _phaseChanges.OnNext(PhaseNames.WeaponsAttack);
 
         _sut.PresentedPhase.ShouldBe(PhaseNames.Movement);
+
+        _sut.ExpirePhaseAnimationDeadline();
+
+        _sut.PresentedPhase.ShouldBe(PhaseNames.WeaponsAttack);
+    }
+
+    [Fact]
+    public void NotifyPhaseAnimationStarted_ArmsTheReleaseWithoutAQueuedCommand()
+    {
+        _sut.Attach(_game);
+
+        _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+
+        _scheduler.HasScheduledRelease.ShouldBeTrue(
+            "a game state deferred while the gate is active must drain at the deadline");
+    }
+
+    [Fact]
+    public void GameState_DeferredWithoutAQueuedCommand_IsAppliedAtTheDeadline()
+    {
+        _sut.Attach(_game);
+        _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+
+        _phaseChanges.OnNext(PhaseNames.WeaponsAttack);
+
+        _sut.IsCatchingUp.ShouldBeFalse("no command was queued, only the game state changed");
 
         _sut.ExpirePhaseAnimationDeadline();
 
