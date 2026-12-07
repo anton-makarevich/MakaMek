@@ -1,6 +1,7 @@
-# Root editor config for the analyzer gates (see issue #1708).
-# Formatting/style rules are intentionally not enforced yet; only analyzer
-# severities that drive `dotnet format analyzers --severity warn` live here.
+# Root editor config for the analyzer gates (see issues #1708 and #1921).
+# Only the deterministic rules listed here are enforced, either by
+# `dotnet format analyzers --severity warn` or by `dotnet format style
+# --severity warn`; whitespace formatting is intentionally not enforced.
 
 root = true
 
@@ -8,6 +9,12 @@ root = true
 # Disable every analyzer rule by default ("Sonar way" is too noisy);
 # the deterministic gates below opt individual rules back in.
 dotnet_analyzer_diagnostic.severity = none
+
+# --- Built-in .NET code style rules (dotnet format style) ---
+# Remove unnecessary using directives. The global `dotnet_analyzer_diagnostic`
+# setting above turns every diagnostic off, so the style gate only sees the
+# rules that are explicitly opted in here.
+dotnet_diagnostic.IDE0005.severity = warning
 
 # --- Built-in .NET code-metrics rules (thresholds in CodeMetricsConfig.txt) ---
 # Avoid excessive inheritance depth.
