@@ -44,8 +44,6 @@ public class WeaponsAttackStateRefactoredStepsTests
     private readonly Mech _attacker;
     private readonly Mech _ally;
     private readonly Mech _enemy;
-    private readonly Player _player;
-    private readonly BattleMapViewModel _battleMapViewModel;
     private readonly IRulesProvider _rulesProvider = new TotalWarfareRulesProvider();
     private readonly IComponentProvider _componentProvider = new ClassicBattletechComponentProvider();
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
@@ -59,7 +57,7 @@ public class WeaponsAttackStateRefactoredStepsTests
     {
         _localizationService.GetString(Arg.Any<string>()).Returns(call => call.Arg<string>());
 
-        _battleMapViewModel = new BattleMapViewModel(
+        var battleMapViewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -102,9 +100,9 @@ public class WeaponsAttackStateRefactoredStepsTests
             });
 
         var playerId = Guid.NewGuid();
-        _player = new Player(playerId, "Player1", PlayerControlType.Human);
-        _player.AddUnit(_attacker);
-        _player.AddUnit(_ally);
+        var player = new Player(playerId, "Player1", PlayerControlType.Human);
+        player.AddUnit(_attacker);
+        player.AddUnit(_ally);
         var enemyPlayer = new Player(Guid.NewGuid(), "Player2", PlayerControlType.Human);
         enemyPlayer.AddUnit(_enemy);
 
@@ -112,18 +110,21 @@ public class WeaponsAttackStateRefactoredStepsTests
         _game.Id.Returns(Guid.NewGuid());
         _game.BattleMap.Returns(BattleMapFactory.GenerateMap(
             11, 11, new SingleTerrainGenerator(11, 11, new ClearTerrain())));
-        _game.Players.Returns([_player, enemyPlayer]);
-        _game.AlivePlayers.Returns([_player, enemyPlayer]);
+        _game.Players.Returns([player, enemyPlayer]);
+        _game.AlivePlayers.Returns([player, enemyPlayer]);
         _game.RulesProvider.Returns(_rulesProvider);
         _game.ToHitCalculator.Returns(_toHitCalculator);
         _game.TurnPhase.Returns(PhaseNames.WeaponsAttack);
-        _game.PhaseStepState.Returns(new PhaseStepState(PhaseNames.WeaponsAttack, _player, 1));
+        _game.PhaseStepState.Returns(new PhaseStepState(PhaseNames.WeaponsAttack, player, 1));
         _game.CanActivePlayerAct.Returns(true);
         _game.LocalPlayers.Returns([playerId]);
 
-        _battleMapViewModel.Game = _game;
-        _sut = new WeaponsAttackState(_battleMapViewModel);
-        BindViewModelCurrentStateTo(_sut, _battleMapViewModel);
+        battleMapViewModel.Game = _game;
+        _sut = new WeaponsAttackState(battleMapViewModel,
+            new WeaponRangeHighlighter(battleMapViewModel),
+            new WeaponSelectionPresenter(battleMapViewModel, _game),
+            new WeaponsConfigurationController(battleMapViewModel, _game));
+        BindViewModelCurrentStateTo(_sut, battleMapViewModel);
     }
 
     [Fact]

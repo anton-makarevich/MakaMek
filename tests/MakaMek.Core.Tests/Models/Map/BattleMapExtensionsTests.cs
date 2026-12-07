@@ -1040,6 +1040,44 @@ public class BattleMapExtensionsTests
         map.GetDfaAirborneBaseLevel(offMapTarget, approach, RulesProvider.GetDfaAirborneBaseOffset()).ShouldBeNull();
     }
 
+    [Fact]
+    public void GetReachableMovement_WithoutMovementPoints_ReturnsEmptyArea()
+    {
+        // Arrange
+        var map = CreateFlatMap(5, 5);
+        var unit = Substitute.For<IUnit>();
+        unit.GetMovementPoints(MovementType.Walk).Returns(0);
+        var path = MovementPath.CreateSingleSegmentPath(
+            new HexPosition(new HexCoordinates(1, 1), HexDirection.Top));
+
+        // Act
+        var reachable = map.GetReachableMovement(
+            unit, path, new HashSet<HexCoordinates>(), new HashSet<HexCoordinates>());
+
+        // Assert
+        reachable.RemainingMovementPoints.ShouldBe(0);
+        reachable.Area.AllReachableCoordinates.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void GetPathsToHex_WithNoReachableArea_ReturnsNoPaths()
+    {
+        // Arrange
+        var map = CreateFlatMap(5, 5);
+        var unit = Substitute.For<IUnit>();
+        var path = MovementPath.CreateSingleSegmentPath(
+            new HexPosition(new HexCoordinates(1, 1), HexDirection.Top));
+        var area = new ReachableArea([], []);
+
+        // Act
+        var paths = map.GetPathsToHex(
+            unit, path, area, new HashSet<HexCoordinates>(),
+            new HexCoordinates(1, 2), null, 0);
+
+        // Assert
+        paths.ShouldBeEmpty();
+    }
+
     private static BattleMap CreateFlatMap(int width, int height)
     {
         var map = new BattleMap(width, height);

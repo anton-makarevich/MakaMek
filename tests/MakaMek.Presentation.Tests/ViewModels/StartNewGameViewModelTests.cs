@@ -80,7 +80,7 @@ public class StartNewGameViewModelTests
         _navigationService = Substitute.For<INavigationService>();
         var imageService = Substitute.For<IImageService>();
         _battleMapViewModel =
-            new BattleMapViewModel(imageService,
+            TestHelpers.BattleMapViewModelTestFactory.Create(imageService,
                 Substitute.For<ITerrainAssetService>(),
                 _localizationService,
                 Substitute.For<IDispatcherService>(),

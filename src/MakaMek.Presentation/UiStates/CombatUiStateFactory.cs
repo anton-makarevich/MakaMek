@@ -29,8 +29,14 @@ public interface ICombatUiStateFactory
 internal sealed class CombatUiStateFactory(
     ILocalizationService localizationService) : ICombatUiStateFactory
 {
-    public WeaponsAttackState CreateWeaponsAttackState(BattleMapViewModel viewModel) =>
-        new(viewModel);
+    public WeaponsAttackState CreateWeaponsAttackState(BattleMapViewModel viewModel)
+    {
+        var game = viewModel.Game ?? throw new InvalidOperationException("Game is not client game");
+        return new WeaponsAttackState(viewModel,
+            new WeaponRangeHighlighter(viewModel),
+            new WeaponSelectionPresenter(viewModel, game),
+            new WeaponsConfigurationController(viewModel, game));
+    }
 
     public PhysicalAttackState CreatePhysicalAttackState(BattleMapViewModel viewModel) =>
         new(viewModel,
