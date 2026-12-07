@@ -19,14 +19,14 @@ public partial class CommandTransportAdapter : ICommandTransportAdapter
     private Action<ITransportPublisher>? _onPublisherDisconnected;
     // Tracks the delegate registered on each publisher's HostDisconnected event so it can be
     // unsubscribed later (Action has no equality semantics beyond delegate reference).
-    private readonly Dictionary<ITransportPublisher, Action> _disconnectHandlers = new();
+    private readonly Dictionary<ITransportPublisher, Action> _disconnectHandlers = [];
     // Tracks the delegate registered on each publisher's ConnectionStateChanged event so it can
     // be unsubscribed later (Action<T> has no equality semantics beyond delegate reference).
-    private readonly Dictionary<ITransportPublisher, Action<TransportConnectionState>> _connectionStateHandlers = new();
+    private readonly Dictionary<ITransportPublisher, Action<TransportConnectionState>> _connectionStateHandlers = [];
     // Tracks the latest connection status each publisher has reported so the adapter-level
     // status can be re-derived when a publisher is removed; a removed publisher's status must
     // not linger, but the remaining publishers' statuses must be restored.
-    private readonly Dictionary<ITransportPublisher, ConnectionStatus> _publisherStatuses = new();
+    private readonly Dictionary<ITransportPublisher, ConnectionStatus> _publisherStatuses = [];
     private readonly BehaviorSubject<ConnectionStatus> _connectionStatus = new(ConnectionStatus.NotConnected);
     private bool _isInitialized;
     private readonly Lock _initLock = new();
@@ -189,7 +189,7 @@ public partial class CommandTransportAdapter : ICommandTransportAdapter
         ITransportPublisher[] publishersSnapshot;
         lock (_initLock)
         {
-            publishersSnapshot = _transportPublishers.ToArray();
+            publishersSnapshot = [.. _transportPublishers];
         }
 
         _logger.LogPublishingCommandToPublishers(
@@ -252,7 +252,7 @@ public partial class CommandTransportAdapter : ICommandTransportAdapter
 
             _onCommandReceived = onCommandReceived;
             _isInitialized = true; // Close the race window with AddPublisher
-            publishersSnapshot = _transportPublishers.ToArray(); // Stable snapshot
+            publishersSnapshot = [.. _transportPublishers]; // Stable snapshot
         }
 
         // Subscribe outside the lock to minimize lock hold time

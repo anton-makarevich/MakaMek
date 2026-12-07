@@ -20,14 +20,14 @@ public class LineOfSightCache
         // Try to get a direct path
         if (_cache.TryGetValue((from, to), out var directPath))
         {
-            path = directPath.ToList();
+            path = [.. directPath];
             return true;
         }
         
         // Try to get a reversed path
         if (_cache.TryGetValue((to, from), out var reversedPath))
         {
-            path = reversedPath.ToList();
+            path = [.. reversedPath];
             path.Reverse();
             return true;
         }

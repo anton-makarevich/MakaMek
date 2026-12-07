@@ -57,9 +57,9 @@ internal sealed class PhysicalAttackConsequenceApplier
                 _game.OnCriticalHitsResolution(criticalHitsCommand);
                 _game.CommandPublisher.PublishCommand(criticalHitsCommand);
 
-                componentHits = criticalHitsCommand.CriticalHits.SelectMany(ch => ch.HitComponents ?? []).ToList();
-                blownOffParts = criticalHitsCommand.CriticalHits
-                    .Where(ch => ch.IsBlownOff).Select(ch => ch.Location).ToList();
+                componentHits = [.. criticalHitsCommand.CriticalHits.SelectMany(ch => ch.HitComponents ?? [])];
+                blownOffParts = [.. criticalHitsCommand.CriticalHits
+                    .Where(ch => ch.IsBlownOff).Select(ch => ch.Location)];
             }
         }
 

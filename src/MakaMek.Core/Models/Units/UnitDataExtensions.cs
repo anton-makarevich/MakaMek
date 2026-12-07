@@ -100,8 +100,8 @@ public static class UnitDataExtensions
                 EngineType = engineType,
                 ArmorValues = armorValues,
                 Equipment = equipment,
-                AdditionalAttributes = new Dictionary<string, string>(),
-                Quirks = new Dictionary<string, string>(),
+                AdditionalAttributes = [],
+                Quirks = [],
                 State = new UnitStateData
                 {
                     UnitPartStates = partStates.Count > 0 ? partStates : null,

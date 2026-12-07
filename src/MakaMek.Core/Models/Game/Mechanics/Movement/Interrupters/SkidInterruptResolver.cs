@@ -92,8 +92,7 @@ internal static class SkidInterruptExtensions
         var cliffSegments = skidResult.Segments.ToList();
         cliffSegments[^1] = cliffSegments[^1] with
         {
-            Events = cliffSegments[^1].Events.Append(
-                new SegmentEvent(SegmentEventType.Fall)).ToArray()
+            Events = [.. cliffSegments[^1].Events, new SegmentEvent(SegmentEventType.Fall)]
         };
 
         var modifiedCommand = SkidActionBuilder.BuildModifiedMoveCommand(

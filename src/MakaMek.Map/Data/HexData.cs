@@ -1,9 +1,8 @@
-namespace Sanet.MakaMek.Map.Data
+namespace Sanet.MakaMek.Map.Data;
+
+public record HexData
 {
-    public record HexData
-    {
-        public required HexCoordinateData Coordinates { get; init; }
-        public required TerrainData[] Terrains { get; init; }
-        public int Level { get; init; }
-    }
+    public required HexCoordinateData Coordinates { get; init; }
+    public required TerrainData[] Terrains { get; init; }
+    public int Level { get; init; }
 }

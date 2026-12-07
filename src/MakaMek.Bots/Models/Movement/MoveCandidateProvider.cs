@@ -60,10 +60,9 @@ public sealed class MoveCandidateProvider(IClientGame game) : IMoveCandidateProv
     /// </summary>
     private HashSet<HexCoordinates> GetOccupiedHexes(IUnit movingUnit)
     {
-        return game.Players
+        return [.. game.Players
             .SelectMany(p => p.Units)
             .Where(u => u is { IsDeployed: true, Position: not null } && u.Id != movingUnit.Id)
-            .Select(u => u.Position!.Coordinates)
-            .ToHashSet();
+            .Select(u => u.Position!.Coordinates)];
     }
 }

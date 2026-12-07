@@ -56,7 +56,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
     public void ExecutePlayerAction()
     {
         if (!this.CanHumanPlayerAct()) return;
-        if (CurrentStep == WeaponsAttackStep.ActionSelection || CurrentStep == WeaponsAttackStep.TargetSelection)
+        if (CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection)
         {
             ConfirmWeaponSelections();
         }

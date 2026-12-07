@@ -12,7 +12,7 @@ namespace Sanet.MakaMek.Core.Services.Transport;
 public class CommandPublisher : ICommandPublisher, IAsyncDisposable
 {
     private readonly List<Action<IGameCommand>> _subscribers = [];
-    private readonly Dictionary<Action<IGameCommand>, ITransportPublisher> _subscriberTransports = new();
+    private readonly Dictionary<Action<IGameCommand>, ITransportPublisher> _subscriberTransports = [];
     private readonly Lock _syncLock = new();
     private readonly ILogger<CommandPublisher> _logger;
 
@@ -84,8 +84,8 @@ public class CommandPublisher : ICommandPublisher, IAsyncDisposable
         Dictionary<Action<IGameCommand>, ITransportPublisher> transportsSnapshot;
         lock (_syncLock)
         {
-            subscribersSnapshot = _subscribers.ToArray();
-            transportsSnapshot = new Dictionary<Action<IGameCommand>, ITransportPublisher>(_subscriberTransports);
+            subscribersSnapshot = [.. _subscribers];
+            transportsSnapshot = [with(_subscriberTransports)];
         }
 
         foreach (var subscriber in subscribersSnapshot)

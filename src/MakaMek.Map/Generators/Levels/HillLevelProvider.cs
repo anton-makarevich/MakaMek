@@ -26,7 +26,7 @@ public class HillLevelProvider : ILevelProvider
         int maxElevation,
         Random? random = null)
     {
-        _levels = new Dictionary<HexCoordinates, int>();
+        _levels = [];
 
         if (hillCoverage <= 0 || maxElevation <= 0)
             return;

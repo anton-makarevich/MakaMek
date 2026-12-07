@@ -9,7 +9,7 @@ namespace Sanet.MakaMek.Core.Models.Units;
 /// </summary>
 public class UnitWeaponAttackState
 {
-    private readonly Dictionary<Weapon, IUnit> _weaponTargets = new();
+    private readonly Dictionary<Weapon, IUnit> _weaponTargets = [];
     
     /// <summary>
     /// Gets the primary target based on current weapon selections

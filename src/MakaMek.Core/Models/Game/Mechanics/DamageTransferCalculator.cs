@@ -28,7 +28,7 @@ public class DamageTransferCalculator : IDamageTransferCalculator
             return CalculateDamageDistribution(unit, initialLocation, totalDamage, hitDirection);
         var clonedUnit = unit.CloneUnit(_mechFactory);
         // Apply accumulated damage to the cloned unit
-        clonedUnit.ApplyDamage(accumulatedHitLocations.ToList(), hitDirection);
+        clonedUnit.ApplyDamage([.. accumulatedHitLocations], hitDirection);
         // Calculate damage distribution on the updated clone
         return CalculateDamageDistribution(clonedUnit, initialLocation, totalDamage, hitDirection);
     }

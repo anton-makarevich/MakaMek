@@ -360,7 +360,7 @@ public class DfaDisplacementResolver(
         IReadOnlyList<IUnit> units,
         HexCoordinates coordinates,
         IUnit excludedUnit) =>
-        units
+        [.. units
             .Where(unit => !ReferenceEquals(unit, excludedUnit)
                            && unit is
                            {
@@ -369,6 +369,5 @@ public class DfaDisplacementResolver(
                                Position: not null,
                                IsAirborneDfaAttacker: false
                            }
-                           && unit.Position.Coordinates == coordinates)
-            .ToList();
+                           && unit.Position.Coordinates == coordinates)];
 }

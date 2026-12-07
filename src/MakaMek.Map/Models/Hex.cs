@@ -15,7 +15,7 @@ public class Hex : IDisposable
 {
     public HexCoordinates Coordinates { get; }
     public int Level { get; internal set; }
-    private readonly Dictionary<MakaMekTerrains, Terrain> _terrains = new();
+    private readonly Dictionary<MakaMekTerrains, Terrain> _terrains = [];
     private readonly HashSet<IHexHighlightType> _highlights = [];
     private readonly Subject<IReadOnlyCollection<IHexHighlightType>> _highlightsSubject = new();
     private readonly Subject<Unit> _terrainsSubject = new();
@@ -212,7 +212,7 @@ public class Hex : IDisposable
         return new HexData
         {
             Coordinates = Coordinates.ToData(),
-            Terrains = GetTerrains().Select(t => t.ToData()).ToArray(),
+            Terrains = [.. GetTerrains().Select(t => t.ToData())],
             Level = Level
         };
     }

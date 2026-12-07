@@ -87,7 +87,7 @@ public static class TerrainCacheStateExtensions
                     var variantKey = GetVariantKey(package.Manifest.Id, asset.AssetType, asset.AssetName);
                     state.VariantCache.AddOrUpdate(
                         variantKey,
-                        _ => ImmutableSortedSet.Create(asset.Variant),
+                        _ => [asset.Variant],
                         (_, set) => set.Add(asset.Variant));
                 }
 

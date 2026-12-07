@@ -76,6 +76,6 @@ internal static class PhysicalAttackResolutionMetadata
     extension(IUnit unit)
     {
         public List<PartLocation> GetDestroyedParts() =>
-            unit.Parts.Values.Where(part => part.IsDestroyed).Select(part => part.Location).ToList();
+            [.. unit.Parts.Values.Where(part => part.IsDestroyed).Select(part => part.Location)];
     }
 }
