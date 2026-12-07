@@ -3,6 +3,7 @@ using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Mechanics;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PilotingSkillRollContexts;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
@@ -56,7 +57,7 @@ public static class MovementActionBuilder
     /// </summary>
     public static string ConfirmLabel(MovementPath? path, IUnit? unit, ILocalizationService localization)
     {
-        var remainingMp = MovementPathfinder.RemainingMovementPoints(unit, path);
+        var remainingMp = path?.RemainingMovementPoints(unit) ?? 0;
         var movementType = path?.MovementType;
 
         // Check if we can continue movement (walk/run with remaining MPs)

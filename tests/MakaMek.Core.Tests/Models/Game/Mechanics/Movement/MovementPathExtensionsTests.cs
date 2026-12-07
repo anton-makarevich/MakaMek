@@ -2,6 +2,7 @@ using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -153,6 +154,46 @@ public class MovementPathExtensionsTests
         tagged.Segments[^1].Events.ShouldContain(new SegmentEvent(SegmentEventType.Fall));
         tagged.Segments[^2].Events.ShouldBeEmpty();
         path.Segments[^1].Events.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void RemainingMovementPoints_ReturnsZero_WhenThereIsNoUnit()
+    {
+        TwoHexPath().RemainingMovementPoints(null).ShouldBe(0);
+    }
+
+    [Fact]
+    public void RemainingMovementPoints_SubtractsThePathCostFromTheUnitsAllowance()
+    {
+        var unit = Substitute.For<IUnit>();
+        unit.GetMovementPoints(MovementType.Walk).Returns(5);
+        var path = new MovementPath(
+            [
+                new PathSegment(
+                    new HexPosition(0, 0, HexDirection.Top),
+                    new HexPosition(1, 0, HexDirection.Top),
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 3 }])
+            ],
+            MovementType.Walk);
+
+        path.RemainingMovementPoints(unit).ShouldBe(2);
+    }
+
+    [Fact]
+    public void RemainingMovementPoints_NeverGoesBelowZero()
+    {
+        var unit = Substitute.For<IUnit>();
+        unit.GetMovementPoints(MovementType.Walk).Returns(1);
+        var path = new MovementPath(
+            [
+                new PathSegment(
+                    new HexPosition(0, 0, HexDirection.Top),
+                    new HexPosition(1, 0, HexDirection.Top),
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 3 }])
+            ],
+            MovementType.Walk);
+
+        path.RemainingMovementPoints(unit).ShouldBe(0);
     }
 
     private static MovementPath JumpToBridgePath() =>

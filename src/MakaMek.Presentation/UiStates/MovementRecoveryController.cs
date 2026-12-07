@@ -85,7 +85,7 @@ internal static class MovementRecoveryController
                 new PathSegment(mech.Position, mech.Position, [])],
             MovementType.Walk);
         host.Builder.SetMovementPath(host.SelectedPath);
-        host.PossibleDirections = MovementPathfinder.ProneRotationPaths(mech, maxRotateSteps);
+        host.PossibleDirections = mech.GetProneRotationPaths(maxRotateSteps);
 
         host.TargetHex = mech.Position.Coordinates;
         host.TransitionTo(MovementStep.SelectingDirection);

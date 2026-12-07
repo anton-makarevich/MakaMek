@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -72,5 +73,14 @@ public static class MovementPathExtensions
         /// </summary>
         public MovementPath TagFall() =>
             path.WithLastSegmentEvent(new SegmentEvent(SegmentEventType.Fall));
+
+        /// <summary>
+        /// Movement points left after the already-built part of this path, or 0 when there is no unit.
+        /// </summary>
+        /// <param name="unit">The unit moving along the path.</param>
+        public int RemainingMovementPoints(IUnit? unit) =>
+            unit is null
+                ? 0
+                : Math.Max(0, unit.GetMovementPoints(path.MovementType) - path.TotalCost);
     }
 }
