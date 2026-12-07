@@ -199,6 +199,18 @@ public class PhaseAnimationSchedulerTests : IDisposable
     }
 
     [Fact]
+    public void ReleaseIfDue_ReschedulesAnEarlyTimerWithoutQueuedCommands()
+    {
+        _sut.Arm(TimeSpan.FromSeconds(5));
+        _timeProvider.Advance(1_000);
+
+        _sut.ReleaseIfDue(() => { });
+
+        _sut.HasScheduledRelease.ShouldBeTrue(
+            "a deferred game state also waits for the release, even with no command queued");
+    }
+
+    [Fact]
     public void ScheduleRelease_ReplacesThePreviousTimer()
     {
         _sut.Arm(TimeSpan.FromSeconds(5));

@@ -77,8 +77,9 @@ public sealed class PhaseAnimationScheduler
     {
         if (!_gate.IsDue(NowMilliseconds))
         {
-            if (_gate.IsCatchingUp)
-                ScheduleRelease(release);
+            // A deferred game state also waits for this release, so an early timer must be
+            // rescheduled even when no command is queued.
+            ScheduleRelease(release);
             return;
         }
 

@@ -65,7 +65,13 @@ internal static class MovementPathController
         if (host.Reachability is { } reachability)
             host.ViewModel.RemoveHighlight<MovementReachableHighlight>(reachability.AllReachableCoordinates);
         host.Reachability = null;
+        ClearAttackCandidates(host);
+    }
+
+    private static void ClearAttackCandidates(IMovementHost host)
+    {
         MovementAttackCoordinator.ClearHighlights(host.ViewModel, host.AttackCandidates);
+        host.AttackCandidates = new Dictionary<IUnit, MovementAttackCandidate>();
     }
 
     public static void HandleTargetHex(IMovementHost host, Hex hex, MovementAttackCoordinator attacks)
@@ -151,8 +157,7 @@ internal static class MovementPathController
         {
             // Reachability is not recomputed from the new destination (a jump or a path that
             // used every MP), so the candidates and their highlights are stale.
-            MovementAttackCoordinator.ClearHighlights(host.ViewModel, host.AttackCandidates);
-            host.AttackCandidates = new Dictionary<IUnit, MovementAttackCandidate>();
+            ClearAttackCandidates(host);
         }
         host.ViewModel.NotifyStateChanged();
     }

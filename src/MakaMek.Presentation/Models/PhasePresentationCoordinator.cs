@@ -153,10 +153,9 @@ public sealed class PhasePresentationCoordinator
         if (_isResettingPresentation) return;
         _scheduler.Arm(duration);
 
-        // A phase command may already be waiting. Extend its timer to the new deadline; otherwise
-        // the next command that waits will start the timer when it is queued.
-        if (_scheduler.IsCatchingUp)
-            _scheduler.ScheduleRelease(ReleaseDeferredPresentation);
+        // Arm the release together with the deadline: a game state can be held while nothing is
+        // queued, so waiting for the next command would leave the presentation frozen.
+        _scheduler.ScheduleRelease(ReleaseDeferredPresentation);
     }
 
     /// <summary>Test seam: pretends the configured animation time has elapsed.</summary>
