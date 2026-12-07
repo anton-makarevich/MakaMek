@@ -15,7 +15,7 @@
 
     <ItemGroup>
         <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="ReactiveUI.Primitives.Avalonia.Reactive" Version="10.4.0" />
+        <PackageReference Include="ReactiveUI.Primitives.Avalonia.Reactive" Version="10.4.1" />
     </ItemGroup>
 
     <ItemGroup>
