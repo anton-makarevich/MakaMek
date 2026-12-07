@@ -136,6 +136,40 @@ public class SuppressionScanTests
     }
 
     [Fact]
+    public void SuppressionScopes_ExplicitRuleSet_RecordsOnlyThoseRules()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable CA1506 IDE0005
+                public void Run() { }
+            #pragma warning restore
+            }
+            """;
+
+        var scopes = Program.SuppressionScopes(source, ["IDE0005"]);
+
+        scopes.ShouldContainKey(("IDE0005", "member:Example.Run()"));
+        scopes.ShouldNotContainKey(("CA1506", "member:Example.Run()"));
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_StyleOnlyRuleSet_IgnoresAnalyzerSuppressions()
+    {
+        const string current = """
+            public class Example
+            {
+            #pragma warning disable CA1506
+                public void Run() { }
+            #pragma warning restore CA1506
+            }
+            """;
+
+        Program.FindNewSuppressionsIn("Example.cs", null, current, gatedRules: ["IDE0005"])
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
     public void FindNewSuppressionsIn_MovedSuppression_FailsForTheNewMember()
     {
         const string baseline = """
@@ -861,6 +895,30 @@ public class SuppressionScanTests
         Program.CanonicalizePath(root, Path.Combine(root, "src", "MakaMek.Core", "A.cs"))
             .ShouldBe("src/MakaMek.Core/A.cs");
     }
+
+    [Theory]
+    [InlineData("src/MakaMek.Core/A.cs", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia/A.cs", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Controls/A.cs", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Desktop/A.cs", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Services.Avalonia/A.cs", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Android/A.cs", false)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Browser/A.cs", false)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.iOS/A.cs", false)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Services.Avalonia.Browser/A.cs", false)]
+    [InlineData("tests/MakaMek.Core.Tests/A.cs", false)]
+    public void IsGatedFile_CoversLibrariesAndSharedAvaloniaOnly(string file, bool expected) =>
+        Program.IsGatedFile(file).ShouldBe(expected);
+
+    [Theory]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia/MakaMek.Avalonia.csproj", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Controls/MakaMek.Avalonia.Controls.csproj", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Desktop/MakaMek.Avalonia.Desktop.csproj", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Services.Avalonia/MakaMek.Services.Avalonia.csproj", true)]
+    [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Android/MakaMek.Avalonia.Android.csproj", false)]
+    [InlineData("src/MakaMek.Core/MakaMek.Core.csproj", false)]
+    public void IsStyleOnlyProject_OnlySharedAvaloniaProjects(string project, bool expected) =>
+        Program.IsStyleOnlyProject(project).ShouldBe(expected);
 
     [Fact]
     public void FindNewSuppressionsIn_MovedAssemblySuppressionTarget_Fails()
