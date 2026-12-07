@@ -95,9 +95,10 @@ internal static class Program
         RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// A member declaration (method, constructor return-type form, property or operator). Fields and
-    /// local variables are deliberately not matched: a suppression only ever wraps an executable
-    /// member, and the analyzer never reports CA1502/CA1505/S3776 on a field.
+    /// A member declaration (method, constructor return-type form, property or operator). Fields are
+    /// matched by <see cref="FieldDeclarationKey"/> instead, and local variables are not matched at
+    /// all: the analyzer never reports CA1502/CA1505/S3776 on a local, and a suppression cannot
+    /// outlive its method.
     /// </summary>
     private static readonly Regex MemberDeclarationPattern = new(
         @"^(?:(?:public|private|protected|internal|static|async|virtual|override|sealed|abstract|partial|unsafe|extern|new|required|readonly)\s+)*(?:[\w<>\[\],\.\?]+\s+)+(?<name>\w+)\s*(?:<[^>]*>)?\s*(?:\(|\{|=>)",
@@ -120,6 +121,13 @@ internal static class Program
 
     private static readonly Regex IdentifierPathPattern =
         new("^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The declared name at the end of a field declaration prefix (the part before its initializer or
+    /// terminating semicolon).
+    /// </summary>
+    private static readonly Regex TrailingIdentifierPattern =
+        new(@"(?<name>[A-Za-z_]\w*)\s*$", RegexOptions.CultureInvariant);
 
     private static readonly Regex FileScopedNamespacePattern = new(
         @"^\s*namespace\s+(?<name>[A-Za-z_][A-Za-z0-9_.]*)\s*;",
@@ -1734,7 +1742,8 @@ internal static class Program
     /// The stable identity of a declaration: its namespace-qualified type path, the member name and
     /// the member's parameter list. The type path and the signature keep a suppression attributable
     /// to one member, so moving it between same-named members or between overloads is detected.
-    /// Locals (including local constants) are not declarations a suppression can cover.
+    /// Fields get their own identity (see <see cref="FieldDeclarationKey"/>); locals (including local
+    /// constants) are not declarations a suppression can cover.
     /// </summary>
     private static string? DeclarationKey(
         SourceLine line,
@@ -1752,7 +1761,7 @@ internal static class Program
         }
 
         var memberMatch = MemberDeclarationPattern.Match(trimmed);
-        if (!memberMatch.Success) return null;
+        if (!memberMatch.Success) return FieldDeclarationKey(code, line, types);
         if (!IsDirectTypeMember(line, types)) return null;
 
         var typePath = TypePathAt(types, line.Offset, line.Depth);
@@ -1760,6 +1769,91 @@ internal static class Program
 
         var name = memberMatch.Groups["name"].Value;
         return $"member:{typePath}.{name}{MemberSignature(code, line, trimmed, memberMatch)}";
+    }
+
+    /// <summary>
+    /// A field declaration (or an event-field), which <see cref="MemberDeclarationPattern"/> does not
+    /// match because it has no body. A suppression can still wrap a field initializer and hide a
+    /// gated style finding there (for example <c>IDE0028</c> on <c>= new()</c>), so the declaration
+    /// must anchor the region. The key names the field: a region widened over one more field then
+    /// covers an extra scope instead of reusing the shared <c>&lt;none&gt;</c> placeholder. The whole
+    /// declaration statement is read, so a type that spans several lines still yields one identity.
+    /// </summary>
+    private static string? FieldDeclarationKey(
+        string code,
+        SourceLine line,
+        IReadOnlyList<TypeDeclaration> types)
+    {
+        if (!IsDirectTypeMember(line, types)) return null;
+
+        // A directive, attribute, closing brace or statement never declares a field; reject it before
+        // scanning ahead for the declaration's terminator.
+        var trimmed = line.Text.TrimStart();
+        if (trimmed.Length == 0 || trimmed[0] is '[' or '#' or '}' or ')') return null;
+
+        var statementEnd = FindStatementEnd(code, line.Offset);
+        if (statementEnd < 0) return null;
+
+        var name = FieldName(code[line.Offset..statementEnd]);
+        if (name is null) return null;
+
+        var typePath = TypePathAt(types, line.Offset, line.Depth);
+        return typePath.Length == 0 ? null : $"field:{typePath}.{name}";
+    }
+
+    /// <summary>
+    /// The field name of a declaration statement, or <c>null</c> for anything this heuristic cannot
+    /// read reliably as a field. The name is the last identifier before the initializer or the
+    /// terminating <c>;</c>; a member parenthesis, an accessor block or an expression body before that
+    /// point means the statement is a method or a property, not a field.
+    /// </summary>
+    private static string? FieldName(string statement)
+    {
+        var text = statement.TrimStart();
+        if (text.Length == 0) return null;
+        if (text[0] is '[' or '#' or '}' or ')') return null;
+        if (text.StartsWith("using ", StringComparison.Ordinal)
+            || text.StartsWith("namespace ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var depth = 0;
+        for (var index = 0; index < text.Length; index++)
+        {
+            switch (text[index])
+            {
+                case '(' when depth == 0:
+                case '{' when depth == 0:
+                    return null;
+                case '(':
+                case '{':
+                case '[':
+                    depth++;
+                    break;
+                case ')':
+                case '}':
+                case ']':
+                    depth--;
+                    break;
+                case '=' when depth == 0:
+                    if (index + 1 < text.Length && text[index + 1] == '>') return null;
+                    return LastIdentifier(text[..index]);
+                case ';' when depth == 0:
+                    return LastIdentifier(text[..index]);
+            }
+        }
+
+        return null;
+    }
+
+    private static string? LastIdentifier(string text)
+    {
+        var match = TrailingIdentifierPattern.Match(text);
+        if (!match.Success) return null;
+
+        // A declaration always has a type before the name; a sole identifier is a statement.
+        return match.Index == 0 ? null : match.Groups["name"].Value;
     }
 
     /// <summary>
