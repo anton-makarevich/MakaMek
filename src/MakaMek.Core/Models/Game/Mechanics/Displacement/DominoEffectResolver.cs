@@ -282,9 +282,8 @@ public class DominoEffectResolver(IDiceRoller diceRoller)
         IEnumerable<IUnit> deployedUnits,
         HexCoordinates coordinates,
         HashSet<Guid> excluded) =>
-        deployedUnits
+        [.. deployedUnits
             .Where(unit => unit.Position!.Coordinates == coordinates
                            && !excluded.Contains(unit.Id)
-                           && !unit.IsAirborneDfaAttacker)
-            .ToList();
+                           && !unit.IsAirborneDfaAttacker)];
 }

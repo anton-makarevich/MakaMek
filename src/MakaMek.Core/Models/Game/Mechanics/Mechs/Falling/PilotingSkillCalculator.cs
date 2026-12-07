@@ -100,7 +100,7 @@ public class PilotingSkillCalculator : IPilotingSkillCalculator
         return new PilotingSkillRollData
         {
             RollContext = context,
-            DiceResults = diceResults.Select(d => d.Result).ToArray(),
+            DiceResults = [.. diceResults.Select(d => d.Result)],
             IsSuccessful = isSuccessful,
             PsrBreakdown = psrBreakdown
         };

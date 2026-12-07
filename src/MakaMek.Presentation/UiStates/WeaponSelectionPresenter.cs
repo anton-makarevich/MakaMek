@@ -15,7 +15,7 @@ public sealed class WeaponSelectionPresenter
 {
     private readonly BattleMapViewModel _viewModel;
     private readonly IClientGame _game;
-    private readonly Dictionary<Weapon, WeaponSelectionViewModel> _weaponViewModels = new();
+    private readonly Dictionary<Weapon, WeaponSelectionViewModel> _weaponViewModels = [];
 
     public WeaponSelectionPresenter(BattleMapViewModel viewModel, IClientGame game)
     {

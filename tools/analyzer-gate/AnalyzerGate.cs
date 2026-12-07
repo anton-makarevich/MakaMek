@@ -5,7 +5,8 @@
 // in tools/analyzer-gate/exclusions.txt:
 //
 //   dotnet format analyzers ...  compiler/Sonar analyzer rules (CA1501/CA1502/CA1505/CA1506, S3776)
-//   dotnet format style ...      opted-in code-style rules (.editorconfig; today IDE0005)
+//   dotnet format style ...      opted-in code-style rules (.editorconfig; IDE0005, collection
+//                                expressions, file-scoped namespaces, pattern matching)
 //
 // The reusable libraries run both passes; the shared Avalonia projects run only the style pass.
 // IDE0005 is not reported on build without GenerateDocumentationFile, so the style formatter is the
@@ -58,8 +59,8 @@ internal static class Program
     private static readonly string[] AnalyzerRules = ["CA1501", "CA1502", "CA1505", "CA1506", "S3776"];
 
     /// <summary>
-    /// The unused-using rule. It is the only style rule the gate enforces, and the only diagnostic
-    /// reported on a using directive rather than on a type or member declaration.
+    /// The unused-using rule. It is the only style rule reported on a using directive rather than on
+    /// a type or member declaration.
     /// </summary>
     private const string UnusedUsingRule = "IDE0005";
 
@@ -69,7 +70,20 @@ internal static class Program
     /// The rules the style pass enforces. Shared Avalonia projects run only this pass, so their
     /// suppression scan must not reject analyzer rules that are not enabled there.
     /// </summary>
-    private static readonly string[] StyleRules = [UnusedUsingRule];
+    private static readonly string[] StyleRules =
+    [
+        UnusedUsingRule,
+        "IDE0028",
+        "IDE0300",
+        "IDE0301",
+        "IDE0302",
+        "IDE0303",
+        "IDE0304",
+        "IDE0305",
+        "IDE0306",
+        "IDE0161",
+        "IDE0078"
+    ];
 
     private static readonly string[] GatedRules = [.. AnalyzerRules, .. StyleRules];
 
@@ -152,7 +166,7 @@ internal static class Program
     ];
 
     /// <summary>
-    /// Shared Avalonia projects that get only the style pass (today <c>IDE0005</c>). The analyzer
+    /// Shared Avalonia projects that get only the style pass. The analyzer
     /// suite stays limited to the reusable libraries, and the mobile/wasm heads are excluded because
     /// the analyzer workflow does not install their workloads.
     /// </summary>

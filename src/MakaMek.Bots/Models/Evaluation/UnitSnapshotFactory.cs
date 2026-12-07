@@ -69,7 +69,7 @@ public sealed class UnitSnapshotFactory : IUnitSnapshotFactory
             Configurations = includeConfigurations ? BuildConfigurations(unit, position) : [],
             ConfigurationTypesByPart = includeConfigurations
                 ? BuildConfigurationTypes(unit, position)
-                : new Dictionary<PartLocation, HashSet<WeaponConfigurationType>>()
+                : []
         };
     }
 
@@ -119,9 +119,7 @@ public sealed class UnitSnapshotFactory : IUnitSnapshotFactory
         var configurationTypes = new Dictionary<PartLocation, HashSet<WeaponConfigurationType>>();
         foreach (var part in unit.Parts.Values)
         {
-            configurationTypes[part.Location] = part.GetWeaponsConfigurationOptions(position)
-                .Select(o => o.Type)
-                .ToHashSet();
+            configurationTypes[part.Location] = [.. part.GetWeaponsConfigurationOptions(position).Select(o => o.Type)];
         }
 
         return configurationTypes;

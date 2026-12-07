@@ -4,7 +4,7 @@ namespace Sanet.MakaMek.Core.Models.Game;
 
 public class TurnOrder
 {
-    private readonly List<TurnStep> _steps = new();
+    private readonly List<TurnStep> _steps = [];
     private int _currentStepIndex = -1;
 
     public IReadOnlyList<TurnStep> Steps => _steps.AsReadOnly();

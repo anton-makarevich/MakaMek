@@ -228,7 +228,7 @@ public class PhysicalAttackResolver : IPhysicalAttackResolver
             hitLocations.Add(new LocationHitData(
                 damageData,
                 [],
-                locationRoll.Select(d => d.Result).ToArray(),
+                [.. locationRoll.Select(d => d.Result)],
                 rolledLocation));
             totalDamage += groupDamage;
         }

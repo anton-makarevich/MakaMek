@@ -1,4 +1,4 @@
-# Root editor config for the analyzer gates (see issues #1708 and #1921).
+# Root editor config for the analyzer gates (see issues #1708, #1921 and #1922).
 # Only the deterministic rules listed here are enforced, either by
 # `dotnet format analyzers --severity warn` or by `dotnet format style
 # --severity warn`; whitespace formatting is intentionally not enforced.
@@ -15,6 +15,27 @@ dotnet_analyzer_diagnostic.severity = none
 # setting above turns every diagnostic off, so the style gate only sees the
 # rules that are explicitly opted in here.
 dotnet_diagnostic.IDE0005.severity = warning
+
+# Prefer collection expressions; exact type matching avoids semantic changes.
+# The SDK default is `when_types_loosely_match`, which can change the concrete
+# collection type (for example, `IEnumerable<T> x = new List<T> { ... }`).
+dotnet_style_prefer_collection_expression = when_types_exactly_match
+dotnet_diagnostic.IDE0028.severity = warning
+dotnet_diagnostic.IDE0300.severity = warning
+dotnet_diagnostic.IDE0301.severity = warning
+dotnet_diagnostic.IDE0302.severity = warning
+dotnet_diagnostic.IDE0303.severity = warning
+dotnet_diagnostic.IDE0304.severity = warning
+dotnet_diagnostic.IDE0305.severity = warning
+dotnet_diagnostic.IDE0306.severity = warning
+
+# Enforce file-scoped namespaces; block-scoped stays disabled.
+csharp_style_namespace_declarations = file_scoped
+dotnet_diagnostic.IDE0161.severity = warning
+dotnet_diagnostic.IDE0160.severity = none
+
+# Use pattern matching.
+dotnet_diagnostic.IDE0078.severity = warning
 
 # --- Built-in .NET code-metrics rules (thresholds in CodeMetricsConfig.txt) ---
 # Avoid excessive inheritance depth.

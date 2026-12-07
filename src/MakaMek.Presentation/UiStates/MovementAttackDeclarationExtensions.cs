@@ -134,5 +134,5 @@ internal static class MovementAttackDeclarationExtensions
     }
 
     private static List<IUnit> AllUnits(IClientGame game) =>
-        game.Players.SelectMany(player => player.Units).ToList();
+        [.. game.Players.SelectMany(player => player.Units)];
 }

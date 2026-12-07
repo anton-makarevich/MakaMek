@@ -178,7 +178,7 @@ public class WeaponAttackResolver : IWeaponAttackResolver
         int[] aimedShotRollResult = [];
         if (IsAimedShotPossible())
         {
-            aimedShotRollResult = _diceRoller.Roll2D6().Select(d => d.Result).ToArray();
+            aimedShotRollResult = [.. _diceRoller.Roll2D6().Select(d => d.Result)];
             var aimedShotRoll = aimedShotRollResult.Sum();
             var successValues = _rulesProvider.GetAimedShotSuccessValues();
             if (successValues.Contains(aimedShotRoll))
@@ -231,7 +231,7 @@ public class WeaponAttackResolver : IWeaponAttackResolver
 
         PartLocation GetHitLocation(out int[] innerLocationRoll)
         {
-            innerLocationRoll = _diceRoller.Roll2D6().Select(d => d.Result).ToArray();
+            innerLocationRoll = [.. _diceRoller.Roll2D6().Select(d => d.Result)];
             var locationRollTotal = innerLocationRoll.Sum();
             return _rulesProvider.GetHitLocation(locationRollTotal, attackDirection);
         }

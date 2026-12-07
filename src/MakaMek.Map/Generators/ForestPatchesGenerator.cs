@@ -38,7 +38,7 @@ public class ForestPatchesGenerator : ITerrainGenerator
 
         var patchGen = new PatchGenerator(width, height, _random);
         var patches = patchGen.GeneratePatches(forestCoverage, minPatchSize, maxPatchSize);
-        _forestHexes = new HashSet<HexCoordinates>(patches.Keys);
+        _forestHexes = [with(patches.Keys)];
     }
 
     public Hex Generate(HexCoordinates coordinates)

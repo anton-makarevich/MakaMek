@@ -160,9 +160,11 @@ public class MapGeneratorBuilder
         _overlays.Add((
             rng =>
             {
-                waterHexes = (_lakePatches?.Keys ?? Enumerable.Empty<HexCoordinates>())
-                    .Concat(_riverPatches?.Keys ?? Enumerable.Empty<HexCoordinates>())
-                    .ToHashSet();
+                waterHexes =
+                [
+                    .. _lakePatches?.Keys ?? Enumerable.Empty<HexCoordinates>(),
+                    .. _riverPatches?.Keys ?? Enumerable.Empty<HexCoordinates>()
+                ];
                 var generator = new RoadPathGenerator(_width, _height, rng, waterHexes,
                     coords => _levelProvider?.GetLevel(coords) ?? 0);
                 var roads = generator.GenerateRoads(roadCount);

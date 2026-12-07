@@ -18,7 +18,7 @@ internal sealed class WeaponAttackAccumulatedDamage
 /// </summary>
 internal sealed class WeaponAttackResolutionState
 {
-    private readonly Dictionary<Guid, WeaponAttackAccumulatedDamage> _accumulatedDamage = new();
+    private readonly Dictionary<Guid, WeaponAttackAccumulatedDamage> _accumulatedDamage = [];
 
     public IReadOnlyDictionary<Guid, WeaponAttackAccumulatedDamage> AccumulatedDamage => _accumulatedDamage;
 

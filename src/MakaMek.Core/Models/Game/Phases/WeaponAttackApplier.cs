@@ -54,8 +54,8 @@ internal sealed class WeaponAttackApplier(ServerGame game, WeaponAttackResolutio
     }
 
     private static List<PartLocation> GetDestroyedParts(IUnit unit) =>
-        unit.Parts.Values
-            .Where(p => p.IsDestroyed).Select(p => p.Location).ToList();
+        [.. unit.Parts.Values
+            .Where(p => p.IsDestroyed).Select(p => p.Location)];
 
     private static void ApplyDamage(IUnit target, Weapon weapon, AttackResolutionData resolution)
     {
@@ -103,7 +103,7 @@ internal sealed class WeaponAttackApplier(ServerGame game, WeaponAttackResolutio
         if (hitLocations == null || !hitLocations.Any(h => h.Damage.Any(HasAnyDamage))) return;
 
         var hullBreachCommand = game.HullBreachCalculator
-            .CalculateAndApplyHullBreach(target, hitLocations.SelectMany(h => h.Damage).ToList());
+            .CalculateAndApplyHullBreach(target, [.. hitLocations.SelectMany(h => h.Damage)]);
 
         if (hullBreachCommand == null) return;
 
@@ -122,7 +122,7 @@ internal sealed class WeaponAttackApplier(ServerGame game, WeaponAttackResolutio
             return new CriticalHitsOutcome([], []);
 
         var criticalHitsCommand = game.CriticalHitsCalculator
-            .CalculateCriticalHits(target, hitLocations.SelectMany(h => h.Damage).ToList());
+            .CalculateCriticalHits(target, [.. hitLocations.SelectMany(h => h.Damage)]);
 
         if (criticalHitsCommand == null) return new CriticalHitsOutcome([], []);
 

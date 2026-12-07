@@ -52,12 +52,12 @@ internal sealed class UnitPhaseAccumulatedDamage
 /// </summary>
 internal sealed class PhysicalAttackPhaseState
 {
-    public Dictionary<Guid, UnitPhaseAccumulatedDamage> AccumulatedDamage { get; } = new();
+    public Dictionary<Guid, UnitPhaseAccumulatedDamage> AccumulatedDamage { get; } = [];
 
     public Dictionary<Guid, (List<PilotingSkillRollContext> Contexts, PushHitRollContext Context)> PushHitContexts
     {
         get;
-    } = new();
+    } = [];
 
     public void Clear()
     {

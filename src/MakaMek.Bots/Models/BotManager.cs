@@ -10,7 +10,7 @@ namespace Sanet.MakaMek.Bots.Models;
 /// </summary>
 public class BotManager : IBotManager
 {
-    private readonly Dictionary<Guid, IBot> _bots = new(); // Key: PlayerId
+    private readonly Dictionary<Guid, IBot> _bots = []; // Key: PlayerId
 
     public IClientGame? ClientGame { get; private set; }
 
