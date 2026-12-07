@@ -2709,11 +2709,12 @@ public class MovementStateTests
         _sut.GetAvailableActions().First(a => a.Label.StartsWith("Walk")).OnExecute();
         _sut.HandleFacingSelection(HexDirection.Top);
 
-        // The server confirms the stand-up. The selection (and with it the builder) lost the unit,
-        // so resuming has to adopt both from the view model.
+        // The server confirms the stand-up. The selection and the builder lose the unit, so resuming
+        // has to adopt both from the view model.
         mech.RegisterStandupAttempt(MovementType.Walk);
         mech.StandUp(HexDirection.Top);
         _sut.Session.SelectedUnit = null;
+        _sut.Session.Builder.Reset();
 
         _sut.ResumeMovementAfterStandup(mech.Id);
 
@@ -2746,6 +2747,7 @@ public class MovementStateTests
         mech.RegisterStandupAttempt(MovementType.Walk);
         mech.StandUp(HexDirection.Top);
         _sut.Session.SelectedUnit = _unit2;
+        _sut.Session.Builder.SetUnit(_unit2);
 
         _sut.ResumeMovementAfterStandup(mech.Id);
 
@@ -2786,6 +2788,8 @@ public class MovementStateTests
         _sut.Session.SelectedUnit.ShouldBe(mech);
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
         _sut.Session.IsPostStandupMovement.ShouldBeTrue();
+        _sut.CanSelectUnit(_unit2).ShouldBeFalse("the squad bar must not offer a unit that Apply refuses");
+        _sut.CanSelectUnit(null).ShouldBeTrue("clearing the selection is still allowed");
     }
 
     [Fact]
