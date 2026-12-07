@@ -38,6 +38,7 @@ using Shouldly;
 using System.Reactive.Concurrency;
 using System.Reactive.Subjects;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Presentation.Tests.TestHelpers;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 
@@ -647,7 +648,7 @@ public class JoinGameViewModelTests
         var navigationService = Substitute.For<INavigationService>();
         var localizationService = Substitute.For<ILocalizationService>();
         var imageService = Substitute.For<IImageService>();
-        var battleMapViewModel = new BattleMapViewModel(imageService,
+        var battleMapViewModel = BattleMapViewModelTestFactory.Create(imageService,
             Substitute.For<ITerrainAssetService>(),
             localizationService,
             Substitute.For<IDispatcherService>(),
@@ -683,7 +684,7 @@ public class JoinGameViewModelTests
         var navigationService = Substitute.For<INavigationService>();
         var localizationService = Substitute.For<ILocalizationService>();
         var imageService = Substitute.For<IImageService>();
-        var battleMapViewModel = new BattleMapViewModel(imageService,
+        var battleMapViewModel = BattleMapViewModelTestFactory.Create(imageService,
             Substitute.For<ITerrainAssetService>(),
             localizationService,
             Substitute.For<IDispatcherService>(),

@@ -28,6 +28,7 @@ using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 using Shouldly;
 using System.Reactive.Concurrency;
+using MakaMek.Avalonia.Tests.TestHelpers;
 
 namespace MakaMek.Avalonia.Tests.Controls;
 
@@ -554,7 +555,7 @@ public class UnitMovementPlaybackTests
                 Substitute.For<ILogger<GamePresentationService>>());
             gamePresentation.SetUnitAnimationDurationSeconds(5);
 
-            var viewModel = new BattleMapViewModel(
+            var viewModel = BattleMapViewModelTestFactory.Create(
                 Substitute.For<IImageService>(),
                 Substitute.For<ITerrainAssetService>(),
                 Substitute.For<ILocalizationService>(),

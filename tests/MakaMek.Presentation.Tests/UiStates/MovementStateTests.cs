@@ -8,6 +8,7 @@ using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Game.Mechanics;
+using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PilotingSkillRollContexts;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Game;
@@ -109,7 +110,7 @@ public class MovementStateTests
         var dispatcherService = Substitute.For<IDispatcherService>();
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
 
-         _battleMapViewModel = new BattleMapViewModel(_imageService,
+         _battleMapViewModel = TestHelpers.BattleMapViewModelTestFactory.Create(_imageService,
              _terrainAssetsService,
              _localizationService,
              dispatcherService,
@@ -191,7 +192,7 @@ public class MovementStateTests
         _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
 
         _battleMapViewModel.Game = _game;
-        _sut = new MovementState(_battleMapViewModel);
+        _sut = new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
         BindViewModelCurrentStateTo(_sut, _battleMapViewModel);
     }
 
@@ -387,7 +388,7 @@ public class MovementStateTests
         // Arrange
         _battleMapViewModel.Game=null;
         // Act & Assert
-        Should.Throw<InvalidOperationException>(() => new MovementState(_battleMapViewModel));
+        Should.Throw<InvalidOperationException>(() => new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel))));
     }
 
     [Fact]
@@ -399,19 +400,17 @@ public class MovementStateTests
 
         var dispatcherService = Substitute.For<IDispatcherService>();
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
-        var viewModel = new BattleMapViewModel(_imageService,
+        var viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(_imageService,
             _terrainAssetsService,
             _localizationService, dispatcherService, _rulesProvider,
             Substitute.For<IPlatformService>(),
             TestCombatUiStateFactory.Create(_localizationService),
             Substitute.For<ICommandPublisher>(),
-            Substitute.For<ILogger<BattleMapViewModel>>())
-            {
-                Game = gameWithNullPlayer
-            };
+            Substitute.For<ILogger<BattleMapViewModel>>());
+        viewModel.Game = gameWithNullPlayer;
 
         // Act & Assert
-        Should.Throw<InvalidOperationException>(() => new MovementState(viewModel));
+        Should.Throw<InvalidOperationException>(() => new MovementState(MovementSession.Create(viewModel, null, new MovementAttackCoordinator(viewModel))));
     }
 
     [Fact]
@@ -424,20 +423,25 @@ public class MovementStateTests
         _unit1.Deploy(friendlyPosition, null);
         _unit2.Deploy(enemyPosition, null);
 
-        typeof(BattleMapViewModel)
+        var presentation = typeof(BattleMapViewModel)
+            .GetField("_presentation",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(_battleMapViewModel)!;
+        presentation.GetType()
             .GetField("_presentedPhaseStepState",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .SetValue(_battleMapViewModel, new PhaseStepState(PhaseNames.Movement, _player, 1));
+            .SetValue(presentation, new PhaseStepState(PhaseNames.Movement, _player, 1));
 
         _game.TurnPhase.Returns(PhaseNames.WeaponsAttack);
         _game.PhaseStepState.Returns((PhaseStepState?)null);
 
         // Act
-        var state = Should.NotThrow(() => new MovementState(_battleMapViewModel));
+        var session = Should.NotThrow(() => MovementSession.Create(
+            _battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
 
-        // Assert - the state is built for the player the snapshot shows, not for the live step.
-        state._friendlyUnitsCoordinates.ShouldContain(friendlyPosition.Coordinates);
-        state._prohibitedHexes.ShouldContain(enemyPosition.Coordinates);
+        // Assert - the snapshot is built for the player the snapshot shows, not for the live step.
+        session.Board.FriendlyUnitHexes.ShouldContain(friendlyPosition.Coordinates);
+        session.Board.ProhibitedHexes.ShouldContain(enemyPosition.Coordinates);
     }
 
     [Fact]
@@ -1787,9 +1791,7 @@ public class MovementStateTests
 
         // Set _selectedUnit directly via reflection to simulate being in SelectingUnit
         // with a unit already selected — a state not reachable through the public setter
-        var selectedUnitField = typeof(MovementState)
-            .GetField("_selectedUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        selectedUnitField.SetValue(_sut, unit);
+        _sut.Session.SelectedUnit = unit;
 
         var unitHex = new Hex(position.Coordinates);
 
@@ -2446,9 +2448,7 @@ public class MovementStateTests
         _sut.HandleUnitSelectionFromList(mech);
         _sut.HandleMovementTypeSelection(MovementType.Walk);
 
-        var selectedUnitField = typeof(MovementState)
-            .GetField("_selectedUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        selectedUnitField.SetValue(_sut, null);
+        _sut.Session.SelectedUnit = null;
 
         _sut.ResumeMovementAfterFall(mech.Id);
 
@@ -2706,16 +2706,26 @@ public class MovementStateTests
             .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
 
         _sut.HandleUnitSelectionFromList(mech);
-        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.GetAvailableActions().First(a => a.Label.StartsWith("Walk")).OnExecute();
+        _sut.HandleFacingSelection(HexDirection.Top);
 
-        var selectedUnitField = typeof(MovementState)
-            .GetField("_selectedUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        selectedUnitField.SetValue(_sut, null);
+        // The server confirms the stand-up. The selection and the builder lose the unit, so resuming
+        // has to adopt both from the view model.
+        mech.RegisterStandupAttempt(MovementType.Walk);
+        mech.StandUp(HexDirection.Top);
+        _sut.Session.SelectedUnit = null;
+        _sut.Session.Builder.Reset();
 
         _sut.ResumeMovementAfterStandup(mech.Id);
 
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
         _battleMapViewModel.SelectedUnit.ShouldBe(mech);
+
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.ExecutePlayerAction();
+
+        _game.Received(1).MoveUnit(Arg.Is<MoveUnitCommand>(cmd => cmd.UnitId == mech.Id));
     }
 
     [Fact]
@@ -2731,15 +2741,55 @@ public class MovementStateTests
             .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
 
         _sut.HandleUnitSelectionFromList(mech);
-        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.GetAvailableActions().First(a => a.Label.StartsWith("Walk")).OnExecute();
+        _sut.HandleFacingSelection(HexDirection.Top);
 
-        var selectedUnitField = typeof(MovementState)
-            .GetField("_selectedUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        selectedUnitField.SetValue(_sut, _unit2);
+        mech.RegisterStandupAttempt(MovementType.Walk);
+        mech.StandUp(HexDirection.Top);
+        _sut.Session.SelectedUnit = _unit2;
+        _sut.Session.Builder.SetUnit(_unit2);
 
         _sut.ResumeMovementAfterStandup(mech.Id);
 
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+        _battleMapViewModel.SelectedUnit.ShouldBe(mech);
+
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.ExecutePlayerAction();
+
+        _game.Received(1).MoveUnit(Arg.Is<MoveUnitCommand>(cmd => cmd.UnitId == mech.Id));
+    }
+
+    [Fact]
+    public void HandleUnitSelectionFromList_AfterStandup_KeepsThePostStandupUnitAndStep()
+    {
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        mech!.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        mech.SetProne();
+
+        _pilotingSkillCalculator.GetPsrBreakdown(mech, new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt))
+            .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
+
+        _sut.HandleUnitSelectionFromList(mech);
+        _sut.GetAvailableActions().First(a => a.Label.StartsWith("Walk")).OnExecute();
+        _sut.HandleFacingSelection(HexDirection.Top);
+        mech.RegisterStandupAttempt(MovementType.Walk);
+        mech.StandUp(HexDirection.Top);
+        _sut.ResumeMovementAfterStandup(mech.Id);
+        _sut.Session.IsPostStandupMovement.ShouldBeTrue();
+
+        // Act: another unit is picked from the list while the stood-up mech still owns the move.
+        _sut.HandleUnitSelectionFromList(_unit2);
+
+        // Assert: the switch is refused, so the post-standup movement is not discarded.
+        _sut.Session.SelectedUnit.ShouldBe(mech);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+        _sut.Session.IsPostStandupMovement.ShouldBeTrue();
+        _sut.CanSelectUnit(_unit2).ShouldBeFalse("the squad bar must not offer a unit that Apply refuses");
+        _sut.CanSelectUnit(null).ShouldBeTrue("clearing the selection is still allowed");
     }
 
     [Fact]
@@ -2871,7 +2921,7 @@ public class MovementStateTests
 
         // a phase-step refresh replaced the state: no selected unit, no movement path
         ApplyFailedStandupFall(mech);
-        var freshState = new MovementState(_battleMapViewModel);
+        var freshState = new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
         BindViewModelCurrentStateTo(freshState, _battleMapViewModel);
 
         Should.NotThrow(() => freshState.ResumeMovementAfterFall(mech.Id));
@@ -2895,7 +2945,7 @@ public class MovementStateTests
         _game.Players.Returns(new List<IPlayer> { _player, foreignPlayer });
         _game.AlivePlayers.Returns(new List<IPlayer> { _player, foreignPlayer });
 
-        var freshState = new MovementState(_battleMapViewModel);
+        var freshState = new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
         BindViewModelCurrentStateTo(freshState, _battleMapViewModel);
 
         Should.NotThrow(() => freshState.ResumeMovementAfterFall(foreignMech.Id));
@@ -2916,6 +2966,30 @@ public class MovementStateTests
 
         Should.NotThrow(() => _sut.ResumeMovementAfterFall(mech.Id));
         _sut.CurrentMovementStep.ShouldBe(MovementStep.Completed);
+    }
+
+    [Fact]
+    public void ResumeMovementAfterFall_ShouldLogAndIgnoreUnit_WhenSelectedUnitIsNotMech()
+    {
+        // Arrange: a controlled unit that is not a Mech cannot continue a fallen movement.
+        var logger = Substitute.For<ILogger>();
+        _game.Logger.Returns(logger);
+        var nonMech = Substitute.For<IUnit>();
+        nonMech.Id.Returns(Guid.NewGuid());
+        nonMech.Owner.Returns(_player);
+        _sut.Session.SelectedUnit = nonMech;
+
+        // Act
+        _sut.ResumeMovementAfterFall(nonMech.Id);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
+        logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            Arg.Any<Exception>(),
+            Arg.Any<Func<object, Exception?, string>>());
     }
 
     // --- Charge and DFA declarations ---
@@ -2971,6 +3045,27 @@ public class MovementStateTests
         _battleMapViewModel.PhysicalAttackOptions.ShouldHaveSingleItem();
         _battleMapViewModel.Attacker.ShouldBe(_unit1);
     }
+
+    [Fact]
+    public void HandleUnitSelectionFromList_WhileDeclarationPending_KeepsTheDeclarationAndUnit()
+    {
+        // Arrange
+        var targetPosition = DeployChargePair();
+        _game.PhysicalAttackCalculator.Returns(new PhysicalAttackCalculator(_rulesProvider));
+        SelectAttackerAndMovementType(MovementType.Walk);
+        _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
+        _sut.IsDeclarationOpen.ShouldBeTrue();
+
+        // Act: another unit is picked from the list while the Charge is pending.
+        _sut.HandleUnitSelectionFromList(_unit2);
+
+        // Assert: the declaration owns the attacker, so the switch is refused.
+        _sut.Session.SelectedUnit.ShouldBe(_unit1);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovementAttack);
+        _sut.IsDeclarationOpen.ShouldBeTrue();
+        _sut.DeclarationTarget.ShouldBe(_unit2);
+    }
+
     [Fact]
     public void ExecutePlayerAction_ConfirmingCharge_SendsMoveUnitWithChargeDeclaration()
     {
@@ -3293,7 +3388,7 @@ public class MovementStateTests
         // Arrange: a state created after deployment treats enemy hexes as prohibited for pathfinding.
         var targetPosition = DeployChargePair();
         _game.PhysicalAttackCalculator.Returns(new PhysicalAttackCalculator(_rulesProvider));
-        var freshState = new MovementState(_battleMapViewModel);
+        var freshState = new MovementState(MovementSession.Create(_battleMapViewModel, null, new MovementAttackCoordinator(_battleMapViewModel)));
         BindViewModelCurrentStateTo(freshState, _battleMapViewModel);
 
         // Act
@@ -3305,6 +3400,142 @@ public class MovementStateTests
             .ShouldBeTrue();
         freshState.HandleHexSelection(new Hex(targetPosition.Coordinates));
         freshState.DeclarationTarget.ShouldBe(_unit2);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void FindMovementAttackCandidates_WithoutUnitOrPath_ReturnsNoCandidates(bool nullUnit, bool nullPath)
+    {
+        // Arrange
+        var path = nullPath
+            ? null
+            : MovementPath.CreateSingleSegmentPath(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top));
+        var board = new MovementBoard(new HashSet<HexCoordinates>(), new HashSet<HexCoordinates>());
+
+        // Act
+        var candidates = MovementAttackCoordinator.FindCandidates(
+            _game, nullUnit ? null : _unit1, path, board, MovementType.Walk, 5);
+
+        // Assert
+        candidates.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void FindMovementAttackCandidates_ForAMovementWithoutAnAttack_ReturnsNoCandidates()
+    {
+        // Arrange
+        var path = MovementPath.CreateSingleSegmentPath(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top));
+        var board = new MovementBoard(new HashSet<HexCoordinates>(), new HashSet<HexCoordinates>());
+
+        // Act
+        var candidates = MovementAttackCoordinator.FindCandidates(
+            _game, _unit1, path, board, MovementType.StandingStill, 0);
+
+        // Assert
+        candidates.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ClearHighlights_RemovesTheAttackHighlightsOfTheCandidates()
+    {
+        // Arrange
+        var coordinates = new HexCoordinates(1, 4);
+        var position = new HexPosition(coordinates, HexDirection.Top);
+        _unit2.Deploy(position, null);
+        _battleMapViewModel.HighlightCoordinates(
+            new HashSet<HexCoordinates> { coordinates },
+            new AttackReachableHighlight(["Charge"]));
+        _game.BattleMap!.GetHex(coordinates)!.HasHighlight<AttackReachableHighlight>().ShouldBeTrue();
+
+        var candidate = new MovementAttackCandidate(
+            _unit2,
+            MovementPath.CreateSingleSegmentPath(position),
+            new PhysicalAttackDeclarationData
+            {
+                AttackType = PhysicalAttackType.Charge,
+                AttackerLimbs = [],
+                TargetId = _unit2.Id
+            });
+
+        // Act
+        new MovementAttackCoordinator(_battleMapViewModel)
+            .ClearHighlights(new Dictionary<IUnit, MovementAttackCandidate> { [_unit2] = candidate });
+
+        // Assert
+        _game.BattleMap!.GetHex(coordinates)!.HasHighlight<AttackReachableHighlight>().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void GetActionLabel_WithoutAMovementAttackType_ReturnsTheConfirmLabel()
+    {
+        // Act
+        var label = new MovementAttackCoordinator(_battleMapViewModel).GetActionLabel(null);
+
+        // Assert
+        label.ShouldBe("Confirm or cancel the attack declaration");
+    }
+
+    [Fact]
+    public void UpdateCandidates_WithoutGame_ClearsTheCandidates()
+    {
+        // Arrange
+        _sut.Session.AttackCandidates = new Dictionary<IUnit, MovementAttackCandidate>
+        {
+            [_unit2] = new MovementAttackCandidate(
+                _unit2,
+                MovementPath.CreateSingleSegmentPath(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top)),
+                new PhysicalAttackDeclarationData
+                {
+                    AttackType = PhysicalAttackType.Charge,
+                    AttackerLimbs = [],
+                    TargetId = _unit2.Id
+                })
+        };
+        _battleMapViewModel.Game = null;
+
+        // Act
+        MovementDeclarationController.UpdateCandidates(
+            _sut.Session,
+            new MovementAttackCoordinator(_battleMapViewModel),
+            MovementType.Walk,
+            0);
+
+        // Assert
+        _sut.Session.AttackCandidates.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ConfirmMovementAttack_WithoutPendingDeclaration_RestoresTargetSelection()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        _unit1.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        SelectAttackerAndMovementType(MovementType.Walk);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+
+        // Act
+        _sut.ConfirmMovementAttack();
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+        _sut.IsDeclarationOpen.ShouldBeFalse();
+        _sut.DeclarationTarget.ShouldBeNull();
+    }
+
+    [Fact]
+    public void HandleHexSelection_InAttackStepWithoutPendingDeclaration_DoesNothing()
+    {
+        // Arrange: a stale attack step with no declaration stored must not consume the click.
+        _sut.Session.Step = MovementStep.ConfirmMovementAttack;
+
+        // Act
+        _sut.HandleHexSelection(new Hex(new HexCoordinates(2, 2)));
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovementAttack);
+        _sut.SelectedUnit.ShouldBeNull();
     }
 
     [Fact]
@@ -3386,6 +3617,94 @@ public class MovementStateTests
         _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
 
         EndCatchingUp();
+    }
+
+    [Fact]
+    public void CanPlayerAct_IsFalse_WhilePresentationIsCatchingUp()
+    {
+        BeginCatchingUp();
+
+        _sut.Session.CanPlayerAct.ShouldBeFalse();
+
+        EndCatchingUp();
+    }
+
+    [Fact]
+    public void CanPlayerAct_IsFalse_WhenTheGameCannotAct()
+    {
+        _game.CanActivePlayerAct.Returns(false);
+
+        _sut.Session.CanPlayerAct.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void CloseDeclaration_WithoutAnOpenDeclaration_DoesNothing()
+    {
+        // Arrange
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
+
+        // Act
+        _sut.CloseDeclaration();
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
+    }
+
+    [Fact]
+    public void ConfirmDirection_WithoutAnExistingPath_StartsFromTheDirectionPath()
+    {
+        // Arrange
+        _unit1.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        var path = MovementPath.CreateSingleSegmentPath(
+            new HexPosition(new HexCoordinates(1, 2), HexDirection.Top));
+        _sut.Session.SelectedUnit = _unit1;
+        _sut.Session.SelectedPath = null;
+        _sut.Session.Step = MovementStep.SelectingDirection;
+        _sut.Session.PossibleDirections = new Dictionary<HexDirection, MovementPath>
+        {
+            [HexDirection.Top] = path
+        };
+
+        // Act
+        _sut.HandleFacingSelection(HexDirection.Top);
+
+        // Assert
+        _sut.Session.SelectedPath.ShouldBe(path);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+    }
+
+    [Fact]
+    public void ConfirmLabel_WithoutAPath_ReturnsThePlainConfirmLabel()
+    {
+        var label = MovementActionBuilder.ConfirmLabel(null, _unit1, _localizationService);
+
+        label.ShouldBe("Confirm movement");
+    }
+
+    [Fact]
+    public void CanSelectUnit_WhileDeferred_AllowsClearingTheSelection()
+    {
+        _sut.Session.DeferredUnitId = Guid.NewGuid();
+
+        _sut.CanSelectUnit(null).ShouldBeTrue();
+        _sut.CanSelectUnit(_unit2).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void FindMovementAttackCandidates_WithoutActivePlayer_ReturnsNoCandidates()
+    {
+        // Arrange
+        _game.PhaseStepState.Returns((PhaseStepState?)null);
+        var path = MovementPath.CreateSingleSegmentPath(
+            new HexPosition(new HexCoordinates(1, 1), HexDirection.Top));
+        var board = new MovementBoard(new HashSet<HexCoordinates>(), new HashSet<HexCoordinates>());
+
+        // Act
+        var candidates = MovementAttackCoordinator.FindCandidates(
+            _game, _unit1, path, board, MovementType.Walk, 5);
+
+        // Assert
+        candidates.ShouldBeEmpty();
     }
 }
 

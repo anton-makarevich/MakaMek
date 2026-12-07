@@ -24,6 +24,7 @@ using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Services;
 using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Presentation.Tests.TestHelpers;
 
 namespace Sanet.MakaMek.Presentation.Tests.UiStates;
 
@@ -45,7 +46,7 @@ public class DeploymentStateTests
     {
         var imageService = Substitute.For<IImageService>();
         
-        _battleMapViewModel = new BattleMapViewModel(
+        _battleMapViewModel = BattleMapViewModelTestFactory.Create(
             imageService,
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
