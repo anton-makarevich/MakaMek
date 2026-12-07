@@ -170,6 +170,72 @@ public class SuppressionScanTests
     }
 
     [Fact]
+    public void FindNewSuppressionsIn_StyleOnlyRuleSet_IgnoresUnresolvableArgumentsOfNonGatedRules()
+    {
+        const string current = """
+            [assembly: System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1506:Avoid excessive class coupling", Scope = RuleIds.Scope, Target = "~M:Example.Run")]
+            """;
+
+        Program.FindNewSuppressionsIn("GlobalSuppressions.cs", null, current, gatedRules: ["IDE0005"])
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_StyleOnlyRuleSet_StillFailsForUnresolvableGatedRuleArguments()
+    {
+        const string current = """
+            [assembly: System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0005:Remove unnecessary using directives", Scope = RuleIds.Scope, Target = "~M:Example.Run")]
+            """;
+
+        var failures = Program.FindNewSuppressionsIn(
+            "GlobalSuppressions.cs", null, current, gatedRules: ["IDE0005"]);
+
+        failures.ShouldHaveSingleItem().ShouldContain("Scope");
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_ExtendingIde0005RegionOverAnotherUsingDirective_Fails()
+    {
+        const string baseline = """
+            #pragma warning disable IDE0005
+            using System;
+            #pragma warning restore IDE0005
+            using System.Linq;
+
+            public class Example
+            {
+            }
+            """;
+        const string current = """
+            #pragma warning disable IDE0005
+            using System;
+            using System.Linq;
+            #pragma warning restore IDE0005
+
+            public class Example
+            {
+            }
+            """;
+
+        var failures = Program.FindNewSuppressionsIn("Example.cs", baseline, current);
+
+        failures.ShouldHaveSingleItem().ShouldContain("using:System.Linq");
+        failures[0].ShouldContain("Example.cs(3)");
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_UnchangedIde0005RegionOverAUsingDirective_Passes()
+    {
+        const string source = """
+            #pragma warning disable IDE0005
+            using System;
+            #pragma warning restore IDE0005
+            """;
+
+        Program.FindNewSuppressionsIn("Example.cs", source, source).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void FindNewSuppressionsIn_MovedSuppression_FailsForTheNewMember()
     {
         const string baseline = """
@@ -907,7 +973,7 @@ public class SuppressionScanTests
     [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.iOS/A.cs", false)]
     [InlineData("src/MakaMek.Avalonia/MakaMek.Services.Avalonia.Browser/A.cs", false)]
     [InlineData("tests/MakaMek.Core.Tests/A.cs", false)]
-    public void IsGatedFile_CoversLibrariesAndSharedAvaloniaOnly(string file, bool expected) =>
+    public void IsGatedFile_CoversLibrariesAndNonMobileAvaloniaOnly(string file, bool expected) =>
         Program.IsGatedFile(file).ShouldBe(expected);
 
     [Theory]
@@ -917,7 +983,7 @@ public class SuppressionScanTests
     [InlineData("src/MakaMek.Avalonia/MakaMek.Services.Avalonia/MakaMek.Services.Avalonia.csproj", true)]
     [InlineData("src/MakaMek.Avalonia/MakaMek.Avalonia.Android/MakaMek.Avalonia.Android.csproj", false)]
     [InlineData("src/MakaMek.Core/MakaMek.Core.csproj", false)]
-    public void IsStyleOnlyProject_OnlySharedAvaloniaProjects(string project, bool expected) =>
+    public void IsStyleOnlyProject_OnlyNonMobileAvaloniaProjects(string project, bool expected) =>
         Program.IsStyleOnlyProject(project).ShouldBe(expected);
 
     [Fact]
