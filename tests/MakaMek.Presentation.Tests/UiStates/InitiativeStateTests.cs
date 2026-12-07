@@ -46,7 +46,7 @@ public class InitiativeStateTests
         dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
 
-        _battleMapViewModel = new BattleMapViewModel(
+        _battleMapViewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             localizationService,

@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
@@ -155,6 +156,70 @@ public static class BattleMapExtensions
             }
 
             return possibleDirections;
+        }
+
+        /// <summary>
+        /// The movement points left on <paramref name="path"/> and the hexes the unit can still reach
+        /// from its destination. Reachability is computed from the remaining points rather than the
+        /// unit's full allowance, because the path may already have spent some of them.
+        /// </summary>
+        /// <param name="unit">The unit moving along the path.</param>
+        /// <param name="path">The movement built so far.</param>
+        /// <param name="prohibitedHexes">Hexes that cannot be entered or passed through.</param>
+        /// <param name="friendlyUnitsCoordinates">Hexes occupied by friendly units.</param>
+        public ReachableMovement GetReachableMovement(
+            IUnit unit,
+            MovementPath path,
+            IReadOnlySet<HexCoordinates> prohibitedHexes,
+            IReadOnlySet<HexCoordinates> friendlyUnitsCoordinates)
+        {
+            var movementType = path.MovementType;
+            var remaining = path.RemainingMovementPoints(unit);
+            var area = map.GetReachableHexesForPosition(
+                path.Destination,
+                remaining,
+                unit.CanMoveBackward(movementType),
+                movementType,
+                prohibitedHexes,
+                friendlyUnitsCoordinates,
+                unit.Height,
+                unit.MaxLevelChangeForward,
+                unit.MaxLevelChangeBackward);
+            return new ReachableMovement(remaining, area);
+        }
+
+        /// <summary>
+        /// Finds all possible paths from the path's destination to <paramref name="targetHex"/>, one
+        /// per valid facing, using the movement points left on the path.
+        /// </summary>
+        /// <param name="unit">The unit moving along the path.</param>
+        /// <param name="path">The movement built so far.</param>
+        /// <param name="reachableArea">The reachability the path's destination was selected from.</param>
+        /// <param name="prohibitedHexes">Hexes that cannot be entered or passed through.</param>
+        /// <param name="targetHex">The destination hex to build the paths into.</param>
+        /// <param name="targetSurface">The surface to use for the destination hex.</param>
+        /// <param name="approachWaypointOffset">Extra levels added to the jump approach waypoint.</param>
+        public Dictionary<HexDirection, MovementPath> GetPathsToHex(
+            IUnit unit,
+            MovementPath path,
+            ReachableArea reachableArea,
+            IReadOnlySet<HexCoordinates> prohibitedHexes,
+            HexCoordinates targetHex,
+            HexSurface? targetSurface,
+            int approachWaypointOffset)
+        {
+            return map.GetPathsToHexWithAllFacings(
+                path.Destination,
+                targetHex,
+                path.MovementType,
+                path.RemainingMovementPoints(unit),
+                reachableArea,
+                unit.Height,
+                unit.MaxLevelChangeForward,
+                unit.MaxLevelChangeBackward,
+                prohibitedHexes,
+                targetSurface: targetSurface,
+                approachWaypointOffset: approachWaypointOffset);
         }
 
         /// <summary>

@@ -1,101 +1,72 @@
-using Sanet.MakaMek.Core.Data.Game.Commands.Client.Builders;
-using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Units;
-using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
 namespace Sanet.MakaMek.Presentation.UiStates;
 
+/// <summary>
+/// The movement phase's <see cref="IUiState"/>: translates input into calls on the movement
+/// controllers and exposes what the action menu and the map need. The mutable movement state lives
+/// in <see cref="MovementSession"/>.
+/// </summary>
 public class MovementState : IUiState, IPhysicalAttackDeclarationState
 {
-    internal static readonly IReadOnlyList<PhysicalAttackOptionViewModel> NoAttackOptions = [];
+    private static readonly IReadOnlyList<PhysicalAttackOptionViewModel> NoAttackOptions = [];
 
-    internal readonly BattleMapViewModel _viewModel;
-    internal readonly MoveUnitCommandBuilder _builder;
-    internal IUnit? _selectedUnit;
-    internal ReachableArea? _reachabilityData;
-    internal readonly IReadOnlySet<HexCoordinates> _prohibitedHexes;
-    internal readonly IReadOnlySet<HexCoordinates> _friendlyUnitsCoordinates;
-    internal int _movementPoints;
-    internal Dictionary<HexDirection, MovementPath> _possibleDirections = [];
-    internal readonly Lock _stateLock = new();
-    internal bool _isPostStandupMovement;
-    internal MovementPath? _selectedPath;
-    internal Guid? _deferredMovementUnitId;
+    private readonly Lock _stateLock = new();
+    private readonly MovementSession _session;
+
+    internal MovementState(MovementSession session)
+    {
+        _session = session;
+    }
 
     /// <summary>
-    /// Legal movement-attack targets for the current path state, each with its cheapest validated
-    /// path. Recomputed whenever reachability is recomputed; replaced as a whole, never mutated.
+    /// The mutable movement state this facade drives. Internal so the tests can seed and assert the
+    /// state without reflection.
     /// </summary>
-    internal IReadOnlyDictionary<IUnit, MovementAttackCandidate> _movementAttackCandidates =
-        new Dictionary<IUnit, MovementAttackCandidate>();
+    internal MovementSession Session => _session;
 
-    internal IUnit? _pendingAttackTarget;
-    internal MovementPath? _pendingAttackPath;
-    internal PhysicalAttackDeclarationData? _pendingAttackDeclaration;
-    internal IReadOnlyList<PhysicalAttackOptionViewModel> _pendingAttackOptions = NoAttackOptions;
-
-    internal IMovementStep _step;
-
-    internal void TransitionTo(IMovementStep step)
-    {
-        _step = step;
-        _viewModel.NotifyStateChanged();
-    }
-
-    public IClientGame? Game => _viewModel.Game;
+    public IClientGame? Game => _session.Game;
 
     /// <inheritdoc />
-    public bool IsPresentationCatchingUp => _viewModel.IsPresentationCatchingUp;
-
-    public bool CanSelectUnit(IUnit? unit) => this.ResolveCanSelectUnit(unit);
-
-    public MovementState(BattleMapViewModel viewModel)
-    {
-        _viewModel = viewModel;
-        if (_viewModel.Game == null)
-        {
-            throw new InvalidOperationException("Game is null");
-        }
-
-        // The presented snapshot selects this state, so it must also supply the player: while a
-        // queued phase change is catching up, the live step can already belong to another phase.
-        if (_viewModel.TransitionPhaseStepState?.ActivePlayer is not { } activePlayer)
-        {
-            throw new InvalidOperationException("Active player is null");
-        }
-        _builder = new MoveUnitCommandBuilder(_viewModel.Game.Id, activePlayer.Id);
-
-        // Get hexes with enemy units - these will be excluded from pathfinding
-        _prohibitedHexes = _viewModel.Units
-            .Where(u=>u.Owner?.Id != activePlayer.Id && u.Position!=null)
-            .Select(u => u.Position!.Coordinates)
-            .ToHashSet();
-
-        _friendlyUnitsCoordinates = _viewModel.Units
-            .Where(u=>u.Owner?.Id == activePlayer.Id && u.Position!=null)
-            .Select(u => u.Position!.Coordinates)
-            .ToHashSet();
-
-        _step = this.CreateInitialStep();
-    }
+    public bool IsPresentationCatchingUp => _session.ViewModel.IsPresentationCatchingUp;
 
     public IUnit? SelectedUnit
     {
-        get => _selectedUnit;
-        internal set => this.ApplySelectedUnit(value);
+        get => _session.SelectedUnit;
+        internal set
+        {
+            lock (_stateLock)
+            {
+                MovementUnitSelectionController.Apply(_session, value);
+            }
+        }
     }
 
-    public void HandleUnitSelectionFromList(IUnit? unit) => this.ApplyUnitSelectionFromList(unit);
+    public bool CanSelectUnit(IUnit? unit) => MovementUnitSelectionController.CanSelect(_session, unit);
+
+    public void HandleUnitSelectionFromList(IUnit? unit)
+    {
+        if (unit != null && _session.PendingAttack == null
+            && _session.SelectedUnit != null && _session.SelectedUnit != unit)
+        {
+            lock (_stateLock)
+            {
+                MovementUnitSelectionController.Reset(_session);
+            }
+        }
+
+        SelectedUnit = unit;
+    }
 
     public void HandleMovementTypeSelection(MovementType movementType)
     {
         lock (_stateLock)
         {
-            _step.HandleMovementTypeSelection(movementType);
+            if (_session.Step == MovementStep.SelectingMovementType)
+                MovementPathController.SelectMovementType(_session, movementType);
         }
     }
 
@@ -103,19 +74,35 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     {
         if (IsPresentationCatchingUp) return;
 
-        if (_pendingAttackTarget != null)
+        if (_session.PendingAttack != null)
         {
             lock (_stateLock)
             {
-                this.HandlePendingMovementAttackHexSelection(hex);
+                _session.HandlePendingHexSelection(hex);
             }
             return;
         }
 
-        if (this.HandleUnitSelectionFromHex(hex)) return;
         lock (_stateLock)
         {
-            _step.HandleHexSelection(hex);
+            if (MovementUnitSelectionController.HandleFromHex(_session, hex)) return;
+        }
+
+        lock (_stateLock)
+        {
+            switch (_session.Step)
+            {
+                case MovementStep.SelectingTargetHex:
+                case MovementStep.SelectingDirection:
+                    _session.HandleTargetHex(hex);
+                    break;
+                case MovementStep.ConfirmMovement:
+                    _session.HandleHexInConfirmStep(hex);
+                    break;
+                case MovementStep.ConfirmMovementAttack:
+                    _session.HandlePendingHexSelection(hex);
+                    break;
+            }
         }
     }
 
@@ -125,49 +112,76 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
         lock (_stateLock)
         {
-            _step.HandleFacingSelection(direction);
+            switch (_session.Step)
+            {
+                case MovementStep.SelectingDirection:
+                    MovementPathController.ConfirmDirection(_session, direction);
+                    break;
+                case MovementStep.ConfirmMovement:
+                    MovementPathController.ConfirmMovement(_session);
+                    break;
+                case MovementStep.SelectingStandingUpDirection:
+                    CompleteStandupAttemptCore(direction);
+                    break;
+            }
         }
     }
-    /// <inheritdoc />
-    public bool IsDeclarationOpen => CurrentMovementStep == MovementStep.ConfirmMovementAttack;
 
     /// <inheritdoc />
-    public IUnit? DeclarationAttacker => IsDeclarationOpen ? _selectedUnit : null;
+    public bool IsDeclarationOpen => _session.Step == MovementStep.ConfirmMovementAttack;
 
     /// <inheritdoc />
-    public IUnit? DeclarationTarget => _pendingAttackTarget;
+    public IUnit? DeclarationAttacker => IsDeclarationOpen ? _session.SelectedUnit : null;
 
     /// <inheritdoc />
-    public IReadOnlyList<PhysicalAttackOptionViewModel> DeclarationOptions => _pendingAttackOptions;
+    public IUnit? DeclarationTarget => _session.PendingAttack?.Target;
+
+    /// <inheritdoc />
+    public IReadOnlyList<PhysicalAttackOptionViewModel> DeclarationOptions =>
+        _session.PendingAttack?.Options ?? NoAttackOptions;
 
     /// <inheritdoc />
     public void CloseDeclaration()
     {
         lock (_stateLock)
         {
-            if (CurrentMovementStep != MovementStep.ConfirmMovementAttack) return;
-            this.CancelPendingMovementAttack();
+            if (!IsDeclarationOpen) return;
+            _session.CancelDeclaration();
         }
     }
 
-    public string ActionLabel => !IsActionRequired ? string.Empty : _step.ActionLabel;
+    public string ActionLabel => !IsActionRequired ? string.Empty : StepActionLabel;
 
-    public bool IsActionRequired =>
-        this.CanHumanPlayerAct() &&
-        CurrentMovementStep != MovementStep.Completed;
-
-    public bool CanExecutePlayerAction => !IsPresentationCatchingUp
-                                          && CurrentMovementStep is MovementStep.ConfirmMovement
-                                              or MovementStep.ConfirmMovementAttack;
-
-    public string PlayerActionLabel => CurrentMovementStep switch
+    private string StepActionLabel => _session.Step switch
     {
-        MovementStep.ConfirmMovement => _viewModel.LocalizationService.GetString("Action_MoveUnit"),
-        MovementStep.ConfirmMovementAttack => this.GetMovementAttackActionLabel(),
+        MovementStep.SelectingUnit => GetString("Action_SelectUnitToMove"),
+        MovementStep.SelectingMovementType => GetString("Action_SelectMovementType"),
+        MovementStep.SelectingTargetHex => GetString("Action_SelectTargetHexOrEnemy"),
+        MovementStep.SelectingSurface => GetString("Action_SelectSurface"),
+        MovementStep.SelectingDirection => GetString("Action_SelectFacingDirection"),
+        MovementStep.SelectingStandingUpDirection => GetString("Action_SelectFacingDirection"),
+        MovementStep.ConfirmMovement => MovementActionBuilder.ConfirmLabel(
+            _session.SelectedPath, _session.SelectedUnit, _session.ViewModel.LocalizationService),
+        MovementStep.ConfirmMovementAttack => GetString("Action_ConfirmMovementAttack"),
         _ => string.Empty
     };
 
-    public MovementStep CurrentMovementStep => _step.Step;
+    public bool IsActionRequired =>
+        this.CanHumanPlayerAct() &&
+        _session.Step != MovementStep.Completed;
+
+    public bool CanExecutePlayerAction => !IsPresentationCatchingUp
+                                          && _session.Step is MovementStep.ConfirmMovement
+                                              or MovementStep.ConfirmMovementAttack;
+
+    public string PlayerActionLabel => _session.Step switch
+    {
+        MovementStep.ConfirmMovement => GetString("Action_MoveUnit"),
+        MovementStep.ConfirmMovementAttack => _session.AttackActionLabel,
+        _ => string.Empty
+    };
+
+    public MovementStep CurrentMovementStep => _session.Step;
 
     public void ExecutePlayerAction()
     {
@@ -175,9 +189,18 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
         lock (_stateLock)
         {
-            _step.ExecutePlayerAction();
+            switch (_session.Step)
+            {
+                case MovementStep.ConfirmMovement:
+                    MovementPathController.ConfirmMovement(_session);
+                    break;
+                case MovementStep.ConfirmMovementAttack:
+                    ConfirmMovementAttackCore();
+                    break;
+            }
         }
     }
+
     // TODO that should be a part of UnitPresentationExtensions
     public IEnumerable<StateAction> GetAvailableActions()
     {
@@ -185,28 +208,82 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
         lock (_stateLock)
         {
-            if (CurrentMovementStep == MovementStep.ConfirmMovementAttack)
-            {
-                return
-                [
-                    new StateAction(this.GetMovementAttackActionLabel(), true, ExecutePlayerAction)
-                ];
-            }
-
-            if (CurrentMovementStep != MovementStep.SelectingMovementType || _selectedUnit == null)
-                return [];
-
-            if (_selectedUnit is Mech { IsProne: true } mech
-                && _viewModel.Game is not null)
-            {
-                // Post-fall: MovementTaken being non-null means the unit was already moving when it fell.
-                // Lock the standup to the originally declared movement type
-                return mech.MovementTaken != null
-                    ? this.GetLockedProneActions(mech)
-                    : this.GetStartOfPhaseProneActions(mech);
-            }
-
-            return this.GetNormalActions();
+            return MovementActionBuilder.Build(
+                _session.Step,
+                _session.ViewModel.LocalizationService,
+                _session.SelectedUnit,
+                _session.Game,
+                () => _session.AttackActionLabel,
+                ExecutePlayerAction,
+                StayProne,
+                HandleMovementTypeSelection,
+                AttemptStandup,
+                HandleProneFacingChange);
         }
     }
+
+    #region Charge and DFA declarations
+
+    public void ConfirmMovementAttack()
+    {
+        lock (_stateLock)
+        {
+            ConfirmMovementAttackCore();
+        }
+    }
+
+    private void ConfirmMovementAttackCore() => _session.ConfirmDeclaration();
+
+    #endregion
+
+    #region Stand-up and fall recovery
+
+    public void AttemptStandup(MovementType movementType)
+    {
+        lock (_stateLock)
+        {
+            MovementRecoveryController.AttemptStandup(_session, movementType);
+        }
+    }
+
+    public void CompleteStandupAttempt(HexDirection direction)
+    {
+        lock (_stateLock)
+        {
+            CompleteStandupAttemptCore(direction);
+        }
+    }
+
+    private void CompleteStandupAttemptCore(HexDirection direction) =>
+        MovementRecoveryController.CompleteStandupAttempt(_session, direction);
+
+    private void HandleProneFacingChange(IUnit mech)
+    {
+        lock (_stateLock)
+        {
+            MovementRecoveryController.HandleProneFacingChange(_session, mech);
+        }
+    }
+
+    public void ResumeMovementAfterStandup(Guid unitId)
+    {
+        lock (_stateLock)
+        {
+            MovementRecoveryController.ResumeAfterStandup(_session, unitId);
+        }
+    }
+
+    public void ResumeMovementAfterFall(Guid unitId)
+    {
+        lock (_stateLock)
+        {
+            MovementRecoveryController.ResumeAfterFall(_session, unitId);
+        }
+    }
+
+    #endregion
+
+    private string GetString(string key) => _session.ViewModel.LocalizationService.GetString(key);
+
+    private void StayProne() => HandleMovementTypeSelection(MovementType.StandingStill);
 }

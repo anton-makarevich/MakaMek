@@ -32,7 +32,9 @@ public interface IPhysicalAttackDeclarationState
     IReadOnlyList<PhysicalAttackOptionViewModel> DeclarationOptions { get; }
 
     /// <summary>
-    /// Cancels the pending declaration and returns the state to target selection.
+    /// Cancels the pending declaration and returns the state to the step it was opened from: target
+    /// selection for a physical attack, or the movement confirmation step while a partial move is
+    /// still active.
     /// </summary>
     void CloseDeclaration();
 }
