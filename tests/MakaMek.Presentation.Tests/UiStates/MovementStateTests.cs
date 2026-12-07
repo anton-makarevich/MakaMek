@@ -3506,6 +3506,30 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void ClearHighlighting_ClearsTheAttackCandidates()
+    {
+        // Arrange
+        _sut.Session.AttackCandidates = new Dictionary<IUnit, MovementAttackCandidate>
+        {
+            [_unit2] = new MovementAttackCandidate(
+                _unit2,
+                MovementPath.CreateSingleSegmentPath(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top)),
+                new PhysicalAttackDeclarationData
+                {
+                    AttackType = PhysicalAttackType.Charge,
+                    AttackerLimbs = [],
+                    TargetId = _unit2.Id
+                })
+        };
+
+        // Act
+        _sut.Session.ClearHighlighting();
+
+        // Assert
+        _sut.Session.AttackCandidates.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void ConfirmMovementAttack_WithoutPendingDeclaration_RestoresTargetSelection()
     {
         // Arrange
