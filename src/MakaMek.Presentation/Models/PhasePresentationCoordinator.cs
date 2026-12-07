@@ -242,7 +242,8 @@ public sealed class PhasePresentationCoordinator
             _deferredGameState = state;
             return;
         }
-
+        
+        _deferredGameState = null;
         ApplyGameState(state);
     }
 

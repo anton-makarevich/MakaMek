@@ -176,6 +176,43 @@ public class PhasePresentationCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public void GameState_AppliedAfterTheDeadline_DropsTheStaleDeferredSnapshot()
+    {
+        var clock = new ManualTimeProvider();
+        var dispatcherService = Substitute.For<IDispatcherService>();
+        dispatcherService.Scheduler.Returns(Scheduler.Immediate);
+        dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
+        var coordinator = new PhasePresentationCoordinator(
+            new PhaseAnimationScheduler(new PhaseAnimationGate(), dispatcherService, clock),
+            dispatcherService,
+            () => _game,
+            command => _processedCommands.Add(command),
+            () => _presentedChanges.Add("changed"),
+            () => _notifications.Add("notified"));
+
+        try
+        {
+            coordinator.Attach(_game);
+            coordinator.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            _phaseChanges.OnNext(PhaseNames.WeaponsAttack);
+            clock.Advance(5_000);
+
+            _stepChanges.OnNext(Step(PhaseNames.WeaponsAttack, "Second"));
+
+            coordinator.PresentedPhaseStepState!.Value.ActivePlayer.Name.ShouldBe("Second");
+
+            coordinator.ExpirePhaseAnimationDeadline();
+
+            coordinator.PresentedPhaseStepState!.Value.ActivePlayer.Name.ShouldBe(
+                "Second", "the release must not re-apply the older deferred snapshot");
+        }
+        finally
+        {
+            coordinator.Detach();
+        }
+    }
+
+    [Fact]
     public void InitiativeSnapshot_UsesTheLivePhaseStepForTheActivePlayer()
     {
         _sut.Attach(_game);
@@ -357,4 +394,15 @@ public class PhasePresentationCoordinatorTests : IDisposable
         GameOriginId = Guid.NewGuid(),
         Phase = phase
     };
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        private long _timestamp;
+
+        public override long TimestampFrequency => 1_000;
+
+        public override long GetTimestamp() => _timestamp;
+
+        public void Advance(long milliseconds) => _timestamp += milliseconds;
+    }
 }
