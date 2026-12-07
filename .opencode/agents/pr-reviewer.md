@@ -167,8 +167,8 @@ code, tools, or infra. Cite the relevant `AGENTS.md` rule in the finding.
 
 - Flag an inline comment that restates the code only when it hides a real
   problem; prefer recommending a rename or extraction. XML documentation and
-  comments explaining non-obvious "why" are fine. Never file a standalone
-  comment-style finding (P4 at most).
+  comments explaining non-obvious "why" are fine. A pure comment nit is `P4` at
+  most; never report it above that.
 
 ## Evidence
 
@@ -186,7 +186,7 @@ code, tools, or infra. Cite the relevant `AGENTS.md` rule in the finding.
 - `P2` — performance regression, missing error handling, or a maintainability
   risk likely to cause defects.
 - `P3` — API design issue or maintainability risk.
-- `P4` — style or documentation gap, only when it hides something more serious.
+- `P4` — style or documentation gap that does not affect behavior.
 
 Convention findings are advisory unless they cause a concrete defect: use `P3`
 by default for a new static helper, an inline-constructed collaborator, or a
