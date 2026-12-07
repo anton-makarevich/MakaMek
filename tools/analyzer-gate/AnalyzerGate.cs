@@ -1,8 +1,16 @@
-// Diff-scoped analyzer gate (issue #1714).
+// Diff-scoped analyzer gate (issues #1714 and #1921).
 //
-// Analyzes only the C# files changed against a base ref (default: origin/main) in the reusable
-// library projects, and fails when any analyzer finding remains after applying the explicit
-// allowlist in tools/analyzer-gate/exclusions.txt.
+// Runs two diff-scoped `dotnet format` passes over only the C# files changed against a base ref
+// (default: origin/main), and fails when any finding remains after applying the explicit allowlist
+// in tools/analyzer-gate/exclusions.txt:
+//
+//   dotnet format analyzers ...  compiler/Sonar analyzer rules (CA1501/CA1502/CA1505/CA1506, S3776)
+//   dotnet format style ...      opted-in code-style rules (.editorconfig; today IDE0005)
+//
+// The reusable libraries run both passes; the shared Avalonia projects run only the style pass.
+// IDE0005 is not reported on build without GenerateDocumentationFile, so the style formatter is the
+// deterministic way to enforce it. Both passes report into the same Finding path and share the
+// allowlist.
 //
 // The allowlist is deliberately tiny: it exists only for findings that cannot be fixed without
 // changing a public contract that this repository's tests or views pin (for example the class
@@ -43,10 +51,27 @@ internal static class Program
     private const string NoDeclaration = "<none>";
 
     /// <summary>
-    /// The rules this repository's threshold configuration (`.editorconfig`, `CodeMetricsConfig.txt`)
-    /// turns on. A suppression introduced for one of them would hide new debt from the gate.
+    /// The rules the analyzer pass enforces: the repository's threshold configuration
+    /// (`.editorconfig`, `CodeMetricsConfig.txt`). A suppression introduced for one of them would
+    /// hide new debt from the gate.
     /// </summary>
-    private static readonly string[] GatedRules = ["CA1501", "CA1502", "CA1505", "CA1506", "S3776"];
+    private static readonly string[] AnalyzerRules = ["CA1501", "CA1502", "CA1505", "CA1506", "S3776"];
+
+    /// <summary>
+    /// The unused-using rule. It is the only style rule the gate enforces, and the only diagnostic
+    /// reported on a using directive rather than on a type or member declaration.
+    /// </summary>
+    private const string UnusedUsingRule = "IDE0005";
+
+    private const string UsingScopePrefix = "using:";
+
+    /// <summary>
+    /// The rules the style pass enforces. Shared Avalonia projects run only this pass, so their
+    /// suppression scan must not reject analyzer rules that are not enabled there.
+    /// </summary>
+    private static readonly string[] StyleRules = [UnusedUsingRule];
+
+    private static readonly string[] GatedRules = [.. AnalyzerRules, .. StyleRules];
 
     /// <summary>
     /// A type declaration. The name is the stable anchor a suppression is attributed to.
@@ -65,10 +90,19 @@ internal static class Program
         RegexOptions.CultureInvariant);
 
     private static readonly Regex RuleIdInAttributePattern =
-        new(@"^(?<id>(?:CA|S)\d{4})(?::|$)", RegexOptions.CultureInvariant);
+        new(@"^(?<id>(?:CA|S|IDE)\d{4})(?::|$)", RegexOptions.CultureInvariant);
 
     private static readonly Regex ConstantDeclarationPattern =
         new(@"(?<![\w.])const\s+string\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*=", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// A using directive: <c>using X;</c>, <c>using static X;</c>, <c>using A = X;</c>, optionally
+    /// <c>global</c>. A using statement or declaration (<c>using (resource)</c>, <c>using var x =</c>)
+    /// is not a directive and never carries IDE0005.
+    /// </summary>
+    private static readonly Regex UsingDirectivePattern = new(
+        @"^\s*(?:global\s+)?using\s+(?!var\b)(?<directive>[^;(){}]+);\s*$",
+        RegexOptions.CultureInvariant);
 
     private static readonly Regex IdentifierPathPattern =
         new("^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$", RegexOptions.CultureInvariant);
@@ -115,6 +149,19 @@ internal static class Program
         "src/MakaMek.Assets/",
         "src/MakaMek.Localization/",
         "src/MakaMek.Bots/"
+    ];
+
+    /// <summary>
+    /// Shared Avalonia projects that get only the style pass (today <c>IDE0005</c>). The analyzer
+    /// suite stays limited to the reusable libraries, and the mobile/wasm heads are excluded because
+    /// the analyzer workflow does not install their workloads.
+    /// </summary>
+    private static readonly string[] StyleOnlyProjectPrefixes =
+    [
+        "src/MakaMek.Avalonia/MakaMek.Avalonia/",
+        "src/MakaMek.Avalonia/MakaMek.Avalonia.Controls/",
+        "src/MakaMek.Avalonia/MakaMek.Avalonia.Desktop/",
+        "src/MakaMek.Avalonia/MakaMek.Services.Avalonia/"
     ];
 
     private static int Main(string[] args)
@@ -235,6 +282,7 @@ internal static class Program
                 if (!AnalyzeProject(
                         repoRoot, project, files,
                         Path.Combine(workDirectory, $"report-{index}"),
+                        runAnalyzers: !IsStyleOnlyProject(project),
                         out var findings))
                 {
                     return 1;
@@ -362,6 +410,7 @@ internal static class Program
         {
             var projectAliases = FindProjectGlobalAliases(repoRoot, project);
             var baselineAliases = FindBaselineProjectGlobalAliases(repoRoot, baseRef, project);
+            var gatedRules = IsStyleOnlyProject(project) ? StyleRules : GatedRules;
             foreach (var file in files)
             {
                 var path = Path.Combine(repoRoot, file);
@@ -372,7 +421,8 @@ internal static class Program
                     ReadAtBase(repoRoot, baseRef, file),
                     File.ReadAllText(path),
                     projectAliases,
-                    baselineAliases));
+                    baselineAliases,
+                    gatedRules));
             }
         }
 
@@ -466,18 +516,22 @@ internal static class Program
     /// occurrence, nor the same rule moved to another member or another assembly-level Target, nor a
     /// wider region created by a removed restore. Renaming a suppressed declaration therefore also
     /// fails the gate: the member is expected to lose its suppression in the change that moves it. A
-    /// suppression whose rule, Scope or Target argument cannot be resolved to a literal value always
-    /// fails, because the gate cannot tell what it hides.
+    /// suppression whose rule argument cannot be resolved to a literal value always fails, because the
+    /// gate cannot tell which rule it hides. A suppression of a gated rule whose Scope or Target
+    /// cannot be resolved fails for the same reason; Scope and Target of a rule outside the selected
+    /// set are never read, so a style-only pass ignores an analyzer suppression it does not enforce.
     /// </summary>
     internal static List<string> FindNewSuppressionsIn(
         string file,
         string? baselineSource,
         string currentSource,
         IReadOnlyCollection<string>? projectAliases = null,
-        IReadOnlyCollection<string>? baselineProjectAliases = null)
+        IReadOnlyCollection<string>? baselineProjectAliases = null,
+        IReadOnlyCollection<string>? gatedRules = null)
     {
+        var rules = gatedRules ?? GatedRules;
         var failures = new List<string>();
-        var current = ScanSuppressions(currentSource, projectAliases);
+        var current = ScanSuppressions(currentSource, projectAliases, rules);
 
         foreach (var unresolvable in current.Unresolvable)
         {
@@ -489,7 +543,7 @@ internal static class Program
 
         if (current.Scopes.Count == 0) return failures;
 
-        var baseline = ScanSuppressions(baselineSource, baselineProjectAliases ?? projectAliases).Scopes;
+        var baseline = ScanSuppressions(baselineSource, baselineProjectAliases ?? projectAliases, rules).Scopes;
         foreach (var ((rule, scope), count) in current.Scopes)
         {
             var baselineCount = baseline.TryGetValue((rule, scope), out var known) ? known : 0;
@@ -523,11 +577,17 @@ internal static class Program
     /// cannot count, and a suppression is attributed to the declaration it applies to rather than to
     /// a line number that every edit would move.
     /// </summary>
-    internal static SortedDictionary<(string Rule, string Scope), int> SuppressionScopes(string? source) =>
-        ScanSuppressions(source).Scopes;
+    internal static SortedDictionary<(string Rule, string Scope), int> SuppressionScopes(
+        string? source,
+        IReadOnlyCollection<string>? gatedRules = null) =>
+        ScanSuppressions(source, gatedRules: gatedRules).Scopes;
 
-    private static SuppressionScan ScanSuppressions(string? source, IReadOnlyCollection<string>? projectAliases = null)
+    private static SuppressionScan ScanSuppressions(
+        string? source,
+        IReadOnlyCollection<string>? projectAliases = null,
+        IReadOnlyCollection<string>? gatedRules = null)
     {
+        var rules = gatedRules ?? GatedRules;
         var scopes = new SortedDictionary<(string Rule, string Scope), int>();
         var unresolvable = new List<UnresolvableSuppression>();
         if (string.IsNullOrEmpty(source)) return new SuppressionScan(scopes, unresolvable);
@@ -539,11 +599,12 @@ internal static class Program
         var lines = ReadLines(code);
         var types = FindTypeDeclarations(lines);
         var declarations = FindDeclarations(lines, types, code);
+        var usingDirectives = FindUsingDirectives(lines);
         var (fileNamespace, namespaces) = FindNamespaces(lines);
         var constants = FindConstantDeclarations(lines, types, fileNamespace, namespaces);
         var conditionalStates = FindConditionalStates(lines);
 
-        foreach (var (rule, start, end, depth, context) in FindPragmaRegions(lines, code.Length, conditionalStates))
+        foreach (var (rule, start, end, depth, context) in FindPragmaRegions(lines, code.Length, conditionalStates, rules))
         {
             var covered = declarations
                 .Where(declaration =>
@@ -552,11 +613,25 @@ internal static class Program
                     && declaration.Depth == depth)
                 .Select(declaration => declaration.Key)
                 .ToList();
-            if (covered.Count == 0) covered.Add(NoDeclaration);
+            // IDE0005 is reported on the using directive itself, not on a type or member, so a region
+            // that only wraps usings must be attributed to them. Otherwise extending it over another
+            // using directive would leave the recorded scope unchanged.
+            var coveredUsings = usingDirectives
+                .Where(directive =>
+                    directive.Offset > start
+                    && directive.Offset < end
+                    && directive.Depth == depth)
+                .Select(directive => directive.Key)
+                .ToList();
 
-            foreach (var suppressedRule in ExpandRule(rule))
+            foreach (var suppressedRule in ExpandRule(rule, rules))
             {
-                foreach (var scope in covered)
+                var identityScopes = suppressedRule == UnusedUsingRule && coveredUsings.Count > 0
+                    ? coveredUsings
+                    : covered;
+                if (identityScopes.Count == 0) identityScopes = [NoDeclaration];
+
+                foreach (var scope in identityScopes)
                 {
                     Increment(scopes, suppressedRule, AppendContext(scope, context));
                 }
@@ -575,6 +650,32 @@ internal static class Program
             var context = conditional.Chain;
             var referenceNamespace = NamespaceAt(lines, fileNamespace, namespaces, attribute.Start);
             var referenceTypePath = TypePathAt(types, attribute.Start, DepthAt(lines, attribute.Start));
+
+            var ruleArgument = ReadRuleArgument(attribute.Arguments);
+            if (ruleArgument is null) continue;
+
+            // An argument the gate cannot resolve always fails: if the rule itself is unknown, the
+            // gate cannot tell whether the suppression hides a gated rule.
+            if (!TryEvaluateRuleArgument(
+                    ruleArgument,
+                    argumentsCode,
+                    constants,
+                    referenceNamespace,
+                    referenceTypePath,
+                    out var ruleText))
+            {
+                unresolvable.Add(new UnresolvableSuppression(LineAt(code, attribute.Start), scope, "rule", ruleArgument));
+                continue;
+            }
+
+            var gatedIds = RuleIdInAttributePattern.Matches(ruleText)
+                .Select(match => match.Groups["id"].Value)
+                .Where(id => IsGatedRule(id, rules))
+                .ToList();
+            // A style-only project does not enforce the analyzer rules, so a suppression of one of
+            // them is not examined further: its Scope or Target may name a constant this file cannot
+            // see, and rejecting it would fail for a rule the gate never checks here.
+            if (gatedIds.Count == 0) continue;
 
             // The declaration a suppression is attached to is not enough on its own: an
             // assembly-level suppression names its target method in Target, and Scope narrows the
@@ -618,27 +719,9 @@ internal static class Program
 
             identity = AppendContext(identity, context);
 
-            var ruleArgument = ReadRuleArgument(attribute.Arguments);
-            if (ruleArgument is null) continue;
-
-            if (!TryEvaluateRuleArgument(
-                    ruleArgument,
-                    argumentsCode,
-                    constants,
-                    referenceNamespace,
-                    referenceTypePath,
-                    out var ruleText))
+            foreach (var id in gatedIds)
             {
-                unresolvable.Add(new UnresolvableSuppression(LineAt(code, attribute.Start), scope, "rule", ruleArgument));
-                continue;
-            }
-
-            foreach (Match id in RuleIdInAttributePattern.Matches(ruleText))
-            {
-                if (IsGatedRule(id.Groups["id"].Value))
-                {
-                    Increment(scopes, id.Groups["id"].Value.ToUpperInvariant(), identity);
-                }
+                Increment(scopes, id.ToUpperInvariant(), identity);
             }
         }
 
@@ -948,6 +1031,22 @@ internal static class Program
 
         var code = MaskLiteralsAndComments(source);
         var lines = ReadLines(code);
+        if (scope.StartsWith(UsingScopePrefix, StringComparison.Ordinal))
+        {
+            var directive = scope[UsingScopePrefix.Length..];
+            for (var index = 0; index < lines.Count; index++)
+            {
+                var match = UsingDirectivePattern.Match(lines[index].Text);
+                if (match.Success
+                    && Compact(match.Groups["directive"].Value) == directive)
+                {
+                    return index + 1;
+                }
+            }
+
+            return null;
+        }
+
         var types = FindTypeDeclarations(lines);
         for (var index = 0; index < lines.Count; index++)
         {
@@ -1322,8 +1421,8 @@ internal static class Program
         return index < states.Count ? states[index] : new ConditionalLine(string.Empty, true, true);
     }
 
-    private static IEnumerable<string> ExpandRule(string rule) =>
-        rule == AnySuppression ? GatedRules : [rule];
+    private static IEnumerable<string> ExpandRule(string rule, IReadOnlyCollection<string> gatedRules) =>
+        rule == AnySuppression ? gatedRules : [rule];
 
     private static string ScopeAfter(IReadOnlyList<Declaration> declarations, int offset)
     {
@@ -1594,6 +1693,30 @@ internal static class Program
     }
 
     /// <summary>
+    /// The using directives, which live at namespace scope (depth 0, or 1 inside a block namespace).
+    /// A <c>using</c> keyword deeper in the file is a statement or declaration with a resource, not a
+    /// directive, so it never becomes a suppression anchor.
+    /// </summary>
+    private static List<Declaration> FindUsingDirectives(IReadOnlyList<SourceLine> lines)
+    {
+        var directives = new List<Declaration>();
+        foreach (var line in lines)
+        {
+            if (line.Depth > 1) continue;
+
+            var match = UsingDirectivePattern.Match(line.Text);
+            if (!match.Success) continue;
+
+            directives.Add(new Declaration(
+                line.Offset,
+                line.Depth,
+                UsingScopePrefix + Compact(match.Groups["directive"].Value)));
+        }
+
+        return directives;
+    }
+
+    /// <summary>
     /// The stable identity of a declaration: its namespace-qualified type path, the member name and
     /// the member's parameter list. The type path and the signature keep a suppression attributable
     /// to one member, so moving it between same-named members or between overloads is detected.
@@ -1671,7 +1794,8 @@ internal static class Program
     private static List<(string Rule, int Start, int End, int Depth, string Context)> FindPragmaRegions(
         IReadOnlyList<SourceLine> lines,
         int codeLength,
-        IReadOnlyList<ConditionalLine> conditionalStates)
+        IReadOnlyList<ConditionalLine> conditionalStates,
+        IReadOnlyCollection<string> gatedRules)
     {
         var directives = new List<PragmaStatement>();
         for (var index = 0; index < lines.Count; index++)
@@ -1690,7 +1814,7 @@ internal static class Program
                 conditionalStates[index].Chain,
                 conditionalStates[index].IsCertain,
                 match.Groups["action"].Value == "disable",
-                ParseRules(match.Groups["rules"].Value)));
+                ParseRules(match.Groups["rules"].Value, gatedRules)));
         }
 
         var open = new Dictionary<string, Stack<(int Start, int Depth, string Context)>>(StringComparer.Ordinal);
@@ -1740,7 +1864,7 @@ internal static class Program
         return regions;
     }
 
-    private static List<string> ParseRules(string arguments)
+    private static List<string> ParseRules(string arguments, IReadOnlyCollection<string> gatedRules)
     {
         var ids = arguments.Split(
             [',', ' ', '\t'],
@@ -1751,7 +1875,7 @@ internal static class Program
             return [AnySuppression];
         }
 
-        return ids.Where(IsGatedRule).Select(id => id.ToUpperInvariant()).ToList();
+        return ids.Where(id => IsGatedRule(id, gatedRules)).Select(id => id.ToUpperInvariant()).ToList();
     }
 
     private static IEnumerable<(int Start, int End, string Arguments, string AttributeTarget)> FindSuppressMessageAttributes(
@@ -2035,17 +2159,24 @@ internal static class Program
         counts[(rule, scope)] = counts.TryGetValue((rule, scope), out var count) ? count + 1 : 1;
     }
 
-    private static bool IsGatedRule(string rule) =>
-        GatedRules.Contains(rule, StringComparer.OrdinalIgnoreCase);
+    internal static bool IsGatedFile(string file) =>
+        AnalyzedProjectPrefixes.Any(prefix => file.StartsWith(prefix, StringComparison.Ordinal))
+        || StyleOnlyProjectPrefixes.Any(prefix => file.StartsWith(prefix, StringComparison.Ordinal));
+
+    internal static bool IsStyleOnlyProject(string project) =>
+        StyleOnlyProjectPrefixes.Any(prefix => project.StartsWith(prefix, StringComparison.Ordinal));
+
+    private static bool IsGatedRule(string rule, IReadOnlyCollection<string> gatedRules) =>
+        gatedRules.Contains(rule, StringComparer.OrdinalIgnoreCase);
 
     private static SortedDictionary<string, List<string>>? GroupByProject(string repoRoot, List<string> files)
     {
         var projects = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var file in files)
         {
-            if (!AnalyzedProjectPrefixes.Any(p => file.StartsWith(p, StringComparison.Ordinal)))
+            if (!IsGatedFile(file))
             {
-                Console.Error.WriteLine($"Skipping non-library code: {file}");
+                Console.Error.WriteLine($"Skipping non-gated code: {file}");
                 continue;
             }
 
@@ -2110,11 +2241,50 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Runs the diff-scoped passes for one project. Reusable libraries get both: the analyzer pass
+    /// covers the compiler/Sonar rules and the style pass covers the opted-in code-style rules.
+    /// Shared Avalonia projects get only the style pass (<paramref name="runAnalyzers"/> is false).
+    /// Each pass reports into its own directory, and the findings are merged into the single
+    /// allowlist/Finding path. The second pass reuses the restore of the first.
+    /// </summary>
     private static bool AnalyzeProject(
         string repoRoot,
         string project,
         List<string> files,
         string reportDirectory,
+        bool runAnalyzers,
+        out List<Finding> findings)
+    {
+        findings = [];
+        if (runAnalyzers
+            && !RunFormatPass(
+                repoRoot, project, files, "analyzers",
+                Path.Combine(reportDirectory, "analyzers"), noRestore: false, out findings))
+        {
+            return false;
+        }
+
+        if (!RunFormatPass(
+                repoRoot, project, files, "style",
+                Path.Combine(reportDirectory, "style"), noRestore: runAnalyzers, out var styleFindings))
+        {
+            return false;
+        }
+
+        findings.AddRange(styleFindings);
+        // Both passes can surface the same style rule once it is opted in; report each finding once.
+        findings = [.. findings.Distinct()];
+        return true;
+    }
+
+    private static bool RunFormatPass(
+        string repoRoot,
+        string project,
+        List<string> files,
+        string subcommand,
+        string reportDirectory,
+        bool noRestore,
         out List<Finding> findings)
     {
         findings = [];
@@ -2122,20 +2292,24 @@ internal static class Program
 
         List<string> arguments =
         [
-            "format", "analyzers", project,
+            "format", subcommand, project,
             "--verify-no-changes",
             "--severity", "warn",
             "--include"
         ];
         arguments.AddRange(files);
         arguments.AddRange(["--report", reportDirectory, "--verbosity", "quiet"]);
+        if (noRestore)
+        {
+            arguments.Add("--no-restore");
+        }
 
-        var log = Path.Combine(reportDirectory, "analyzer.log");
+        var log = Path.Combine(reportDirectory, $"{subcommand}.log");
         var result = Run("dotnet", arguments, repoRoot, log);
         if (result.ExitCode != 0 && result.ExitCode != 2)
         {
             Console.Error.WriteLine($"{result.StandardOutput}{result.StandardError}");
-            Fail($"analyzer run failed for {project}");
+            Fail($"{subcommand} run failed for {project}");
             return false;
         }
 
