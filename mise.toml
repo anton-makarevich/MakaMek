@@ -51,7 +51,7 @@ description = "Updates the Cognee MCP server to the latest version"
 run = "uv tool upgrade -p 3.13 cognee-mcp"
 
 [tasks.analyzer-gate]
-description = "Runs the zero-tolerance, diff-scoped .NET analyzer and style gate on changed C# files (vs origin/main, or explicit files; analyzer and IDE0005 style passes; allowlist in tools/analyzer-gate/exclusions.txt)"
+description = "Runs the zero-tolerance, diff-scoped .NET analyzer and style gate on changed C# files (vs origin/main, or explicit files; analyzer pass for libraries, IDE0005 style pass for libraries and shared Avalonia; allowlist in tools/analyzer-gate/exclusions.txt)"
 run = "dotnet run tools/analyzer-gate/AnalyzerGate.cs --"
 
 [tasks.test-architecture]
