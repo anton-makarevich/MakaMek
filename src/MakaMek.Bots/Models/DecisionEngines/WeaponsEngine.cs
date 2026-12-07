@@ -1,5 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
-using Sanet.MakaMek.Bots.Data;
+﻿using Sanet.MakaMek.Bots.Data;
 using Sanet.MakaMek.Bots.Exceptions;
 using Sanet.MakaMek.Bots.Models.Evaluation;
 using Sanet.MakaMek.Bots.Models.Logger;
