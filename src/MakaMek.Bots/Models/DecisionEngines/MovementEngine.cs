@@ -5,7 +5,6 @@ using Sanet.MakaMek.Bots.Models.Movement;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
-using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Bots.Models.Evaluation;
 using Sanet.MakaMek.Map.Models;
 

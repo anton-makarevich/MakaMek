@@ -1,8 +1,15 @@
-// Diff-scoped analyzer gate (issue #1714).
+// Diff-scoped analyzer gate (issues #1714 and #1921).
 //
-// Analyzes only the C# files changed against a base ref (default: origin/main) in the reusable
-// library projects, and fails when any analyzer finding remains after applying the explicit
-// allowlist in tools/analyzer-gate/exclusions.txt.
+// Runs two diff-scoped `dotnet format` passes over only the C# files changed against a base ref
+// (default: origin/main) in the reusable library projects, and fails when any finding remains
+// after applying the explicit allowlist in tools/analyzer-gate/exclusions.txt:
+//
+//   dotnet format analyzers ...  compiler/Sonar analyzer rules (CA1501/CA1502/CA1505/CA1506, S3776)
+//   dotnet format style ...      opted-in code-style rules (.editorconfig; today IDE0005)
+//
+// IDE0005 is not reported on build without GenerateDocumentationFile, so the style formatter is the
+// deterministic way to enforce it. Both passes report into the same Finding path and share the
+// allowlist.
 //
 // The allowlist is deliberately tiny: it exists only for findings that cannot be fixed without
 // changing a public contract that this repository's tests or views pin (for example the class
@@ -43,10 +50,11 @@ internal static class Program
     private const string NoDeclaration = "<none>";
 
     /// <summary>
-    /// The rules this repository's threshold configuration (`.editorconfig`, `CodeMetricsConfig.txt`)
-    /// turns on. A suppression introduced for one of them would hide new debt from the gate.
+    /// The rules this repository's configuration (`.editorconfig`, `CodeMetricsConfig.txt`) turns on
+    /// in either the analyzer pass or the style pass. A suppression introduced for one of them would
+    /// hide new debt from the gate.
     /// </summary>
-    private static readonly string[] GatedRules = ["CA1501", "CA1502", "CA1505", "CA1506", "S3776"];
+    private static readonly string[] GatedRules = ["CA1501", "CA1502", "CA1505", "CA1506", "IDE0005", "S3776"];
 
     /// <summary>
     /// A type declaration. The name is the stable anchor a suppression is attributed to.
@@ -65,7 +73,7 @@ internal static class Program
         RegexOptions.CultureInvariant);
 
     private static readonly Regex RuleIdInAttributePattern =
-        new(@"^(?<id>(?:CA|S)\d{4})(?::|$)", RegexOptions.CultureInvariant);
+        new(@"^(?<id>(?:CA|S|IDE)\d{4})(?::|$)", RegexOptions.CultureInvariant);
 
     private static readonly Regex ConstantDeclarationPattern =
         new(@"(?<![\w.])const\s+string\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*=", RegexOptions.CultureInvariant);
@@ -2110,6 +2118,12 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Runs both diff-scoped passes: the analyzer pass covers the compiler/Sonar rules, and the
+    /// style pass covers the opted-in code-style rules (today <c>IDE0005</c>). They are separate
+    /// <c>dotnet format</c> subcommands, so each reports into its own directory and the findings
+    /// are merged into the single allowlist/Finding path.
+    /// </summary>
     private static bool AnalyzeProject(
         string repoRoot,
         string project,
@@ -2118,11 +2132,40 @@ internal static class Program
         out List<Finding> findings)
     {
         findings = [];
+        if (!RunFormatPass(
+                repoRoot, project, files, "analyzers",
+                Path.Combine(reportDirectory, "analyzers"), out findings))
+        {
+            return false;
+        }
+
+        if (!RunFormatPass(
+                repoRoot, project, files, "style",
+                Path.Combine(reportDirectory, "style"), out var styleFindings))
+        {
+            return false;
+        }
+
+        findings.AddRange(styleFindings);
+        // Both passes can surface the same style rule once it is opted in; report each finding once.
+        findings = [.. findings.Distinct()];
+        return true;
+    }
+
+    private static bool RunFormatPass(
+        string repoRoot,
+        string project,
+        List<string> files,
+        string subcommand,
+        string reportDirectory,
+        out List<Finding> findings)
+    {
+        findings = [];
         Directory.CreateDirectory(reportDirectory);
 
         List<string> arguments =
         [
-            "format", "analyzers", project,
+            "format", subcommand, project,
             "--verify-no-changes",
             "--severity", "warn",
             "--include"
@@ -2130,12 +2173,12 @@ internal static class Program
         arguments.AddRange(files);
         arguments.AddRange(["--report", reportDirectory, "--verbosity", "quiet"]);
 
-        var log = Path.Combine(reportDirectory, "analyzer.log");
+        var log = Path.Combine(reportDirectory, $"{subcommand}.log");
         var result = Run("dotnet", arguments, repoRoot, log);
         if (result.ExitCode != 0 && result.ExitCode != 2)
         {
             Console.Error.WriteLine($"{result.StandardOutput}{result.StandardError}");
-            Fail($"analyzer run failed for {project}");
+            Fail($"{subcommand} run failed for {project}");
             return false;
         }
 

@@ -1,5 +1,3 @@
-using Sanet.MakaMek.Map.Models;
-
 namespace Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 
 public static class PhysicalAttackEndpointExtensions

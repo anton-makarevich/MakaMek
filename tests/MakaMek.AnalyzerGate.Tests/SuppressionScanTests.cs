@@ -92,7 +92,47 @@ public class SuppressionScanTests
         scopes.ShouldContainKey(("CA1502", "member:Example.Run()"));
         scopes.ShouldContainKey(("CA1505", "member:Example.Run()"));
         scopes.ShouldContainKey(("CA1506", "member:Example.Run()"));
+        scopes.ShouldContainKey(("IDE0005", "member:Example.Run()"));
         scopes.ShouldContainKey(("S3776", "member:Example.Run()"));
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_NewIde0005Suppression_Fails()
+    {
+        const string baseline = """
+            using System;
+
+            public class Example
+            {
+            }
+            """;
+        const string current = """
+            using System;
+
+            #pragma warning disable IDE0005
+            public class Example
+            {
+            }
+            """;
+
+        var failures = Program.FindNewSuppressionsIn("Example.cs", baseline, current);
+
+        failures.ShouldHaveSingleItem().ShouldContain("IDE0005");
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_NewIde0005AttributeSuppression_Fails()
+    {
+        const string source = """
+            [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0005:Remove unnecessary using directives")]
+            public class Example
+            {
+            }
+            """;
+
+        var failures = Program.FindNewSuppressionsIn("Example.cs", null, source);
+
+        failures.ShouldHaveSingleItem().ShouldContain("IDE0005");
     }
 
     [Fact]
