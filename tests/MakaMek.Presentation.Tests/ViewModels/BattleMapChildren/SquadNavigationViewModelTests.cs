@@ -24,8 +24,8 @@ public class SquadNavigationViewModelTests
     private readonly List<IUnit> _units = [];
     private readonly List<IUnit> _focused = [];
     private readonly List<IUnit> _selectionRequests = [];
-    private IPlayer _player = null!;
-    private IUiState _state = null!;
+    private IPlayer _player;
+    private IUiState _state;
     private IUnit? _selected;
     private bool _isCatchingUp;
     private bool _acceptSelection = true;
@@ -65,7 +65,7 @@ public class SquadNavigationViewModelTests
     /// </summary>
     private IUiState CreateEndState()
     {
-        var viewModel = new BattleMapViewModel(
+        var viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,

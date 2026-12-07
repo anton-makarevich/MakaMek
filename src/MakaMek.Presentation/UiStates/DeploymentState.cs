@@ -30,7 +30,7 @@ public class DeploymentState : IUiState
     
     private SubState _currentSubState = SubState.SelectingUnit;
 
-    public DeploymentState(BattleMapViewModel viewModel)
+    public DeploymentState(BattleMapViewModel viewModel, PhaseStepState? phaseState = null)
     {
         _viewModel = viewModel;
         _localizationService = viewModel.LocalizationService;
@@ -38,7 +38,7 @@ public class DeploymentState : IUiState
         {
             throw new InvalidOperationException("Game is null"); 
         }
-        if (viewModel.TransitionPhaseStepState?.ActivePlayer is not { } activePlayer)
+        if ((phaseState ?? viewModel.TransitionPhaseStepState)?.ActivePlayer is not { } activePlayer)
         {
             throw new InvalidOperationException("Active player is null"); 
         }

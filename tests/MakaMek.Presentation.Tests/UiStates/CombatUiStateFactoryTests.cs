@@ -46,7 +46,7 @@ public class CombatUiStateFactoryTests
     }
 
     private BattleMapViewModel CreateViewModelWithoutGame() =>
-        new(
+        TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
