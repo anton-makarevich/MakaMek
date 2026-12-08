@@ -74,7 +74,7 @@ public class HullBreachCalculator : IHullBreachCalculator
     }
 
     private int[] RollBreach() =>
-        _diceRoller.Roll2D6().Select(d => d.Result).ToArray();
+        [.. _diceRoller.Roll2D6().Select(d => d.Result)];
 
     private static int CountEngineHits(IUnit unit, PartLocation location)
     {

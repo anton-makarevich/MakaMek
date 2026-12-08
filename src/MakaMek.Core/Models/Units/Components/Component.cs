@@ -29,11 +29,10 @@ public abstract class Component : IManufacturedItem
         ? GetMountedAtLocationSlots(FirstMountPartLocation.Value)
         : [];
     
-    public int[] GetMountedAtLocationSlots(PartLocation location) => SlotAssignments
+    public int[] GetMountedAtLocationSlots(PartLocation location) => [.. SlotAssignments
         .Where(a => a.Location == location)
         .SelectMany(a => a.Slots)
-        .OrderBy(slot => slot)
-        .ToArray(); 
+        .OrderBy(slot => slot)]; 
 
     public bool IsActive { get; private set; } = true;
 

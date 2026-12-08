@@ -8,7 +8,7 @@ namespace Sanet.MakaMek.Core.Models.Game.Phases;
 
 public class EndPhase(ServerGame game) : GamePhase(game)
 {
-    private readonly HashSet<Guid> _playersEndedTurn = new();
+    private readonly HashSet<Guid> _playersEndedTurn = [];
 
     public override void Enter()
     {

@@ -238,10 +238,9 @@ public class HeatEffectsCalculator : IHeatEffectsCalculator
 
     private static List<Ammo> GetExplodableAmmoComponents(Mech mech)
     {
-        return mech.GetAvailableComponents<Ammo>()
+        return [.. mech.GetAvailableComponents<Ammo>()
             // Only consider ammo with a resolvable mount location
-            .Where(ammo => ammo is { CanExplode: true, HasExploded: false, MountedOn: not [] })
-            .ToList();
+            .Where(ammo => ammo is { CanExplode: true, HasExploded: false, MountedOn: not [] })];
     }
 
     private Ammo SelectMostDestructiveAmmoComponent(List<Ammo> explodableAmmo)

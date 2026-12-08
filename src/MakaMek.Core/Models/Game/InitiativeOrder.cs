@@ -4,7 +4,7 @@ namespace Sanet.MakaMek.Core.Models.Game;
 
 public class InitiativeOrder
 {
-    private readonly List<InitiativeResult> _results = new();
+    private readonly List<InitiativeResult> _results = [];
     private int _currentRollNumber = 1;
 
     public void AddResult(IPlayer player, int roll)
@@ -66,14 +66,13 @@ public class InitiativeOrder
 
     public List<IPlayer> GetTiedPlayers()
     {
-        if (!HasTies()) return new List<IPlayer>();
+        if (!HasTies()) return [];
 
-        return _results
+        return [.. _results
             .Where(r => r.HasRoll(_currentRollNumber))
             .GroupBy(r => r.GetRoll(_currentRollNumber))
             .Where(g => g.Count() > 1)
-            .SelectMany(g => g.Select(r => r.Player))
-            .ToList();
+            .SelectMany(g => g.Select(r => r.Player))];
     }
 
     public IReadOnlyList<IPlayer> GetOrderedPlayers()
@@ -89,7 +88,7 @@ public class InitiativeOrder
 
     private class InitiativeResult
     {
-        private readonly Dictionary<int, int> _rolls = new();
+        private readonly Dictionary<int, int> _rolls = [];
         public IPlayer Player { get; }
 
         public InitiativeResult(IPlayer player, int rollNumber, int roll)

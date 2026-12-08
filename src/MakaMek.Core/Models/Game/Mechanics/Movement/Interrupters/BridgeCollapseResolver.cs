@@ -99,10 +99,9 @@ internal sealed class BridgeCollapseResolver
     }
 
     private static List<IUnit> GetUnitsOnHex(MovementInterruptContext context, HexCoordinates bridgeCoords) =>
-        context.Game.Players
+        [.. context.Game.Players
             .SelectMany(p => p.Units)
-            .Where(u => u.IsDeployed && u.Position!.Coordinates == bridgeCoords)
-            .ToList();
+            .Where(u => u.IsDeployed && u.Position!.Coordinates == bridgeCoords)];
 
     private static BridgeCollapsedCommand CreateBridgeCommand(
         MovementInterruptContext context,

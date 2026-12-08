@@ -9,7 +9,7 @@ namespace Sanet.MakaMek.Map.Models;
 /// </summary>
 internal sealed class HexGrid(int width, int height, string biome) : IHexGrid
 {
-    private readonly Dictionary<HexCoordinates, Hex> _hexes = new();
+    private readonly Dictionary<HexCoordinates, Hex> _hexes = [];
 
     public int Width { get; } = width;
 

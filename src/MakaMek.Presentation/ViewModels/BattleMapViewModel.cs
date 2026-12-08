@@ -759,7 +759,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             return;
         }
 
-        UnitsToDeploy = phaseState.ActivePlayer.Units.Where(u => !u.IsDeployed).ToList();
+        UnitsToDeploy = [.. phaseState.ActivePlayer.Units.Where(u => !u.IsDeployed)];
     }
 
     private void TransitionToState(IUiState newState)
@@ -1155,9 +1155,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         }
         else
         {
-            _selectedUnitEvents = SelectedUnit.Events
-                .Select(e => new UiEventViewModel(e, _localizationService))
-                .ToList();
+            _selectedUnitEvents = [.. SelectedUnit.Events.Select(e => new UiEventViewModel(e, _localizationService))];
         }
 
         NotifyPropertyChanged(nameof(SelectedUnitEvents));

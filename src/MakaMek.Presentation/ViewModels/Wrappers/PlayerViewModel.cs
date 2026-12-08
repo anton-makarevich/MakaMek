@@ -16,7 +16,7 @@ public class PlayerViewModel : BindableBase
     private readonly Action<PlayerViewModel>? _setReadyAction;
     private readonly Func<PlayerViewModel, Task>? _showAvailableUnits;
     private readonly Func<UnitData, PilotData?, bool, Task<PilotEditResult?>>? _showUnitInfo;
-    private readonly Dictionary<Guid, PilotData> _unitPilots = new();
+    private readonly Dictionary<Guid, PilotData> _unitPilots = [];
     private string _editableName;
     private readonly Func<Player, Task>? _onPlayerNameChanged;
     private readonly Func<Player, Task>? _onPlayerTintChanged;
@@ -303,7 +303,7 @@ public class PlayerViewModel : BindableBase
 
     public List<UnitData> GetUnitsData()
     {
-        return Units.Select(u => u.UnitData).ToList();
+        return [.. Units.Select(u => u.UnitData)];
     }
 
     /// <summary>

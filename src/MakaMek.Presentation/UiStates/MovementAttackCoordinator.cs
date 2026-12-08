@@ -213,7 +213,7 @@ public sealed class MovementAttackCoordinator(BattleMapViewModel viewModel)
         };
 
     private static List<IUnit> AllUnits(IClientGame game) =>
-        game.Players.SelectMany(player => player.Units).ToList();
+        [.. game.Players.SelectMany(player => player.Units)];
 
     private string GetString(string key) => viewModel.LocalizationService.GetString(key);
 }

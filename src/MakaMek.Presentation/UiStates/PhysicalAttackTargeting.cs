@@ -15,7 +15,7 @@ namespace Sanet.MakaMek.Presentation.UiStates;
 public sealed class PhysicalAttackTargeting
 {
     private static readonly List<PhysicalAttackType> SupportedAttackTypes =
-        PhysicalAttackDefinitions.Supported.Select(definition => definition.AttackType).ToList();
+        [.. PhysicalAttackDefinitions.Supported.Select(definition => definition.AttackType)];
 
     private HashSet<IUnit> _reachableTargets = [];
 

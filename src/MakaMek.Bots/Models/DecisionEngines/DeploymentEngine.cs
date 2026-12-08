@@ -95,7 +95,7 @@ public class DeploymentEngine : IBotDecisionEngine
     {
         return _clientGame.BattleMap == null ? [] :
             // Use extension method and convert to HashSet for efficient lookups
-            _clientGame.BattleMap.GetEdgeHexCoordinates().ToHashSet();
+            [.. _clientGame.BattleMap.GetEdgeHexCoordinates()];
     }
 
     private List<HexCoordinates> GetValidDeploymentHexes(HashSet<HexCoordinates> occupiedHexes)
@@ -104,9 +104,7 @@ public class DeploymentEngine : IBotDecisionEngine
         var deploymentArea = GetDeploymentArea();
 
         // Return unoccupied hexes in deployment area
-        return deploymentArea
-            .Where(hex => !occupiedHexes.Contains(hex))
-            .ToList();
+        return [.. deploymentArea.Where(hex => !occupiedHexes.Contains(hex))];
     }
 
     private HexDirection GetDeploymentDirection(HexCoordinates deployPosition, List<IUnit> deployedEnemyUnits, IPlayer player)

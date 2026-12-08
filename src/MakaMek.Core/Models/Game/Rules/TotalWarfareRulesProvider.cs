@@ -473,7 +473,7 @@ public class TotalWarfareRulesProvider : IRulesProvider
         var rowIndex = diceResult - 2;
 
         // Ensure the indices are within bounds
-        if (rowIndex < 0 || rowIndex >= 11)
+        if (rowIndex is < 0 or >= 11)
             throw new ArgumentOutOfRangeException(nameof(diceResult), "Dice result must be between 2 and 12");
 
         // Get the number of hits from the table
@@ -485,7 +485,7 @@ public class TotalWarfareRulesProvider : IRulesProvider
 
     public HexDirection GetFacingAfterFall(int roll, HexDirection currentFacing)
     {
-        if (roll < 1 || roll > 6)
+        if (roll is < 1 or > 6)
         {
             throw new ArgumentOutOfRangeException(nameof(roll), "Roll must be between 1 and 6");
         }

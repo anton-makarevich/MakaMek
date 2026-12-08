@@ -44,12 +44,11 @@ public class GitHubResourceStreamProvider : RemoteResourceStreamProvider
     protected override Task<List<(string Url, string Sha)>> LoadAvailableResourceIds()
     {
         return FetchListingAsync<GitHubContentItem[]>(_apiUrl, contentItems =>
-            (contentItems ?? [])
+            [.. (contentItems ?? [])
                 .Where(item => item.Type == "file" &&
                                item.Name.EndsWith($".{_fileExtension}", StringComparison.OrdinalIgnoreCase) &&
                                !string.IsNullOrEmpty(item.DownloadUrl))
-                .Select(item => (Url: item.DownloadUrl!, Sha: item.Sha ?? string.Empty))
-                .ToList());
+                .Select(item => (Url: item.DownloadUrl!, Sha: item.Sha ?? string.Empty))]);
     }
 
     private class GitHubContentItem

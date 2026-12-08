@@ -130,7 +130,7 @@ internal static class MovementPathController
             ? map.GetPathsToHex(
                 unit, path, reachability, host.Board.ProhibitedHexes, targetHex, surface,
                 game.RulesProvider.GetDfaAirborneBaseOffset())
-            : new Dictionary<HexDirection, MovementPath>();
+            : [];
         host.TargetHex = targetHex;
         host.TransitionTo(MovementStep.SelectingDirection);
     }

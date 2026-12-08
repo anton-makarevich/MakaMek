@@ -56,7 +56,7 @@ public sealed record UnitPartMaskSheet
         Padding >= 0 &&
         Palette is not null &&
         Palette.Count > 0 &&
-        Palette.All(entry => entry.Value > 0 && entry.Value < 256) &&
+        Palette.All(entry => entry.Value is > 0 and < 256) &&
         Palette.Values.Distinct().Count() == Palette.Count &&
         Palette.Keys.Any(name => name.Equals(nameof(Core.Models.Units.PartLocation.LeftArm), StringComparison.OrdinalIgnoreCase)) &&
         Palette.Keys.Any(name => name.Equals(nameof(Core.Models.Units.PartLocation.RightArm), StringComparison.OrdinalIgnoreCase)) &&

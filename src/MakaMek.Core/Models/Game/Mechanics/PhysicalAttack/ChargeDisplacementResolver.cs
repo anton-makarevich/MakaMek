@@ -196,11 +196,10 @@ public class ChargeDisplacementResolver(
         IReadOnlyList<IUnit> units,
         HexCoordinates coordinates,
         IUnit displacedUnit) =>
-        units
+        [.. units
             .Where(unit => !ReferenceEquals(unit, displacedUnit)
                            && unit is { IsDeployed: true, Position: not null, IsAirborneDfaAttacker: false }
-                           && unit.Position.Coordinates == coordinates)
-            .ToList();
+                           && unit.Position.Coordinates == coordinates)];
 
     private static bool HasNonDestroyedOccupant(
         IReadOnlyList<IUnit> units,

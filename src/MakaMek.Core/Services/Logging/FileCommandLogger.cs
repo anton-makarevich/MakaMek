@@ -12,7 +12,7 @@ public sealed class FileCommandLogger : ICommandLogger
     private readonly ILocalizationService _localizationService;
     private readonly IGame _game;
     private readonly string _filePath;
-    private readonly BlockingCollection<string> _queue = new(new ConcurrentQueue<string>());
+    private readonly BlockingCollection<string> _queue = [with(new ConcurrentQueue<string>())];
     private readonly Task _worker;
     private readonly string _logDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MakaMek", "Commands");

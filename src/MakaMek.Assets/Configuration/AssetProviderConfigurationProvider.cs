@@ -19,7 +19,7 @@ public sealed class AssetProviderConfigurationProvider : IAssetProviderConfigura
     private readonly List<AssetProviderConfigData> _defaultProviders;
     private readonly IFileCachingService _cachingService;
     private readonly ILogger<AssetProviderConfigurationProvider> _logger;
-    private readonly Dictionary<string, AssetProviderConfigData> _providers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AssetProviderConfigData> _providers = [with(StringComparer.Ordinal)];
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private readonly Task _loadTask;
@@ -29,7 +29,7 @@ public sealed class AssetProviderConfigurationProvider : IAssetProviderConfigura
         IFileCachingService cachingService,
         ILogger<AssetProviderConfigurationProvider> logger)
     {
-        _defaultProviders = (defaultProviders ?? throw new ArgumentNullException(nameof(defaultProviders))).ToList();
+        _defaultProviders = [.. (defaultProviders ?? throw new ArgumentNullException(nameof(defaultProviders)))];
         _cachingService = cachingService ?? throw new ArgumentNullException(nameof(cachingService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
@@ -331,10 +331,9 @@ public sealed class AssetProviderConfigurationProvider : IAssetProviderConfigura
             {
                 state = new AssetProvidersState
                 {
-                    Providers = _providers.Values
+                    Providers = [.. _providers.Values
                         .OrderBy(p => p.SortOrder)
-                        .ThenBy(p => p.Id, StringComparer.Ordinal)
-                        .ToList()
+                        .ThenBy(p => p.Id, StringComparer.Ordinal)]
                 };
             }
 

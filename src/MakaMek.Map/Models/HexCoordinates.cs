@@ -161,8 +161,7 @@ public record HexCoordinates
             return [new LineOfSightSegment(target)];
         }
 
-        var result = new List<LineOfSightSegment>();
-        result.Add(new LineOfSightSegment(this));
+        List<LineOfSightSegment> result = [new LineOfSightSegment(this)];
 
         // Get the direction vector in cube coordinates
         var dx = target.X - X;

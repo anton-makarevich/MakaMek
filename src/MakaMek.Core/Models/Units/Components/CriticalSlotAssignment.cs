@@ -23,7 +23,7 @@ public class CriticalSlotAssignment
     /// <summary>
     /// Gets all slot indices covered by this assignment
     /// </summary>
-    public int[] Slots => Enumerable.Range(FirstSlot, Length).ToArray();
+    public int[] Slots => [.. Enumerable.Range(FirstSlot, Length)];
     
     /// <summary>
     /// Gets the location of this assignment
