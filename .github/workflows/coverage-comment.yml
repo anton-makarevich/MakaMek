@@ -151,10 +151,15 @@ jobs:
         if: steps.coverage.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.pr.outputs.pr_number }}
         shell: bash
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/pulls/${{ steps.pr.outputs.pr_number }}/files?per_page=100" \
+          if [[ ! "${PR_NUMBER:-}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Unexpected pull request number: ${PR_NUMBER:-<empty>}"
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
             --paginate --jq '.[].filename' \
             | grep -E '^src/(MakaMek\.(Core|Presentation|Bots|Avalonia|Assets|Localization|Map))/' \
             > "$RUNNER_TEMP/changed-files.txt" || true
