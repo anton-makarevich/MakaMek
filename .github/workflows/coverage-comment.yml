@@ -130,10 +130,26 @@ jobs:
             missing="${missing:+$missing, }$slug"
           done < "$RUNNER_TEMP/module-runs.txt"
 
-          files=$(find coverage -type f -name '*.opencover.xml' | sort | while read -r file; do
-            printf './%s,' "$file"
-          done)
-          files=${files%,}
+          # Report file names come from artifacts built by the pull request's own
+          # workflow, and Cocodif evals its coverage-files input, so stage every
+          # report under a name this workflow controls.
+          mkdir -p coverage-reports
+          files=""
+          count=0
+          while IFS= read -r file; do
+            module=${file#coverage/}
+            module=${module%%/*}
+            case "$module" in
+              *[!A-Za-z0-9._-]*)
+                echo "::warning::Ignoring coverage file with an unexpected name: $file"
+                continue
+                ;;
+            esac
+            count=$((count + 1))
+            staged="coverage-reports/$module-$count.opencover.xml"
+            cp "$file" "$staged"
+            files="${files:+$files,}./$staged"
+          done < <(find coverage -type f -name '*.opencover.xml' | sort)
           if [ -z "$files" ]; then
             echo "::notice::No coverage artifacts found"
             exit 0
@@ -152,6 +168,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.pr.outputs.pr_number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -159,10 +176,24 @@ jobs:
             echo "::error::Unexpected pull request number: ${PR_NUMBER:-<empty>}"
             exit 1
           fi
+
+          # A failed API call must fail the step: only a successful empty
+          # response means "no instrumented sources changed".
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
-            --paginate --jq '.[].filename' \
-            | grep -E '^src/(MakaMek\.(Core|Presentation|Bots|Avalonia|Assets|Localization|Map))/' \
-            > "$RUNNER_TEMP/changed-files.txt" || true
+            --paginate --jq '.[].filename' > "$RUNNER_TEMP/pr-files.txt"
+
+          # The listing reflects the head at fetch time, so re-read the head and
+          # only continue when it is still the commit whose coverage was
+          # downloaded; otherwise paths and coverage describe different commits.
+          CURRENT_HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+          if [ "$CURRENT_HEAD_SHA" != "$HEAD_SHA" ]; then
+            echo "::notice::PR head moved to $CURRENT_HEAD_SHA; skipping coverage for $HEAD_SHA"
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          grep -E '^src/(MakaMek\.(Core|Presentation|Bots|Avalonia|Assets|Localization|Map))/' \
+            "$RUNNER_TEMP/pr-files.txt" > "$RUNNER_TEMP/changed-files.txt" || true
           if [ -s "$RUNNER_TEMP/changed-files.txt" ]; then
             echo "Changed source files:"
             cat "$RUNNER_TEMP/changed-files.txt"
