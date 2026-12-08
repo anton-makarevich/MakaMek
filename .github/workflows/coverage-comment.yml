@@ -52,10 +52,8 @@ jobs:
             echo "::error::Could not determine pull request number from workflow_run event or pull request lookup"
             exit 1
           fi
-          PR_JSON=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.base.ref, .head.sha] | @tsv')
-          read -r BASE_REF CURRENT_HEAD_SHA <<< "$PR_JSON"
+          CURRENT_HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
           echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "base_ref=$BASE_REF" >> "$GITHUB_OUTPUT"
           echo "head_sha=$CURRENT_HEAD_SHA" >> "$GITHUB_OUTPUT"
 
       # Every module workflow runs its own job, so the raw coverage has to be
@@ -108,17 +106,6 @@ jobs:
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      # Cocodif needs the PR head tree and full history to compute
-      # `git diff --merge-base` against the PR base. Checking out the pull ref
-      # (which exists in the base repo) keeps fork PRs working.
-      - name: Checkout pull request head
-        if: steps.runs.outputs.ready == 'true'
-        uses: actions/checkout@v7
-        with:
-          ref: refs/pull/${{ steps.pr.outputs.pr_number }}/head
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Download module coverage
         id: coverage
         if: steps.runs.outputs.ready == 'true'
@@ -144,21 +131,20 @@ jobs:
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      # The Cocodif action derives the changed files from the triggering event,
-      # which is a workflow_run here, so the diff is computed explicitly and
-      # narrowed to the instrumented modules.
+      # The changed files come from the API instead of a checkout: checking out
+      # PR code here would be an untrusted-checkout (pwn request) risk because
+      # this job can write to the pull request. Cocodif only needs repo-relative
+      # paths, which is exactly what the files endpoint returns.
       - name: Compute changed source files
         id: diff
         if: steps.coverage.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          BASE="origin/${{ steps.pr.outputs.base_ref }}"
-          if ! git rev-parse --verify --quiet "$BASE" > /dev/null; then
-            echo "::error::Base branch $BASE is not available after checkout"
-            exit 1
-          fi
-          git diff --name-only --merge-base "$BASE" HEAD \
+          gh api "repos/$GITHUB_REPOSITORY/pulls/${{ steps.pr.outputs.pr_number }}/files?per_page=100" \
+            --paginate --jq '.[].filename' \
             | grep -E '^src/(MakaMek\.(Core|Presentation|Bots|Avalonia|Assets|Localization|Map))/' \
             > "$RUNNER_TEMP/changed-files.txt" || true
           if [ -s "$RUNNER_TEMP/changed-files.txt" ]; then
@@ -169,12 +155,6 @@ jobs:
             echo "::notice::No instrumented source files changed"
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Setup .NET
-        if: steps.diff.outputs.has_changes == 'true'
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
 
       - name: Generate merged diff coverage report
         id: report
