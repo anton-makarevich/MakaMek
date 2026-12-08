@@ -14,29 +14,24 @@ on:
     types:
       - completed
 
+# Serialise per PR head so a slower run cannot overwrite a complete table with a
+# partial one. Do not cancel in progress: the run that observes the last module
+# finishing is the one that posts the merged report.
+concurrency:
+  group: coverage-comment-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
 jobs:
   post-coverage-comment:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
       pull-requests: write
-    if: >
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'pull_request'
+    if: github.event.workflow_run.event == 'pull_request'
     steps:
-      - uses: actions/download-artifact@v8
-        id: download
-        continue-on-error: true
-        with:
-          pattern: cocodif-*
-          path: coverage
-          merge-multiple: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ github.event.workflow_run.id }}
-
-      - name: Validate report and resolve PR number
-        id: resolve
-        if: steps.download.outcome == 'success'
+      - name: Resolve pull request
+        id: pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
@@ -44,10 +39,10 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
-          test -f coverage/report.md
+          set -euo pipefail
           PR_NUMBER="${{ github.event.workflow_run.pull_requests[0].number }}"
           if [ -z "$PR_NUMBER" ]; then
-            PR_NUMBER=$(gh api "repos/${{ github.repository }}/pulls" \
+            PR_NUMBER=$(gh api "repos/$GITHUB_REPOSITORY/pulls" \
               --method GET \
               -f state=open \
               -f "head=$PR_HEAD_OWNER:$PR_HEAD_BRANCH" \
@@ -57,14 +52,149 @@ jobs:
             echo "::error::Could not determine pull request number from workflow_run event or pull request lookup"
             exit 1
           fi
+          PR_JSON=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.base.ref, .head.sha] | @tsv')
+          read -r BASE_REF CURRENT_HEAD_SHA <<< "$PR_JSON"
           echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "base_ref=$BASE_REF" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$CURRENT_HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      # Every module workflow runs its own job, so the raw coverage has to be
+      # collected from all runs of this commit before Cocodif can render a
+      # single table. Path filters mean only the modules whose paths changed
+      # have a run: the set of existing runs (1..7) is the set to wait for,
+      # and every other workflow_run trigger is noise. Newest run per module
+      # wins so a re-run supersedes the earlier attempt.
+      - name: Check module runs
+        id: runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+
+          if [ "$HEAD_SHA" != "$PR_HEAD_SHA" ]; then
+            echo "::notice::PR head moved to $PR_HEAD_SHA; skipping coverage for $HEAD_SHA"
+            exit 0
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&per_page=100" --paginate --jq '
+            .workflow_runs[]
+            | select(.event == "pull_request")
+            | select(.path | test("/workflows/(core|presentation|bots|avalonia|assets|localization|map)\\.yml$"))
+            | "\(.id) \(.status) \(.path)"' \
+            | sort -k1,1n \
+            | awk '{ latest[$3] = $0 } END { for (path in latest) print latest[path] }' \
+            > "$RUNNER_TEMP/module-runs.txt"
+
+          if [ ! -s "$RUNNER_TEMP/module-runs.txt" ]; then
+            echo "::notice::No instrumented module runs found for $HEAD_SHA"
+            exit 0
+          fi
+
+          pending=""
+          total=0
+          while read -r id status path; do
+            total=$((total + 1))
+            if [ "$status" != "completed" ]; then
+              pending="$pending ${path##*/}"
+            fi
+          done < "$RUNNER_TEMP/module-runs.txt"
+          if [ -n "$pending" ]; then
+            echo "::notice::Waiting for${pending} (${total} module run(s) for $HEAD_SHA)"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      # Cocodif needs the PR head tree and full history to compute
+      # `git diff --merge-base` against the PR base. Checking out the pull ref
+      # (which exists in the base repo) keeps fork PRs working.
+      - name: Checkout pull request head
+        if: steps.runs.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ steps.pr.outputs.pr_number }}/head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download module coverage
+        id: coverage
+        if: steps.runs.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+
+          while read -r id status path; do
+            [ -n "$id" ] || continue
+            slug=$(basename "$path" .yml)
+            mkdir -p "coverage/$slug"
+            if ! gh run download "$id" -R "$GITHUB_REPOSITORY" -n "coverage-$slug" -D "coverage/$slug"; then
+              echo "::warning::No coverage artifact for $path (run $id)"
+            fi
+          done < "$RUNNER_TEMP/module-runs.txt"
+
+          if ! find coverage -name '*.opencover.xml' -print -quit | grep -q .; then
+            echo "::notice::No coverage artifacts found"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      # The Cocodif action derives the changed files from the triggering event,
+      # which is a workflow_run here, so the diff is computed explicitly and
+      # narrowed to the instrumented modules.
+      - name: Compute changed source files
+        id: diff
+        if: steps.coverage.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="origin/${{ steps.pr.outputs.base_ref }}"
+          if ! git rev-parse --verify --quiet "$BASE" > /dev/null; then
+            echo "::error::Base branch $BASE is not available after checkout"
+            exit 1
+          fi
+          git diff --name-only --merge-base "$BASE" HEAD \
+            | grep -E '^src/(MakaMek\.(Core|Presentation|Bots|Avalonia|Assets|Localization|Map))/' \
+            > "$RUNNER_TEMP/changed-files.txt" || true
+          if [ -s "$RUNNER_TEMP/changed-files.txt" ]; then
+            echo "Changed source files:"
+            cat "$RUNNER_TEMP/changed-files.txt"
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No instrumented source files changed"
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup .NET
+        if: steps.diff.outputs.has_changes == 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Generate merged diff coverage report
+        id: report
+        if: steps.diff.outputs.has_changes == 'true'
+        uses: anton-makarevich/Cocodif@v0.2.3
+        with:
+          coverage-files: './coverage/**/*.opencover.xml'
+          changed-files: ${{ runner.temp }}/changed-files.txt
+          title: Diff Coverage
+          include: 'src/MakaMek.Core/**,src/MakaMek.Presentation/**,src/MakaMek.Bots/**,src/MakaMek.Avalonia/**,src/MakaMek.Assets/**,src/MakaMek.Localization/**,src/MakaMek.Map/**'
+          exclude: '**/obj/**,**/bin/**'
+          comment: 'false'
+          summary: 'false'
 
       - name: Post coverage comment
-        if: steps.resolve.outcome == 'success'
+        if: steps.report.outputs.report-path != ''
         uses: marocchino/sticky-pull-request-comment@v3
         with:
-          number: ${{ steps.resolve.outputs.pr_number }}
-          header: ${{ github.event.workflow_run.name }}
-          path: coverage/report.md
+          number: ${{ steps.pr.outputs.pr_number }}
+          header: cocodif-coverage
+          path: ${{ steps.report.outputs.report-path }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
