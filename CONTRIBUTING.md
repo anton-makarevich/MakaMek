@@ -94,7 +94,7 @@ Cocodif \
   --title 'MakaMek Core Coverage'
 ```
 
-Cocodif parses the OpenCover XML, filters changed files via `git diff --merge-base`, and writes `diff-coverage.md` with a per-file breakdown. The CI action (`cocodif`) embeds the same output as a sticky PR comment per module. The process (and how an agent runs it) is documented in the `coverage-check` skill under `skills/coverage-check` — agents installed there can run the whole flow automatically when asked to "run coverage".
+Cocodif parses the OpenCover XML, filters changed files via `git diff --merge-base`, and writes `diff-coverage.md` with a per-file breakdown. In CI every module uploads its raw OpenCover XML and a single aggregator merges them, so a PR gets one sticky Cocodif comment covering all modules. The process (and how an agent runs it) is documented in the `coverage-check` skill under `skills/coverage-check` — agents installed there can run the whole flow automatically when asked to "run coverage".
 
 ## Project boundaries
 

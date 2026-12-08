@@ -45,32 +45,14 @@ jobs:
           flags: localization
           fail_ci_if_error: false
 
-      - name: Generate diff coverage report
-        id: report
-        if: github.event_name == 'pull_request'
-        uses: anton-makarevich/Cocodif@v0.2.3
-        with:
-          coverage-files: ./tests/MakaMek.Localization.Tests/coverage.opencover.xml
-          title: Localization Coverage
-          include: 'src/MakaMek.Localization/**'
-          exclude: '**/obj/**,**/bin/**'
-          comment: 'false'
-          summary: 'false'
-
-      - name: Stage coverage comment artifact
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/cocodif-localization"
-          cp "${{ steps.report.outputs.report-path }}" "$RUNNER_TEMP/cocodif-localization/report.md"
-          echo "${{ github.event.pull_request.number }}" > "$RUNNER_TEMP/cocodif-localization/pr_number"
-
-      - name: Upload coverage comment artifact
+      # Consumed by coverage-comment.yml, which merges every module's raw
+      # coverage into a single diff-coverage report.
+      - name: Upload coverage data
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: cocodif-localization
-          path: ${{ runner.temp }}/cocodif-localization
+          name: coverage-localization
+          path: tests/MakaMek.Localization.Tests/coverage.opencover.xml
           if-no-files-found: ignore
   
   pack-nuget:
