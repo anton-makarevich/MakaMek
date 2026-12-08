@@ -291,6 +291,51 @@ public class SuppressionScanTests
     }
 
     [Fact]
+    public void SuppressionScopes_PragmaOverAFieldWithAMultilineInitializer_RecordsOneField()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable IDE0078
+                private readonly bool _enabled =
+                    Config.Mode == 1 || Config.Mode == 2;
+            #pragma warning restore IDE0078
+            }
+            """;
+
+        var scopes = Program.SuppressionScopes(source, ["IDE0078"]);
+
+        scopes.Keys
+            .Where(key => key.Scope.StartsWith("field:", StringComparison.Ordinal))
+            .ShouldHaveSingleItem()
+            .Scope.ShouldBe("field:Example._enabled");
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_MovingAFieldInitializerOntoItsOwnLine_Passes()
+    {
+        const string baseline = """
+            public class Example
+            {
+            #pragma warning disable IDE0078
+                private readonly bool _enabled = Config.Mode == 1 || Config.Mode == 2;
+            #pragma warning restore IDE0078
+            }
+            """;
+        const string current = """
+            public class Example
+            {
+            #pragma warning disable IDE0078
+                private readonly bool _enabled =
+                    Config.Mode == 1 || Config.Mode == 2;
+            #pragma warning restore IDE0078
+            }
+            """;
+
+        Program.FindNewSuppressionsIn("Example.cs", baseline, current).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void FindNewSuppressionsIn_WideningPragmaOverASecondField_Fails()
     {
         const string baseline = """
