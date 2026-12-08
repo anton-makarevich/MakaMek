@@ -18,8 +18,8 @@ internal sealed partial class MtfLocationDataParser
 {
     private readonly IComponentProvider _componentProvider;
     private readonly Dictionary<PartLocation, SortedDictionary<int, (MakaMekComponent component, ComponentOptions options)>>
-        _locationSlotComponents = new();
-    private readonly Dictionary<PartLocation, ArmorLocation> _armorValues = new();
+        _locationSlotComponents = [];
+    private readonly Dictionary<PartLocation, ArmorLocation> _armorValues = [];
 
     private PartLocation? _currentLocation;
     private int _currentSlotIndex;
@@ -118,7 +118,7 @@ internal sealed partial class MtfLocationDataParser
         _currentLocation = location;
         _currentSlotIndex = 0; // Reset slot index for a new location
         if (!_locationSlotComponents.ContainsKey(location))
-            _locationSlotComponents[location] = new SortedDictionary<int, (MakaMekComponent, ComponentOptions)>();
+            _locationSlotComponents[location] = [];
     }
 
     /// <summary>

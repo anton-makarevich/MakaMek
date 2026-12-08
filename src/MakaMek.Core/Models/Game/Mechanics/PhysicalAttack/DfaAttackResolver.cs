@@ -141,7 +141,7 @@ public class DfaAttackResolver(
         {
             var locationRoll = useTwoDice
                 ? diceRoller.Roll2D6()
-                : new List<DiceResult> { diceRoller.RollD6() };
+                : [diceRoller.RollD6()];
             var roll = locationRoll.Sum(d => d.Result);
             var rolledLocation = tableType is { } attackType
                 ? rulesProvider.GetPhysicalAttackHitLocation(attackType, roll, direction)
@@ -158,7 +158,7 @@ public class DfaAttackResolver(
             hitLocations.Add(new LocationHitData(
                 damageData,
                 [],
-                locationRoll.Select(d => d.Result).ToArray(),
+                [.. locationRoll.Select(d => d.Result)],
                 rolledLocation));
             totalDamage += groupDamage;
         }

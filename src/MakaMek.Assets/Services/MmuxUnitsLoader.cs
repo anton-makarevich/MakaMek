@@ -22,6 +22,6 @@ public class MmuxUnitsLoader : IUnitsLoader
     public async Task<List<UnitData>> LoadUnits()
     {
         var units = await _unitCachingService.GetAllUnits();
-        return units.ToList();
+        return [.. units];
     }
 }

@@ -98,7 +98,7 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
             Type = explodingComponent.ComponentType,
             Slot = slots[0],
             ExplosionDamage = explosionDamage,
-            ExplosionDamageDistribution = explosionDamageData.ToArray()
+            ExplosionDamageDistribution = [.. explosionDamageData]
         };
 
         var forcedCriticalHit = new LocationCriticalHitsData(
@@ -118,7 +118,7 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
         var simulationUnit = unit.CloneUnit(_mechFactory);
         simulationUnit.ApplyCriticalHits([forcedCriticalHit]);
         var explosionConsequences =
-            ProcessAndApplyCriticalHitsDamage(simulationUnit, explosionDamageData.ToList());
+            ProcessAndApplyCriticalHitsDamage(simulationUnit, [.. explosionDamageData]);
 
         var criticalHits = new List<LocationCriticalHitsData> { forcedCriticalHit }
             .Concat(explosionConsequences).ToList();

@@ -169,7 +169,7 @@ public class BattleMap : IBattleMap
         return new BattleMapData
         {
             Biome = _grid.Biome,
-            HexData = _grid.GetHexes().Select(hex => hex.ToData()).ToList()
+            HexData = [.. _grid.GetHexes().Select(hex => hex.ToData())]
         };
     }
 

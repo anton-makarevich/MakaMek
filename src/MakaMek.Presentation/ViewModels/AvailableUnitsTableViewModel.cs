@@ -31,7 +31,7 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
 
     public AvailableUnitsTableViewModel(IList<UnitData> availableUnits, IMechFactory mechFactory)
     {
-        _availableUnits = new ObservableCollection<UnitData>(availableUnits);
+        _availableUnits = [with(availableUnits)];
         _mechFactory = mechFactory;
 
         // Initialize with "All" filter selected

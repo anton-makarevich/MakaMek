@@ -15,8 +15,8 @@ public partial class ClassicBattletechComponentProvider : IComponentProvider
 
     public ClassicBattletechComponentProvider()
     {
-        _definitions = new Dictionary<MakaMekComponent, ComponentDefinition>();
-        _factories = new Dictionary<MakaMekComponent, Func<ComponentData?, Component?>>();
+        _definitions = [];
+        _factories = [];
 
         // Populated by source-generated partial methods
         InitializeGeneratedDefinitions(_definitions);

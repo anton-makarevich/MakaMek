@@ -129,7 +129,7 @@ public abstract class UnitPart
             {
                 return false;
             }
-            slotsToUse = Enumerable.Range(slotToMount, component.Size).ToArray();
+            slotsToUse = [.. Enumerable.Range(slotToMount, component.Size)];
         }
 
         // Check if the component can be mounted at the specified slots
@@ -243,7 +243,7 @@ public abstract class UnitPart
             return false;
         }
 
-        if (component.SlotAssignments.Any())
+        if (component.SlotAssignments.Count > 0)
         {
             component.UnMount();
         }

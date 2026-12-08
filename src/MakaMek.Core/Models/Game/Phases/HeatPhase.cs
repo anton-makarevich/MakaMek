@@ -18,7 +18,7 @@ public class HeatPhase(ServerGame game) : GamePhase(game)
     public override void Enter()
     {
         // Initialize a heat resolution process
-        _playersInOrder = Game.InitiativeOrder.ToList();
+        _playersInOrder = [.. Game.InitiativeOrder];
         _currentPlayerIndex = 0;
         _currentUnitIndex = 0;
         

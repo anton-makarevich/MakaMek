@@ -47,9 +47,7 @@ public class MovementEngine : IBotDecisionEngine
                 ? player.AliveUnits
                     .Where(u => u.Id == turnState.PhaseActiveUnitId)
                     .ToList()
-                : player.AliveUnits
-                    .Where(u => u is { HasMoved: false })
-                    .ToList();
+                : [.. player.AliveUnits.Where(u => u is { HasMoved: false })];
 
             if (myUnitsToMove.Count == 0)
             {

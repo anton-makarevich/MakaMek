@@ -62,7 +62,7 @@ public class ConsciousnessCalculator : IConsciousnessCalculator
             UnitId = pilot.AssignedTo?.Id ?? Guid.Empty,
             PilotId = pilot.Id,
             ConsciousnessNumber = consciousnessNumber,
-            DiceResults = diceResults.Select(d => d.Result).ToList(),
+            DiceResults = [.. diceResults.Select(d => d.Result)],
             IsSuccessful = isSuccessful,
             IsRecoveryAttempt = isRecovery,
             GameOriginId = Guid.Empty, // Will be set by the calling phase

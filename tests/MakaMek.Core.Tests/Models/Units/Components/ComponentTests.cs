@@ -462,6 +462,25 @@ public class ComponentTests
     }
     
     [Fact]
+    public void RemoveComponent_WhenComponentAlreadyUnmounted_RemovesWithoutUnmounting()
+    {
+        // Arrange
+        var unitPart = new TestUnitPart("Test Part", PartLocation.LeftArm, 10, 5, 10);
+        var sut = new TestComponent("Test Component", 2);
+        unitPart.TryAddComponent(sut).ShouldBeTrue();
+        sut.UnMount();
+        sut.IsMounted.ShouldBeFalse();
+        
+        // Act
+        var result = unitPart.RemoveComponent(sut);
+        
+        // Assert
+        result.ShouldBeTrue();
+        sut.MountedOn.ShouldBeEmpty();
+        unitPart.Components.ShouldNotContain(sut);
+    }
+    
+    [Fact]
     public void Component_ShouldHaveCorrectLocation_WhenAddedToPart()
     {
         // Arrange

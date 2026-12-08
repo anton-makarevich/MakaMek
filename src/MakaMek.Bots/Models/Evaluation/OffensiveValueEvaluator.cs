@@ -85,14 +85,13 @@ public sealed class OffensiveValueEvaluator(
             .GetFiringArc(attackerPath.Destination.Coordinates, targetPosition.Facing)
             .GetArcMultiplier();
 
-        return viableWeapons
+        return [.. viableWeapons
             .Select(configWeapons => new WeaponConfigurationEvaluationData
             {
                 Configuration = configWeapons.Configuration,
                 Score = GetConfigurationScore(configWeapons.ViableWeapons) * arcBonus,
                 ViableWeapons = configWeapons.ViableWeapons
-            })
-            .ToList();
+            })];
     }
 
     /// <summary>

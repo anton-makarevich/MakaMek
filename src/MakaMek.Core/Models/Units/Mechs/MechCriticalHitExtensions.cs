@@ -105,7 +105,7 @@ internal static class MechCriticalHitExtensions
             availableSlots.Remove(slot);
         }
 
-        return result.Count > 0 ? result.ToArray() : null;
+        return [.. result];
     }
 
     /// <summary>

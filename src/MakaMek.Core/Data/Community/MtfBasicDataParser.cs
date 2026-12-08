@@ -9,7 +9,7 @@ namespace Sanet.MakaMek.Core.Data.Community;
 /// </summary>
 internal sealed partial class MtfBasicDataParser
 {
-    private readonly Dictionary<string, string> _mechData = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _mechData = [with(StringComparer.OrdinalIgnoreCase)];
     private int _quirksCount;
     private int _systemsCount;
 

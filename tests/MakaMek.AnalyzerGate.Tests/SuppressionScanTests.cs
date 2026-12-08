@@ -236,6 +236,148 @@ public class SuppressionScanTests
     }
 
     [Fact]
+    public void SuppressionScopes_PragmaOverAField_AttributesTheRuleToTheField()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable IDE0300
+                private readonly int[] _first = [1];
+            #pragma warning restore IDE0300
+            }
+            """;
+
+        var scopes = Program.SuppressionScopes(source, ["IDE0300"]);
+
+        scopes.ShouldContainKey(("IDE0300", "field:Example._first"));
+    }
+
+    [Fact]
+    public void SuppressionScopes_PragmaOverAMultilineField_AttributesTheRuleToTheField()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable IDE0305
+                private readonly Dictionary<string, int>
+                    _values = [];
+            #pragma warning restore IDE0305
+            }
+            """;
+
+        var scopes = Program.SuppressionScopes(source, ["IDE0305"]);
+
+        scopes.ShouldContainKey(("IDE0305", "field:Example._values"));
+    }
+
+    [Fact]
+    public void SuppressionScopes_PragmaOverAPropertyWithAccessorBlock_IsNotReadAsAField()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable IDE0078
+                public int Value
+                {
+                    get;
+                } = 1;
+            #pragma warning restore IDE0078
+            }
+            """;
+
+        var scopes = Program.SuppressionScopes(source, ["IDE0078"]);
+
+        scopes.Keys.ShouldNotContain(key => key.Scope.StartsWith("field:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SuppressionScopes_PragmaOverAFieldWithAMultilineInitializer_RecordsOneField()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable IDE0078
+                private readonly bool _enabled =
+                    Config.Mode == 1 || Config.Mode == 2;
+            #pragma warning restore IDE0078
+            }
+            """;
+
+        var scopes = Program.SuppressionScopes(source, ["IDE0078"]);
+
+        scopes.Keys
+            .Where(key => key.Scope.StartsWith("field:", StringComparison.Ordinal))
+            .ShouldHaveSingleItem()
+            .Scope.ShouldBe("field:Example._enabled");
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_MovingAFieldInitializerOntoItsOwnLine_Passes()
+    {
+        const string baseline = """
+            public class Example
+            {
+            #pragma warning disable IDE0078
+                private readonly bool _enabled = Config.Mode == 1 || Config.Mode == 2;
+            #pragma warning restore IDE0078
+            }
+            """;
+        const string current = """
+            public class Example
+            {
+            #pragma warning disable IDE0078
+                private readonly bool _enabled =
+                    Config.Mode == 1 || Config.Mode == 2;
+            #pragma warning restore IDE0078
+            }
+            """;
+
+        Program.FindNewSuppressionsIn("Example.cs", baseline, current).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_WideningPragmaOverASecondField_Fails()
+    {
+        const string baseline = """
+            public class Example
+            {
+            #pragma warning disable IDE0300
+                private readonly int[] _first = [1];
+            #pragma warning restore IDE0300
+            }
+            """;
+        const string current = """
+            public class Example
+            {
+            #pragma warning disable IDE0300
+                private readonly int[] _first = [1];
+                private readonly int[] _second = [2];
+            #pragma warning restore IDE0300
+            }
+            """;
+
+        var failures = Program.FindNewSuppressionsIn("Example.cs", baseline, current);
+
+        failures.ShouldHaveSingleItem().ShouldContain("field:Example._second");
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_UnchangedPragmaOverFields_Passes()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable IDE0300
+                private readonly int[] _first = [1];
+                private readonly int[] _second = [2];
+            #pragma warning restore IDE0300
+            }
+            """;
+
+        Program.FindNewSuppressionsIn("Example.cs", source, source).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void FindNewSuppressionsIn_MovedSuppression_FailsForTheNewMember()
     {
         const string baseline = """

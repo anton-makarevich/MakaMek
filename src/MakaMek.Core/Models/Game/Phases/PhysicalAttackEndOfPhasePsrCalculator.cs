@@ -34,7 +34,7 @@ internal sealed class PhysicalAttackEndOfPhasePsrCalculator
                 mech,
                 _game,
                 accumulated.ComponentHits,
-                accumulated.DestroyedParts.ToList(),
+                [.. accumulated.DestroyedParts],
                 accumulated.RollContexts).ToList();
 
             // A unit makes at most one fall, and makes no further roll once it falls. Apply the

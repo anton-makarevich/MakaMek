@@ -36,6 +36,6 @@ public static class PhysicalAttackTargetingExtensions
     extension(IClientGame game)
     {
         public List<IUnit> GetAllPlayerUnits() =>
-            game.Players.SelectMany(player => player.Units).ToList();
+            [.. game.Players.SelectMany(player => player.Units)];
     }
 }

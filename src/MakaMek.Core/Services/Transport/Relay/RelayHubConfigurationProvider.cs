@@ -20,7 +20,7 @@ public sealed class RelayHubConfigurationProvider : IRelayHubConfigurationProvid
 
     private readonly IFileCachingService _cachingService;
     private readonly ILogger<RelayHubConfigurationProvider> _logger;
-    private readonly Dictionary<string, HubConfigData> _hubs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HubConfigData> _hubs = [with(StringComparer.Ordinal)];
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private readonly Task _loadTask;
@@ -355,9 +355,7 @@ public sealed class RelayHubConfigurationProvider : IRelayHubConfigurationProvid
             {
                 state = new HubConfigurationsState
                 {
-                    Hubs = _hubs.Values
-                        .Where(h => !h.IsBuiltIn)
-                        .ToList(),
+                    Hubs = [.. _hubs.Values.Where(h => !h.IsBuiltIn)],
                     ActiveHubId = _activeHubId
                 };
             }

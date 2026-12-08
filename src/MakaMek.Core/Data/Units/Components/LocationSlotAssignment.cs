@@ -15,6 +15,6 @@ public static class LocationSlotAssignmentExtensions
 {
     public static int[] GetSlots(this LocationSlotAssignment assignment)
     {
-        return Enumerable.Range(assignment.FirstSlot, assignment.Length).ToArray();
+        return [.. Enumerable.Range(assignment.FirstSlot, assignment.Length)];
     }
 }

@@ -13,15 +13,17 @@ public readonly record struct ReachableArea(
         new(() => ForwardReachableHexes.Union(BackwardReachableHexes).ToList());
     
     private readonly Lazy<HashSet<HexCoordinates>> _forwardReachableCoordinates = 
-        new(() => ForwardReachableHexes.Select(x => x.Coordinates).ToHashSet());
+        new(() => [.. ForwardReachableHexes.Select(x => x.Coordinates)]);
     
     private readonly Lazy<HashSet<HexCoordinates>> _backwardReachableCoordinates = 
-        new(() => BackwardReachableHexes.Select(x => x.Coordinates).ToHashSet());
+        new(() => [.. BackwardReachableHexes.Select(x => x.Coordinates)]);
     
     private readonly Lazy<HashSet<HexCoordinates>> _allReachableCoordinates = 
-        new(() => ForwardReachableHexes.Select(x => x.Coordinates)
-            .Concat(BackwardReachableHexes.Select(x => x.Coordinates))
-            .ToHashSet());
+        new(() =>
+        [
+            .. ForwardReachableHexes.Select(x => x.Coordinates),
+            .. BackwardReachableHexes.Select(x => x.Coordinates)
+        ]);
     
     /// <summary>
     /// All reachable hexes (union of forward and backward)
