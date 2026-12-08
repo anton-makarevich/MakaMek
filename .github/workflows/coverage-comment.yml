@@ -115,20 +115,31 @@ jobs:
         run: |
           set -euo pipefail
           echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "missing=" >> "$GITHUB_OUTPUT"
 
+          missing=""
           while read -r id status path; do
             [ -n "$id" ] || continue
             slug=$(basename "$path" .yml)
             mkdir -p "coverage/$slug"
-            if ! gh run download "$id" -R "$GITHUB_REPOSITORY" -n "coverage-$slug" -D "coverage/$slug"; then
-              echo "::warning::No coverage artifact for $path (run $id)"
+            if gh run download "$id" -R "$GITHUB_REPOSITORY" -n "coverage-$slug" -D "coverage/$slug" \
+              && find "coverage/$slug" -name '*.opencover.xml' -print -quit | grep -q .; then
+              continue
             fi
+            echo "::warning::No coverage artifact for $path (run $id, $status)"
+            missing="${missing:+$missing, }$slug"
           done < "$RUNNER_TEMP/module-runs.txt"
 
-          if ! find coverage -name '*.opencover.xml' -print -quit | grep -q .; then
+          files=$(find coverage -type f -name '*.opencover.xml' | sort | while read -r file; do
+            printf './%s,' "$file"
+          done)
+          files=${files%,}
+          if [ -z "$files" ]; then
             echo "::notice::No coverage artifacts found"
             exit 0
           fi
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       # The changed files come from the API instead of a checkout: checking out
@@ -161,13 +172,34 @@ jobs:
         if: steps.diff.outputs.has_changes == 'true'
         uses: anton-makarevich/Cocodif@v0.2.3
         with:
-          coverage-files: './coverage/**/*.opencover.xml'
+          coverage-files: ${{ steps.coverage.outputs.files }}
           changed-files: ${{ runner.temp }}/changed-files.txt
           title: Diff Coverage
           include: 'src/MakaMek.Core/**,src/MakaMek.Presentation/**,src/MakaMek.Bots/**,src/MakaMek.Avalonia/**,src/MakaMek.Assets/**,src/MakaMek.Localization/**,src/MakaMek.Map/**'
           exclude: '**/obj/**,**/bin/**'
           comment: 'false'
           summary: 'false'
+
+      # A module whose job failed (or was cancelled) leaves no artifact: say so
+      # in the posted table instead of silently dropping its files.
+      - name: Annotate missing module coverage
+        if: steps.report.outputs.report-path != '' && steps.coverage.outputs.missing != ''
+        env:
+          MISSING: ${{ steps.coverage.outputs.missing }}
+        shell: bash
+        run: |
+          {
+            echo ""
+            echo "> [!WARNING]"
+            echo "> No coverage data for: ${MISSING} — that module run finished without a coverage artifact, so the table above omits it."
+          } >> "${{ steps.report.outputs.report-path }}"
+
+      - name: Fail when no report was produced
+        if: steps.diff.outputs.has_changes == 'true' && steps.report.outputs.report-path == ''
+        shell: bash
+        run: |
+          echo "::error::Cocodif produced no report although the PR changes instrumented source files"
+          exit 1
 
       - name: Post coverage comment
         if: steps.report.outputs.report-path != ''
