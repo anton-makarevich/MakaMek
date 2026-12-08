@@ -276,6 +276,22 @@ public class MapGeneratorBuilderTests
     }
 
     [Fact]
+    public void WithLakesAndRiversAndRoads_ProducesRoads()
+    {
+        var sut = new MapGeneratorBuilder(Width, Height)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithLakes(coverage: 0.4, maxDepth: 2)
+            .WithRivers(2)
+            .WithRoads(3)
+            .WithSeed(42)
+            .Build();
+
+        var hexes = AllCoords().Select(sut.Generate).ToList();
+
+        hexes.ShouldContain(h => h.HasTerrain(MakaMekTerrains.Road) || h.HasTerrain(MakaMekTerrains.Bridge));
+    }
+
+    [Fact]
     public void WithRoads_NegativeCount_ThrowsArgumentOutOfRangeException()
     {
         var builder = new MapGeneratorBuilder(Width, Height);

@@ -34,6 +34,15 @@ public class AssetProviderConfigurationProviderTests
         Substitute.For<ILogger<AssetProviderConfigurationProvider>>();
 
     [Fact]
+    public void Constructor_WhenDefaultProvidersNull_ThrowsArgumentNullException()
+    {
+        var ex = Should.Throw<ArgumentNullException>(() =>
+            new AssetProviderConfigurationProvider(null!, new FakeFileCachingService(), Logger()));
+
+        ex.ParamName.ShouldBe("defaultProviders");
+    }
+
+    [Fact]
     public async Task GetProviders_WhenNoCache_SeedsDefaults_OrderedBySortOrder()
     {
         var sut = new AssetProviderConfigurationProvider(Defaults, new FakeFileCachingService(), Logger());
