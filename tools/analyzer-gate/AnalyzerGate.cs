@@ -1072,7 +1072,7 @@ internal static class Program
         var types = FindTypeDeclarations(lines);
         for (var index = 0; index < lines.Count; index++)
         {
-            if (DeclarationKey(lines[index], types, code) == scope) return index + 1;
+            if (DeclarationKey(lines[index], types, code, out _) == scope) return index + 1;
         }
 
         return null;
@@ -1705,10 +1705,19 @@ internal static class Program
         string code)
     {
         var declarations = new List<Declaration>();
-        foreach (var line in lines)
+        var index = 0;
+        while (index < lines.Count)
         {
-            var key = DeclarationKey(line, types, code);
+            var line = lines[index];
+            var key = DeclarationKey(line, types, code, out var statementEnd);
             if (key is not null) declarations.Add(new Declaration(line.Offset, line.Depth, key));
+
+            // A field that wraps its type or its initializer over several lines is still one
+            // declaration: its continuation lines sit at the same depth and would otherwise be read
+            // as declarations of their own (for example `field:X.Mode` from `Config.Mode == ...`),
+            // so a formatting-only change would look like a new suppression.
+            while (index + 1 < lines.Count && lines[index + 1].Offset <= statementEnd) index++;
+            index++;
         }
 
         return declarations;
@@ -1748,8 +1757,10 @@ internal static class Program
     private static string? DeclarationKey(
         SourceLine line,
         IReadOnlyList<TypeDeclaration> types,
-        string code)
+        string code,
+        out int statementEnd)
     {
+        statementEnd = line.Offset;
         var trimmed = line.Text.TrimStart();
         if (trimmed.Length == 0) return null;
 
@@ -1761,7 +1772,7 @@ internal static class Program
         }
 
         var memberMatch = MemberDeclarationPattern.Match(trimmed);
-        if (!memberMatch.Success) return FieldDeclarationKey(code, line, types);
+        if (!memberMatch.Success) return FieldDeclarationKey(code, line, types, out statementEnd);
         if (!IsDirectTypeMember(line, types)) return null;
 
         var typePath = TypePathAt(types, line.Offset, line.Depth);
@@ -1782,8 +1793,10 @@ internal static class Program
     private static string? FieldDeclarationKey(
         string code,
         SourceLine line,
-        IReadOnlyList<TypeDeclaration> types)
+        IReadOnlyList<TypeDeclaration> types,
+        out int statementEnd)
     {
+        statementEnd = line.Offset;
         if (!IsDirectTypeMember(line, types)) return null;
 
         // A directive, attribute, closing brace or statement never declares a field; reject it before
@@ -1791,14 +1804,17 @@ internal static class Program
         var trimmed = line.Text.TrimStart();
         if (trimmed.Length == 0 || trimmed[0] is '[' or '#' or '}' or ')') return null;
 
-        var statementEnd = FindStatementEnd(code, line.Offset);
-        if (statementEnd < 0) return null;
+        var end = FindStatementEnd(code, line.Offset);
+        if (end < 0) return null;
 
-        var name = FieldName(code[line.Offset..statementEnd]);
+        var name = FieldName(code[line.Offset..end]);
         if (name is null) return null;
 
         var typePath = TypePathAt(types, line.Offset, line.Depth);
-        return typePath.Length == 0 ? null : $"field:{typePath}.{name}";
+        if (typePath.Length == 0) return null;
+
+        statementEnd = end;
+        return $"field:{typePath}.{name}";
     }
 
     /// <summary>
