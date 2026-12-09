@@ -35,7 +35,7 @@ Stop and report if tests fail. Do not proceed to parsing.
 
 ## Step 4: Diff-coverage report with Cocodif
 
-[Cocodif](https://github.com/sanet/Cocodif) is a .NET global tool that parses the OpenCover XML, filters changed files via `git diff`, and produces a Markdown diff-coverage report.
+[Cocodif](https://github.com/sanet/Cocodif) is a .NET global tool that parses the OpenCover XML, filters changed files via `git diff`, and produces a Markdown diff-coverage report. Its percentage is whole-file coverage of those changed files, not line-level patch coverage.
 
 **Install** (if not already available):
 
