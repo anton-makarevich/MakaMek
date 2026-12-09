@@ -69,7 +69,7 @@ If you are unsure whether something is testable, ask in the PR — but "it's har
 
 ### Code coverage
 
-Coverage uses [Coverlet](https://github.com/coverlet-coverage/coverlet) (MSBuild integration) plus [Cocodif](https://github.com/anton-makarevich/Cocodif), a diff-coverage tool that reports coverage only of the lines your change touches. This mirrors the CI pipeline, which collects an OpenCover report per module, computes diff coverage against the PR base branch, and posts a per-file report as a PR comment.
+Coverage uses [Coverlet](https://github.com/coverlet-coverage/coverlet) (MSBuild integration) plus [Cocodif](https://github.com/anton-makarevich/Cocodif), a diff-coverage tool that reports coverage of the **files** your change touches. Its percentage is the whole-file coverage of those files — including lines this change did not touch — not line-level patch coverage. This mirrors the CI pipeline, which collects an OpenCover report per module, merges them, and posts one per-file report as a PR comment.
 
 To run coverage locally (replace the project path and assembly name for other modules):
 
@@ -94,7 +94,7 @@ Cocodif \
   --title 'MakaMek Core Coverage'
 ```
 
-Cocodif parses the OpenCover XML, filters changed files via `git diff --merge-base`, and writes `diff-coverage.md` with a per-file breakdown. The CI action (`cocodif`) embeds the same output as a sticky PR comment per module. The process (and how an agent runs it) is documented in the `coverage-check` skill under `skills/coverage-check` — agents installed there can run the whole flow automatically when asked to "run coverage".
+Cocodif parses the OpenCover XML, filters changed files via `git diff --merge-base`, and writes `diff-coverage.md` with a per-file breakdown. In CI every module uploads its raw OpenCover XML and a single aggregator merges them, so a PR gets one sticky Cocodif comment covering all modules. The process (and how an agent runs it) is documented in the `coverage-check` skill under `skills/coverage-check` — agents installed there can run the whole flow automatically when asked to "run coverage".
 
 ## Project boundaries
 
