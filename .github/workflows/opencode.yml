@@ -162,11 +162,11 @@ jobs:
       comment_url: ${{ github.event.comment.html_url }}
       comment_author: ${{ github.event.comment.user.login }}
     env:
-      # The worktree token: read-only API lookups and bot comments, and the only
-      # token the agent inherits. The publish job (a separate runner with a fresh
-      # checkout) is the only place a PAT is used, so agent-controlled hooks,
-      # filters or git config never run next to a credential that can write
-      # workflow files or other repositories.
+      # The agent inherits this repository's GITHUB_TOKEN: it can still look up
+      # issues/PRs, post bot comments, and create or delete this repository's
+      # refs, but it cannot write .github/workflows/**. The PAT - not every
+      # write credential - is what is kept away from the agent worktree;
+      # publishing runs in a separate job on a fresh checkout.
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Both models bill to the same OpenCode subscription key. The fallback is
       # tried only when the primary ends without the summary that marks a
@@ -664,7 +664,10 @@ jobs:
   # its hooks, its filters and its git config never reach this job.
   publish:
     needs: [triage, opencode]
-    if: always() && needs.opencode.outputs.has_changes == 'true'
+    # A cancelled run must not publish: `always()` would keep this privileged
+    # job alive after cancellation and let it push a superseded head. The
+    # separate cleanup job removes the branch a cancelled run leaves behind.
+    if: ${{ !cancelled() && needs.opencode.outputs.has_changes == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -672,6 +675,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+    outputs:
+      sha: ${{ steps.publish.outputs.sha }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -754,8 +759,8 @@ jobs:
           if [ -z "${subject}" ]; then
             subject="chore: apply opencode request"
           fi
-          body="$(printf 'Requested by @%s in %s. Run: %s' "${COMMENT_AUTHOR}" "${COMMENT_URL}" "${RUN_URL}")"
-          coauthor="Co-authored-by: opencode (${AGENT_MODEL:-agent}) <opencode@users.noreply.github.com>"
+          body="$(printf 'Requested by @%s in %s. Run: %s\n\nAgent: opencode (%s)' "${COMMENT_AUTHOR}" "${COMMENT_URL}" "${RUN_URL}" "${AGENT_MODEL:-agent}")"
+          coauthor="Co-authored-by: opencode-agent[bot] <219766164+opencode-agent[bot]@users.noreply.github.com>"
           git -c core.hooksPath=/nonexistent commit --no-verify \
             -m "${subject}" -m "${body}" --trailer "${coauthor}"
 
@@ -834,7 +839,7 @@ jobs:
           fi
 
       - name: Report the result
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           NUMBER: ${{ needs.opencode.outputs.number }}
           HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
@@ -898,4 +903,47 @@ jobs:
             echo "::warning::Could not post the result comment."
           if [ -n "${failed}" ]; then
             exit 1
+          fi
+
+  # A cancelled run never starts the publish job, so remove the branch it
+  # created. `always()` keeps this alive after cancellation; the lease protects
+  # a branch that moved (a push that slipped through is never deleted).
+  cleanup:
+    needs: [triage, opencode, publish]
+    if: >-
+      always() &&
+      needs.opencode.outputs.branch_created == 'true' &&
+      needs.opencode.outputs.has_changes == 'true' &&
+      needs.publish.outputs.sha == '' &&
+      (needs.publish.result == 'cancelled' || needs.publish.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout for branch deletion
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Delete the unused branch
+        env:
+          HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
+          EXPECTED_SHA: ${{ needs.opencode.outputs.head_before }}
+        run: |
+          set -uo pipefail
+          if [ -z "${EXPECTED_SHA:-}" ]; then
+            echo "::warning::No branch SHA was recorded; leaving ${HEAD_REF} in place rather than deleting an unknown ref."
+            exit 0
+          fi
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          if git push origin --delete "${HEAD_REF}" \
+               --force-with-lease="refs/heads/${HEAD_REF}:${EXPECTED_SHA}" 2>/dev/null; then
+            echo "Deleted the unused branch ${HEAD_REF}."
+          else
+            echo "::warning::Could not delete ${HEAD_REF}: it moved since this run created it, or it is already gone."
           fi
