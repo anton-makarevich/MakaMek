@@ -734,13 +734,19 @@ jobs:
             owner_email="$(jq -r '.email // empty' <<<"${user_json}")"
             if [ -z "${owner_email}" ]; then
               # Fall back to the account's noreply address; the `ID+login` form
-              # only exists for accounts created after 2017-07-18.
+              # only exists for accounts created after 2017-07-18. A partial
+              # /user payload must not produce `null+login@...`.
               owner_email="${owner_login}@users.noreply.github.com"
-              if [[ "$(jq -r '.created_at' <<<"${user_json}")" > "2017-07-18" ]]; then
-                owner_email="$(jq -r '.id' <<<"${user_json}")+${owner_email}"
+              created_at="$(jq -r '.created_at // empty' <<<"${user_json}")"
+              owner_id="$(jq -r '.id // empty' <<<"${user_json}")"
+              if [ -n "${created_at}" ] && [ -n "${owner_id}" ] && [[ "${created_at}" > "2017-07-18" ]]; then
+                owner_email="${owner_id}+${owner_email}"
               fi
             fi
           else
+            if [ -n "${PUSH_TOKEN:-}" ]; then
+              echo "::warning::Could not read the PAT owner from /user; committing as github-actions[bot]."
+            fi
             owner_name="github-actions[bot]"
             owner_email="41898282+github-actions[bot]@users.noreply.github.com"
           fi
@@ -803,6 +809,7 @@ jobs:
             fi
             if [ -z "${pr_url}" ]; then
               # Pushing without a PR would leave the issue branch unreachable.
+              echo "pr_missing=true" >> "$GITHUB_OUTPUT"
               echo "::error::Could not create or find a pull request for ${HEAD_REF}."
               cat "${create_err}" 2>/dev/null || true
               exit 1
@@ -847,6 +854,7 @@ jobs:
           PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
           PUSHED_SHA: ${{ steps.publish.outputs.sha }}
           PR_URL: ${{ steps.publish.outputs.pr_url }}
+          PR_MISSING: ${{ steps.publish.outputs.pr_missing }}
           WORKFLOW_BLOCKED: ${{ steps.publish.outputs.blocked_workflows }}
           AGENT_MODEL: ${{ needs.opencode.outputs.agent_model }}
           BRANCH_DELETED: ${{ steps.cleanup.outputs.deleted }}
@@ -865,6 +873,10 @@ jobs:
               if [ "${WORKFLOW_BLOCKED}" = "true" ]; then
                 echo
                 echo "The push token is not allowed to update \`.github/workflows/**\`. Set \`OPENCODE_BOT_TOKEN\` (or \`RELEASE_TOKEN\`) to a PAT with **Contents** and **Workflows** read/write (classic PAT: \`repo\` + \`workflow\`), then comment \`/oc\` again. \`GITHUB_TOKEN\` can never grant this."
+              fi
+              if [ "${PR_MISSING}" = "true" ]; then
+                echo
+                echo "The commit was pushed to \`${HEAD_REF}\` (\`${PUSHED_SHA}\`) but no pull request was created, so the change is not published. The branch and its commits were kept."
               fi
               if [ "${BRANCH_DELETED}" = "true" ]; then
                 echo
