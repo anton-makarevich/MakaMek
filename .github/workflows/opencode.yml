@@ -17,6 +17,15 @@ name: opencode
 # when that commit is newer than the triggering comment, so the code that is
 # executed cannot change between the owner's command and the checkout.
 #
+# Pushes authenticate with a PAT: `OPENCODE_BOT_TOKEN`, then `RELEASE_TOKEN`.
+# A PAT is required for changes under `.github/workflows/` (the run token can
+# never write them) and keeps the pushed commits able to trigger CI. It needs
+# Contents and Workflows write access (plus Pull requests write to author the
+# PR), scoped to this repository: a fine-grained PAT, or a classic PAT with
+# `repo` + `workflow`. The token is passed only to the commit and push steps,
+# never to the agent. The token owner is the commit author and the agent is a
+# co-author, so the published history names the person who ran `/oc`.
+#
 # `opencode run`'s exit code is only advisory: OpenCode V2 can exit 1 after a
 # fully completed turn (a retried provider step, a broken pipe, or a cancelled
 # MCP form), and can exit 0 without finishing the work. The agent step therefore
@@ -140,9 +149,11 @@ jobs:
       pull-requests: write
       issues: write
     env:
-      # A PAT (if configured) keeps pushes able to trigger CI; GITHUB_TOKEN
-      # pushes never start workflow runs. Works unchanged without the secret.
-      GH_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+      # The worktree token: read-only API lookups and bot comments, and the only
+      # token the agent inherits. Pushes use a PAT passed to just the commit and
+      # push steps (see below) so the agent never sees a credential that can
+      # write workflow files or other repositories.
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Both models bill to the same OpenCode subscription key. The fallback is
       # tried only when the primary ends without the summary that marks a
       # completed turn: a provider outage, a quota error, or a deprecated model,
@@ -157,10 +168,16 @@ jobs:
       - name: Guard secrets
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          PUSH_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN || secrets.RELEASE_TOKEN }}
         run: |
           if [ -z "${OPENCODE_API_KEY}" ]; then
             echo "::error::Missing required secret: OPENCODE_API_KEY"
             exit 1
+          fi
+          if [ -z "${PUSH_TOKEN:-}" ]; then
+            # Not fatal (code-only requests still publish), but say it up front
+            # instead of failing later with an opaque push rejection.
+            echo "::warning::No PAT configured (OPENCODE_BOT_TOKEN or RELEASE_TOKEN); falling back to GITHUB_TOKEN, which cannot push .github/workflows/** and does not trigger CI."
           fi
 
       # First step: the command must be newer than the commit it will review, so
@@ -442,23 +459,72 @@ jobs:
           HEAD_BEFORE: ${{ steps.branch.outputs.head_before }}
           COMMENT_URL: ${{ github.event.comment.html_url }}
           COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+          PUSH_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN || secrets.RELEASE_TOKEN }}
+          AGENT_MODEL: ${{ steps.agent.outputs.model }}
         run: |
           set -euo pipefail
+
+          # Author the push as the token owner, not the bot, so the published
+          # history names the person who ran /oc. An App token cannot read
+          # /user; fall back to the bot identity then.
+          user_json=""
+          if [ -n "${PUSH_TOKEN:-}" ]; then
+            user_json="$(GH_TOKEN="${PUSH_TOKEN}" gh api user 2>/dev/null || true)"
+          fi
+          owner_login="$(jq -r '.login // empty' <<<"${user_json:-{}}" 2>/dev/null || true)"
+          if [ -n "${owner_login}" ]; then
+            owner_name="$(jq -r '.name // .login' <<<"${user_json}")"
+            owner_email="$(jq -r '.email // empty' <<<"${user_json}")"
+            if [ -z "${owner_email}" ]; then
+              # Fall back to the account's noreply address; the `ID+login` form
+              # only exists for accounts created after 2017-07-18.
+              owner_email="${owner_login}@users.noreply.github.com"
+              if [[ "$(jq -r '.created_at' <<<"${user_json}")" > "2017-07-18" ]]; then
+                owner_email="$(jq -r '.id' <<<"${user_json}")+${owner_email}"
+              fi
+            fi
+          else
+            owner_name="github-actions[bot]"
+            owner_email="41898282+github-actions[bot]@users.noreply.github.com"
+          fi
+          git config user.name "${owner_name}"
+          git config user.email "${owner_email}"
+
+          coauthor="Co-authored-by: opencode (${AGENT_MODEL:-agent}) <opencode@users.noreply.github.com>"
+
+          # Stage anything the agent left uncommitted.
           git add -A
           if ! git diff --cached --quiet; then
             git commit -m "chore: apply opencode request" \
-              -m "Requested by @${COMMENT_AUTHOR} in ${COMMENT_URL}"
+              -m "Requested by @${COMMENT_AUTHOR} in ${COMMENT_URL}" \
+              --trailer "${coauthor}"
           fi
-          if [ "$(git rev-parse HEAD)" != "${HEAD_BEFORE}" ]; then
-            echo "committed=true" >> "$GITHUB_OUTPUT"
-          else
+
+          if [ "$(git rev-parse HEAD)" = "${HEAD_BEFORE}" ]; then
             echo "committed=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+
+          # The agent is allowed to run `git config`, so commits it made may
+          # carry its own identity. Re-author every commit this run created and
+          # append the co-author trailer. Merge commits are left alone: replaying
+          # them here would flatten the history the agent built.
+          if ! git merge-base --is-ancestor "${HEAD_BEFORE}" HEAD; then
+            echo "::warning::The agent rewrote history past ${HEAD_BEFORE}; leaving authorship as the agent set it."
+          elif [ -n "$(git rev-list --merges "${HEAD_BEFORE}..HEAD")" ]; then
+            echo "::warning::The run produced merge commits; leaving authorship as the agent set it."
+          else
+            GIT_SEQUENCE_EDITOR=: git rebase --interactive \
+              --exec "git commit --amend --no-edit --reset-author --trailer '${coauthor}'" \
+              "${HEAD_BEFORE}"
+          fi
+          echo "committed=true" >> "$GITHUB_OUTPUT"
 
       - name: Push changes
         id: push
         if: steps.commit.outputs.committed == 'true'
         env:
+          PUSH_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN || secrets.RELEASE_TOKEN }}
           IS_PR: ${{ needs.triage.outputs.is_pr }}
           HEAD_REF: ${{ needs.triage.outputs.head_ref }}
           BASE_REF: ${{ needs.triage.outputs.base_ref }}
@@ -467,9 +533,24 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          # The PAT authenticates the push (workflow files need the Workflows
+          # permission) and the PR API calls; GITHUB_TOKEN is the fallback.
+          token="${PUSH_TOKEN:-${GH_TOKEN}}"
           git config --local http.https://github.com/.extraheader \
-            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
-          git push origin "HEAD:${HEAD_REF}"
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${token}" | base64 -w0)"
+          push_err="${RUNNER_TEMP}/push.err"
+          if ! git push origin "HEAD:${HEAD_REF}" 2>"${push_err}"; then
+            cat "${push_err}" >&2
+            # `GITHUB_TOKEN` can never write workflow files (there is no
+            # `workflows:` key in a workflow's permissions), and a PAT needs the
+            # `workflow` scope / Workflows permission. Say so instead of failing
+            # with a bare git error.
+            if grep -q "without .workflows. permission" "${push_err}"; then
+              echo "blocked_workflows=true" >> "$GITHUB_OUTPUT"
+              echo "::error::The push token cannot update .github/workflows/**. Set OPENCODE_BOT_TOKEN (or RELEASE_TOKEN) to a PAT with Contents and Workflows read/write (classic PAT: repo + workflow), then comment /oc again."
+            fi
+            exit 1
+          fi
           sha="$(git rev-parse HEAD)"
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           if [ "${IS_PR}" = "false" ]; then
@@ -478,10 +559,19 @@ jobs:
               "${NUMBER}" "${COMMENT_AUTHOR}" "${RUN_URL}")"
             create_err="${RUNNER_TEMP}/pr-create.err"
             pr_url=""
-            if ! pr_url="$(gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
+            if ! pr_url="$(GH_TOKEN="${token}" gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
                 --title "${title}" --body "${body}" 2>"${create_err}")"; then
-              pr_url="$(gh pr list --head "${HEAD_REF}" --state open \
+              pr_url="$(GH_TOKEN="${token}" gh pr list --head "${HEAD_REF}" --state open \
                 --json url --jq '.[0].url // empty' 2>/dev/null || true)"
+            fi
+            if [ -z "${pr_url}" ] && [ "${token}" != "${GH_TOKEN}" ]; then
+              # The PAT may not grant pull requests; the run token does.
+              echo "::notice::Could not create the pull request with the PAT; retrying with the run token."
+              if ! pr_url="$(GH_TOKEN="${GH_TOKEN}" gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
+                  --title "${title}" --body "${body}" 2>"${create_err}")"; then
+                pr_url="$(gh pr list --head "${HEAD_REF}" --state open \
+                  --json url --jq '.[0].url // empty' 2>/dev/null || true)"
+              fi
             fi
             if [ -z "${pr_url}" ]; then
               # Pushing without a PR would leave the issue branch unreachable.
@@ -540,6 +630,7 @@ jobs:
           PUSH_OUTCOME: ${{ steps.push.outcome }}
           PUSHED_SHA: ${{ steps.push.outputs.sha }}
           PR_URL: ${{ steps.push.outputs.pr_url }}
+          WORKFLOW_BLOCKED: ${{ steps.push.outputs.blocked_workflows }}
           AGENT_MODEL: ${{ steps.agent.outputs.model }}
           BRANCH_DELETED: ${{ steps.cleanup.outputs.deleted }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -582,6 +673,10 @@ jobs:
                 if [ "${AGENT_OUTCOME}" = "failure" ]; then
                   echo
                   echo "\`${PRIMARY_MODEL}\` and \`${FALLBACK_MODEL}\` both ended without a summary, so nothing was published."
+                fi
+                if [ "${WORKFLOW_BLOCKED}" = "true" ]; then
+                  echo
+                  echo "The push token is not allowed to update \`.github/workflows/**\`. Set \`OPENCODE_BOT_TOKEN\` (or \`RELEASE_TOKEN\`) to a PAT with **Contents** and **Workflows** read/write (classic PAT: \`repo\` + \`workflow\`), then comment \`/oc\` again. \`GITHUB_TOKEN\` can never grant this."
                 fi
               else
                 echo "**Run failed:** ${reason}."
