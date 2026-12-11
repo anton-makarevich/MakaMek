@@ -131,8 +131,8 @@ jobs:
           done < "$RUNNER_TEMP/module-runs.txt"
 
           # Report file names come from artifacts built by the pull request's own
-          # workflow, and Cocodif evals its coverage-files input, so stage every
-          # report under a name this workflow controls.
+          # workflow, so stage every report under a name this workflow controls
+          # before handing the paths to Cocodif.
           mkdir -p coverage-reports
           files=""
           count=0
@@ -203,13 +203,53 @@ jobs:
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Fetch the PR diff through the API and pass it as data, keeping the same
+      # pwn-request protection as the changed-file listing: no PR code is
+      # checked out, and line numbers come from the same three-dot diff the
+      # coverage artifacts describe. An unavailable, empty or stale diff falls
+      # back to whole-file rows via `changed-files` instead of failing.
+      - name: Fetch PR diff
+        id: pr-diff
+        if: steps.diff.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.pr.outputs.pr_number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          diff_path="$RUNNER_TEMP/pr.diff"
+
+          # `pulls/{n}` with the diff media type is the same 3-dot diff as the
+          # files endpoint, so paths and line numbers match the coverage
+          # artifacts.
+          if gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+               -H "Accept: application/vnd.github.v3.diff" > "$diff_path" \
+             && [ -s "$diff_path" ]; then
+            CURRENT_HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+            if [ "$CURRENT_HEAD_SHA" != "$HEAD_SHA" ]; then
+              echo "::notice::PR head moved to $CURRENT_HEAD_SHA; discarding stale diff"
+              : > "$diff_path"
+            fi
+          else
+            echo "::warning::PR diff unavailable; falling back to whole-file coverage"
+            : > "$diff_path"
+          fi
+
+          if [ -s "$diff_path" ]; then
+            echo "path=$diff_path" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Generate merged diff coverage report
         id: report
         if: steps.diff.outputs.has_changes == 'true'
-        uses: anton-makarevich/Cocodif@v0.2.3
+        uses: anton-makarevich/Cocodif@v0.3.0
         with:
           coverage-files: ${{ steps.coverage.outputs.files }}
           changed-files: ${{ runner.temp }}/changed-files.txt
+          diff: ${{ steps.pr-diff.outputs.path }}
           title: Diff Coverage
           include: 'src/MakaMek.Core/**,src/MakaMek.Presentation/**,src/MakaMek.Bots/**,src/MakaMek.Avalonia/**,src/MakaMek.Assets/**,src/MakaMek.Localization/**,src/MakaMek.Map/**'
           exclude: '**/obj/**,**/bin/**'
