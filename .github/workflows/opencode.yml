@@ -476,7 +476,12 @@ jobs:
           # set as data. This step holds no PAT: the worktree, its hooks and its
           # git config are all agent-controlled.
           git add -A
-          git diff --binary --cached "${HEAD_BEFORE}" > "${result}/changes.patch"
+          # Pin the patch format: the worktree's git config and attributes are
+          # agent-controlled, so `diff.noprefix`, `diff.external` or a textconv
+          # attribute must not change the patch the privileged job applies.
+          git diff --no-ext-diff --no-textconv \
+            --src-prefix=a/ --dst-prefix=b/ --binary \
+            --cached "${HEAD_BEFORE}" > "${result}/changes.patch"
 
           if git diff --cached --quiet "${HEAD_BEFORE}"; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
@@ -537,10 +542,13 @@ jobs:
             echo "::warning::Could not delete ${HEAD_REF}: it moved since this run created it, or it is already gone."
           fi
 
-      # Only runs when there is nothing to publish. A run with changes is
+      # Reports when there is nothing to publish, or when this job failed
+      # before the result could be uploaded. A run that uploaded its result is
       # reported by the publish job.
       - name: Report the result
-        if: always() && steps.collect.outputs.has_changes != 'true'
+        if: >-
+          always() &&
+          (steps.collect.outputs.has_changes != 'true' || steps.upload.outcome != 'success')
         env:
           NUMBER: ${{ needs.triage.outputs.number }}
           HEAD_REF: ${{ needs.triage.outputs.head_ref }}
@@ -664,10 +672,11 @@ jobs:
   # its hooks, its filters and its git config never reach this job.
   publish:
     needs: [triage, opencode]
-    # A cancelled run must not publish: `always()` would keep this privileged
-    # job alive after cancellation and let it push a superseded head. The
-    # separate cleanup job removes the branch a cancelled run leaves behind.
-    if: ${{ !cancelled() && needs.opencode.outputs.has_changes == 'true' }}
+    # A cancelled or failed opencode job must not publish: `always()` would
+    # keep this privileged job alive after cancellation and let it push a
+    # superseded head, and a failed job has no artifact to download. The
+    # separate cleanup job removes the branch either run leaves behind.
+    if: ${{ !cancelled() && needs.opencode.result == 'success' && needs.opencode.outputs.has_changes == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -771,7 +780,12 @@ jobs:
             -m "${subject}" -m "${body}" --trailer "${coauthor}"
 
           token="${PUSH_TOKEN:-${GH_TOKEN}}"
-          git config --local http.https://github.com/.extraheader \
+          # `actions/checkout` persists its token through an `includeIf` file, so
+          # a plain `--local` write leaves that header in place and git sends two
+          # Authorization headers. An empty value resets the accumulated list, so
+          # clear it and then add only the token used for this push.
+          git config --local --replace-all http.https://github.com/.extraheader ""
+          git config --local --add http.https://github.com/.extraheader \
             "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${token}" | base64 -w0)"
           push_err="${RUNNER_TEMP}/push.err"
           if ! git -c core.hooksPath=/nonexistent push origin "HEAD:${HEAD_REF}" 2>"${push_err}"; then
@@ -835,7 +849,8 @@ jobs:
           # Lease-protected delete: only remove the ref if it still points at the
           # SHA this run created. A failed push left nothing on the branch, but a
           # push that succeeded before a later failure must be kept for recovery.
-          git config --local http.https://github.com/.extraheader \
+          git config --local --replace-all http.https://github.com/.extraheader ""
+          git config --local --add http.https://github.com/.extraheader \
             "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
           if git push origin --delete "${HEAD_REF}" \
                --force-with-lease="refs/heads/${HEAD_REF}:${EXPECTED_SHA}" 2>/dev/null; then
@@ -917,9 +932,10 @@ jobs:
             exit 1
           fi
 
-  # A cancelled run never starts the publish job, so remove the branch it
-  # created. `always()` keeps this alive after cancellation; the lease protects
-  # a branch that moved (a push that slipped through is never deleted).
+  # A cancelled run never starts the publish job, and a failed publish job may
+  # have no usable workspace, so remove the branch this run created.
+  # `always()` keeps this alive after cancellation; the lease protects a branch
+  # that moved (a push that slipped through is never deleted).
   cleanup:
     needs: [triage, opencode, publish]
     if: >-
@@ -927,7 +943,7 @@ jobs:
       needs.opencode.outputs.branch_created == 'true' &&
       needs.opencode.outputs.has_changes == 'true' &&
       needs.publish.outputs.sha == '' &&
-      (needs.publish.result == 'cancelled' || needs.publish.result == 'skipped')
+      needs.publish.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
