@@ -37,15 +37,17 @@ Stop and report if tests fail. Do not proceed to parsing.
 
 [Cocodif](https://github.com/sanet/Cocodif) is a .NET global tool that parses the OpenCover XML, scopes it to the lines changed in a unified diff, and produces a Markdown diff-coverage report. Its percentage is line-level patch coverage of the lines added or modified in that diff; lines outside the diff do not affect it.
 
-**Install** (if not already available):
+**Install or upgrade** (uses the version pinned in `mise.toml`):
 
 ```bash
-dotnet tool install --global Sanet.Cocodif
+mise run install-cocodif
 ```
 
 **Write the diff** (include uncommitted work; `--base origin/main` is the committed-only alternative):
 
 ```bash
+# Include untracked source files without staging their contents:
+git add -N -- src tests
 git diff --merge-base origin/main --unified=0 > changes.diff
 ```
 
