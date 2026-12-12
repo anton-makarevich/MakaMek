@@ -7,9 +7,9 @@ internal static class DirectionalDotsMotion
 {
     public const double DotLength = 0.01;
     public const double DotGap = 8;
-    public const double DashPeriod = DotLength + DotGap;
-    public const double StrokeThickness = 4;
+    public const double DotRadius = 3;
 
+    private const double DashPeriod = DotLength + DotGap;
     private const double SubduedOpacity = 0.35;
     private const double TravelDuration = 1000;
     private const double PulseDuration = 700;

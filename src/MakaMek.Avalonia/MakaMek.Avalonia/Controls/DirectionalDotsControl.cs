@@ -22,7 +22,7 @@ internal sealed class DirectionalDotsControl : Panel, IDisposable
         {
             Data = geometry,
             Stroke = brush,
-            StrokeThickness = DirectionalDotsMotion.StrokeThickness,
+            StrokeThickness = DirectionalDotsMotion.DotRadius * 2,
             StrokeDashArray = [DirectionalDotsMotion.DotLength, DirectionalDotsMotion.DotGap],
             StrokeLineCap = PenLineCap.Round,
             Opacity = opacityMultiplier,
