@@ -69,7 +69,7 @@ If you are unsure whether something is testable, ask in the PR — but "it's har
 
 ### Code coverage
 
-Coverage uses [Coverlet](https://github.com/coverlet-coverage/coverlet) (MSBuild integration) plus [Cocodif](https://github.com/anton-makarevich/Cocodif), a diff-coverage tool that reports line-level patch coverage of the lines your change adds or modifies. Lines outside the diff do not affect the percentage, and changed lines with no coverage instrumentation (comments, blank lines) are excluded from the denominator. This mirrors the CI pipeline, which collects an OpenCover report per module, merges them, fetches the PR diff through the GitHub API, and posts one per-file report as a PR comment; if the diff is unavailable it falls back to whole-file coverage of the touched files.
+Coverage uses [Coverlet](https://github.com/coverlet-coverage/coverlet) (MSBuild integration) plus [Cocodif](https://github.com/anton-makarevich/Cocodif), a diff-coverage tool that reports line-level patch coverage of the lines your change adds or modifies. Lines outside the diff do not affect the percentage, and changed lines with no coverage instrumentation (comments, blank lines) are excluded from the denominator. This mirrors the CI pipeline, which collects an OpenCover report per module, merges them, fetches the PR diff through the GitHub API, and posts one per-file report as a PR comment; if the diff is unavailable or oversized it falls back to whole-file coverage of the touched files. A changed file without hunk data, such as a pure rename, also uses whole-file coverage, so pre-existing uncovered lines can lower that file's percentage.
 
 To run coverage locally (replace the project path and assembly name for other modules):
 
@@ -84,9 +84,10 @@ The include filter uses the *source* assembly name (`Sanet.MakaMek.Core`), deriv
 To get line-level patch coverage for your current branch, install the global tool, write the diff, and run it:
 
 ```bash
-dotnet tool install --global Sanet.Cocodif
+mise run install-cocodif
 
-# Include uncommitted work:
+# Include uncommitted work and untracked source files without staging their contents:
+git add -N -- src tests
 git diff --merge-base origin/main --unified=0 > changes.diff
 
 Cocodif \

@@ -30,6 +30,14 @@ jobs:
       pull-requests: write
     if: github.event.workflow_run.event == 'pull_request'
     steps:
+      # workflow_run uses the base repository's default branch here. Only the
+      # trusted Mise configuration is checked out; PR code is never checked out.
+      - name: Checkout base repository configuration
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
       - name: Resolve pull request
         id: pr
         env:
@@ -205,9 +213,8 @@ jobs:
 
       # Fetch the PR diff through the API and pass it as data, keeping the same
       # pwn-request protection as the changed-file listing: no PR code is
-      # checked out, and line numbers come from the same three-dot diff the
-      # coverage artifacts describe. An unavailable, empty or stale diff falls
-      # back to whole-file rows via `changed-files` instead of failing.
+      # checked out. An unavailable, empty, stale, truncated, or oversized diff
+      # falls back to whole-file rows via changed-files instead of failing.
       - name: Fetch PR diff
         id: pr-diff
         if: steps.diff.outputs.has_changes == 'true'
@@ -219,21 +226,32 @@ jobs:
         run: |
           set -euo pipefail
           diff_path="$RUNNER_TEMP/pr.diff"
+          max_diff_bytes=10000000
 
-          # `pulls/{n}` with the diff media type is the same 3-dot diff as the
-          # files endpoint, so paths and line numbers match the coverage
-          # artifacts.
+          # The pull-request diff and files endpoint use the same three-dot
+          # comparison, and the module jobs collect coverage from the head tree.
           if gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
                -H "Accept: application/vnd.github.v3.diff" > "$diff_path" \
              && [ -s "$diff_path" ]; then
-            # A failed re-read must not abort the step: without a confirmed
-            # head the diff cannot be trusted, so drop it and fall back to
-            # whole-file coverage.
-            CURRENT_HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-              --jq .head.sha 2>/dev/null || true)
-            if [ -z "$CURRENT_HEAD_SHA" ] || [ "$CURRENT_HEAD_SHA" != "$HEAD_SHA" ]; then
+            # An unavailable or incomplete re-read makes the diff untrustworthy.
+            PR_DETAILS=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+              --jq '[.head.sha, .changed_files] | @tsv' 2>/dev/null || true)
+            CURRENT_HEAD_SHA=$(printf '%s' "$PR_DETAILS" | cut -f1)
+            EXPECTED_DIFF_FILES=$(printf '%s' "$PR_DETAILS" | cut -f2)
+            if [ -z "$CURRENT_HEAD_SHA" ] || [ "$CURRENT_HEAD_SHA" != "$HEAD_SHA" ] \
+                || ! [[ "$EXPECTED_DIFF_FILES" =~ ^[0-9]+$ ]]; then
               echo "::notice::Could not confirm PR head $HEAD_SHA (got ${CURRENT_HEAD_SHA:-unknown}); discarding diff"
               : > "$diff_path"
+            else
+              diff_file_count=$(grep -c '^diff --git ' "$diff_path" || true)
+              diff_bytes=$(wc -c < "$diff_path" | tr -d ' ')
+              if [ "$diff_file_count" != "$EXPECTED_DIFF_FILES" ]; then
+                echo "::warning::PR diff contains $diff_file_count of $EXPECTED_DIFF_FILES changed files; falling back to whole-file coverage"
+                : > "$diff_path"
+              elif [ "$diff_bytes" -gt "$max_diff_bytes" ]; then
+                echo "::warning::PR diff exceeds $max_diff_bytes bytes; falling back to whole-file coverage"
+                : > "$diff_path"
+              fi
             fi
           else
             echo "::warning::PR diff unavailable; falling back to whole-file coverage"
@@ -246,19 +264,56 @@ jobs:
             echo "path=" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Setup .NET
+        if: steps.diff.outputs.has_changes == 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Setup Mise
+        if: steps.diff.outputs.has_changes == 'true'
+        uses: jdx/mise-action@v5
+        with:
+          install: false
+
+      - name: Install Cocodif
+        if: steps.diff.outputs.has_changes == 'true'
+        run: mise run install-cocodif
+
       - name: Generate merged diff coverage report
         id: report
         if: steps.diff.outputs.has_changes == 'true'
-        uses: anton-makarevich/Cocodif@v0.3.0
-        with:
-          coverage-files: ${{ steps.coverage.outputs.files }}
-          changed-files: ${{ runner.temp }}/changed-files.txt
-          diff: ${{ steps.pr-diff.outputs.path }}
-          title: Diff Coverage
-          include: 'src/MakaMek.Core/**,src/MakaMek.Presentation/**,src/MakaMek.Bots/**,src/MakaMek.Avalonia/**,src/MakaMek.Assets/**,src/MakaMek.Localization/**,src/MakaMek.Map/**'
-          exclude: '**/obj/**,**/bin/**'
-          comment: 'false'
-          summary: 'false'
+        shell: bash
+        env:
+          COVERAGE_FILES: ${{ steps.coverage.outputs.files }}
+          CHANGED_FILES: ${{ runner.temp }}/changed-files.txt
+          DIFF_PATH: ${{ steps.pr-diff.outputs.path }}
+          INCLUDE: 'src/MakaMek.Core/**,src/MakaMek.Presentation/**,src/MakaMek.Bots/**,src/MakaMek.Avalonia/**,src/MakaMek.Assets/**,src/MakaMek.Localization/**,src/MakaMek.Map/**'
+        run: |
+          set -euo pipefail
+          args=()
+          IFS=',' read -ra coverage_files <<< "$COVERAGE_FILES"
+          for file in "${coverage_files[@]}"; do
+            args+=(-c "$file")
+          done
+          args+=(-f "$CHANGED_FILES")
+          if [ -n "$DIFF_PATH" ]; then
+            args+=(--diff "$DIFF_PATH")
+          fi
+
+          report_path="$RUNNER_TEMP/cocodif-report.md"
+          args+=(
+            --format auto
+            --include "$INCLUDE"
+            --exclude '**/obj/**,**/bin/**'
+            --title 'Diff Coverage'
+            --root "$GITHUB_WORKSPACE"
+            --output-format markdown
+            -o "$report_path"
+          )
+          Cocodif "${args[@]}"
+          cat "$report_path"
+          echo "report-path=$report_path" >> "$GITHUB_OUTPUT"
 
       # A module whose job failed (or was cancelled) leaves no artifact: say so
       # in the posted table instead of silently dropping its files.
