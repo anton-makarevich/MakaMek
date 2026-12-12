@@ -152,6 +152,7 @@ jobs:
       issues: write
     outputs:
       has_changes: ${{ steps.collect.outputs.has_changes }}
+      upload_outcome: ${{ steps.upload.outcome }}
       head_before: ${{ steps.branch.outputs.head_before }}
       head_ref: ${{ needs.triage.outputs.head_ref }}
       base_ref: ${{ needs.triage.outputs.base_ref }}
@@ -831,35 +832,6 @@ jobs:
             echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Delete the branch when publishing failed
-        id: cleanup
-        if: >-
-          always() &&
-          steps.publish.outputs.sha == '' &&
-          needs.opencode.outputs.branch_created == 'true'
-        env:
-          HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
-          EXPECTED_SHA: ${{ needs.opencode.outputs.head_before }}
-        run: |
-          set -uo pipefail
-          if [ -z "${EXPECTED_SHA:-}" ]; then
-            echo "::warning::No branch SHA was recorded; leaving ${HEAD_REF} in place rather than deleting an unknown ref."
-            exit 0
-          fi
-          # Lease-protected delete: only remove the ref if it still points at the
-          # SHA this run created. A failed push left nothing on the branch, but a
-          # push that succeeded before a later failure must be kept for recovery.
-          git config --local --replace-all http.https://github.com/.extraheader ""
-          git config --local --add http.https://github.com/.extraheader \
-            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
-          if git push origin --delete "${HEAD_REF}" \
-               --force-with-lease="refs/heads/${HEAD_REF}:${EXPECTED_SHA}" 2>/dev/null; then
-            echo "deleted=true" >> "$GITHUB_OUTPUT"
-            echo "Deleted the unused branch ${HEAD_REF}."
-          else
-            echo "::warning::Could not delete ${HEAD_REF}: it moved since this run created it, or it is already gone."
-          fi
-
       - name: Report the result
         if: ${{ !cancelled() }}
         env:
@@ -872,7 +844,6 @@ jobs:
           PR_MISSING: ${{ steps.publish.outputs.pr_missing }}
           WORKFLOW_BLOCKED: ${{ steps.publish.outputs.blocked_workflows }}
           AGENT_MODEL: ${{ needs.opencode.outputs.agent_model }}
-          BRANCH_DELETED: ${{ steps.cleanup.outputs.deleted }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
@@ -892,10 +863,6 @@ jobs:
               if [ "${PR_MISSING}" = "true" ]; then
                 echo
                 echo "The commit was pushed to \`${HEAD_REF}\` (\`${PUSHED_SHA}\`) but no pull request was created, so the change is not published. The branch and its commits were kept."
-              fi
-              if [ "${BRANCH_DELETED}" = "true" ]; then
-                echo
-                echo "Nothing was published, so the unused branch \`${HEAD_REF}\` was deleted."
               fi
               echo
               echo "See the [workflow run](${RUN_URL}) for the failing step's log."
@@ -932,22 +899,22 @@ jobs:
             exit 1
           fi
 
-  # A cancelled run never starts the publish job, and a failed publish job may
-  # have no usable workspace, so remove the branch this run created.
-  # `always()` keeps this alive after cancellation; the lease protects a branch
-  # that moved (a push that slipped through is never deleted).
+  # The single branch-cleanup path: a cancelled run never starts the publish
+  # job, and a failed publish job may have no usable workspace. `always()` keeps
+  # this alive after cancellation; the lease protects a branch that moved (a
+  # push that slipped through is never deleted).
   cleanup:
     needs: [triage, opencode, publish]
     if: >-
       always() &&
       needs.opencode.outputs.branch_created == 'true' &&
       needs.opencode.outputs.has_changes == 'true' &&
-      needs.publish.outputs.sha == '' &&
       needs.publish.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
+      issues: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -958,6 +925,8 @@ jobs:
           persist-credentials: false
 
       - name: Delete the unused branch
+        id: cleanup
+        if: ${{ needs.publish.outputs.sha == '' }}
         env:
           HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
           EXPECTED_SHA: ${{ needs.opencode.outputs.head_before }}
@@ -971,7 +940,37 @@ jobs:
             "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
           if git push origin --delete "${HEAD_REF}" \
                --force-with-lease="refs/heads/${HEAD_REF}:${EXPECTED_SHA}" 2>/dev/null; then
+            echo "deleted=true" >> "$GITHUB_OUTPUT"
             echo "Deleted the unused branch ${HEAD_REF}."
           else
             echo "::warning::Could not delete ${HEAD_REF}: it moved since this run created it, or it is already gone."
           fi
+
+      # The publish job is skipped on cancellation, so its report never runs.
+      # Post a terminal status from the job that still executes after the cancel.
+      # Only when this run uploaded its result: otherwise the opencode job's own
+      # report already covers the cancellation, and this would duplicate it.
+      - name: Report the cancelled run
+        if: ${{ always() && cancelled() && needs.opencode.outputs.upload_outcome == 'success' }}
+        env:
+          NUMBER: ${{ needs.opencode.outputs.number }}
+          HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
+          BRANCH_DELETED: ${{ steps.cleanup.outputs.deleted }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          {
+            echo "### 🤖 opencode"
+            echo
+            echo "**Run cancelled:** the run was cancelled before its changes were published."
+            if [ "${BRANCH_DELETED}" = "true" ]; then
+              echo
+              echo "Nothing was published, so the unused branch \`${HEAD_REF}\` was deleted."
+            fi
+            echo
+            echo "**Run:** [workflow run](${RUN_URL})"
+          } > "${RUNNER_TEMP}/comment.md"
+          head -c 60000 "${RUNNER_TEMP}/comment.md" > "${RUNNER_TEMP}/comment.trimmed.md"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" \
+            -F body="@${RUNNER_TEMP}/comment.trimmed.md" > /dev/null 2>&1 || \
+            echo "::warning::Could not post the result comment."
