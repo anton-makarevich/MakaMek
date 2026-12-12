@@ -684,11 +684,17 @@ namespace Sanet.MakaMek.Avalonia.Controls
             if (set?.Atlas is not null && image is CroppedBitmap cropped)
             {
                 // CroppedBitmap is not an IImageBrushSource, so the tint mask reads the same sub-rectangle
-                // from the atlas the frame was cut from.
+                // from the atlas the frame was cut from. Relative units avoid pixel/DIP mismatches across
+                // platforms and display scales.
                 var rect = cropped.SourceRect;
+                var atlasSize = set.Atlas.PixelSize;
                 _tintMaskBrush.Source = (IImageBrushSource)set.Atlas;
-                _tintMaskBrush.SourceRect =
-                    new RelativeRect(rect.X, rect.Y, rect.Width, rect.Height, RelativeUnit.Absolute);
+                _tintMaskBrush.SourceRect = new RelativeRect(
+                    rect.X / (double)atlasSize.Width,
+                    rect.Y / (double)atlasSize.Height,
+                    rect.Width / (double)atlasSize.Width,
+                    rect.Height / (double)atlasSize.Height,
+                    RelativeUnit.Relative);
             }
             else
             {
