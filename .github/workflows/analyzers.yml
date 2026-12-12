@@ -43,7 +43,7 @@ jobs:
 
       - name: Verify analyzers on changed files
         env:
-          ANALYZER_BASE: origin/${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags origin "${{ github.base_ref }}"
-          mise run analyzer-gate
+          git fetch --no-tags origin "$BASE_REF"
+          ANALYZER_BASE="origin/$BASE_REF" mise run analyzer-gate
