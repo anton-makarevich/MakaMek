@@ -1514,26 +1514,30 @@ internal static class Program
     {
         var index = start;
         var verbatim = false;
+        var interpolated = false;
         while (index < source.Length && source[index] is '$' or '@')
         {
             if (source[index] == '@') verbatim = true;
+            else interpolated = true;
             masked.Append(maskContent ? ' ' : source[index]);
             index++;
         }
 
         if (index < source.Length && source[index] == '\'')
         {
-            return MaskQuotedRun(source, index, '\'', masked, escapes: true, maskContent);
+            return MaskQuotedRun(source, index, '\'', masked, escapes: true, maskContent, interpolated: false);
         }
 
         var quoteRun = 0;
         while (index + quoteRun < source.Length && source[index + quoteRun] == '"') quoteRun++;
         if (quoteRun >= 3)
         {
+            // Raw string contents, including interpolation holes, are not code the scan cares
+            // about, so masking the whole run is enough to find its terminator.
             return MaskRawString(source, index, quoteRun, masked, maskContent);
         }
 
-        return MaskQuotedRun(source, index, '"', masked, escapes: !verbatim, maskContent);
+        return MaskQuotedRun(source, index, '"', masked, escapes: !verbatim, maskContent, interpolated);
     }
 
     private static int MaskQuotedRun(
@@ -1542,7 +1546,8 @@ internal static class Program
         char quote,
         StringBuilder masked,
         bool escapes,
-        bool maskContent)
+        bool maskContent,
+        bool interpolated)
     {
         masked.Append(quote);
         var index = start + 1;
@@ -1553,6 +1558,20 @@ internal static class Program
             {
                 AppendLiteral(masked, source, index, 2, maskContent);
                 index += 2;
+                continue;
+            }
+
+            if (interpolated && current == '{')
+            {
+                // `{{` is an escaped brace, not the start of an interpolation hole.
+                if (index + 1 < source.Length && source[index + 1] == '{')
+                {
+                    AppendLiteral(masked, source, index, 2, maskContent);
+                    index += 2;
+                    continue;
+                }
+
+                index = MaskInterpolationHole(source, index, masked, maskContent);
                 continue;
             }
 
@@ -1568,6 +1587,87 @@ internal static class Program
 
                 masked.Append(quote);
                 return index + 1;
+            }
+
+            AppendLiteral(masked, source, index, 1, maskContent);
+            index++;
+        }
+
+        return index;
+    }
+
+    /// <summary>
+    /// Masks one <c>{...}</c> interpolation hole, including nested braces, nested literals, comments
+    /// and format specifiers, so the caller can find the closing quote of the interpolated string.
+    /// </summary>
+    private static int MaskInterpolationHole(
+        string source,
+        int start,
+        StringBuilder masked,
+        bool maskContent)
+    {
+        masked.Append(maskContent ? ' ' : '{');
+        var index = start + 1;
+        var depth = 1;
+        var format = false;
+        while (index < source.Length && depth > 0)
+        {
+            var current = source[index];
+
+            if (format)
+            {
+                // A format specifier is not C# code: everything up to its closing brace is text.
+                if (current == '}')
+                {
+                    depth--;
+                }
+
+                AppendLiteral(masked, source, index, 1, maskContent);
+                index++;
+                continue;
+            }
+
+            if (current == '/' && index + 1 < source.Length && source[index + 1] == '/')
+            {
+                index = MaskLineComment(source, index, masked);
+                continue;
+            }
+
+            if (current == '/' && index + 1 < source.Length && source[index + 1] == '*')
+            {
+                index = MaskBlockComment(source, index, masked);
+                continue;
+            }
+
+            if (IsLiteralStart(source, index))
+            {
+                index = MaskLiteral(source, index, masked, maskContent);
+                continue;
+            }
+
+            if (current == '{')
+            {
+                depth++;
+                AppendLiteral(masked, source, index, 1, maskContent);
+                index++;
+                continue;
+            }
+
+            if (current == '}')
+            {
+                depth--;
+                AppendLiteral(masked, source, index, 1, maskContent);
+                index++;
+                continue;
+            }
+
+            // A top-level `:` starts the format specifier. `::` is an alias qualifier and stays
+            // part of the expression.
+            if (current == ':' && depth == 1
+                && (index == 0 || source[index - 1] != ':')
+                && (index + 1 >= source.Length || source[index + 1] != ':'))
+            {
+                format = true;
             }
 
             AppendLiteral(masked, source, index, 1, maskContent);
@@ -1947,7 +2047,11 @@ internal static class Program
         {
             if (directive.IsDisable)
             {
-                foreach (var rule in directive.Rules)
+                // A bare `#pragma warning disable` disables every warning in the region. Expand it
+                // into the concrete gated rules when the region opens so a later targeted restore
+                // (for example `#pragma warning restore CA1502`) can close that rule independently.
+                var openedRules = directive.Rules.Contains(AnySuppression) ? gatedRules : directive.Rules;
+                foreach (var rule in openedRules)
                 {
                     if (!open.TryGetValue(rule, out var stack))
                     {
@@ -2190,16 +2294,23 @@ internal static class Program
     {
         value = 0;
         var consumed = 0;
+        var parsed = 0L;
         while (consumed < digits
                && index + 1 < content.Length
                && Uri.IsHexDigit(content[index + 1]))
         {
-            value = value * 16 + Convert.ToInt32(content[index + 1].ToString(), 16);
+            parsed = parsed * 16 + Convert.ToInt32(content[index + 1].ToString(), 16);
             index++;
             consumed++;
         }
 
-        return consumed == digits || (allowShorter && consumed > 0);
+        if (consumed != digits && !(allowShorter && consumed > 0)) return false;
+        // An eight-digit `\U` escape can exceed int.MaxValue; reject it instead of overflowing to a
+        // negative value that would slip past the code-point range check.
+        if (parsed > int.MaxValue) return false;
+
+        value = (int)parsed;
+        return true;
     }
 
     private static bool TryStripArgumentName(string argument, string name, out string value)
@@ -2437,7 +2548,35 @@ internal static class Program
             return false;
         }
 
-        findings = ReadReport(Path.Combine(reportDirectory, "format-report.json"));
+        var reportPath = Path.Combine(reportDirectory, "format-report.json");
+        try
+        {
+            findings = ReadReport(reportPath);
+        }
+        catch (Exception exception) when (exception is JsonException
+                                          or InvalidOperationException
+                                          or KeyNotFoundException
+                                          or FormatException
+                                          or IOException
+                                          or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not read the {subcommand} report '{reportPath}': {exception.Message}");
+            Console.Error.WriteLine($"See {log} for the formatter output.");
+            Fail($"{subcommand} produced an unreadable report for {project}");
+            return false;
+        }
+
+        // `dotnet format --verify-no-changes` exits 2 when it found something to change. If the
+        // report is missing or empty, the exit code is the only evidence of a finding: do not let
+        // that fail open.
+        if (result.ExitCode == 2 && findings.Count == 0)
+        {
+            Console.Error.WriteLine($"{subcommand} reported changes (exit 2) but '{reportPath}' contains no findings.");
+            Console.Error.WriteLine($"See {log} for the formatter output.");
+            Fail($"{subcommand} reported findings it could not report for {project}");
+            return false;
+        }
+
         return true;
     }
 
