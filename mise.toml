@@ -35,6 +35,17 @@ serena --version
 description = "Installs or updates the AvaloniaUI Developer Tools global dotnet tool (avdt), required for F12 DevTools in the Desktop app"
 run = "dotnet msbuild -t:InstallAvaloniaDevTools Directory.Build.props"
 
+[tasks.install-cocodif]
+description = "Installs or updates Cocodif to the pinned version used for local diff coverage"
+env = { COCODIF_VERSION = "0.3.0" }
+run = """
+if dotnet tool list --global | grep -qi '^sanet[.]cocodif[[:space:]]'; then
+  dotnet tool update --global Sanet.Cocodif --version "$COCODIF_VERSION"
+else
+  dotnet tool install --global Sanet.Cocodif --version "$COCODIF_VERSION"
+fi
+"""
+
 [tasks.update-serena]
 description = "Updates the Serena MCP server to the latest version"
 run = "uv tool upgrade -p 3.13 serena-agent"

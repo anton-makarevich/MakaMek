@@ -69,7 +69,7 @@ If you are unsure whether something is testable, ask in the PR — but "it's har
 
 ### Code coverage
 
-Coverage uses [Coverlet](https://github.com/coverlet-coverage/coverlet) (MSBuild integration) plus [Cocodif](https://github.com/anton-makarevich/Cocodif), a diff-coverage tool that reports coverage of the **files** your change touches. Its percentage is the whole-file coverage of those files — including lines this change did not touch — not line-level patch coverage. This mirrors the CI pipeline, which collects an OpenCover report per module, merges them, and posts one per-file report as a PR comment.
+Coverage uses [Coverlet](https://github.com/coverlet-coverage/coverlet) (MSBuild integration) plus [Cocodif](https://github.com/anton-makarevich/Cocodif), a diff-coverage tool that reports line-level patch coverage of the lines your change adds or modifies. Lines outside the diff do not affect the percentage, and changed lines with no coverage instrumentation (comments, blank lines) are excluded from the denominator. This mirrors the CI pipeline, which collects an OpenCover report per module, merges them, fetches the PR diff through the GitHub API, and posts one per-file report as a PR comment; if the diff is unavailable or oversized it falls back to whole-file coverage of the touched files. A changed file without hunk data, such as a pure rename, also uses whole-file coverage, so pre-existing uncovered lines can lower that file's percentage.
 
 To run coverage locally (replace the project path and assembly name for other modules):
 
@@ -81,20 +81,31 @@ dotnet test tests/MakaMek.Core.Tests/MakaMek.Core.Tests.csproj \
 
 The include filter uses the *source* assembly name (`Sanet.MakaMek.Core`), derived from the test assembly name (`Sanet.MakaMek.Core.Tests`) by dropping the `.Tests` suffix. Code marked with the `GeneratedCodeAttribute` (e.g. source-generator output) is excluded; UI (Avalonia) is intentionally outside coverage.
 
-To get the diff-coverage report against your current branch, install the global tool and run:
+To get line-level patch coverage for your current branch, install the global tool, write the diff, and run it:
 
 ```bash
-dotnet tool install --global Sanet.Cocodif
+mise run install-cocodif
+
+# Record changed paths before intent-to-add makes untracked files visible to Git:
+git diff --merge-base origin/main --name-only > changed-files.txt
+git ls-files --others --exclude-standard -- src tests >> changed-files.txt
+
+# Add intent-to-add index entries for untracked files only; their contents stay unstaged:
+git ls-files --others --exclude-standard -z -- src tests |
+  while IFS= read -r -d '' file; do git add -N -- "$file"; done
+git diff --merge-base origin/main --unified=0 > changes.diff
 
 Cocodif \
   -c tests/MakaMek.Core.Tests/coverage.opencover.xml \
+  --diff changes.diff \
+  --changed-files changed-files.txt \
   -o diff-coverage.md \
   --include 'src/MakaMek.Core/**' \
   --exclude '**/obj/**,**/bin/**' \
   --title 'MakaMek Core Coverage'
 ```
 
-Cocodif parses the OpenCover XML, filters changed files via `git diff --merge-base`, and writes `diff-coverage.md` with a per-file breakdown. In CI every module uploads its raw OpenCover XML and a single aggregator merges them, so a PR gets one sticky Cocodif comment covering all modules. The process (and how an agent runs it) is documented in the `coverage-check` skill under `skills/coverage-check` — agents installed there can run the whole flow automatically when asked to "run coverage".
+`--changed-files` keeps files without diff hunks, such as pure renames, in the report with whole-file coverage. `--base origin/main` is the committed-only alternative to `--diff`; see the Cocodif README for the `HEAD` semantics. Cocodif parses the OpenCover XML, scopes it to the changed lines in the diff, and writes `diff-coverage.md` with a per-file breakdown. The PR module workflows intentionally check out the PR head rather than the merge commit so coverage matches the API diff; they do not validate the prospective merge result. In CI every module uploads its raw OpenCover XML and a single aggregator merges them, so a PR gets one sticky Cocodif comment covering all modules. The process (and how an agent runs it) is documented in the `coverage-check` skill under `skills/coverage-check` — agents installed there can run the whole flow automatically when asked to "run coverage".
 
 ## Project boundaries
 
