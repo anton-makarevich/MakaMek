@@ -1729,6 +1729,51 @@ public class SuppressionScanTests
     }
 
     [Fact]
+    public void SuppressionScopes_BareRestore_ClosesEveryNestedDisableForEachRule()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable
+                public void First() { }
+            #pragma warning disable CA1502
+                public void Second() { }
+            #pragma warning restore
+                public void Third() { }
+            }
+            """;
+
+        var scopes = Program.SuppressionScopes(source);
+
+        scopes.ShouldContainKey(("CA1502", "member:Example.First()"));
+        scopes.ShouldContainKey(("CA1502", "member:Example.Second()"));
+        scopes.ShouldNotContainKey(("CA1502", "member:Example.Third()"));
+        scopes.ShouldNotContainKey(("CA1506", "member:Example.Third()"));
+    }
+
+    [Fact]
+    public void SuppressionScopes_TargetedRestore_ClosesEveryNestedDisableForThatRule()
+    {
+        const string source = """
+            public class Example
+            {
+            #pragma warning disable CA1506
+                public void First() { }
+            #pragma warning disable CA1506
+                public void Second() { }
+            #pragma warning restore CA1506
+                public void Third() { }
+            }
+            """;
+
+        var scopes = Program.SuppressionScopes(source);
+
+        scopes.ShouldContainKey(("CA1506", "member:Example.First()"));
+        scopes.ShouldContainKey(("CA1506", "member:Example.Second()"));
+        scopes.ShouldNotContainKey(("CA1506", "member:Example.Third()"));
+    }
+
+    [Fact]
     public void SuppressionScopes_StyleOnlyRuleSet_DoesNotExpandWildcardToAnalyzerRules()
     {
         const string source = """
@@ -1760,6 +1805,22 @@ public class SuppressionScanTests
 
         masked.ShouldNotContain("yes");
         masked.ShouldNotContain("no");
+        masked.ShouldNotContain("flag");
+        masked.ShouldContain("var value = 1;");
+    }
+
+    [Fact]
+    public void MaskLiteralsAndComments_ParenthesizedTernaryWithBraceInFalseBranch_HidesTheHole()
+    {
+        const string source = """
+            var text = $"{(flag ? "yes" : "}no")}";
+            var value = 1;
+            """;
+
+        var masked = Program.MaskLiteralsAndComments(source);
+
+        masked.ShouldNotContain("yes");
+        masked.ShouldNotContain("}no");
         masked.ShouldNotContain("flag");
         masked.ShouldContain("var value = 1;");
     }
@@ -1807,6 +1868,26 @@ public class SuppressionScanTests
             public class Example
             {
                 public string Text => $"{(flag ? "yes" : "no")}";
+
+            #pragma warning disable CA1502
+                public void Run() { }
+            #pragma warning restore CA1502
+            }
+            """;
+
+        var failures = Program.FindNewSuppressionsIn("Example.cs", null, current);
+
+        failures.ShouldHaveSingleItem().ShouldContain("CA1502");
+        failures[0].ShouldContain("member:Example.Run()");
+    }
+
+    [Fact]
+    public void FindNewSuppressionsIn_SuppressionAfterInterpolatedStringWithBraceInBranch_IsDetected()
+    {
+        const string current = """
+            public class Example
+            {
+                public string Text => $"{(flag ? "yes" : "}no")}";
 
             #pragma warning disable CA1502
                 public void Run() { }
