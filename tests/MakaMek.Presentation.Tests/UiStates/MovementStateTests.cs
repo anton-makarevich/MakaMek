@@ -470,6 +470,131 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void HandleTargetHexSelection_AutoSelectsTheOnlyFacing_AndWaitsForConfirmation()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(position, null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+
+        // Uses every walking MP, so the facing cannot be changed at the destination.
+        var targetHex = _game.BattleMap!.GetHex(new HexCoordinates(1, 9))!;
+        MoveUnitCommand? sent = null;
+        _game.MoveUnit(Arg.Do<MoveUnitCommand>(command => sent = command));
+
+        // Act
+        _sut.HandleHexSelection(targetHex);
+
+        // Assert - the only legal facing is applied without a selection step.
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _sut.ActionLabel.ShouldBe("Confirm movement");
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+        _battleMapViewModel.AvailableDirections.ShouldNotBeNull();
+        _battleMapViewModel.AvailableDirections.ShouldHaveSingleItem().ShouldBe(HexDirection.Bottom);
+        _battleMapViewModel.MovementPath.ShouldNotBeNull();
+        _battleMapViewModel.MovementPath.Last().To.Coordinates.ShouldBe(targetHex.Coordinates);
+        _battleMapViewModel.MovementPath.Last().To.Facing.ShouldBe(HexDirection.Bottom);
+        sent.ShouldBeNull();
+
+        // Act - the player still confirms the move.
+        _sut.ExecutePlayerAction();
+
+        // Assert
+        sent.ShouldNotBeNull();
+        sent.Value.MovementPath[^1].To.Coordinates.ShouldBe(
+            new HexCoordinateData(targetHex.Coordinates.Q, targetHex.Coordinates.R));
+        sent.Value.MovementPath[^1].To.Facing.ShouldBe((int)HexDirection.Bottom);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.Completed);
+    }
+
+    [Fact]
+    public void HandleSurfaceSelection_AutoSelectsTheOnlyFacing_ForTheChosenSurface()
+    {
+        // Arrange - climbing onto the bridge spends every MP, leaving a single facing.
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        var targetHex = _game.BattleMap!.GetHex(new HexCoordinates(1, 7))!;
+        targetHex.AddTerrain(new BridgeTerrain(2, 0));
+        _game.BattleMap.GetHex(new HexCoordinates(1, 6))!.AddTerrain(new RoadTerrain());
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.HandleHexSelection(targetHex);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingSurface);
+        var surfaceSelector = _battleMapViewModel.SurfaceSelector;
+        surfaceSelector.ShouldNotBeNull();
+        MoveUnitCommand? sent = null;
+        _game.MoveUnit(Arg.Do<MoveUnitCommand>(command => sent = command));
+
+        // Act
+        surfaceSelector.SelectSurface(HexSurface.Bridge);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _battleMapViewModel.IsSurfaceSelectorVisible.ShouldBeFalse();
+        _battleMapViewModel.AvailableDirections.ShouldNotBeNull();
+        _battleMapViewModel.AvailableDirections.ShouldHaveSingleItem().ShouldBe(HexDirection.Bottom);
+        _battleMapViewModel.MovementPath.ShouldNotBeNull();
+        _battleMapViewModel.MovementPath.Last().To.Coordinates.ShouldBe(targetHex.Coordinates);
+        sent.ShouldBeNull();
+    }
+
+    [Fact]
+    public void HandleHexSelection_AutoSelectsTheOnlyFacing_WhenContinuingAnExistingPath()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(position, null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+
+        var waypoint = _game.BattleMap!.GetHex(new HexCoordinates(1, 5))!;
+        _sut.HandleHexSelection(waypoint);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingDirection);
+        _sut.HandleFacingSelection(HexDirection.Bottom);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        MoveUnitCommand? sent = null;
+        _game.MoveUnit(Arg.Do<MoveUnitCommand>(command => sent = command));
+
+        // Act - the next leg uses the last four MP, leaving no facing choice.
+        var targetHex = _game.BattleMap.GetHex(new HexCoordinates(1, 9))!;
+        _sut.HandleHexSelection(targetHex);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _battleMapViewModel.AvailableDirections.ShouldNotBeNull();
+        _battleMapViewModel.AvailableDirections.ShouldHaveSingleItem().ShouldBe(HexDirection.Bottom);
+        _battleMapViewModel.MovementPath.ShouldNotBeNull();
+        _battleMapViewModel.MovementPath.Last().To.Coordinates.ShouldBe(targetHex.Coordinates);
+        _battleMapViewModel.MovementPath.Last().To.Facing.ShouldBe(HexDirection.Bottom);
+        sent.ShouldBeNull();
+    }
+
+    [Fact]
+    public void RouteDirections_WithoutOptions_KeepsTheManualSelectionStep()
+    {
+        // Arrange
+        var targetHex = new HexCoordinates(1, 2);
+        _sut.Session.Step = MovementStep.SelectingTargetHex;
+        _sut.Session.PossibleDirections = new Dictionary<HexDirection, MovementPath>();
+
+        // Act
+        MovementPathController.RouteDirections(_sut.Session, targetHex);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingDirection);
+        _sut.Session.TargetHex.ShouldBe(targetHex);
+    }
+
+    [Fact]
     public void HandleHexSelection_ResetsHighlighting_WhenUnitIsReselected()
     {
         // Arrange
@@ -1852,10 +1977,10 @@ public class MovementStateTests
         _sut.HandleUnitSelectionFromList(_unit1);
         _sut.HandleMovementTypeSelection(MovementType.Walk);
 
-        // Move to a hex that uses all walking MPs (move 8 hexes to use all 8 walking MPs)
+        // Move to a hex that uses all walking MPs (move 8 hexes to use all 8 walking MPs).
+        // The only legal facing is selected automatically, so no facing pick is needed.
         var targetHex = _game.BattleMap!.GetHex(new HexCoordinates(1, 9))!;
         _sut.HandleHexSelection(targetHex);
-        _sut.HandleFacingSelection(HexDirection.Bottom);
 
         // Act
         var actionLabel = _sut.ActionLabel;
@@ -1942,10 +2067,10 @@ public class MovementStateTests
         _sut.HandleUnitSelectionFromList(unit);
         _sut.HandleMovementTypeSelection(MovementType.Walk);
 
-        // Move to a hex that uses all walking MPs (8 hexes to use all 8 walking MPs)
+        // Move to a hex that uses all walking MPs (8 hexes to use all 8 walking MPs). The only
+        // legal facing is selected automatically, leaving the move at the confirmation step.
         var targetHex = _game.BattleMap!.GetHex(new HexCoordinates(1, 9))!;
         _sut.HandleHexSelection(targetHex);
-        _sut.HandleFacingSelection(HexDirection.Bottom);
         _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
 
         var unreachableHex = new Hex(new HexCoordinates(10, 10));
