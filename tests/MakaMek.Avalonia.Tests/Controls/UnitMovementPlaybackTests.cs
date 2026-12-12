@@ -386,6 +386,56 @@ public class UnitMovementPlaybackTests
         });
 
     [Fact]
+    public Task MovementPathOverlay_RemovesSegmentsFromTheirActualParent() =>
+        DispatchAsync(async () =>
+        {
+            using var harness = new Harness();
+            harness.Unit.MovementTaken.Returns(OverlayPath());
+            await Settle();
+            var segment = PathSegmentsOf(harness).First();
+            var originalCanvas = harness.Canvas;
+            var newCanvas = new Canvas();
+            originalCanvas.Children.Remove(harness.Control);
+            newCanvas.Children.Add(harness.Control);
+
+            harness.Control.DetachFromParent();
+
+            segment.Parent.ShouldBeNull();
+            PathSegmentsOf(harness).ShouldBeEmpty();
+            newCanvas.Children.OfType<PathSegmentControl>().ShouldBeEmpty();
+        });
+
+    [Fact]
+    public Task MovementPathOverlay_IsDisposedOnDetachAndRestoredOnReattach() =>
+        DispatchAsync(async () =>
+        {
+            using var harness = new Harness();
+            var window = new Window { Content = harness.Canvas };
+            try
+            {
+                window.Show();
+                harness.Unit.MovementTaken.Returns(OverlayPath());
+                await Settle();
+                var originalSegments = PathSegmentsOf(harness);
+                originalSegments.Count.ShouldBe(3);
+
+                window.Content = null;
+
+                PathSegmentsOf(harness).ShouldBeEmpty();
+
+                window.Content = harness.Canvas;
+
+                var restoredSegments = PathSegmentsOf(harness);
+                restoredSegments.Count.ShouldBe(3);
+                restoredSegments.ShouldNotContain(originalSegments[0]);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    [Fact]
     public void FrameRectangles_FollowTheSheetCoordinateFormula()
     {
         const int padding = 2;
