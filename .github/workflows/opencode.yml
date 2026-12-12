@@ -481,10 +481,10 @@ jobs:
           # agent-controlled, so `diff.noprefix`, `diff.external` or a textconv
           # attribute must not change the patch the privileged job applies.
           git diff --no-ext-diff --no-textconv \
-            --src-prefix=a/ --dst-prefix=b/ --binary \
+            --src-prefix=a/ --dst-prefix=b/ --binary --unified=3 \
             --cached "${HEAD_BEFORE}" > "${result}/changes.patch"
 
-          if git diff --cached --quiet "${HEAD_BEFORE}"; then
+          if [ ! -s "${result}/changes.patch" ]; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -687,6 +687,7 @@ jobs:
       issues: write
     outputs:
       sha: ${{ steps.publish.outputs.sha }}
+      pr_url: ${{ steps.publish.outputs.pr_url }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -899,15 +900,14 @@ jobs:
             exit 1
           fi
 
-  # The single branch-cleanup path: a cancelled run never starts the publish
-  # job, and a failed publish job may have no usable workspace. `always()` keeps
-  # this alive after cancellation; the lease protects a branch that moved (a
-  # push that slipped through is never deleted).
+  # The single branch-cleanup path: cancellation can skip or interrupt the
+  # publish job, and a failed publish job may have no usable workspace.
+  # `always()` keeps this alive after cancellation; the lease protects a branch
+  # that moved (a push that slipped through is never deleted).
   cleanup:
     needs: [triage, opencode, publish]
     if: >-
       always() &&
-      needs.opencode.outputs.branch_created == 'true' &&
       needs.opencode.outputs.has_changes == 'true' &&
       needs.publish.result != 'success'
     runs-on: ubuntu-latest
@@ -926,7 +926,7 @@ jobs:
 
       - name: Delete the unused branch
         id: cleanup
-        if: ${{ needs.publish.outputs.sha == '' }}
+        if: ${{ needs.opencode.outputs.branch_created == 'true' && needs.publish.outputs.sha == '' }}
         env:
           HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
           EXPECTED_SHA: ${{ needs.opencode.outputs.head_before }}
@@ -946,15 +946,16 @@ jobs:
             echo "::warning::Could not delete ${HEAD_REF}: it moved since this run created it, or it is already gone."
           fi
 
-      # The publish job is skipped on cancellation, so its report never runs.
-      # Post a terminal status from the job that still executes after the cancel.
-      # Only when this run uploaded its result: otherwise the opencode job's own
-      # report already covers the cancellation, and this would duplicate it.
+      # The publish job's own report does not run after cancellation. Post a
+      # terminal status only when this run uploaded its result; otherwise the
+      # opencode job's own report already covers the cancellation.
       - name: Report the cancelled run
         if: ${{ always() && cancelled() && needs.opencode.outputs.upload_outcome == 'success' }}
         env:
           NUMBER: ${{ needs.opencode.outputs.number }}
           HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
+          PUSHED_SHA: ${{ needs.publish.outputs.sha }}
+          PR_URL: ${{ needs.publish.outputs.pr_url }}
           BRANCH_DELETED: ${{ steps.cleanup.outputs.deleted }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -962,10 +963,20 @@ jobs:
           {
             echo "### 🤖 opencode"
             echo
-            echo "**Run cancelled:** the run was cancelled before its changes were published."
+            echo "**Run cancelled:** the workflow was cancelled."
+            if [ -n "${PR_URL}" ]; then
+              echo
+              echo "Published before cancellation: ${PR_URL}"
+            elif [ -n "${PUSHED_SHA}" ]; then
+              echo
+              echo "Commit \`${PUSHED_SHA}\` was pushed to \`${HEAD_REF}\` before cancellation."
+            elif [ "${BRANCH_DELETED}" != "true" ]; then
+              echo
+              echo "Check \`${HEAD_REF}\` and the workflow run to confirm whether changes were published."
+            fi
             if [ "${BRANCH_DELETED}" = "true" ]; then
               echo
-              echo "Nothing was published, so the unused branch \`${HEAD_REF}\` was deleted."
+              echo "The unused branch \`${HEAD_REF}\` was deleted."
             fi
             echo
             echo "**Run:** [workflow run](${RUN_URL})"
