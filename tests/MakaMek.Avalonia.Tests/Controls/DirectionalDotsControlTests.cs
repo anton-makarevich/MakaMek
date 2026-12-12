@@ -48,8 +48,9 @@ public class DirectionalDotsControlTests
 
         firstOffset.ShouldBeLessThan(0, "negative dash travel advances dots toward the geometry end");
         var dashPeriod = DirectionalDotsMotion.DotLength + DirectionalDotsMotion.DotGap;
-        var travelledOffset = (firstOffset - secondOffset + dashPeriod) % dashPeriod;
-        travelledOffset.ShouldBeGreaterThan(0);
+        var forwardTravel = (firstOffset - secondOffset + dashPeriod) % dashPeriod;
+        forwardTravel.ShouldBeGreaterThan(0);
+        forwardTravel.ShouldBeLessThan(dashPeriod / 2, "dots should advance toward the geometry end, not wrap backward");
         secondOpacity.ShouldNotBe(firstOpacity);
         secondOpacity.ShouldBeInRange(0.8 * 0.35, 0.8);
     });

@@ -218,7 +218,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         if (ViewModel.Game is not { } game) return;
         RenderMap(game);
         SubscribeToWeaponAttackVisuals();
-        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        SubscribeToViewModel();
     }
 
     private async Task<(byte[] PngBytes, int WidthPixels, int HeightPixels)> CaptureViewMap()
@@ -352,6 +352,19 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         _physicalAttackIndicators.Clear();
     }
 
+    private void SubscribeToViewModel()
+    {
+        if (ViewModel is null) return;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    private void UnsubscribeFromViewModel()
+    {
+        if (ViewModel is null) return;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+    }
+
     private void SubscribeToWeaponAttackVisuals()
     {
         _weaponAttackVisualSubscription?.Dispose();
@@ -474,6 +487,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         UpdateMovementPath();
         UpdateWeaponAttackIndicators();
         UpdatePhysicalAttackIndicators();
+        SubscribeToViewModel();
         SubscribeToWeaponAttackVisuals();
     }
 
@@ -481,6 +495,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     {
         // The badges and attack effects animate, and Presto only pauses the animations of a detached
         // control by default, which keeps them alive against a visual tree that is gone.
+        UnsubscribeFromViewModel();
         DisposePhysicalAttackIndicators();
         DisposeMovementPathIndicators();
         DisposeWeaponAttackIndicators();
