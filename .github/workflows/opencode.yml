@@ -9,13 +9,24 @@ name: opencode
 #
 # Trust model: the agent can push commits, so it is started ONLY by the
 # repository owner typing `/oc` as the first word of a comment. Fork pull
-# requests are not supported: this job holds write credentials and GITHUB_TOKEN
+# requests are not supported: the agent holds a write token, and GITHUB_TOKEN
 # cannot push to a fork, so a fork PR is refused before any fork code is checked
 # out or any tool is installed.
 #
 # The review target is pinned to an immutable commit SHA, and the run is refused
 # when that commit is newer than the triggering comment, so the code that is
 # executed cannot change between the owner's command and the checkout.
+#
+# Publishing runs in a separate job on a fresh runner with a fresh checkout: the
+# agent's changes travel as a patch artifact, never as a worktree, so hooks,
+# filters or git config the agent wrote cannot run next to a credential. Pushes
+# authenticate with a PAT: `OPENCODE_BOT_TOKEN`, then `RELEASE_TOKEN`. A PAT is
+# required for changes under `.github/workflows/` (the run token can never write
+# them) and keeps the pushed commits able to trigger CI. It needs Contents and
+# Workflows write access (plus Pull requests write to author the PR), scoped to
+# this repository: a fine-grained PAT, or a classic PAT with `repo` + `workflow`.
+# The token owner is the commit author and the agent is a co-author, so the
+# published history names the person who ran `/oc`.
 #
 # `opencode run`'s exit code is only advisory: OpenCode V2 can exit 1 after a
 # fully completed turn (a retried provider step, a broken pipe, or a cancelled
@@ -139,10 +150,25 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+    outputs:
+      has_changes: ${{ steps.collect.outputs.has_changes }}
+      upload_outcome: ${{ steps.upload.outcome }}
+      head_before: ${{ steps.branch.outputs.head_before }}
+      head_ref: ${{ needs.triage.outputs.head_ref }}
+      base_ref: ${{ needs.triage.outputs.base_ref }}
+      is_pr: ${{ needs.triage.outputs.is_pr }}
+      number: ${{ needs.triage.outputs.number }}
+      branch_created: ${{ steps.branch.outputs.branch_created }}
+      agent_model: ${{ steps.agent.outputs.model }}
+      comment_url: ${{ github.event.comment.html_url }}
+      comment_author: ${{ github.event.comment.user.login }}
     env:
-      # A PAT (if configured) keeps pushes able to trigger CI; GITHUB_TOKEN
-      # pushes never start workflow runs. Works unchanged without the secret.
-      GH_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+      # The agent inherits this repository's GITHUB_TOKEN: it can still look up
+      # issues/PRs, post bot comments, and create or delete this repository's
+      # refs, but it cannot write .github/workflows/**. The PAT - not every
+      # write credential - is what is kept away from the agent worktree;
+      # publishing runs in a separate job on a fresh checkout.
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Both models bill to the same OpenCode subscription key. The fallback is
       # tried only when the primary ends without the summary that marks a
       # completed turn: a provider outage, a quota error, or a deprecated model,
@@ -435,74 +461,65 @@ jobs:
           echo "::error::Neither ${PRIMARY_MODEL} nor ${FALLBACK_MODEL} completed a turn with a summary."
           exit 1
 
-      - name: Commit changes
-        id: commit
+      - name: Collect changes
+        id: collect
         if: steps.agent.outcome == 'success'
         env:
           HEAD_BEFORE: ${{ steps.branch.outputs.head_before }}
-          COMMENT_URL: ${{ github.event.comment.html_url }}
-          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+          SUMMARY_FILE: ${{ steps.request.outputs.summary_file }}
         run: |
           set -euo pipefail
+          result="${RUNNER_TEMP}/opencode-result"
+          rm -rf "${result}"
+          mkdir -p "${result}"
+
+          # Stage whatever the agent left behind and capture the complete change
+          # set as data. This step holds no PAT: the worktree, its hooks and its
+          # git config are all agent-controlled.
           git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: apply opencode request" \
-              -m "Requested by @${COMMENT_AUTHOR} in ${COMMENT_URL}"
+          # Pin the patch format: the worktree's git config and attributes are
+          # agent-controlled, so `diff.noprefix`, `diff.external` or a textconv
+          # attribute must not change the patch the privileged job applies.
+          git diff --no-ext-diff --no-textconv \
+            --src-prefix=a/ --dst-prefix=b/ --binary --unified=3 \
+            --cached "${HEAD_BEFORE}" > "${result}/changes.patch"
+
+          if [ ! -s "${result}/changes.patch" ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "has_changes=true" >> "$GITHUB_OUTPUT"
+
+          # Keep the agent's last commit subject for the published commit and
+          # the pull request title.
           if [ "$(git rev-parse HEAD)" != "${HEAD_BEFORE}" ]; then
-            echo "committed=true" >> "$GITHUB_OUTPUT"
+            git log -1 --pretty=%s > "${result}/subject.txt"
           else
-            echo "committed=false" >> "$GITHUB_OUTPUT"
+            echo "chore: apply opencode request" > "${result}/subject.txt"
+          fi
+          if [ -n "${SUMMARY_FILE:-}" ] && [ -s "${SUMMARY_FILE}" ]; then
+            cp "${SUMMARY_FILE}" "${result}/summary.md"
           fi
 
-      - name: Push changes
-        id: push
-        if: steps.commit.outputs.committed == 'true'
-        env:
-          IS_PR: ${{ needs.triage.outputs.is_pr }}
-          HEAD_REF: ${{ needs.triage.outputs.head_ref }}
-          BASE_REF: ${{ needs.triage.outputs.base_ref }}
-          NUMBER: ${{ needs.triage.outputs.number }}
-          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          git config --local http.https://github.com/.extraheader \
-            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
-          git push origin "HEAD:${HEAD_REF}"
-          sha="$(git rev-parse HEAD)"
-          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
-          if [ "${IS_PR}" = "false" ]; then
-            title="$(git log -1 --pretty=%s)"
-            body="$(printf 'Closes #%s\n\nRequested by @%s. Run: %s' \
-              "${NUMBER}" "${COMMENT_AUTHOR}" "${RUN_URL}")"
-            create_err="${RUNNER_TEMP}/pr-create.err"
-            pr_url=""
-            if ! pr_url="$(gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
-                --title "${title}" --body "${body}" 2>"${create_err}")"; then
-              pr_url="$(gh pr list --head "${HEAD_REF}" --state open \
-                --json url --jq '.[0].url // empty' 2>/dev/null || true)"
-            fi
-            if [ -z "${pr_url}" ]; then
-              # Pushing without a PR would leave the issue branch unreachable.
-              echo "::error::Could not create or find a pull request for ${HEAD_REF}."
-              cat "${create_err}" 2>/dev/null || true
-              exit 1
-            fi
-            echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Upload the agent result
+        id: upload
+        if: steps.collect.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: opencode-result
+          path: ${{ runner.temp }}/opencode-result
+          if-no-files-found: error
+          retention-days: 1
 
       # A run that publishes nothing must not leave a dead branch behind. Only
-      # branches this run created are removed: an existing one may hold commits
-      # from an earlier run and its pull request. A failed push is safe to clean
-      # up (nothing reached the remote), but a pushed branch with a failed PR
-      # creation is not: that branch carries the agent's commits.
+      # branches this run created are removed. A run with changes is handled by
+      # the publish job, which deletes the branch if publishing fails.
       - name: Delete the branch when nothing was published
         id: cleanup
         if: >-
           always() &&
           steps.branch.outputs.branch_created == 'true' &&
-          (steps.commit.outputs.committed != 'true' || steps.push.outputs.sha == '')
+          steps.collect.outputs.has_changes != 'true'
         env:
           HEAD_REF: ${{ needs.triage.outputs.head_ref }}
           EXPECTED_SHA: ${{ steps.branch.outputs.head_before }}
@@ -526,8 +543,13 @@ jobs:
             echo "::warning::Could not delete ${HEAD_REF}: it moved since this run created it, or it is already gone."
           fi
 
+      # Reports when there is nothing to publish, or when this job failed
+      # before the result could be uploaded. A run that uploaded its result is
+      # reported by the publish job.
       - name: Report the result
-        if: always()
+        if: >-
+          always() &&
+          (steps.collect.outputs.has_changes != 'true' || steps.upload.outcome != 'success')
         env:
           NUMBER: ${{ needs.triage.outputs.number }}
           HEAD_REF: ${{ needs.triage.outputs.head_ref }}
@@ -536,10 +558,8 @@ jobs:
           JOB_STATUS: ${{ job.status }}
           PREPARE_OUTCOME: ${{ steps.branch.outcome }}
           AGENT_OUTCOME: ${{ steps.agent.outcome }}
-          COMMIT_OUTCOME: ${{ steps.commit.outcome }}
-          PUSH_OUTCOME: ${{ steps.push.outcome }}
-          PUSHED_SHA: ${{ steps.push.outputs.sha }}
-          PR_URL: ${{ steps.push.outputs.pr_url }}
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
           AGENT_MODEL: ${{ steps.agent.outputs.model }}
           BRANCH_DELETED: ${{ steps.cleanup.outputs.deleted }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -554,11 +574,11 @@ jobs:
           if [ "${AGENT_OUTCOME}" = "failure" ]; then
             failed="${failed:+${failed}, }agent"
           fi
-          if [ "${COMMIT_OUTCOME}" = "failure" ]; then
-            failed="${failed:+${failed}, }commit"
+          if [ "${COLLECT_OUTCOME}" = "failure" ]; then
+            failed="${failed:+${failed}, }collect"
           fi
-          if [ "${PUSH_OUTCOME}" = "failure" ]; then
-            failed="${failed:+${failed}, }push"
+          if [ "${UPLOAD_OUTCOME}" = "failure" ]; then
+            failed="${failed:+${failed}, }upload"
           fi
           # No step above ran when the job died before the agent: a failed setup
           # step (checkout, tooling install), a cancellation, or the deliberate
@@ -598,13 +618,10 @@ jobs:
               fi
               echo
               echo "See the [workflow run](${RUN_URL}) for the failing step's log."
-            elif [ -n "${PR_URL}" ]; then
-              echo "Opened ${PR_URL}"
-              echo
             fi
             if [ "${BRANCH_DELETED}" = "true" ]; then
-              echo "Nothing was published, so the unused branch \`${HEAD_REF}\` was deleted."
               echo
+              echo "Nothing was published, so the unused branch \`${HEAD_REF}\` was deleted."
             fi
             if [ -z "${failed}${reason}" ]; then
               # Post the agent's own summary only. The CLI transcript stays in the
@@ -625,17 +642,14 @@ jobs:
             if [ -n "${AGENT_MODEL}" ] && [ -z "${failed}${reason}" ]; then
               echo "**Model:** \`${AGENT_MODEL}\`"
             fi
-            if [ -n "${PUSHED_SHA}" ] && [ -z "${failed}" ]; then
-              echo "**Pushed:** \`${PUSHED_SHA}\`"
-            fi
             echo "**Run:** [workflow run](${RUN_URL})"
           } > "${RUNNER_TEMP}/comment.md"
           head -c 60000 "${RUNNER_TEMP}/comment.md" > "${RUNNER_TEMP}/comment.trimmed.md"
           gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" \
             -F body="@${RUNNER_TEMP}/comment.trimmed.md" > /dev/null 2>&1 || \
             echo "::warning::Could not post the result comment."
-          # Mirror the old action's behaviour: a failed agent/commit/push fails
-          # the run, so an unpublished change is never reported as success.
+          # Mirror the old action's behaviour: a failed agent/collect/upload run
+          # fails the run, so an unpublished change is never reported as success.
           if [ -n "${failed}${reason}" ]; then
             exit 1
           fi
@@ -652,3 +666,322 @@ jobs:
           if [ -n "${id}" ]; then
             gh api -X DELETE "repos/${GITHUB_REPOSITORY}/${COMMENT_API}/comments/${COMMENT_ID}/reactions/${id}" > /dev/null
           fi
+
+  # The only job that holds a PAT. It runs on a fresh runner with a fresh
+  # checkout of trusted code and treats the agent's output as data: a patch is
+  # applied and committed with hooks disabled. The agent-controlled worktree,
+  # its hooks, its filters and its git config never reach this job.
+  publish:
+    needs: [triage, opencode]
+    # A cancelled or failed opencode job must not publish: `always()` would
+    # keep this privileged job alive after cancellation and let it push a
+    # superseded head, and a failed job has no artifact to download. The
+    # separate cleanup job removes the branch either run leaves behind.
+    if: ${{ !cancelled() && needs.opencode.result == 'success' && needs.opencode.outputs.has_changes == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      sha: ${{ steps.publish.outputs.sha }}
+      pr_url: ${{ steps.publish.outputs.pr_url }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout trusted default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          # The run token authenticates the fetch of the pinned base commit; the
+          # Publish step overwrites this header with the push token.
+          persist-credentials: true
+
+      - name: Download the agent result
+        uses: actions/download-artifact@v8
+        with:
+          name: opencode-result
+          path: ${{ runner.temp }}/opencode-result
+
+      - name: Publish
+        id: publish
+        env:
+          PUSH_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN || secrets.RELEASE_TOKEN }}
+          HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
+          HEAD_BEFORE: ${{ needs.opencode.outputs.head_before }}
+          BASE_REF: ${{ needs.opencode.outputs.base_ref }}
+          IS_PR: ${{ needs.opencode.outputs.is_pr }}
+          NUMBER: ${{ needs.opencode.outputs.number }}
+          COMMENT_AUTHOR: ${{ needs.opencode.outputs.comment_author }}
+          COMMENT_URL: ${{ needs.opencode.outputs.comment_url }}
+          AGENT_MODEL: ${{ needs.opencode.outputs.agent_model }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          result="${RUNNER_TEMP}/opencode-result"
+          if [ ! -s "${result}/changes.patch" ]; then
+            echo "::error::The agent result artifact has no changes to publish."
+            exit 1
+          fi
+          if [ -z "${PUSH_TOKEN:-}" ]; then
+            # Not fatal for code-only changes, but say it before an opaque push
+            # rejection if the change touches .github/workflows/**.
+            echo "::warning::No PAT configured (OPENCODE_BOT_TOKEN or RELEASE_TOKEN); falling back to GITHUB_TOKEN, which cannot push .github/workflows/** and does not trigger CI."
+          fi
+
+          # Author the push as the token owner, not the bot, so the published
+          # history names the person who ran /oc. An App token cannot read
+          # /user; fall back to the bot identity then.
+          user_json=""
+          if [ -n "${PUSH_TOKEN:-}" ]; then
+            user_json="$(GH_TOKEN="${PUSH_TOKEN}" gh api user 2>/dev/null || true)"
+          fi
+          owner_login="$(jq -r '.login // empty' <<<"${user_json:-{}}" 2>/dev/null || true)"
+          if [ -n "${owner_login}" ]; then
+            owner_name="$(jq -r '.name // .login' <<<"${user_json}")"
+            owner_email="$(jq -r '.email // empty' <<<"${user_json}")"
+            if [ -z "${owner_email}" ]; then
+              # Fall back to the account's noreply address; the `ID+login` form
+              # only exists for accounts created after 2017-07-18. A partial
+              # /user payload must not produce `null+login@...`.
+              owner_email="${owner_login}@users.noreply.github.com"
+              created_at="$(jq -r '.created_at // empty' <<<"${user_json}")"
+              owner_id="$(jq -r '.id // empty' <<<"${user_json}")"
+              if [ -n "${created_at}" ] && [ -n "${owner_id}" ] && [[ "${created_at}" > "2017-07-18" ]]; then
+                owner_email="${owner_id}+${owner_email}"
+              fi
+            fi
+          else
+            if [ -n "${PUSH_TOKEN:-}" ]; then
+              echo "::warning::Could not read the PAT owner from /user; committing as github-actions[bot]."
+            fi
+            owner_name="github-actions[bot]"
+            owner_email="41898282+github-actions[bot]@users.noreply.github.com"
+          fi
+          git config user.name "${owner_name}"
+          git config user.email "${owner_email}"
+
+          # Build the branch on the exact base the agent worked from, then apply
+          # the diff as data. `git apply` does not run hooks or clean/smudge
+          # filters, and the commit stages nothing new, so no agent-configured
+          # filter can execute here.
+          git fetch --no-tags --depth=1 origin "${HEAD_BEFORE}"
+          git checkout -B "${HEAD_REF}" "${HEAD_BEFORE}"
+          git -c core.hooksPath=/nonexistent apply --index "${result}/changes.patch"
+
+          subject="$(cat "${result}/subject.txt")"
+          if [ -z "${subject}" ]; then
+            subject="chore: apply opencode request"
+          fi
+          body="$(printf 'Requested by @%s in %s. Run: %s\n\nAgent: opencode (%s)' "${COMMENT_AUTHOR}" "${COMMENT_URL}" "${RUN_URL}" "${AGENT_MODEL:-agent}")"
+          coauthor="Co-authored-by: opencode-agent[bot] <219766164+opencode-agent[bot]@users.noreply.github.com>"
+          git -c core.hooksPath=/nonexistent commit --no-verify \
+            -m "${subject}" -m "${body}" --trailer "${coauthor}"
+
+          token="${PUSH_TOKEN:-${GH_TOKEN}}"
+          # `actions/checkout` persists its token through an `includeIf` file, so
+          # a plain `--local` write leaves that header in place and git sends two
+          # Authorization headers. An empty value resets the accumulated list, so
+          # clear it and then add only the token used for this push.
+          git config --local --replace-all http.https://github.com/.extraheader ""
+          git config --local --add http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${token}" | base64 -w0)"
+          push_err="${RUNNER_TEMP}/push.err"
+          if ! git -c core.hooksPath=/nonexistent push origin "HEAD:${HEAD_REF}" 2>"${push_err}"; then
+            cat "${push_err}" >&2
+            # `GITHUB_TOKEN` can never write workflow files (there is no
+            # `workflows:` key in a workflow's permissions), and a PAT needs the
+            # `workflow` scope / Workflows permission. Match both wordings so a
+            # classic PAT or an OAuth token also gets the guidance.
+            if grep -qE "without .workflows?. (permission|scope)" "${push_err}"; then
+              echo "blocked_workflows=true" >> "$GITHUB_OUTPUT"
+              echo "::error::The push token cannot update .github/workflows/**. Set OPENCODE_BOT_TOKEN (or RELEASE_TOKEN) to a PAT with Contents and Workflows read/write (classic PAT: repo + workflow), then comment /oc again."
+            fi
+            exit 1
+          fi
+          sha="$(git rev-parse HEAD)"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          if [ "${IS_PR}" = "false" ]; then
+            title="${subject}"
+            pr_body="$(printf 'Closes #%s\n\n%s' "${NUMBER}" "${body}")"
+            create_err="${RUNNER_TEMP}/pr-create.err"
+            pr_url=""
+            if ! pr_url="$(GH_TOKEN="${token}" gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
+                --title "${title}" --body "${pr_body}" 2>"${create_err}")"; then
+              pr_url="$(GH_TOKEN="${token}" gh pr list --head "${HEAD_REF}" --state open \
+                --json url --jq '.[0].url // empty' 2>/dev/null || true)"
+            fi
+            if [ -z "${pr_url}" ] && [ "${token}" != "${GH_TOKEN}" ]; then
+              # The PAT may not grant pull requests; the run token does.
+              echo "::notice::Could not create the pull request with the PAT; retrying with the run token."
+              if ! pr_url="$(GH_TOKEN="${GH_TOKEN}" gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
+                  --title "${title}" --body "${pr_body}" 2>"${create_err}")"; then
+                pr_url="$(gh pr list --head "${HEAD_REF}" --state open \
+                  --json url --jq '.[0].url // empty' 2>/dev/null || true)"
+              fi
+            fi
+            if [ -z "${pr_url}" ]; then
+              # Pushing without a PR would leave the issue branch unreachable.
+              echo "pr_missing=true" >> "$GITHUB_OUTPUT"
+              echo "::error::Could not create or find a pull request for ${HEAD_REF}."
+              cat "${create_err}" 2>/dev/null || true
+              exit 1
+            fi
+            echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report the result
+        if: ${{ !cancelled() }}
+        env:
+          NUMBER: ${{ needs.opencode.outputs.number }}
+          HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
+          SUMMARY_FILE: ${{ runner.temp }}/opencode-result/summary.md
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+          PUSHED_SHA: ${{ steps.publish.outputs.sha }}
+          PR_URL: ${{ steps.publish.outputs.pr_url }}
+          PR_MISSING: ${{ steps.publish.outputs.pr_missing }}
+          WORKFLOW_BLOCKED: ${{ steps.publish.outputs.blocked_workflows }}
+          AGENT_MODEL: ${{ needs.opencode.outputs.agent_model }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          failed=""
+          # The job only runs when there is something to publish, so a skipped
+          # or cancelled Publish step is a failure too.
+          if [ "${PUBLISH_OUTCOME}" != "success" ]; then failed="publish"; fi
+          {
+            echo "### 🤖 opencode"
+            echo
+            if [ -n "${failed}" ]; then
+              echo "**Run failed:** ${failed} step failed."
+              if [ "${WORKFLOW_BLOCKED}" = "true" ]; then
+                echo
+                echo "The push token is not allowed to update \`.github/workflows/**\`. Set \`OPENCODE_BOT_TOKEN\` (or \`RELEASE_TOKEN\`) to a PAT with **Contents** and **Workflows** read/write (classic PAT: \`repo\` + \`workflow\`), then comment \`/oc\` again. \`GITHUB_TOKEN\` can never grant this."
+              fi
+              if [ "${PR_MISSING}" = "true" ]; then
+                echo
+                echo "The commit was pushed to \`${HEAD_REF}\` (\`${PUSHED_SHA}\`) but no pull request was created, so the change is not published. The branch and its commits were kept."
+              fi
+              echo
+              echo "See the [workflow run](${RUN_URL}) for the failing step's log."
+            else
+              if [ -n "${PR_URL}" ]; then
+                echo "Opened ${PR_URL}"
+                echo
+              fi
+              if [ -n "${SUMMARY_FILE}" ] && [ -s "${SUMMARY_FILE}" ]; then
+                if [ "$(wc -c < "${SUMMARY_FILE}")" -gt 55000 ]; then
+                  echo "_(summary truncated, showing the first 55000 bytes)_"
+                  head -c 55000 "${SUMMARY_FILE}"
+                else
+                  cat "${SUMMARY_FILE}"
+                fi
+              else
+                echo "The agent did not write a summary. See the run log for details."
+              fi
+              echo
+              if [ -n "${AGENT_MODEL}" ]; then
+                echo "**Model:** \`${AGENT_MODEL}\`"
+              fi
+              if [ -n "${PUSHED_SHA}" ]; then
+                echo "**Pushed:** \`${PUSHED_SHA}\`"
+              fi
+            fi
+            echo "**Run:** [workflow run](${RUN_URL})"
+          } > "${RUNNER_TEMP}/comment.md"
+          head -c 60000 "${RUNNER_TEMP}/comment.md" > "${RUNNER_TEMP}/comment.trimmed.md"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" \
+            -F body="@${RUNNER_TEMP}/comment.trimmed.md" > /dev/null 2>&1 || \
+            echo "::warning::Could not post the result comment."
+          if [ -n "${failed}" ]; then
+            exit 1
+          fi
+
+  # The single branch-cleanup path: cancellation can skip or interrupt the
+  # publish job, and a failed publish job may have no usable workspace.
+  # `always()` keeps this alive after cancellation; the lease protects a branch
+  # that moved (a push that slipped through is never deleted).
+  cleanup:
+    needs: [triage, opencode, publish]
+    if: >-
+      always() &&
+      needs.opencode.outputs.has_changes == 'true' &&
+      needs.publish.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout for branch deletion
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Delete the unused branch
+        id: cleanup
+        if: ${{ needs.opencode.outputs.branch_created == 'true' && needs.publish.outputs.sha == '' }}
+        env:
+          HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
+          EXPECTED_SHA: ${{ needs.opencode.outputs.head_before }}
+        run: |
+          set -uo pipefail
+          if [ -z "${EXPECTED_SHA:-}" ]; then
+            echo "::warning::No branch SHA was recorded; leaving ${HEAD_REF} in place rather than deleting an unknown ref."
+            exit 0
+          fi
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          if git push origin --delete "${HEAD_REF}" \
+               --force-with-lease="refs/heads/${HEAD_REF}:${EXPECTED_SHA}" 2>/dev/null; then
+            echo "deleted=true" >> "$GITHUB_OUTPUT"
+            echo "Deleted the unused branch ${HEAD_REF}."
+          else
+            echo "::warning::Could not delete ${HEAD_REF}: it moved since this run created it, or it is already gone."
+          fi
+
+      # The publish job's own report does not run after cancellation. Post a
+      # terminal status only when this run uploaded its result; otherwise the
+      # opencode job's own report already covers the cancellation.
+      - name: Report the cancelled run
+        if: ${{ always() && cancelled() && needs.opencode.outputs.upload_outcome == 'success' }}
+        env:
+          NUMBER: ${{ needs.opencode.outputs.number }}
+          HEAD_REF: ${{ needs.opencode.outputs.head_ref }}
+          PUSHED_SHA: ${{ needs.publish.outputs.sha }}
+          PR_URL: ${{ needs.publish.outputs.pr_url }}
+          BRANCH_DELETED: ${{ steps.cleanup.outputs.deleted }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          {
+            echo "### 🤖 opencode"
+            echo
+            echo "**Run cancelled:** the workflow was cancelled."
+            if [ -n "${PR_URL}" ]; then
+              echo
+              echo "Published before cancellation: ${PR_URL}"
+            elif [ -n "${PUSHED_SHA}" ]; then
+              echo
+              echo "Commit \`${PUSHED_SHA}\` was pushed to \`${HEAD_REF}\` before cancellation."
+            elif [ "${BRANCH_DELETED}" != "true" ]; then
+              echo
+              echo "Check \`${HEAD_REF}\` and the workflow run to confirm whether changes were published."
+            fi
+            if [ "${BRANCH_DELETED}" = "true" ]; then
+              echo
+              echo "The unused branch \`${HEAD_REF}\` was deleted."
+            fi
+            echo
+            echo "**Run:** [workflow run](${RUN_URL})"
+          } > "${RUNNER_TEMP}/comment.md"
+          head -c 60000 "${RUNNER_TEMP}/comment.md" > "${RUNNER_TEMP}/comment.trimmed.md"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" \
+            -F body="@${RUNNER_TEMP}/comment.trimmed.md" > /dev/null 2>&1 || \
+            echo "::warning::Could not post the result comment."
