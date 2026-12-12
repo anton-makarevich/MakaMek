@@ -470,8 +470,9 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        // A view that is attached again gets its badges back; the declarations they mark may still
-        // be pending if the view was detached mid-phase.
+        // The declarations these overlays mark may still be pending if the view was detached mid-phase.
+        UpdateMovementPath();
+        UpdateWeaponAttackIndicators();
         UpdatePhysicalAttackIndicators();
         SubscribeToWeaponAttackVisuals();
     }

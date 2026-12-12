@@ -929,6 +929,21 @@ public class UnitControl : Grid, IDisposable
             facingDegrees);
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (_unit.MovementTaken is { TotalCost: > 0 } path)
+        {
+            ShowMovementPath(path, _unit.DeclaredPhysicalAttack.IsMovementAttack());
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        HideMovementPath();
+        base.OnDetachedFromVisualTree(e);
+    }
+
     /// <summary>
     /// Removes the panels this control appended to its parent canvas. They are siblings of
     /// the control, not children, so removing the control alone would orphan them.
@@ -1042,7 +1057,7 @@ public class UnitControl : Grid, IDisposable
 
         foreach (var pathSegment in _unitMovementPathSegments)
         {
-            if (Parent is Canvas canvas)
+            if (pathSegment.Parent is Canvas canvas)
             {
                 canvas.Children.Remove(pathSegment);
             }

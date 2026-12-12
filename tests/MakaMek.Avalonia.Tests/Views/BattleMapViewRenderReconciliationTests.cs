@@ -22,6 +22,8 @@ using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.MovementCosts;
+using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Services;
@@ -98,6 +100,28 @@ public class BattleMapViewRenderReconciliationTests
         harness.SurfaceSelector().ShouldBeSameAs(surfaceSelector);
     });
 
+    [Fact]
+    public Task Reattach_RestoresThePendingMovementPath() => Dispatch(() =>
+    {
+        using var harness = new Harness();
+        harness.ViewModel.ShowMovementPath(new MovementPath(
+            new List<Sanet.MakaMek.Map.Models.PathSegment>
+            {
+                new(new HexPosition(0, 0, HexDirection.Top),
+                    new HexPosition(1, 0, HexDirection.Top),
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])
+            }, MovementType.Walk));
+        harness.Map.AmbientBelowLayer.Children.OfType<PathSegmentControl>().Count().ShouldBe(1);
+
+        harness.DetachView();
+
+        harness.Map.AmbientBelowLayer.Children.OfType<PathSegmentControl>().ShouldBeEmpty();
+
+        harness.AttachView();
+
+        harness.Map.AmbientBelowLayer.Children.OfType<PathSegmentControl>().Count().ShouldBe(1);
+    });
+
     private sealed class Harness : IDisposable
     {
         private readonly Window _window;
@@ -146,6 +170,7 @@ public class BattleMapViewRenderReconciliationTests
                 NullLogger<BattleMapViewModel>.Instance,
                 unitSpriteService: spriteService);
             viewModel.Game = Game;
+            ViewModel = viewModel;
 
             View = new BattleMapView();
             ((IBaseView)View).ViewModel = viewModel;
@@ -156,12 +181,17 @@ public class BattleMapViewRenderReconciliationTests
         }
 
         public BattleMapView View { get; }
+        public BattleMapViewModel ViewModel { get; }
         public IClientGame Game { get; }
         public Guid DestroyedUnitId => _second.Id;
 
         public HexMap Map => View.GetVisualDescendants().OfType<HexMap>().Single();
 
         public List<UnitControl> Controls() => Map.UnitsLayer.Children.OfType<UnitControl>().ToList();
+
+        public void DetachView() => _window.Content = null;
+
+        public void AttachView() => _window.Content = View;
 
         public HexRenderControl Renderer() =>
             View.GetVisualDescendants().OfType<HexRenderControl>().Single();
