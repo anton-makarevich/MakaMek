@@ -1,7 +1,6 @@
 using ModelContextProtocol.Protocol;
 using Sanet.Localization;
 using Sanet.Localization.Providers;
-using Sanet.MakaMek.Assets.Configuration;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
 using Sanet.MakaMek.Bots.Models;
@@ -63,7 +62,7 @@ public static class BotContainerServices
             {
                 new BucketResourceStreamProvider("units/manifest.json",
                     "mmux",
-                    BucketDefaults.BaseUrl,
+                    "https://data-preview.makamek.nl",
                     cachingService,
                     loggerFactory.CreateLogger<BucketResourceStreamProvider>()
                 )
