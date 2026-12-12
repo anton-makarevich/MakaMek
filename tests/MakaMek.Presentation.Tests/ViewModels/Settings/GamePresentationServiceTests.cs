@@ -33,13 +33,13 @@ public class GamePresentationServiceTests
         var load = sut.EnsureLoadedAsync();
 
         // Act
-        sut.SetUnitAnimationEnabled(true);
-        readStarted.SetResult(Serialize(false, 5));
+        sut.SetUnitAnimationEnabled(false);
+        readStarted.SetResult(Serialize(true, 5));
         await load;
 
         // Assert
-        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(true, 5));
-        AssertPersisted(new UnitAnimationSettings(true, 5));
+        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(false, 5));
+        AssertPersisted(new UnitAnimationSettings(false, 5));
     }
 
     [Fact]
@@ -65,16 +65,16 @@ public class GamePresentationServiceTests
     public async Task SetUnitAnimationEnabled_WhenLoadNotStarted_ShouldWaitForPersistedValuesBeforeSaving()
     {
         // Arrange
-        _cachingService.TryGetCachedFile(CacheKey).Returns(Serialize(false, 5));
+        _cachingService.TryGetCachedFile(CacheKey).Returns(Serialize(true, 5));
         var sut = CreateSut();
 
         // Act
-        sut.SetUnitAnimationEnabled(true);
+        sut.SetUnitAnimationEnabled(false);
         await sut.EnsureLoadedAsync();
 
         // Assert
-        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(true, 5));
-        AssertPersisted(new UnitAnimationSettings(true, 5));
+        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(false, 5));
+        AssertPersisted(new UnitAnimationSettings(false, 5));
     }
 
     [Fact]
@@ -103,12 +103,12 @@ public class GamePresentationServiceTests
         var load = sut.EnsureLoadedAsync();
 
         // Act
-        sut.SetUnitAnimationEnabled(true);
+        sut.SetUnitAnimationEnabled(false);
         readStarted.SetException(new InvalidOperationException("cache is unavailable"));
         await load;
 
         // Assert
-        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(true, UnitAnimationSettings.DefaultDurationSeconds));
+        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(false, UnitAnimationSettings.DefaultDurationSeconds));
         await _cachingService.DidNotReceive().SaveToCache(
             Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string?>());
     }
@@ -120,20 +120,20 @@ public class GamePresentationServiceTests
         var readStarted = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _cachingService.TryGetCachedFile(CacheKey).Returns(
             readStarted.Task,
-            Task.FromResult<byte[]?>(Serialize(false, 5)));
+            Task.FromResult<byte[]?>(Serialize(true, 5)));
         var sut = CreateSut();
         var load = sut.EnsureLoadedAsync();
 
         // Act
-        sut.SetUnitAnimationEnabled(true);
+        sut.SetUnitAnimationEnabled(false);
         sut.SetUnitAnimationDurationSeconds(4);
         readStarted.SetException(new InvalidOperationException("cache is unavailable"));
         await load;
         await sut.EnsureLoadedAsync();
 
         // Assert
-        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(true, 4));
-        AssertPersisted(new UnitAnimationSettings(true, 4));
+        sut.UnitAnimation.ShouldBe(new UnitAnimationSettings(false, 4));
+        AssertPersisted(new UnitAnimationSettings(false, 4));
     }
 
     private void AssertPersisted(UnitAnimationSettings expected)

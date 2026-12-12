@@ -163,10 +163,10 @@ other content. The prototype build used `artifacts/mw5/packages/v2-root` (gitign
 
 ## 3. Runtime playback
 
-- `BattleMapViewModel.UnitMoveCommands` publishes received `MoveUnitCommand`s on the UI dispatcher,
-  but only while the user has unit animations enabled in Settings (off by default, so units keep
-  moving instantly); `UnitPlaybackInterruptions` cancels playback on displacement, skid, a fall
-  that lands, stand-up, game change, detach and disposal.
+- `BattleMapViewModel.UnitMoveCommands` publishes received `MoveUnitCommand`s on the UI dispatcher
+  while unit animations are enabled in Settings, which is the default; turning **Settings → Game →
+  Unit animations** off keeps units moving instantly. `UnitPlaybackInterruptions` cancels playback
+  on displacement, skid, a fall that lands, stand-up, game change, detach and disposal.
   Animations are synchronized through a single phase-animation deadline: a blocking animation source
   (movement today, weapon fire later) reports its configured duration when playback actually starts,
   and the battle map holds turn/phase/active-player/game-result commands until that deadline passes.

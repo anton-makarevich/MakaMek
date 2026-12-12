@@ -3311,6 +3311,7 @@ public class BattleMapViewModelTests
     public void WeaponAttackVisuals_AreNotPublished_WhenUnitAnimationsAreDisabled()
     {
         // Arrange
+        _gamePresentation.SetUnitAnimationEnabled(false);
         var attackerPlayer = JoinPlayerWithUnit("Attacker", "#FF0000");
         var targetPlayer = JoinPlayerWithUnit("Target", "#00FF00");
         var attacker = _game.Players.Single(p => p.Id == attackerPlayer.Id).Units.Single();

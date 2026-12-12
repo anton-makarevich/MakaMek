@@ -128,13 +128,13 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public void UnitAnimationSettings_ShouldDefaultToDisabledAndThreeSeconds()
+    public void UnitAnimationSettings_ShouldDefaultToEnabledAndThreeSeconds()
     {
         // Arrange
         CreateSut();
 
         // Assert
-        _sut.IsUnitAnimationEnabled.ShouldBeFalse();
+        _sut.IsUnitAnimationEnabled.ShouldBeTrue();
         _sut.UnitAnimationDuration.ShouldBe(3);
         _sut.UnitAnimationDurationValue.ShouldBe("3 s");
     }
@@ -146,12 +146,12 @@ public class SettingsViewModelTests
         CreateSut();
 
         // Act
-        _sut.IsUnitAnimationEnabled = true;
+        _sut.IsUnitAnimationEnabled = false;
         await _gamePresentation.EnsureLoadedAsync();
 
         // Assert
-        _sut.IsUnitAnimationEnabled.ShouldBeTrue();
-        _gamePresentation.UnitAnimation.IsEnabled.ShouldBeTrue();
+        _sut.IsUnitAnimationEnabled.ShouldBeFalse();
+        _gamePresentation.UnitAnimation.IsEnabled.ShouldBeFalse();
         await _fileCachingService.Received(1).SaveToCache(
             Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string?>());
     }
