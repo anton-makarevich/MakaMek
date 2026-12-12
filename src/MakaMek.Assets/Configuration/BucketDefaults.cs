@@ -12,7 +12,7 @@ namespace Sanet.MakaMek.Assets.Configuration;
 /// </summary>
 public static partial class BucketDefaults
 {
-    private const string DefaultDataBucketBaseUrl = "https://data.makamek.nl";
+    private const string DefaultDataBucketBaseUrl = "https://data-preview.makamek.nl";
 
     /// <summary>
     /// Base URL of the bucket that serves the per-asset-type manifests and file content.
