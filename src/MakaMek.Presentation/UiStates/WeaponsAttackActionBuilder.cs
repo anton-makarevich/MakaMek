@@ -27,7 +27,7 @@ public static class WeaponsAttackActionBuilder
         if (step == WeaponsAttackStep.ActionSelection)
         {
             // Add skip attack action
-            actions.Add(new StateAction(skipLabel, true, skip));
+            actions.Add(new StateAction(skipLabel, true, skip, IsPrimaryAction: true));
 
             if (attackerIsImmobile) return actions;
 
@@ -51,7 +51,8 @@ public static class WeaponsAttackActionBuilder
             actions.Add(new StateAction(
                 hasSelectedWeapons ? declareLabel : skipLabel,
                 true,
-                skip));
+                skip,
+                IsPrimaryAction: true));
         }
 
         return actions;

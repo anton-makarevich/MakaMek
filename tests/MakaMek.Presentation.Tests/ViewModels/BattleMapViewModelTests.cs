@@ -4669,6 +4669,47 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void IsCancelActionButtonVisible_RequiresBothThePrimaryActionAndStateCancellation()
+    {
+        var state = Substitute.For<IUiState>();
+        SetCurrentState(_sut, state);
+
+        state.CanExecutePlayerAction.Returns(false);
+        state.CanCancelAction.Returns(true);
+        _sut.IsCancelActionButtonVisible.ShouldBeFalse();
+
+        state.CanExecutePlayerAction.Returns(true);
+        state.CanCancelAction.Returns(false);
+        _sut.IsCancelActionButtonVisible.ShouldBeFalse();
+
+        state.CanCancelAction.Returns(true);
+        _sut.IsCancelActionButtonVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void HandleCancelAction_DelegatesToTheCurrentState()
+    {
+        var state = Substitute.For<IUiState>();
+        SetCurrentState(_sut, state);
+
+        _sut.HandleCancelAction();
+
+        state.Received(1).CancelAction();
+    }
+
+    [Fact]
+    public void AvailableActions_ExcludeThePrimaryConfirmationRenderedByTheActionPair()
+    {
+        var state = Substitute.For<IUiState>();
+        var cancelable = new StateAction("Declare Attack", true, () => { }, IsPrimaryAction: true);
+        var secondary = new StateAction("Turn Torso", true, () => { });
+        state.GetAvailableActions().Returns([cancelable, secondary]);
+        SetCurrentState(_sut, state);
+
+        _sut.AvailableActions.ShouldBe([secondary]);
+    }
+
+    [Fact]
     public void PlayerActionLabel_ReturnsCurrentStatePlayerActionLabel()
     {
         // Arrange

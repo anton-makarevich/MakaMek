@@ -126,6 +126,28 @@ internal static class MovementRecoveryController
         host.TransitionTo(MovementStep.SelectingTargetHex);
     }
 
+    /// <summary>
+    /// Discards the unsubmitted post-standup path while keeping the unit locked and the committed
+    /// movement type, so the player can pick a different target hex.
+    /// </summary>
+    public static void CancelPostStandupMove(IMovementHost host)
+    {
+        if (host.SelectedUnit is not Mech { Position: not null } mech) return;
+
+        var movementType = host.SelectedPath?.MovementType ?? MovementType.Walk;
+
+        host.ViewModel.HideDirectionSelector();
+        host.ViewModel.HideSurfaceSelector();
+        host.ViewModel.HideMovementPath();
+        host.PossibleDirections = new Dictionary<HexDirection, MovementPath>();
+        host.SelectedPath = new MovementPath([
+                new PathSegment(mech.Position, mech.Position, [])],
+            movementType);
+        host.Builder.SetMovementPath(host.SelectedPath);
+        host.HighlightReachableHexes();
+        host.TransitionTo(MovementStep.SelectingTargetHex);
+    }
+
     public static void ResumeAfterFall(IMovementHost host, Guid unitId)
     {
         if (!TryAdoptFallenUnit(host, unitId)) return;

@@ -183,6 +183,9 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
     public MovementStep CurrentMovementStep => _session.Step;
 
+    /// <inheritdoc />
+    public bool CanCancelAction => this.CanHumanPlayerAct() && CanExecutePlayerAction;
+
     public void ExecutePlayerAction()
     {
         if (IsPresentationCatchingUp) return;
@@ -196,6 +199,30 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
                     break;
                 case MovementStep.ConfirmMovementAttack:
                     ConfirmMovementAttackCore();
+                    break;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void CancelAction()
+    {
+        if (!this.CanHumanPlayerAct()) return;
+
+        lock (_stateLock)
+        {
+            switch (_session.Step)
+            {
+                case MovementStep.ConfirmMovement when _session.IsPostStandupMovement:
+                    // The standup is committed and the unit stays locked, so only the unsubmitted
+                    // path is discarded before returning to target selection.
+                    MovementRecoveryController.CancelPostStandupMove(_session);
+                    break;
+                case MovementStep.ConfirmMovement:
+                    MovementUnitSelectionController.Reset(_session);
+                    break;
+                case MovementStep.ConfirmMovementAttack:
+                    _session.CancelDeclaration();
                     break;
             }
         }
