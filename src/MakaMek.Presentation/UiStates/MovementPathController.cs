@@ -131,14 +131,37 @@ internal static class MovementPathController
                 unit, path, reachability, host.Board.ProhibitedHexes, targetHex, surface,
                 game.RulesProvider.GetDfaAirborneBaseOffset())
             : [];
+        RouteDirections(host, targetHex);
+    }
+
+    /// <summary>
+    /// Applies the only legal direction without a selection step, or presents the direction selector
+    /// when there is a choice (or none).
+    /// </summary>
+    public static void RouteDirections(IMovementHost host, HexCoordinates targetHex)
+    {
         host.TargetHex = targetHex;
+
+        if (host.PossibleDirections.Count == 1)
+        {
+            ApplyDirection(host, host.PossibleDirections.Keys.First());
+            return;
+        }
+
         host.TransitionTo(MovementStep.SelectingDirection);
     }
 
     public static void ConfirmDirection(IMovementHost host, HexDirection direction)
     {
         if (host.Step != MovementStep.SelectingDirection) return;
-        if (!host.PossibleDirections.TryGetValue(direction, out var path)) return;
+        if (!host.PossibleDirections.ContainsKey(direction)) return;
+
+        ApplyDirection(host, direction);
+    }
+
+    private static void ApplyDirection(IMovementHost host, HexDirection direction)
+    {
+        var path = host.PossibleDirections[direction];
 
         host.SelectedPath = host.SelectedPath?.Append(path) ?? path;
         host.Builder.SetMovementPath(host.SelectedPath);

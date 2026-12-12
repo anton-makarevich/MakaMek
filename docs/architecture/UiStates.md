@@ -33,7 +33,7 @@ As part of the MakaMek.Presentation layer, UI States serve as an intermediary be
   - `SelectingUnit` - Choose unit to move
   - `SelectingMovementType` - Choose walk, run, jump, etc.
   - `SelectingTargetHex` - Choose destination hex
-  - `SelectingDirection` - Choose final facing direction
+  - `SelectingDirection` - Choose final facing direction; skipped when only one facing is legal
   - `ConfirmMovement` - Confirm and execute movement
   - `Completed` - Movement finished
 - **WeaponsAttackStep:** Enum representing substates within weapons attack phase:
