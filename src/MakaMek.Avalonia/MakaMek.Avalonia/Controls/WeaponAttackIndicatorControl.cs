@@ -15,6 +15,7 @@ public class WeaponAttackIndicatorControl : Panel, IDisposable
     private readonly Point _to;
     private readonly IBrush _color;
     private readonly DirectionalDotsControl? _directionalDots;
+    private bool _disposed;
 
     internal WeaponAttackLineControl? LineControl { get; private set; }
     
@@ -79,7 +80,12 @@ public class WeaponAttackIndicatorControl : Panel, IDisposable
     internal static bool HasDrawableLength(Point from, Point to) =>
         Distance(from, to) > double.Epsilon;
 
-    public void Dispose() => _directionalDots?.Dispose();
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _directionalDots?.Dispose();
+    }
 
     internal sealed class WeaponAttackLineControl(Point from, Point to, IBrush color, IDashStyle? dashStyle)
         : Control
