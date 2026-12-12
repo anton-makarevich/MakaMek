@@ -218,7 +218,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         if (ViewModel.Game is not { } game) return;
         RenderMap(game);
         SubscribeToWeaponAttackVisuals();
-        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        SubscribeToViewModel();
     }
 
     private async Task<(byte[] PngBytes, int WidthPixels, int HeightPixels)> CaptureViewMap()
@@ -247,12 +247,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     {
         if (ViewModel == null) return;
 
-        foreach (var pathSegmentControl in _movementPathSegments)
-        {
-            MapCanvas.AmbientBelowLayer.Children.Remove(pathSegmentControl);
-        }
-
-        _movementPathSegments.Clear();
+        DisposeMovementPathIndicators();
 
         if (ViewModel.MovementPath == null) return;
 
@@ -268,14 +263,20 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         }
     }
 
-    private void UpdateWeaponAttackIndicators()
+    private void DisposeMovementPathIndicators()
     {
-        foreach (var control in _weaponAttackIndicatorControls)
+        foreach (var pathSegmentControl in _movementPathSegments)
         {
-            MapCanvas.UiLayer.Children.Remove(control);
+            MapCanvas.AmbientBelowLayer.Children.Remove(pathSegmentControl);
+            pathSegmentControl.Dispose();
         }
 
-        _weaponAttackIndicatorControls.Clear();
+        _movementPathSegments.Clear();
+    }
+
+    private void UpdateWeaponAttackIndicators()
+    {
+        DisposeWeaponAttackIndicators();
 
         if (ViewModel?.WeaponAttackIndicators == null) return;
 
@@ -285,6 +286,17 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             _weaponAttackIndicatorControls.Add(control);
             MapCanvas.UiLayer.Children.Add(control);
         }
+    }
+
+    private void DisposeWeaponAttackIndicators()
+    {
+        foreach (var control in _weaponAttackIndicatorControls)
+        {
+            MapCanvas.UiLayer.Children.Remove(control);
+            control.Dispose();
+        }
+
+        _weaponAttackIndicatorControls.Clear();
     }
 
     /// <summary>
@@ -338,6 +350,19 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         }
 
         _physicalAttackIndicators.Clear();
+    }
+
+    private void SubscribeToViewModel()
+    {
+        if (ViewModel is null) return;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    private void UnsubscribeFromViewModel()
+    {
+        if (ViewModel is null) return;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
     }
 
     private void SubscribeToWeaponAttackVisuals()
@@ -458,9 +483,11 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        // A view that is attached again gets its badges back; the declarations they mark may still
-        // be pending if the view was detached mid-phase.
+        // The declarations these overlays mark may still be pending if the view was detached mid-phase.
+        UpdateMovementPath();
+        UpdateWeaponAttackIndicators();
         UpdatePhysicalAttackIndicators();
+        SubscribeToViewModel();
         SubscribeToWeaponAttackVisuals();
     }
 
@@ -468,7 +495,10 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     {
         // The badges and attack effects animate, and Presto only pauses the animations of a detached
         // control by default, which keeps them alive against a visual tree that is gone.
+        UnsubscribeFromViewModel();
         DisposePhysicalAttackIndicators();
+        DisposeMovementPathIndicators();
+        DisposeWeaponAttackIndicators();
         _weaponAttackVisualSubscription?.Dispose();
         _weaponAttackVisualSubscription = null;
         ClearWeaponAttackEffects();

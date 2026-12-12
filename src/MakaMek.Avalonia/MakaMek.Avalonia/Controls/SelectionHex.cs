@@ -27,6 +27,7 @@ internal sealed class SelectionHex : Grid, IDisposable
     private Animation? _echoAnimation;
     private Animation? _pulseAnimation;
     private UnitSelectionKind _kind = UnitSelectionKind.None;
+    private bool _disposed;
 
     /// <summary>
     /// Creates the outline for a unit.
@@ -130,6 +131,9 @@ internal sealed class SelectionHex : Grid, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+
         StopPulse();
         _hexAnimation?.Cancel();
         _echoAnimation?.Revert();
