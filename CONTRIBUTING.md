@@ -86,20 +86,26 @@ To get line-level patch coverage for your current branch, install the global too
 ```bash
 mise run install-cocodif
 
-# Include uncommitted work and untracked source files without staging their contents:
-git add -N -- src tests
+# Record changed paths before intent-to-add makes untracked files visible to Git:
+git diff --merge-base origin/main --name-only > changed-files.txt
+git ls-files --others --exclude-standard -- src tests >> changed-files.txt
+
+# Add intent-to-add index entries for untracked files only; their contents stay unstaged:
+git ls-files --others --exclude-standard -z -- src tests |
+  while IFS= read -r -d '' file; do git add -N -- "$file"; done
 git diff --merge-base origin/main --unified=0 > changes.diff
 
 Cocodif \
   -c tests/MakaMek.Core.Tests/coverage.opencover.xml \
   --diff changes.diff \
+  --changed-files changed-files.txt \
   -o diff-coverage.md \
   --include 'src/MakaMek.Core/**' \
   --exclude '**/obj/**,**/bin/**' \
   --title 'MakaMek Core Coverage'
 ```
 
-`--base origin/main` is the committed-only alternative to `--diff`; see the Cocodif README for the `HEAD` semantics. Cocodif parses the OpenCover XML, scopes it to the changed lines in the diff, and writes `diff-coverage.md` with a per-file breakdown. In CI every module uploads its raw OpenCover XML and a single aggregator merges them, so a PR gets one sticky Cocodif comment covering all modules. The process (and how an agent runs it) is documented in the `coverage-check` skill under `skills/coverage-check` — agents installed there can run the whole flow automatically when asked to "run coverage".
+`--changed-files` keeps files without diff hunks, such as pure renames, in the report with whole-file coverage. `--base origin/main` is the committed-only alternative to `--diff`; see the Cocodif README for the `HEAD` semantics. Cocodif parses the OpenCover XML, scopes it to the changed lines in the diff, and writes `diff-coverage.md` with a per-file breakdown. The PR module workflows intentionally check out the PR head rather than the merge commit so coverage matches the API diff; they do not validate the prospective merge result. In CI every module uploads its raw OpenCover XML and a single aggregator merges them, so a PR gets one sticky Cocodif comment covering all modules. The process (and how an agent runs it) is documented in the `coverage-check` skill under `skills/coverage-check` — agents installed there can run the whole flow automatically when asked to "run coverage".
 
 ## Project boundaries
 

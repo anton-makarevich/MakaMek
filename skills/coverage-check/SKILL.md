@@ -46,8 +46,13 @@ mise run install-cocodif
 **Write the diff** (include uncommitted work; `--base origin/main` is the committed-only alternative):
 
 ```bash
-# Include untracked source files without staging their contents:
-git add -N -- src tests
+# Record changed paths before intent-to-add makes untracked files visible to Git:
+git diff --merge-base origin/main --name-only > changed-files.txt
+git ls-files --others --exclude-standard -- src tests >> changed-files.txt
+
+# Add intent-to-add index entries for untracked files only; their contents stay unstaged:
+git ls-files --others --exclude-standard -z -- src tests |
+  while IFS= read -r -d '' file; do git add -N -- "$file"; done
 git diff --merge-base origin/main --unified=0 > changes.diff
 ```
 
@@ -57,11 +62,14 @@ git diff --merge-base origin/main --unified=0 > changes.diff
 Cocodif \
   -c tests/{TestProjectDir}/coverage.opencover.xml \
   --diff changes.diff \
+  --changed-files changed-files.txt \
   -o diff-coverage.md \
   --include 'src/{ModuleName}/**' \
   --exclude '**/obj/**,**/bin/**' \
   --title '{ModuleName} Coverage'
 ```
+
+`--changed-files` keeps files without diff hunks, such as pure renames, in the report with whole-file coverage.
 
 If Cocodif cannot be installed, skip this step — the `coverage.opencover.xml` is still available for manual inspection.
 

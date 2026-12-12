@@ -280,6 +280,16 @@ jobs:
         if: steps.diff.outputs.has_changes == 'true'
         run: mise run install-cocodif
 
+      - name: Verify Cocodif CLI
+        if: steps.diff.outputs.has_changes == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          Cocodif --version
+          Cocodif --help > "$RUNNER_TEMP/cocodif-help.txt"
+          grep -q -- '--diff' "$RUNNER_TEMP/cocodif-help.txt"
+          grep -q -- '--output-format' "$RUNNER_TEMP/cocodif-help.txt"
+
       - name: Generate merged diff coverage report
         id: report
         if: steps.diff.outputs.has_changes == 'true'
