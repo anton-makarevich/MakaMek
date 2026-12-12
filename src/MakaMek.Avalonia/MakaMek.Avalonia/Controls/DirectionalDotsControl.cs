@@ -14,6 +14,7 @@ internal sealed class DirectionalDotsControl : Panel, IDisposable
     private readonly ControlScope _scope;
     private Animation? _travelAnimation;
     private Animation? _pulseAnimation;
+    private bool _disposed;
 
     public DirectionalDotsControl(Geometry geometry, IBrush brush, double opacityMultiplier = 1)
     {
@@ -43,6 +44,9 @@ internal sealed class DirectionalDotsControl : Panel, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+
         _travelAnimation?.Revert();
         _pulseAnimation?.Revert();
         _travelAnimation = null;

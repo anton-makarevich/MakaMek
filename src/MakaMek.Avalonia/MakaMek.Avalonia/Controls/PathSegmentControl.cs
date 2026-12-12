@@ -12,6 +12,7 @@ public class PathSegmentControl : Panel, IDisposable
 {
     private readonly PathSegmentViewModel _segment;
     private readonly DirectionalDotsControl _directionalDots;
+    private bool _disposed;
     private const double StrokeThickness = 2;
     private const double ArrowSize = 15;
     private const double ArcSize = 20;
@@ -74,7 +75,12 @@ public class PathSegmentControl : Panel, IDisposable
 
     internal bool IsPendingAttackEntry => _segment.IsPendingAttackEntry;
 
-    public void Dispose() => _directionalDots.Dispose();
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _directionalDots.Dispose();
+    }
 
     private void AddEventMarkers(Color color)
     {

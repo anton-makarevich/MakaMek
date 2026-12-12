@@ -69,6 +69,7 @@ internal sealed class PhysicalAttackIndicatorControl : Grid, IDisposable
     private readonly ControlScope _scope;
     private Animation? _enterAnimation;
     private Animation? _pulseAnimation;
+    private bool _disposed;
 
     public PhysicalAttackIndicatorControl(PhysicalAttackIndicatorViewModel viewModel,
         IAvaloniaResourcesLocator resourcesLocator)
@@ -196,6 +197,9 @@ internal sealed class PhysicalAttackIndicatorControl : Grid, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+
         _pulseAnimation?.Revert();
         _pulseAnimation = null;
         _enterAnimation?.Cancel();

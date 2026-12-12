@@ -127,6 +127,20 @@ public class DirectionalDotsControlTests
         dots.DotsPath.Opacity.ShouldBe(0.8);
     });
 
+    [Fact]
+    public Task DisposeIsIdempotent() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        var dots = new DirectionalDotsControl(
+            new LineGeometry { StartPoint = new(0, 0), EndPoint = new(100, 0) },
+            Brushes.Red);
+        engine.Advance(10);
+
+        dots.Dispose();
+
+        Should.NotThrow(dots.Dispose);
+    });
+
     private static TestEngine StartEngine()
     {
         PrestoAvalonia.EnsureInitialized();
