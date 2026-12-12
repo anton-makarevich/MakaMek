@@ -23,7 +23,7 @@ public class DirectionalDotsControlTests
         dashArray[0].ShouldBe(DirectionalDotsMotion.DotLength);
         dashArray[1].ShouldBe(DirectionalDotsMotion.DotGap);
         dots.DotsPath.StrokeLineCap.ShouldBe(PenLineCap.Round);
-        dots.DotsPath.StrokeThickness.ShouldBe(DirectionalDotsMotion.StrokeThickness);
+        dots.DotsPath.StrokeThickness.ShouldBe(DirectionalDotsMotion.DotRadius * 2);
         dots.IsHitTestVisible.ShouldBeFalse();
         dots.DotsPath.IsHitTestVisible.ShouldBeFalse();
         dots.DotsPath.RenderTransform.ShouldBeNull();

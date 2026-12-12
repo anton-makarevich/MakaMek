@@ -276,12 +276,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
 
     private void UpdateWeaponAttackIndicators()
     {
-        foreach (var control in _weaponAttackIndicatorControls)
-        {
-            MapCanvas.UiLayer.Children.Remove(control);
-        }
-
-        _weaponAttackIndicatorControls.Clear();
+        DisposeWeaponAttackIndicators();
 
         if (ViewModel?.WeaponAttackIndicators == null) return;
 
@@ -291,6 +286,17 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             _weaponAttackIndicatorControls.Add(control);
             MapCanvas.UiLayer.Children.Add(control);
         }
+    }
+
+    private void DisposeWeaponAttackIndicators()
+    {
+        foreach (var control in _weaponAttackIndicatorControls)
+        {
+            MapCanvas.UiLayer.Children.Remove(control);
+            control.Dispose();
+        }
+
+        _weaponAttackIndicatorControls.Clear();
     }
 
     /// <summary>
@@ -476,6 +482,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         // control by default, which keeps them alive against a visual tree that is gone.
         DisposePhysicalAttackIndicators();
         DisposeMovementPathIndicators();
+        DisposeWeaponAttackIndicators();
         _weaponAttackVisualSubscription?.Dispose();
         _weaponAttackVisualSubscription = null;
         ClearWeaponAttackEffects();
