@@ -34,7 +34,7 @@ internal sealed class DirectionalDotsControl : Panel, IDisposable
         _scope = PrestoAvalonia.CreateScope(this);
         _scope.Execute(_ =>
         {
-            _travelAnimation = DotsPath.Animate(DirectionalDotsMotion.Travel);
+            _travelAnimation = DotsPath.Animate(DirectionalDotsMotion.CreateTravel());
             _pulseAnimation = DotsPath.Animate(DirectionalDotsMotion.Pulse(opacityMultiplier));
         });
     }

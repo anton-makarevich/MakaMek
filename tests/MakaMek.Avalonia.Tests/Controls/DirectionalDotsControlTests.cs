@@ -3,6 +3,7 @@ using Avalonia.Media;
 using MonacoLabs.Presto;
 using Sanet.MakaMek.Avalonia.Controls;
 using Shouldly;
+using Path = Avalonia.Controls.Shapes.Path;
 
 namespace MakaMek.Avalonia.Tests.Controls;
 
@@ -38,10 +39,10 @@ public class DirectionalDotsControlTests
             Brushes.Red,
             0.8);
 
-        engine.Advance(10);
+        engine.Advance(70);
         var firstOffset = dots.DotsPath.StrokeDashOffset;
         var firstOpacity = dots.DotsPath.Opacity;
-        engine.Advance(20);
+        engine.Advance(10);
         var secondOffset = dots.DotsPath.StrokeDashOffset;
         var secondOpacity = dots.DotsPath.Opacity;
 
@@ -49,6 +50,31 @@ public class DirectionalDotsControlTests
         secondOffset.ShouldBeLessThan(firstOffset);
         secondOpacity.ShouldNotBe(firstOpacity);
         secondOpacity.ShouldBeInRange(0.8 * 0.35, 0.8);
+    });
+
+    [Fact]
+    public Task TravelDelayShiftsTheStartWithoutChangingTheDashPattern() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        var path = new Path
+        {
+            Data = new LineGeometry { StartPoint = new(0, 0), EndPoint = new(100, 0) },
+            Stroke = Brushes.Red,
+            StrokeThickness = DirectionalDotsMotion.DotRadius * 2,
+            StrokeDashArray = [DirectionalDotsMotion.DotLength, DirectionalDotsMotion.DotGap],
+            StrokeLineCap = PenLineCap.Round
+        };
+        var scope = PrestoAvalonia.CreateScope(path);
+        scope.Execute(_ => path.Animate(DirectionalDotsMotion.CreateTravel(400)));
+
+        engine.Advance(10);
+        path.StrokeDashOffset.ShouldBe(0);
+        engine.Advance(20);
+
+        path.StrokeDashOffset.ShouldBeLessThan(0);
+        path.StrokeDashArray![0].ShouldBe(DirectionalDotsMotion.DotLength);
+        path.StrokeDashArray[1].ShouldBe(DirectionalDotsMotion.DotGap);
+        scope.Revert();
     });
 
     [Fact]
