@@ -117,6 +117,30 @@ public class UnitMovementPlaybackTests
     });
 
     [Fact]
+    public Task MovementFrames_KeepTintMaskAlignedWithDisplayedFrame() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        using var harness = new Harness();
+        var frames = harness.SpriteSet.Clips["Walk"].Frames;
+
+        harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
+
+        engine.Advance(2500);
+
+        var frame = ImageOf(harness.Control).Source.ShouldBeOfType<CroppedBitmap>();
+        frame.ShouldBeSameAs(frames[7]);
+
+        var mask = TintMaskBrushOf(harness.Control);
+        var atlas = harness.SpriteSet.Atlas!;
+        mask.Source.ShouldBeSameAs(atlas);
+        mask.SourceRect.Unit.ShouldBe(RelativeUnit.Relative);
+        mask.SourceRect.Rect.X.ShouldBe(frame.SourceRect.X / (double)atlas.PixelSize.Width, 0.0001);
+        mask.SourceRect.Rect.Y.ShouldBe(frame.SourceRect.Y / (double)atlas.PixelSize.Height, 0.0001);
+        mask.SourceRect.Rect.Width.ShouldBe(frame.SourceRect.Width / (double)atlas.PixelSize.Width, 0.0001);
+        mask.SourceRect.Rect.Height.ShouldBe(frame.SourceRect.Height / (double)atlas.PixelSize.Height, 0.0001);
+    });
+
+    [Fact]
     public Task ReducedMotion_SnapsToTheDestination() => Dispatch(() =>
     {
         using var engine = StartEngine();
@@ -508,6 +532,9 @@ public class UnitMovementPlaybackTests
     private static Image ImageOf(UnitControl control) => control.Children.OfType<Image>().First();
 
     private static IImage? ImageSourceOf(Harness harness) => ImageOf(harness.Control).Source;
+
+    private static ImageBrush TintMaskBrushOf(UnitControl control) =>
+        control.Children.OfType<Border>().Single().OpacityMask.ShouldBeOfType<ImageBrush>();
 
     private sealed class Harness : IDisposable
     {
