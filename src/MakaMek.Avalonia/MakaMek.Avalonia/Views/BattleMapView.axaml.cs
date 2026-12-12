@@ -247,12 +247,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     {
         if (ViewModel == null) return;
 
-        foreach (var pathSegmentControl in _movementPathSegments)
-        {
-            MapCanvas.AmbientBelowLayer.Children.Remove(pathSegmentControl);
-        }
-
-        _movementPathSegments.Clear();
+        DisposeMovementPathIndicators();
 
         if (ViewModel.MovementPath == null) return;
 
@@ -266,6 +261,17 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
             MapCanvas.AmbientBelowLayer.Children.Add(segmentControl);
             _movementPathSegments.Add(segmentControl);
         }
+    }
+
+    private void DisposeMovementPathIndicators()
+    {
+        foreach (var pathSegmentControl in _movementPathSegments)
+        {
+            MapCanvas.AmbientBelowLayer.Children.Remove(pathSegmentControl);
+            pathSegmentControl.Dispose();
+        }
+
+        _movementPathSegments.Clear();
     }
 
     private void UpdateWeaponAttackIndicators()
@@ -469,6 +475,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         // The badges and attack effects animate, and Presto only pauses the animations of a detached
         // control by default, which keeps them alive against a visual tree that is gone.
         DisposePhysicalAttackIndicators();
+        DisposeMovementPathIndicators();
         _weaponAttackVisualSubscription?.Dispose();
         _weaponAttackVisualSubscription = null;
         ClearWeaponAttackEffects();
