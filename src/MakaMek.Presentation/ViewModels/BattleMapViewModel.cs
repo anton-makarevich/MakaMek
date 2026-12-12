@@ -787,6 +787,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         nameof(PhysicalAttackTarget),
         nameof(IsPhysicalAttackDeclarationVisible),
         nameof(IsPlayerActionButtonVisible),
+        nameof(IsCancelActionButtonVisible),
         nameof(PlayerActionLabel),
         nameof(AvailableActions),
         nameof(LocalUnits),
@@ -948,11 +949,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     public bool AreActionsMenuOffMap => _platformService.IsMobile;
 
     /// <summary>
-    /// Returns the available actions for the current UI state.
-    /// Used on mobile to render action buttons in a fixed position overlay.
+    /// Returns the available actions for the current UI state, excluding the confirmation that the
+    /// fixed player action pair already renders. Used to render action buttons near units on desktop
+    /// and in a fixed position overlay on mobile.
     /// </summary>
     public IEnumerable<StateAction> AvailableActions =>
-        IsPresentationCatchingUp ? [] : CurrentState.GetAvailableActions();
+        IsPresentationCatchingUp
+            ? []
+            : CurrentState.GetAvailableActions().Where(action => !action.IsPrimaryAction);
 
     public IImageService ImageService { get; }
 
@@ -1021,10 +1025,23 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     public bool IsPlayerActionButtonVisible =>
         !IsPresentationCatchingUp && CurrentState.CanExecutePlayerAction;
 
+    /// <summary>
+    /// Whether the explicit Cancel belongs beside the primary action. It is only offered while the
+    /// primary action is on screen and the state can actually cancel what it is confirming.
+    /// </summary>
+    public bool IsCancelActionButtonVisible =>
+        IsPlayerActionButtonVisible && CurrentState.CanCancelAction;
+
     public void HandlePlayerAction()
     {
         if (IsPresentationCatchingUp) return;
         CurrentState.ExecutePlayerAction();
+    }
+
+    public void HandleCancelAction()
+    {
+        if (IsPresentationCatchingUp) return;
+        CurrentState.CancelAction();
     }
 
     public HexRenderConfigurationViewModel HexConfiguration { get; }

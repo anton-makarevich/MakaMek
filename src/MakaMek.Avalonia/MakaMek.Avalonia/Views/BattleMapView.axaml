@@ -242,15 +242,23 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <!-- Player Action Button -->
-            <Button Classes="actionButtonText"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Bottom"
-                    Command="{Binding HandlePlayerAction}"
-                    IsVisible="{Binding IsPlayerActionButtonVisible}"
-                    Background="{Binding ActivePlayerTint, Converter={StaticResource HexColorToBrushConverter}}"
-                    Foreground="{Binding ActivePlayerTint, Converter={StaticResource ContrastingForegroundConverter}}"
-                    Content="{Binding PlayerActionLabel}"/>
+            <!-- Player Action Pair: an explicit Cancel beside the confirmation. -->
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Spacing="4">
+                <Button Classes="actionButtonText"
+                        Command="{Binding HandleCancelAction}"
+                        IsVisible="{Binding IsCancelActionButtonVisible}"
+                        Background="{Binding ActivePlayerTint, Converter={StaticResource HexColorToBrushConverter}}"
+                        Foreground="{Binding ActivePlayerTint, Converter={StaticResource ContrastingForegroundConverter}}"
+                        Content="{extensions:Localize 'Cancel'}"/>
+                <Button Classes="actionButtonText"
+                        Command="{Binding HandlePlayerAction}"
+                        IsVisible="{Binding IsPlayerActionButtonVisible}"
+                        Background="{Binding ActivePlayerTint, Converter={StaticResource HexColorToBrushConverter}}"
+                        Foreground="{Binding ActivePlayerTint, Converter={StaticResource ContrastingForegroundConverter}}"
+                        Content="{Binding PlayerActionLabel}"/>
+            </StackPanel>
         </StackPanel>
 
         <!-- Declared after the buttons along the bottom edge, so the panels cover the buttons
