@@ -8,9 +8,11 @@ using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
 namespace Sanet.MakaMek.Avalonia.Controls;
 
-public class PathSegmentControl : Panel
+public class PathSegmentControl : Panel, IDisposable
 {
     private readonly PathSegmentViewModel _segment;
+    private readonly DirectionalDotsControl _directionalDots;
+    private bool _disposed;
     private const double StrokeThickness = 2;
     private const double ArrowSize = 15;
     private const double ArcSize = 20;
@@ -29,12 +31,15 @@ public class PathSegmentControl : Panel
 
         Width = HexCoordinatesPixelExtensions.HexWidth * 2;
         Height = HexCoordinatesPixelExtensions.HexHeight * 2;
+        var geometry = CreateMovementGeometry();
+        var brush = new SolidColorBrush(color);
+        var opacity = _segment.IsPendingAttackEntry ? PendingAttackEntryOpacity : DefaultOpacity;
         var path = new Path
         {
-            Stroke = new SolidColorBrush(color),
+            Stroke = brush,
             StrokeThickness = StrokeThickness,
-            Opacity = _segment.IsPendingAttackEntry ? PendingAttackEntryOpacity : DefaultOpacity,
-            Data = CreateMovementGeometry()
+            Opacity = opacity,
+            Data = geometry
         };
 
         if (_segment.IsPendingAttackEntry)
@@ -45,6 +50,8 @@ public class PathSegmentControl : Panel
         }
 
         Children.Add(path);
+        _directionalDots = new DirectionalDotsControl(geometry, brush, opacity);
+        Children.Add(_directionalDots);
 
         // The arrows stay fully opaque and solid so the overlay still shows the MP spent.
         if (_segment.Cost > 0)
@@ -67,6 +74,13 @@ public class PathSegmentControl : Panel
     }
 
     internal bool IsPendingAttackEntry => _segment.IsPendingAttackEntry;
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _directionalDots.Dispose();
+    }
 
     private void AddEventMarkers(Color color)
     {
