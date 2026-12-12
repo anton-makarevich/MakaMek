@@ -103,7 +103,7 @@ public static class AssetInspector
             MaterialSlots = (mesh.SkeletalMaterials ?? [])
                 .Select(material => new MaterialSlotInfo
                 {
-                    Slot = material.MaterialSlotName.Text,
+                    Slot = material.MaterialSlotName?.Text ?? "None",
                     Material = material.MaterialInterface?.Name
                 })
                 .ToList(),
