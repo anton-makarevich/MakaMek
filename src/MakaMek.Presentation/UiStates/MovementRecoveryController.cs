@@ -87,8 +87,7 @@ internal static class MovementRecoveryController
         host.Builder.SetMovementPath(host.SelectedPath);
         host.PossibleDirections = mech.GetProneRotationPaths(maxRotateSteps);
 
-        host.TargetHex = mech.Position.Coordinates;
-        host.TransitionTo(MovementStep.SelectingDirection);
+        MovementPathController.RouteDirections(host, mech.Position.Coordinates);
     }
 
     public static void ResumeAfterStandup(IMovementHost host, Guid unitId)
