@@ -1609,6 +1609,8 @@ internal static class Program
         masked.Append(maskContent ? ' ' : '{');
         var index = start + 1;
         var depth = 1;
+        var parentheses = 0;
+        var brackets = 0;
         var format = false;
         while (index < source.Length && depth > 0)
         {
@@ -1661,9 +1663,28 @@ internal static class Program
                 continue;
             }
 
-            // A top-level `:` starts the format specifier. `::` is an alias qualifier and stays
-            // part of the expression.
-            if (current == ':' && depth == 1
+            if (current == '(')
+            {
+                parentheses++;
+            }
+            else if (current == ')' && parentheses > 0)
+            {
+                parentheses--;
+            }
+            else if (current == '[')
+            {
+                brackets++;
+            }
+            else if (current == ']' && brackets > 0)
+            {
+                brackets--;
+            }
+
+            // A `:` starts the format specifier only at the hole's top level. A conditional operator
+            // must be parenthesized in a hole, and named arguments and indexers are nested, so any
+            // `:` inside parenthesis or bracket nesting belongs to the expression. `::` is an alias
+            // qualifier and stays part of the expression.
+            if (current == ':' && depth == 1 && parentheses == 0 && brackets == 0
                 && (index == 0 || source[index - 1] != ':')
                 && (index + 1 >= source.Length || source[index + 1] != ':'))
             {
@@ -2074,9 +2095,15 @@ internal static class Program
                 : directive.Rules;
             foreach (var rule in closingRules)
             {
-                if (!open.TryGetValue(rule, out var stack) || stack.Count == 0) continue;
-                var (start, depth, context) = stack.Pop();
-                regions.Add((rule, start, directive.Offset, depth, context));
+                if (!open.TryGetValue(rule, out var stack)) continue;
+
+                // A restore re-enables the rule, so it closes every nested disable for it, not just
+                // the innermost one. Rules the restore does not name keep their open regions.
+                while (stack.Count > 0)
+                {
+                    var (start, depth, context) = stack.Pop();
+                    regions.Add((rule, start, directive.Offset, depth, context));
+                }
             }
         }
 
