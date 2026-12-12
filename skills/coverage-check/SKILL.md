@@ -35,12 +35,25 @@ Stop and report if tests fail. Do not proceed to parsing.
 
 ## Step 4: Diff-coverage report with Cocodif
 
-[Cocodif](https://github.com/sanet/Cocodif) is a .NET global tool that parses the OpenCover XML, filters changed files via `git diff`, and produces a Markdown diff-coverage report. Its percentage is whole-file coverage of those changed files, not line-level patch coverage.
+[Cocodif](https://github.com/sanet/Cocodif) is a .NET global tool that parses the OpenCover XML, scopes it to the lines changed in a unified diff, and produces a Markdown diff-coverage report. Its percentage is line-level patch coverage of the lines added or modified in that diff; lines outside the diff do not affect it.
 
-**Install** (if not already available):
+**Install or upgrade** (uses the version pinned in `mise.toml`):
 
 ```bash
-dotnet tool install --global Sanet.Cocodif
+mise run install-cocodif
+```
+
+**Write the diff** (include uncommitted work; `--base origin/main` is the committed-only alternative):
+
+```bash
+# Record changed paths before intent-to-add makes untracked files visible to Git:
+git diff --merge-base origin/main --name-only > changed-files.txt
+git ls-files --others --exclude-standard -- src tests >> changed-files.txt
+
+# Add intent-to-add index entries for untracked files only; their contents stay unstaged:
+git ls-files --others --exclude-standard -z -- src tests |
+  while IFS= read -r -d '' file; do git add -N -- "$file"; done
+git diff --merge-base origin/main --unified=0 > changes.diff
 ```
 
 **Run** against the module (after Step 3 produces `coverage.opencover.xml`):
@@ -48,11 +61,15 @@ dotnet tool install --global Sanet.Cocodif
 ```bash
 Cocodif \
   -c tests/{TestProjectDir}/coverage.opencover.xml \
+  --diff changes.diff \
+  --changed-files changed-files.txt \
   -o diff-coverage.md \
   --include 'src/{ModuleName}/**' \
   --exclude '**/obj/**,**/bin/**' \
   --title '{ModuleName} Coverage'
 ```
+
+`--changed-files` keeps files without diff hunks, such as pure renames, in the report with whole-file coverage.
 
 If Cocodif cannot be installed, skip this step — the `coverage.opencover.xml` is still available for manual inspection.
 
