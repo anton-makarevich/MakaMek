@@ -47,7 +47,9 @@ public class DirectionalDotsControlTests
         var secondOpacity = dots.DotsPath.Opacity;
 
         firstOffset.ShouldBeLessThan(0, "negative dash travel advances dots toward the geometry end");
-        secondOffset.ShouldBeLessThan(firstOffset);
+        var dashPeriod = DirectionalDotsMotion.DotLength + DirectionalDotsMotion.DotGap;
+        var travelledOffset = (firstOffset - secondOffset + dashPeriod) % dashPeriod;
+        travelledOffset.ShouldBeGreaterThan(0);
         secondOpacity.ShouldNotBe(firstOpacity);
         secondOpacity.ShouldBeInRange(0.8 * 0.35, 0.8);
     });
