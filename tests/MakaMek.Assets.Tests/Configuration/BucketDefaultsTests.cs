@@ -4,13 +4,12 @@ using Sanet.MakaMek.Assets.Configuration;
 namespace Sanet.MakaMek.Assets.Tests.Configuration;
 
 /// <summary>
-/// Guards the default data bucket URL against silent drift: the origin is duplicated in the
-/// data-release pipeline configuration (the DATA_BUCKET_BASE_URL repository variable and the
-/// Pulumi custom domain), and a typo here would break asset loading for every client.
+/// Guards the default data bucket URL against silent drift: a typo here would break asset
+/// loading for every client.
 /// </summary>
 public class BucketDefaultsTests
 {
-    private const string CanonicalBucketUrl = "https://data.makamek.nl";
+    private const string CanonicalBucketUrl = "https://data-preview.makamek.nl";
 
     [Fact]
     public void BaseUrl_InBuildsWithoutAnEmbeddedUrl_FallsBackToTheCanonicalPublicOrigin()
@@ -24,9 +23,9 @@ public class BucketDefaultsTests
     }
 
     [Theory]
-    [InlineData("https://data.makamek.nl", CanonicalBucketUrl)]
-    [InlineData("  https://data.makamek.nl  ", CanonicalBucketUrl)]
-    [InlineData("\thttps://data.makamek.nl\n", CanonicalBucketUrl)]
+    [InlineData("https://data-preview.makamek.nl", CanonicalBucketUrl)]
+    [InlineData("  https://data-preview.makamek.nl  ", CanonicalBucketUrl)]
+    [InlineData("\thttps://data-preview.makamek.nl\n", CanonicalBucketUrl)]
     [InlineData("https://new-bucket.makamek.nl", "https://new-bucket.makamek.nl")]
     public void Resolve_TrimsWhitespaceFromTheBuildTimeUrl(string buildTimeUrl, string expected)
     {
@@ -61,7 +60,7 @@ public class BucketDefaultsTests
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri).ShouldBeTrue($"{baseUrl} must be an absolute URL");
         uri.ShouldNotBeNull();
         uri.Scheme.ShouldBe("https");
-        uri.Host.ShouldBe("data.makamek.nl");
+        uri.Host.ShouldBe("data-preview.makamek.nl");
     }
 
     [Theory]
@@ -72,6 +71,6 @@ public class BucketDefaultsTests
         // Mirrors how the stream providers compose the listing URL from the configured base URL.
         var manifestUrl = $"{BucketDefaults.BaseUrl.TrimEnd('/')}/{manifestPath}";
 
-        manifestUrl.ShouldBe($"https://data.makamek.nl/{manifestPath}");
+        manifestUrl.ShouldBe($"https://data-preview.makamek.nl/{manifestPath}");
     }
 }
