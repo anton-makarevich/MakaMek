@@ -34,10 +34,11 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
     public bool IsActionRequired => this.CanHumanPlayerAct();
 
     public bool CanExecutePlayerAction =>
-        CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection;
+        this.CanHumanPlayerAct()
+        && CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection;
 
     /// <inheritdoc />
-    public bool CanCancelAction => this.CanHumanPlayerAct() && CanExecutePlayerAction;
+    public bool CanCancelAction => CanExecutePlayerAction;
 
     public string PlayerActionLabel
     {
