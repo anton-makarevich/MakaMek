@@ -250,6 +250,33 @@ public class EndStateTests
     }
 
     [Fact]
+    public void ExecutePlayerAction_DoesNotSendCommand_WhenTheActiveStepBelongsToAnotherPhase()
+    {
+        // Arrange - the presentation still shows the End state while the live game already moved on
+        // and made the local player active in another phase.
+        _game.HandleCommand(new ChangePhaseCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Phase = PhaseNames.Movement
+        });
+        _game.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = _player.Id,
+            UnitsToPlay = 1
+        });
+        _game.CanActivePlayerAct.ShouldBeTrue();
+
+        // Act
+        _sut.ExecutePlayerAction();
+
+        // Assert
+        _sut.IsActionRequired.ShouldBeFalse();
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<TurnEndedCommand>());
+    }
+
+    [Fact]
     public void ExecutePlayerAction_DoesNotSendCommand_WhenGameIsNull()
     {
         // Arrange
