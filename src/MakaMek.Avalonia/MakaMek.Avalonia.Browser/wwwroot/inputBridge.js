@@ -2,9 +2,8 @@
 // `keydown` or composition event. Avalonia's browser backend only turns composition commits
 // and single-character keydowns into text input, so those characters never reach the app.
 // Re-deliver them through Avalonia's composition path until it moves to the EditContext API.
-// The bridge runs in every browser on purpose: desktop dictation, emoji pickers and other
-// on-screen keyboards use the same `insertText` path. It is inert when no text input client
-// is focused and never forwards a character Avalonia already took from the keydown.
+// Android only: desktop and iOS keyboards deliver characters through the keydown or
+// composition paths, so they must keep their existing input behaviour.
 // See https://github.com/AvaloniaUI/Avalonia/issues/22654 and
 // https://github.com/AvaloniaUI/Avalonia/issues/11665.
 // Remove this file once MakaMek has an Avalonia release with the EditContext backend
@@ -17,6 +16,10 @@ const INPUT_ELEMENT_CLASS = "avalonia-input-element";
 // window only bounds a marker whose release was lost.
 const DEDUPE_WINDOW_MS = 1000;
 
+const isAndroid = () =>
+    globalThis.navigator?.userAgentData?.platform === "Android"
+    || /Android/i.test(globalThis.navigator?.userAgent ?? "");
+
 const isAvaloniaInput = (element) =>
     element instanceof Element && element.classList.contains(INPUT_ELEMENT_CLASS);
 
@@ -25,6 +28,8 @@ const isCharacterKey = (event) =>
     && !event.ctrlKey && !event.metaKey && !event.altKey;
 
 export function installInputBridge() {
+    if (!isAndroid()) return;
+
     // Physical keyboards already type through Avalonia's keydown path; remember the last
     // character key so the matching `insertText` is not inserted a second time.
     let pendingKey = null;
