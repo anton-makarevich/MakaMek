@@ -633,6 +633,66 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
+    public void CancelAction_HidesAimedShotSelector_WhenTargetSelectionIsCancelled()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+
+        var attackerPosition = new HexPosition(new HexCoordinates(5, 5), HexDirection.Top);
+        var targetPosition = new HexPosition(new HexCoordinates(5, 4), HexDirection.Bottom);
+
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        var target = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+
+        attacker.Deploy(attackerPosition, null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        target.Deploy(targetPosition, null);
+
+        var headBreakdown = CreateAimedShotBreakdown();
+        var otherBreakdown = CreateAimedShotBreakdown();
+        _toHitCalculator.AddAimedShotModifier(Arg.Any<ToHitBreakdown>(), PartLocation.Head).Returns(headBreakdown);
+        _toHitCalculator.AddAimedShotModifier(Arg.Any<ToHitBreakdown>(), PartLocation.CenterTorso).Returns(otherBreakdown);
+
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
+        _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
+
+        var weapon = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).First();
+        var weaponVm = _sut.WeaponSelectionItems.First(w => w.Weapon == weapon);
+        weaponVm.IsSelected = true;
+        weaponVm.ShowAimedShotSelector();
+        _battleMapViewModel.IsUnitPartSelectorVisible.ShouldBeTrue();
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _battleMapViewModel.IsUnitPartSelectorVisible.ShouldBeFalse();
+        _battleMapViewModel.UnitPartSelector.ShouldBeNull();
+    }
+
+    private static ToHitBreakdown CreateAimedShotBreakdown() => new()
+    {
+        GunneryBase = new GunneryRollModifier { Value = 4 },
+        AttackerMovement = new AttackerMovementModifier { Value = 0, MovementType = MovementType.StandingStill },
+        TargetMovement = new TargetMovementModifier { Value = 0, HexesMoved = 1 },
+        OtherModifiers = [],
+        RangeModifier = new RangeRollModifier
+        {
+            Value = 0,
+            Range = RangeBracket.Medium,
+            Distance = 5,
+            WeaponName = "Medium Laser"
+        },
+        TerrainModifiers = [],
+        HasLineOfSight = true,
+        FiringArc = FiringArc.Front
+    };
+
+    [Fact]
     public void CanCancelAction_IsFalse_WhileSelectingAUnitOrConfiguringWeapons()
     {
         SetPhase(PhaseNames.WeaponsAttack);
