@@ -222,7 +222,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
                     MovementUnitSelectionController.Reset(_session);
                     break;
                 case MovementStep.ConfirmMovementAttack:
-                    _session.CancelDeclaration();
+                    CloseDeclaration();
                     break;
             }
         }

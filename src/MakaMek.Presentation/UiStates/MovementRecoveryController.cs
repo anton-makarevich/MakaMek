@@ -118,12 +118,7 @@ internal static class MovementRecoveryController
         }
 
         host.IsPostStandupMovement = true; // Mark that this unit is in post-standup movement state
-        host.SelectedPath = new MovementPath([
-                new PathSegment(mech.Position, mech.Position, [])],
-            path.MovementType);
-        host.Builder.SetMovementPath(host.SelectedPath);
-        host.HighlightReachableHexes();
-        host.TransitionTo(MovementStep.SelectingTargetHex);
+        BeginPathSelectionAtCurrentPosition(host, mech, path.MovementType);
     }
 
     /// <summary>
@@ -134,15 +129,22 @@ internal static class MovementRecoveryController
     {
         if (host.SelectedUnit is not Mech { Position: not null } mech) return;
 
-        var movementType = host.SelectedPath?.MovementType ?? MovementType.Walk;
+        host.PossibleDirections = new Dictionary<HexDirection, MovementPath>();
+        BeginPathSelectionAtCurrentPosition(
+            host, mech, host.SelectedPath?.MovementType ?? MovementType.Walk);
+    }
 
+    /// <summary>
+    /// Rebuilds the path at the unit's current position and returns to target-hex selection. Shared
+    /// by the post-standup resume and its cancel, which only differ in what they keep committed.
+    /// </summary>
+    private static void BeginPathSelectionAtCurrentPosition(
+        IMovementHost host, Mech mech, MovementType movementType)
+    {
         host.ViewModel.HideDirectionSelector();
         host.ViewModel.HideSurfaceSelector();
         host.ViewModel.HideMovementPath();
-        host.PossibleDirections = new Dictionary<HexDirection, MovementPath>();
-        host.SelectedPath = new MovementPath([
-                new PathSegment(mech.Position, mech.Position, [])],
-            movementType);
+        host.SelectedPath = MovementPath.CreateSingleSegmentPath(mech.Position!, movementType);
         host.Builder.SetMovementPath(host.SelectedPath);
         host.HighlightReachableHexes();
         host.TransitionTo(MovementStep.SelectingTargetHex);
