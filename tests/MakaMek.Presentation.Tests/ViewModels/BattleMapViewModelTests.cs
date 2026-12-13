@@ -225,6 +225,27 @@ public class BattleMapViewModelTests
         return player;
     }
 
+    /// <summary>
+    /// Joins a remote player that owns a unit, the way the server broadcasts another client's join.
+    /// </summary>
+    private Player JoinRemotePlayerWithUnit(string name, string tint) =>
+        JoinRemotePlayerWithUnit(_game, name, tint);
+
+    private static Player JoinRemotePlayerWithUnit(IClientGame game, string name, string tint)
+    {
+        var player = new Player(Guid.NewGuid(), name, PlayerControlType.Remote, tint);
+        game.HandleCommand(new JoinGameCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            PlayerName = player.Name,
+            Tint = player.Tint,
+            Units = [MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid() }],
+            PilotAssignments = []
+        });
+        return player;
+    }
+
     private void DeployOnFreshMap(IUnit unit)
     {
         _game.SetBattleMap(BattleMapFactory.GenerateMap(2, 2,
@@ -6653,6 +6674,215 @@ public class BattleMapViewModelTests
         // Verify that the EndGameViewModel was initialized with the game
         endGameViewModel.Players.ShouldNotBeNull();
     }
+
+    [Fact]
+    public async Task Victory_WhenTheLocalPlayerHasNoAliveUnits_ShowsEndGameActionAndOpensResults()
+    {
+        // Arrange - a defeated local player and a remote opponent that still holds the field.
+        var navigationService = Substitute.For<INavigationService>();
+        var endGameViewModel = ArrangeDefeatedLocalVictory(navigationService);
+
+        // Act - the real command order: phase change, victory, then the end-phase start.
+        RunVictoryEndPhase();
+
+        // Assert - the defeated client gets the End Game action without a phase step.
+        _sut.CurrentState.ShouldBeOfType<EndState>();
+        _sut.IsLocalPlayerTurn.ShouldBeFalse();
+        _sut.IsPlayerActionButtonVisible.ShouldBeTrue();
+        _sut.PlayerActionLabel.ShouldBe("End Game");
+
+        _sut.HandlePlayerAction();
+        await WaitForAsync(() => NavigatedToResults(navigationService));
+
+        endGameViewModel.Players.Count.ShouldBe(2);
+        endGameViewModel.Players.Single(player => player.IsVictor).Name.ShouldBe("Winner");
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<TurnEndedCommand>());
+    }
+
+    [Fact]
+    public async Task Victory_WhenNoPlayerHasAliveUnits_OpensDrawResults()
+    {
+        // Arrange - both sides wiped out, so the client has no local alive player and no step.
+        var navigationService = Substitute.For<INavigationService>();
+        var endGameViewModel = ArrangeDefeatedLocalVictory(navigationService);
+        _game.Players.Single(player => player.Name == "Winner").Units.Single().MarkDestroyed();
+
+        // Act
+        RunVictoryEndPhase();
+
+        // Assert
+        _sut.CurrentState.ShouldBeOfType<EndState>();
+        _sut.IsPlayerActionButtonVisible.ShouldBeTrue();
+
+        _sut.HandlePlayerAction();
+        await WaitForAsync(() => NavigatedToResults(navigationService));
+
+        endGameViewModel.Players.Count.ShouldBe(2);
+        endGameViewModel.Players.ShouldNotContain(player => player.IsVictor);
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<TurnEndedCommand>());
+    }
+
+    [Fact]
+    public async Task Victory_WhenTheLocalPlayerSurvives_ShowsEndGameActionAndOpensResults()
+    {
+        // Arrange - the local player is the winner, so the client also has an active End step.
+        _localizationService.GetString("EndPhase_EndGameLabel").Returns("End Game");
+        var winner = JoinPlayerWithUnit("Winner", "#FF0000");
+        JoinRemotePlayerWithUnit("Loser", "#00FF00");
+        _commandPublisher.ClearReceivedCalls();
+        _game.Players.Single(player => player.Name == "Loser").Units.Single().MarkDestroyed();
+
+        var navigationService = Substitute.For<INavigationService>();
+        var endGameViewModel = new EndGameViewModel(_localizationService, _mechFactory,
+            Substitute.For<IImageService>());
+        navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
+        _sut.SetNavigationService(navigationService);
+
+        // Act
+        RunVictoryEndPhase();
+
+        // Assert
+        _sut.CurrentState.ShouldBeOfType<EndState>();
+        _sut.IsLocalPlayerTurn.ShouldBeTrue();
+        _sut.IsPlayerActionButtonVisible.ShouldBeTrue();
+        _sut.PlayerActionLabel.ShouldBe("End Game");
+
+        _sut.HandlePlayerAction();
+        await WaitForAsync(() => NavigatedToResults(navigationService));
+
+        endGameViewModel.Players.Single(player => player.IsVictor).Name.ShouldBe(winner.Name);
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<TurnEndedCommand>());
+    }
+
+    [Fact]
+    public void Victory_WhileThePresentationCatchesUp_ShowsEndGameActionAfterTheCatchUp()
+    {
+        // Arrange - a phase animation holds the end-of-game commands back.
+        var navigationService = Substitute.For<INavigationService>();
+        ArrangeDefeatedLocalVictory(navigationService);
+
+        _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+
+        // Act
+        RunVictoryEndPhase();
+
+        // Assert - the action is not offered for a phase the player cannot see yet.
+        _sut.IsPresentationCatchingUp.ShouldBeTrue();
+        _sut.CurrentState.ShouldNotBeOfType<EndState>();
+        _sut.IsPlayerActionButtonVisible.ShouldBeFalse();
+
+        _sut.ExpirePhaseAnimationDeadline();
+
+        _sut.IsPresentationCatchingUp.ShouldBeFalse();
+        _sut.CurrentState.ShouldBeOfType<EndState>();
+        _sut.IsPlayerActionButtonVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task EndPhase_WithTheLocalPlayerAsActivePlayer_SendsTurnEndedOnPlayerAction()
+    {
+        // Arrange - a running game, so the ordinary end-turn action still owns the button.
+        var player = JoinPlayerWithUnit("Player", "#FF0000");
+        SetPhase(PhaseNames.End);
+        _game.HandleCommand(new StartPhaseCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Phase = PhaseNames.End
+        });
+
+        _sut.CurrentState.ShouldBeOfType<EndState>();
+        _sut.IsPlayerActionButtonVisible.ShouldBeTrue();
+
+        // Act
+        _sut.HandlePlayerAction();
+
+        // Assert
+        await WaitForAsync(() => _commandPublisher.ReceivedCalls().Any(call =>
+            call.GetMethodInfo().Name == nameof(ICommandPublisher.PublishCommand)
+            && call.GetArguments().OfType<IGameCommand>().Any(command => command is TurnEndedCommand)));
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<TurnEndedCommand>(command =>
+            command.PlayerId == player.Id));
+    }
+
+    [Fact]
+    public async Task Victory_WhenTheWinnerNavigatedFirst_StillLetsTheDefeatedClientOpenResults()
+    {
+        // Arrange - the winner's client reaches its results screen first.
+        var winnerGame = CreateClientGame();
+        var winnerViewModel = CreateViewModel();
+        winnerViewModel.Game = winnerGame;
+        var winnerNavigation = Substitute.For<INavigationService>();
+        var winnerResults = new EndGameViewModel(_localizationService, _mechFactory,
+            Substitute.For<IImageService>());
+        winnerNavigation.GetNewViewModelAsync<EndGameViewModel>().Returns(winnerResults);
+        winnerViewModel.SetNavigationService(winnerNavigation);
+
+        var winner = new Player(Guid.NewGuid(), "Winner", PlayerControlType.Human, "#00FF00");
+        _ = winnerGame.JoinGameWithUnits(winner, [], []);
+        winnerGame.HandleCommand(new JoinGameCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = winner.Id,
+            PlayerName = winner.Name,
+            Tint = winner.Tint,
+            Units = [MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid() }],
+            PilotAssignments = []
+        });
+        JoinRemotePlayerWithUnit(winnerGame, "Loser", "#FF0000");
+        winnerGame.Players.Single(player => player.Name == "Loser").Units.Single().MarkDestroyed();
+        winnerGame.HandleCommand(new ChangePhaseCommand { GameOriginId = Guid.NewGuid(), Phase = PhaseNames.End });
+        winnerGame.HandleCommand(new GameEndedCommand { GameOriginId = Guid.NewGuid(), Reason = GameEndReason.Victory });
+        winnerGame.HandleCommand(new StartPhaseCommand { GameOriginId = Guid.NewGuid(), Phase = PhaseNames.End });
+
+        await winnerViewModel.NavigateToEndGame();
+        NavigatedToResults(winnerNavigation).ShouldBeTrue();
+
+        // Act - the defeated client opens its own results afterwards.
+        var navigationService = Substitute.For<INavigationService>();
+        var endGameViewModel = ArrangeDefeatedLocalVictory(navigationService);
+        RunVictoryEndPhase();
+
+        _sut.HandlePlayerAction();
+        await WaitForAsync(() => NavigatedToResults(navigationService));
+
+        // Assert
+        endGameViewModel.Players.Single(player => player.IsVictor).Name.ShouldBe(winner.Name);
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<TurnEndedCommand>());
+    }
+
+    private EndGameViewModel ArrangeDefeatedLocalVictory(INavigationService navigationService)
+    {
+        _localizationService.GetString("EndPhase_EndGameLabel").Returns("End Game");
+        var loser = JoinPlayerWithUnit("Loser", "#FF0000");
+        JoinRemotePlayerWithUnit("Winner", "#00FF00");
+        _commandPublisher.ClearReceivedCalls();
+        _game.Players.Single(player => player.Id == loser.Id).Units.Single().MarkDestroyed();
+
+        var endGameViewModel = new EndGameViewModel(_localizationService, _mechFactory,
+            Substitute.For<IImageService>());
+        navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
+        _sut.SetNavigationService(navigationService);
+        return endGameViewModel;
+    }
+
+    private void RunVictoryEndPhase()
+    {
+        SetPhase(PhaseNames.End);
+        _game.HandleCommand(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.Victory
+        });
+        _game.HandleCommand(new StartPhaseCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Phase = PhaseNames.End
+        });
+    }
+
+    private static bool NavigatedToResults(INavigationService navigationService) =>
+        navigationService.ReceivedCalls().Any(call =>
+            call.GetMethodInfo().Name == nameof(INavigationService.NavigateToViewModelAsync));
 
     [Fact]
     public void CanExport_DependsOnBuildConfiguration()
