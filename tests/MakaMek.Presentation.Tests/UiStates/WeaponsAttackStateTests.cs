@@ -586,6 +586,53 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
+    public void CancelAction_ClearsAimedShot_WhenTargetSelectionIsCancelled()
+    {
+        // Arrange
+        var attackingPlayer = _game.Players[0];
+        var targetPlayer = _game.Players[1];
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == attackingPlayer.Id);
+        var target = _battleMapViewModel.Units.First(u => u.Owner!.Id == targetPlayer.Id);
+
+        var attackerPosition = new HexPosition(new HexCoordinates(5, 5), HexDirection.Top);
+        var targetPosition = new HexPosition(new HexCoordinates(5, 4), HexDirection.Bottom);
+        attacker.Deploy(attackerPosition, null);
+        attacker.AssignPilot(_pilot);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        target.Deploy(targetPosition, null);
+
+        _game.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = attackingPlayer.Id,
+            UnitsToPlay = 1
+        });
+
+        _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
+        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
+        _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
+
+        var weapon = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).First();
+        var weaponSelection = _sut.WeaponSelectionItems.First(ws => ws.Weapon == weapon);
+        weaponSelection.IsSelected = true;
+        weaponSelection.AimedShotTarget = PartLocation.Head;
+
+        // Act
+        _sut.CancelAction();
+
+        // Re-enter target selection and select the same weapon again
+        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
+        _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
+        weaponSelection = _sut.WeaponSelectionItems.First(ws => ws.Weapon == weapon);
+        weaponSelection.IsSelected = true;
+
+        // Assert
+        _sut.Attacker.ShouldBe(attacker);
+        weaponSelection.AimedShotTarget.ShouldBeNull();
+        weaponSelection.IsAimedShot.ShouldBeFalse();
+    }
+
+    [Fact]
     public void CanCancelAction_IsFalse_WhileSelectingAUnitOrConfiguringWeapons()
     {
         SetPhase(PhaseNames.WeaponsAttack);

@@ -4698,6 +4698,25 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void HandleCancelAction_RefreshesSelectedUnitBindings_AfterTheStateCancels()
+    {
+        var unit = Substitute.For<IUnit>();
+        var cancelled = false;
+        var state = Substitute.For<IUiState>();
+        state.SelectedUnit.Returns(_ => cancelled ? unit : null);
+        state.When(s => s.CancelAction()).Do(_ => cancelled = true);
+        SetCurrentState(_sut, state);
+        _sut.IsRecordSheetExpanded = true;
+
+        _sut.HandleCancelAction();
+
+        state.Received(1).CancelAction();
+        _sut.SelectedUnit.ShouldBe(unit);
+        _sut.IsRecordSheetPanelVisible.ShouldBeTrue();
+        _sut.SelectedUnitHeatProjection.Unit.ShouldBe(unit);
+    }
+
+    [Fact]
     public void AvailableActions_ExcludeThePrimaryConfirmationRenderedByTheActionPair()
     {
         var state = Substitute.For<IUiState>();

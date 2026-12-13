@@ -1042,6 +1042,10 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         if (IsPresentationCatchingUp) return;
         CurrentState.CancelAction();
+
+        // A cancellation can clear or replace the selected unit without going through the state
+        // change that normally refreshes the selection bindings, so refresh them once it settles.
+        NotifySelectedUnitChanged();
     }
 
     public HexRenderConfigurationViewModel HexConfiguration { get; }

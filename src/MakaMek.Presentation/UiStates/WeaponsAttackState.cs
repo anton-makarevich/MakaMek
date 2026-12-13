@@ -303,6 +303,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
             // Clear target and weapon selections
             Attacker?.WeaponAttackState.ClearAllWeaponTargets();
             SelectedTarget = null;
+            _presenter.ResetSelections();
             _viewModel.IsWeaponSelectionVisible = false;
 
             // Return to an action selection step

@@ -59,7 +59,7 @@ public class WeaponSelectionViewModel : BindableBase
         get;
         set
         {
-            if (!IsEnabled) return;
+            if (value && !IsEnabled) return;
             if (value == field) return;
             SetProperty(ref field, value);
             _onSelectionChanged(Weapon, value);
