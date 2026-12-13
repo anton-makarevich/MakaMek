@@ -158,13 +158,14 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
         {
             lock (_stateLock)
             {
-                return _currentStep is PhysicalAttackStep.TargetSelection or PhysicalAttackStep.Declaration;
+                return this.CanHumanPlayerAct()
+                       && _currentStep is PhysicalAttackStep.TargetSelection or PhysicalAttackStep.Declaration;
             }
         }
     }
 
     /// <inheritdoc />
-    public bool CanCancelAction => this.CanHumanPlayerAct() && CanExecutePlayerAction;
+    public bool CanCancelAction => CanExecutePlayerAction;
 
     public string PlayerActionLabel
     {

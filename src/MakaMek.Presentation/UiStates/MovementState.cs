@@ -170,9 +170,9 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
         this.CanHumanPlayerAct() &&
         _session.Step != MovementStep.Completed;
 
-    public bool CanExecutePlayerAction => !IsPresentationCatchingUp
-                                          && _session.Step is MovementStep.ConfirmMovement
-                                              or MovementStep.ConfirmMovementAttack;
+    public bool CanExecutePlayerAction =>
+        this.CanHumanPlayerAct()
+        && _session.Step is MovementStep.ConfirmMovement or MovementStep.ConfirmMovementAttack;
 
     public string PlayerActionLabel => _session.Step switch
     {
@@ -184,7 +184,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     public MovementStep CurrentMovementStep => _session.Step;
 
     /// <inheritdoc />
-    public bool CanCancelAction => this.CanHumanPlayerAct() && CanExecutePlayerAction;
+    public bool CanCancelAction => CanExecutePlayerAction;
 
     public void ExecutePlayerAction()
     {
@@ -216,7 +216,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
                 case MovementStep.ConfirmMovement when _session.IsPostStandupMovement:
                     // The standup is committed and the unit stays locked, so only the unsubmitted
                     // path is discarded before returning to target selection.
-                    MovementRecoveryController.CancelPostStandupMove(_session);
+                    _session.CancelPostStandupMove();
                     break;
                 case MovementStep.ConfirmMovement:
                     MovementUnitSelectionController.Reset(_session);
@@ -269,7 +269,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     {
         lock (_stateLock)
         {
-            MovementRecoveryController.AttemptStandup(_session, movementType);
+            _session.AttemptStandup(movementType);
         }
     }
 
@@ -282,13 +282,13 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     }
 
     private void CompleteStandupAttemptCore(HexDirection direction) =>
-        MovementRecoveryController.CompleteStandupAttempt(_session, direction);
+        _session.CompleteStandupAttempt(direction);
 
     private void HandleProneFacingChange(IUnit mech)
     {
         lock (_stateLock)
         {
-            MovementRecoveryController.HandleProneFacingChange(_session, mech);
+            _session.HandleProneFacingChange(mech);
         }
     }
 
@@ -296,7 +296,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     {
         lock (_stateLock)
         {
-            MovementRecoveryController.ResumeAfterStandup(_session, unitId);
+            _session.ResumeAfterStandup(unitId);
         }
     }
 
@@ -304,7 +304,7 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     {
         lock (_stateLock)
         {
-            MovementRecoveryController.ResumeAfterFall(_session, unitId);
+            _session.ResumeAfterFall(unitId);
         }
     }
 

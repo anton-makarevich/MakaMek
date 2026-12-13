@@ -960,6 +960,21 @@ public class PhysicalAttackStateTests
     }
 
     [Fact]
+    public void CanExecutePlayerAction_IsFalseWhenTheActivePlayerCannotAct()
+    {
+        DeployPair();
+        SelectAttacker();
+
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+
+        SwitchActivePlayerToEnemy();
+
+        _game.CanActivePlayerAct.ShouldBeFalse();
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _sut.CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
     public void HandleUnitSelectionFromList_SelectsAnAttacker()
     {
         DeployPair();

@@ -1644,6 +1644,27 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void CanExecutePlayerAction_IsFalse_WhenTheActivePlayerCannotAct()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+
+        _game.CanActivePlayerAct.Returns(false);
+
+        // Assert
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _sut.CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
     public void ConfirmMovement_SendsStandingStillCommand_WhenWalkSelectedButCurrentPositionTargeted()
     {
         // Arrange

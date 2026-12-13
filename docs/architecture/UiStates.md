@@ -13,7 +13,7 @@ As part of the MakaMek.Presentation layer, UI States serve as an intermediary be
 - **Purpose:** Interface for all UI state classes.
 - **Responsibilities:**
   - Exposes the label for the current action and whether user input is required.
-  - **Primary Action Support:** `CanExecutePlayerAction` and `PlayerActionLabel` properties for primary actions.
+  - **Primary Action Support:** `CanExecutePlayerAction` and `PlayerActionLabel` properties for primary actions. `CanExecutePlayerAction` is true only when the current step offers a confirmation *and* the human player can act, so it stays in sync with `PlayerActionLabel`; the action button is rendered from `CanExecutePlayerAction` and labelled from `PlayerActionLabel`.
   - Handles unit, hex, and facing selection events.
   - **Action Execution:** `ExecutePlayerAction()` method for executing the primary player action.
   - **Explicit Cancellation:** `CanCancelAction` and `CancelAction()` let a state drop the action it is confirming without submitting a game command. Implicit cancellation (clicking outside reachable hexes, selecting another unit) keeps working independently.

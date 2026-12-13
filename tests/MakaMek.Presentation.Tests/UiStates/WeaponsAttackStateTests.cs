@@ -2342,6 +2342,33 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
+    public void CanExecutePlayerAction_ReturnsFalse_WhenActivePlayerCannotAct()
+    {
+        // Arrange
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        var attackerPosition = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        attacker.Deploy(attackerPosition, null);
+
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+
+        var otherPlayer = _game.Players.First(p => p.Id != _player.Id);
+        _game.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = otherPlayer.Id,
+            UnitsToPlay = 1
+        });
+
+        // Act & Assert
+        _game.CanActivePlayerAct.ShouldBeFalse();
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _sut.PlayerActionLabel.ShouldBeEmpty();
+        _sut.CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
     public void CanExecutePlayerAction_ReturnsFalse_WhenInWeaponsConfigurationStep()
     {
         // Arrange
