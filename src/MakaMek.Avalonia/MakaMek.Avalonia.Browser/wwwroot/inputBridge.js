@@ -3,6 +3,9 @@
 // and single-character keydowns into text input, so those characters never reach the app.
 // Re-deliver them through Avalonia's composition path until it moves to the EditContext API.
 // See https://github.com/AvaloniaUI/Avalonia/issues/22654 and .../issues/11665.
+// Remove this file once MakaMek has an Avalonia release with the EditContext backend
+// (https://github.com/AvaloniaUI/Avalonia/pull/21347, tracked in
+// https://github.com/anton-makarevich/MakaMek/issues/1951).
 
 const INPUT_ELEMENT_CLASS = "avalonia-input-element";
 
