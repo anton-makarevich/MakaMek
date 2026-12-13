@@ -10,7 +10,10 @@ namespace Sanet.MakaMek.Presentation.UiStates;
 public interface IUiStateFactory
 {
     /// <summary>
-    /// Creates the state that handles input for the given presented phase and step.
+    /// Creates the state that handles input for the given presented phase and step, or <c>null</c>
+    /// when the presented phase has no step and therefore no interaction to offer. The End phase is
+    /// the exception: it is presented without a step to a player who has no unit left, and its state
+    /// still owns the game-over action.
     /// </summary>
-    IUiState Create(PhaseNames phase, PhaseStepState phaseStepState, BattleMapViewModel viewModel);
+    IUiState? Create(PhaseNames phase, PhaseStepState? phaseStepState, BattleMapViewModel viewModel);
 }

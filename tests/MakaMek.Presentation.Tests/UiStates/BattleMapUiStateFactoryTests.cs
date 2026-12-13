@@ -169,15 +169,35 @@ public class BattleMapUiStateFactoryTests
         CreateState(sut, PhaseNames.End, phaseState, viewModel).ShouldBeOfType<EndState>();
     }
 
+    [Fact]
+    public void EndPhaseWithoutAStep_CreatesEndState()
+    {
+        var viewModel = CreateViewModel();
+        var sut = CreateFactory();
+
+        CreateState(sut, PhaseNames.End, null, viewModel).ShouldBeOfType<EndState>();
+    }
+
+    [Fact]
+    public void PhaseWithoutAStepAndWithoutEndInteraction_CreatesNoState()
+    {
+        var viewModel = CreateViewModel();
+        var sut = CreateFactory();
+
+        CreateState(sut, PhaseNames.Movement, null, viewModel).ShouldBeNull();
+        CreateState(sut, PhaseNames.Initiative, null, viewModel).ShouldBeNull();
+        CreateState(sut, PhaseNames.Start, null, viewModel).ShouldBeNull();
+    }
+
     /// <summary>
     /// The UI states read the active player from the presented snapshot, which the coordinator
     /// captures from the game when the view model attaches to it. The test therefore publishes the
     /// same snapshot through an attached game fixture before asking the factory for a state.
     /// </summary>
-    private static IUiState CreateState(
+    private static IUiState? CreateState(
         IUiStateFactory factory,
         PhaseNames phase,
-        PhaseStepState phaseState,
+        PhaseStepState? phaseState,
         BattleMapViewModel viewModel)
     {
         AttachGame(viewModel, phase, phaseState);
@@ -187,7 +207,7 @@ public class BattleMapUiStateFactoryTests
     private static void AttachGame(
         BattleMapViewModel viewModel,
         PhaseNames phase,
-        PhaseStepState phaseState)
+        PhaseStepState? phaseState)
     {
         var game = Substitute.For<IClientGame>();
         game.Turn.Returns(1);
