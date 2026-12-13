@@ -9,6 +9,10 @@
 
 const INPUT_ELEMENT_CLASS = "avalonia-input-element";
 
+// A physical keydown and the `insertText` it produces belong to the same interaction and
+// arrive in the same task. A commit arriving later is an independent soft-keyboard edit.
+const DEDUPE_WINDOW_MS = 1000;
+
 const isAvaloniaInput = (element) =>
     element instanceof Element && element.classList.contains(INPUT_ELEMENT_CLASS);
 
@@ -22,24 +26,27 @@ export function installInputBridge() {
 
     document.addEventListener("keydown", (event) => {
         if (isAvaloniaInput(event.target) && isCharacterKey(event)) {
-            pendingKey = event.key;
+            pendingKey = { key: event.key, timestamp: event.timeStamp };
         }
     }, true);
 
-    document.addEventListener("keyup", (event) => {
-        if (isAvaloniaInput(event.target)) {
-            pendingKey = null;
-        }
-    }, true);
+    const clearPendingKey = () => {
+        pendingKey = null;
+    };
+
+    document.addEventListener("keyup", clearPendingKey, true);
+    document.addEventListener("focusout", clearPendingKey, true);
 
     document.addEventListener("beforeinput", (event) => {
         if (!isAvaloniaInput(event.target) || event.isComposing) return;
         if (event.inputType !== "insertText" || !event.data) return;
 
-        if (pendingKey === event.data) {
-            pendingKey = null;
-            return;
-        }
+        const isDuplicate = pendingKey !== null
+            && pendingKey.key === event.data
+            && event.timeStamp - pendingKey.timestamp <= DEDUPE_WINDOW_MS;
+        pendingKey = null;
+
+        if (isDuplicate) return;
 
         if (event.cancelable) {
             event.preventDefault();
