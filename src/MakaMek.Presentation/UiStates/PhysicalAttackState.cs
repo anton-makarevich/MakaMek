@@ -164,9 +164,7 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
     }
 
     /// <inheritdoc />
-    public bool CanCancelAction =>
-        this.CanHumanPlayerAct()
-        && CurrentStep is PhysicalAttackStep.TargetSelection or PhysicalAttackStep.Declaration;
+    public bool CanCancelAction => this.CanHumanPlayerAct() && CanExecutePlayerAction;
 
     public string PlayerActionLabel
     {
