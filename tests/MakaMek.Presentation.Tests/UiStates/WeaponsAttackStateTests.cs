@@ -532,6 +532,185 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
+    public void CancelAction_DeselectsAttacker_WithoutSubmittingACommand_WhenInActionSelection()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.CanCancelAction.ShouldBeTrue();
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.SelectingUnit);
+        _sut.Attacker.ShouldBeNull();
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
+    }
+
+    [Fact]
+    public void CancelAction_ReturnsToActionSelection_AndClearsTargets_WhenInTargetSelection()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var target = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        var targetPosition = new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom);
+        target.Deploy(targetPosition, null);
+
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
+        _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
+        _sut.CanCancelAction.ShouldBeTrue();
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.Attacker.ShouldBe(attacker);
+        _sut.SelectedTarget.ShouldBeNull();
+        _battleMapViewModel.IsWeaponSelectionVisible.ShouldBeFalse();
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
+    }
+
+    [Fact]
+    public void CancelAction_ClearsAimedShot_WhenTargetSelectionIsCancelled()
+    {
+        // Arrange
+        var attackingPlayer = _game.Players[0];
+        var targetPlayer = _game.Players[1];
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == attackingPlayer.Id);
+        var target = _battleMapViewModel.Units.First(u => u.Owner!.Id == targetPlayer.Id);
+
+        var attackerPosition = new HexPosition(new HexCoordinates(5, 5), HexDirection.Top);
+        var targetPosition = new HexPosition(new HexCoordinates(5, 4), HexDirection.Bottom);
+        attacker.Deploy(attackerPosition, null);
+        attacker.AssignPilot(_pilot);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        target.Deploy(targetPosition, null);
+
+        _game.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = attackingPlayer.Id,
+            UnitsToPlay = 1
+        });
+
+        _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
+        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
+        _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
+
+        var weapon = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).First();
+        var weaponSelection = _sut.WeaponSelectionItems.First(ws => ws.Weapon == weapon);
+        weaponSelection.IsSelected = true;
+        weaponSelection.AimedShotTarget = PartLocation.Head;
+
+        // Act
+        _sut.CancelAction();
+
+        // Re-enter target selection and select the same weapon again
+        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
+        _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
+        weaponSelection = _sut.WeaponSelectionItems.First(ws => ws.Weapon == weapon);
+        weaponSelection.IsSelected = true;
+
+        // Assert
+        _sut.Attacker.ShouldBe(attacker);
+        weaponSelection.AimedShotTarget.ShouldBeNull();
+        weaponSelection.IsAimedShot.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void CancelAction_HidesAimedShotSelector_WhenTargetSelectionIsCancelled()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+
+        var attackerPosition = new HexPosition(new HexCoordinates(5, 5), HexDirection.Top);
+        var targetPosition = new HexPosition(new HexCoordinates(5, 4), HexDirection.Bottom);
+
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        var target = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+
+        attacker.Deploy(attackerPosition, null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        target.Deploy(targetPosition, null);
+
+        var headBreakdown = CreateAimedShotBreakdown();
+        var otherBreakdown = CreateAimedShotBreakdown();
+        _toHitCalculator.AddAimedShotModifier(Arg.Any<ToHitBreakdown>(), PartLocation.Head).Returns(headBreakdown);
+        _toHitCalculator.AddAimedShotModifier(Arg.Any<ToHitBreakdown>(), PartLocation.CenterTorso).Returns(otherBreakdown);
+
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
+        _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
+
+        var weapon = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).First();
+        var weaponVm = _sut.WeaponSelectionItems.First(w => w.Weapon == weapon);
+        weaponVm.IsSelected = true;
+        weaponVm.ShowAimedShotSelector();
+        _battleMapViewModel.IsUnitPartSelectorVisible.ShouldBeTrue();
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _battleMapViewModel.IsUnitPartSelectorVisible.ShouldBeFalse();
+        _battleMapViewModel.UnitPartSelector.ShouldBeNull();
+    }
+
+    private static ToHitBreakdown CreateAimedShotBreakdown() => new()
+    {
+        GunneryBase = new GunneryRollModifier { Value = 4 },
+        AttackerMovement = new AttackerMovementModifier { Value = 0, MovementType = MovementType.StandingStill },
+        TargetMovement = new TargetMovementModifier { Value = 0, HexesMoved = 1 },
+        OtherModifiers = [],
+        RangeModifier = new RangeRollModifier
+        {
+            Value = 0,
+            Range = RangeBracket.Medium,
+            Distance = 5,
+            WeaponName = "Medium Laser"
+        },
+        TerrainModifiers = [],
+        HasLineOfSight = true,
+        FiringArc = FiringArc.Front
+    };
+
+    [Fact]
+    public void CanCancelAction_IsFalse_WhileSelectingAUnitOrConfiguringWeapons()
+    {
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        _sut.CanCancelAction.ShouldBeFalse();
+
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.AssignPilot(_pilot);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHexes()
+            .First(h => h.Coordinates == attacker.Position!.Coordinates));
+        _sut.GetAvailableActions().First(a => a.Label == "Turn Torso").OnExecute();
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.WeaponsConfiguration);
+
+        _sut.CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
     public void GetAvailableActions_NoSelectedUnit_ReturnsEmpty()
     {
         // Act
@@ -2270,6 +2449,33 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
+    public void CanExecutePlayerAction_ReturnsFalse_WhenActivePlayerCannotAct()
+    {
+        // Arrange
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        var attackerPosition = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        attacker.Deploy(attackerPosition, null);
+
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+
+        var otherPlayer = _game.Players.First(p => p.Id != _player.Id);
+        _game.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = otherPlayer.Id,
+            UnitsToPlay = 1
+        });
+
+        // Act & Assert
+        _game.CanActivePlayerAct.ShouldBeFalse();
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _sut.PlayerActionLabel.ShouldBeEmpty();
+        _sut.CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
     public void CanExecutePlayerAction_ReturnsFalse_WhenInWeaponsConfigurationStep()
     {
         // Arrange
@@ -2291,14 +2497,14 @@ public class WeaponsAttackStateTests
     }
     
     [Fact]
-    public void CanExecutePlayerAction_ReturnsFalse_WhenActionsMenuOffMap()
+    public void CanExecutePlayerAction_ReturnsTrue_WhenActionsMenuOffMap()
     {
         // Arrange
         var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
         var attackerPosition = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
         attacker.Deploy(attackerPosition, null);
         
-        _platformService.IsMobile.Returns(true); // Simulate mobile platform to display actions menu off map
+        _platformService.IsMobile.Returns(true); // The paired action button is rendered off map
         
         // Act
         _sut.HandleUnitSelectionFromList(attacker);
@@ -2306,11 +2512,11 @@ public class WeaponsAttackStateTests
         
         // Assert
         _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
-        result.ShouldBeFalse();
+        result.ShouldBeTrue();
     }
 
     [Fact]
-    public void CanExecutePlayerAction_ReturnsFalse_WhenInTargetSelection_AndActionsMenuOffMap()
+    public void CanExecutePlayerAction_ReturnsTrue_WhenInTargetSelection_AndActionsMenuOffMap()
     {
         // Arrange
         var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
@@ -2330,7 +2536,7 @@ public class WeaponsAttackStateTests
 
         // Assert
         _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
-        result.ShouldBeFalse();
+        result.ShouldBeTrue();
     }
 
     [Fact]

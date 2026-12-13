@@ -1515,6 +1515,156 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void CancelAction_ResetsSelection_WhenInConfirmMovementStep()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _sut.CanCancelAction.ShouldBeTrue();
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
+        _battleMapViewModel.SelectedUnit.ShouldBeNull();
+        _game.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
+    }
+
+    [Fact]
+    public void CancelAction_ClosesDeclaration_WhenInConfirmMovementAttackStep()
+    {
+        // Arrange
+        var targetPosition = DeployChargePair();
+        _game.PhysicalAttackCalculator.Returns(new PhysicalAttackCalculator(_rulesProvider));
+        SelectAttackerAndMovementType(MovementType.Walk);
+        _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovementAttack);
+        _sut.CanCancelAction.ShouldBeTrue();
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert - the declaration is dropped and the attacker keeps its partial move context.
+        _sut.IsDeclarationOpen.ShouldBeFalse();
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+        _sut.Session.SelectedUnit.ShouldBe(_unit1);
+        _game.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
+    }
+
+    [Fact]
+    public void CancelAction_ClearsUnsubmittedPostStandupPath_ButKeepsLockedUnitAndMovementType()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var proneMech = _battleMapViewModel.Units.First() as Mech;
+        _pilotingSkillCalculator.GetPsrBreakdown(proneMech!, new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt))
+            .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
+        proneMech!.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        proneMech.AssignPilot(_pilot);
+        proneMech.SetProne();
+
+        _sut.HandleUnitSelectionFromList(proneMech);
+        _sut.GetAvailableActions().First(a => a.Label.StartsWith("Walk")).OnExecute();
+        _sut.HandleFacingSelection(HexDirection.Bottom);
+        proneMech.StandUp(HexDirection.Bottom);
+        _sut.ResumeMovementAfterStandup(proneMech.Id);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _sut.CanCancelAction.ShouldBeTrue();
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert - the committed standup keeps the unit and movement type, only the unsubmitted
+        // path is discarded.
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+        _sut.Session.SelectedUnit.ShouldBe(proneMech);
+        _sut.Session.IsPostStandupMovement.ShouldBeTrue();
+        _sut.Session.SelectedPath!.MovementType.ShouldBe(MovementType.Walk);
+        _sut.Session.SelectedPath!.TotalCost.ShouldBe(0);
+        _game.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
+    }
+
+    [Fact]
+    public void CancelAction_DoesNothing_WhilePresentationIsCatchingUp()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+
+        BeginCatchingUp();
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _sut.CanCancelAction.ShouldBeFalse();
+
+        EndCatchingUp();
+    }
+
+    [Fact]
+    public void CancelAction_DoesNothing_WhenTheActivePlayerCannotAct()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _game.CanActivePlayerAct.Returns(false);
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _sut.CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void CanExecutePlayerAction_IsFalse_WhenTheActivePlayerCannotAct()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var unit = _battleMapViewModel.Units.First();
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(unit);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(new HexCoordinates(1, 2))!);
+        _sut.HandleFacingSelection(HexDirection.Top);
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+
+        _game.CanActivePlayerAct.Returns(false);
+
+        // Assert
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _sut.CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
     public void ConfirmMovement_SendsStandingStillCommand_WhenWalkSelectedButCurrentPositionTargeted()
     {
         // Arrange

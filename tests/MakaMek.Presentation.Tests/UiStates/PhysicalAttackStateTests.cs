@@ -652,6 +652,47 @@ public class PhysicalAttackStateTests
     }
 
     [Fact]
+    public void CancelAction_DeselectsAttacker_WithoutSubmittingACommand_WhenInTargetSelection()
+    {
+        DeployPair();
+        SelectAttacker();
+        _sut.CurrentStep.ShouldBe(PhysicalAttackStep.TargetSelection);
+        _sut.CanCancelAction.ShouldBeTrue();
+
+        _sut.CancelAction();
+
+        _sut.CurrentStep.ShouldBe(PhysicalAttackStep.SelectingUnit);
+        _sut.Attacker.ShouldBeNull();
+        _sut.SelectedUnit.ShouldBeNull();
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<PhysicalAttackCommand>());
+    }
+
+    [Fact]
+    public void CancelAction_ClosesTheDeclaration_WhenInDeclaration()
+    {
+        OpenDialog();
+        SelectRow(PhysicalAttackType.Punch);
+        _sut.CanCancelAction.ShouldBeTrue();
+
+        _sut.CancelAction();
+
+        _sut.CurrentStep.ShouldBe(PhysicalAttackStep.TargetSelection);
+        _sut.Attacker.ShouldBe(Attacker);
+        _sut.SelectedTarget.ShouldBeNull();
+        _sut.SelectedAttackType.ShouldBeNull();
+        _sut.Options.ShouldBeEmpty();
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<PhysicalAttackCommand>());
+    }
+
+    [Fact]
+    public void CanCancelAction_IsFalse_WhileSelectingAnAttacker()
+    {
+        DeployPair();
+
+        _sut.CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
     public void CloseDeclaration_ReturnsToTargetSelectionAndKeepsTheAttacker()
     {
         OpenDialog();
@@ -883,7 +924,7 @@ public class PhysicalAttackStateTests
     }
 
     [Fact]
-    public void CanExecutePlayerAction_RequiresTargetOrDeclarationAndAVisibleActionMenu()
+    public void CanExecutePlayerAction_RequiresTargetOrDeclaration()
     {
         DeployPair();
         _sut.CanExecutePlayerAction.ShouldBeFalse();
@@ -895,7 +936,7 @@ public class PhysicalAttackStateTests
         _sut.CanExecutePlayerAction.ShouldBeTrue();
 
         _platformService.IsMobile.Returns(true);
-        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
     }
 
     [Fact]
@@ -916,6 +957,21 @@ public class PhysicalAttackStateTests
 
         _sut.IsActionRequired.ShouldBeFalse();
         _sut.PlayerActionLabel.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void CanExecutePlayerAction_IsFalseWhenTheActivePlayerCannotAct()
+    {
+        DeployPair();
+        SelectAttacker();
+
+        _sut.CanExecutePlayerAction.ShouldBeTrue();
+
+        SwitchActivePlayerToEnemy();
+
+        _game.CanActivePlayerAct.ShouldBeFalse();
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _sut.CanCancelAction.ShouldBeFalse();
     }
 
     [Fact]

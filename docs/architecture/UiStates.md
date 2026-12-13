@@ -13,9 +13,10 @@ As part of the MakaMek.Presentation layer, UI States serve as an intermediary be
 - **Purpose:** Interface for all UI state classes.
 - **Responsibilities:**
   - Exposes the label for the current action and whether user input is required.
-  - **Primary Action Support:** `CanExecutePlayerAction` and `PlayerActionLabel` properties for primary actions.
+  - **Primary Action Support:** `CanExecutePlayerAction` and `PlayerActionLabel` properties for primary actions. `CanExecutePlayerAction` is true when the current step offers a confirmation *and* the human player can act, or when `EndState` has to expose the End Game button because the game is over; the action button is rendered from `CanExecutePlayerAction` and labelled from `PlayerActionLabel`.
   - Handles unit, hex, and facing selection events.
   - **Action Execution:** `ExecutePlayerAction()` method for executing the primary player action.
+  - **Explicit Cancellation:** `CanCancelAction` and `CancelAction()` let a state drop the action it is confirming without submitting a game command. Implicit cancellation (clicking outside reachable hexes, selecting another unit) keeps working independently.
   - Exposes available actions and the ability to execute the primary player action.
   - Provides a consistent contract for all concrete UI states.
 
@@ -27,7 +28,7 @@ As part of the MakaMek.Presentation layer, UI States serve as an intermediary be
 - **IdleState:** Represents a passive state when no action is required from the user.
 
 ### 3. Supporting Types
-- **StateActions:** Represents available actions (buttons or menu items) in the current UI state.
+- **StateActions:** Represents available actions (buttons or menu items) in the current UI state. Entries flagged `IsPrimaryAction` duplicate the fixed player action button, so the action menus filter them out to avoid rendering the same confirmation twice.
 - **PlayerAction:** Represents the primary action taken by the player in the current UI state.
 - **MovementStep:** Enum representing substates within movement phase:
   - `SelectingUnit` - Choose unit to move

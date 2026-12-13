@@ -26,6 +26,17 @@ public interface IUiState
     /// Executes the primary player action for the current state
     /// </summary>
     void ExecutePlayerAction() { }
+
+    /// <summary>
+    /// Whether the state offers an explicit cancellation for the action it is currently confirming.
+    /// </summary>
+    bool CanCancelAction => false;
+
+    /// <summary>
+    /// Cancels the pending action without submitting a game command. Implicit cancellation (for
+    /// example clicking outside the reachable hexes) keeps working independently of this.
+    /// </summary>
+    void CancelAction() { }
     
     /// <summary>
     /// The game instance for this state. Null for states that don't require a game (e.g., IdleState).
