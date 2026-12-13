@@ -731,12 +731,14 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void UpdateGamePhase()
     {
-        if (_presentation.PresentedPhaseStepState is not { } phaseState)
-        {
-            return;
-        }
+        // The End phase is presented without a step to a player who has no unit left; its state
+        // still has to exist so the defeated player can open the results.
+        var newState = _uiStateFactory.Create(
+            _presentation.PresentedPhase,
+            _presentation.PresentedPhaseStepState,
+            this);
 
-        var newState = _uiStateFactory.Create(_presentation.PresentedPhase, phaseState, this);
+        if (newState is null) return;
 
         if (_presentation.PresentedPhase == PhaseNames.End)
             ClearWeaponAttackIndicators();

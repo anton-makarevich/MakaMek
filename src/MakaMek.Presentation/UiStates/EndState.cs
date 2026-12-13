@@ -1,6 +1,7 @@
 using AsyncAwaitBestPractices;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Utils;
@@ -49,7 +50,14 @@ public class EndState : IUiState
         ? _localizationService.GetString("EndPhase_EndGameLabel") 
         : _localizationService.GetString("EndPhase_PlayerActionLabel");
 
-    private bool IsActivePlayer => this.IsActiveHumanPlayer();
+    private bool IsActivePlayer => this.IsActiveHumanPlayer() && HasActiveEndPhaseStep;
+
+    /// <summary>
+    /// Ordinary End-phase actions are only valid while the live step still belongs to the End phase:
+    /// the presented phase can lag behind a game that has already moved to the next turn.
+    /// </summary>
+    private bool HasActiveEndPhaseStep =>
+        _viewModel.Game?.PhaseStepState is { Phase: PhaseNames.End };
 
     private bool CanActivePlayerAct => _viewModel.Game?.CanActivePlayerAct ?? false;
 
