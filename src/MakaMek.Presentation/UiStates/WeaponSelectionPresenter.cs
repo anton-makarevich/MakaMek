@@ -32,6 +32,7 @@ public sealed class WeaponSelectionPresenter
     {
         _weaponViewModels.Clear();
         _viewModel.WeaponSelectionItems.Clear();
+        _viewModel.HideAimedShotLocationSelector();
     }
 
     /// <summary>
@@ -40,6 +41,8 @@ public sealed class WeaponSelectionPresenter
     /// </summary>
     public void ResetSelections()
     {
+        _viewModel.HideAimedShotLocationSelector();
+
         foreach (var vm in _weaponViewModels.Values)
         {
             vm.IsSelected = false;
