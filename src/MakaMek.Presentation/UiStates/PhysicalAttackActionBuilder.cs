@@ -20,13 +20,14 @@ public static class PhysicalAttackActionBuilder
         return step switch
         {
             PhysicalAttackStep.TargetSelection =>
-                [new StateAction(skipLabel, true, skip)],
+                [new StateAction(skipLabel, true, skip, IsPrimaryAction: true)],
             PhysicalAttackStep.Declaration =>
             [
                 new StateAction(
                     hasSelectedAttackType ? declareLabel : skipLabel,
                     true,
-                    confirmDeclaration)
+                    confirmDeclaration,
+                    IsPrimaryAction: true)
             ],
             _ => []
         };

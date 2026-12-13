@@ -34,7 +34,7 @@ public static class MovementActionBuilder
     {
         if (step == MovementStep.ConfirmMovementAttack)
         {
-            return [new StateAction(confirmAttackLabel(), true, executePlayerAction)];
+            return [new StateAction(confirmAttackLabel(), true, executePlayerAction, IsPrimaryAction: true)];
         }
 
         if (step != MovementStep.SelectingMovementType || unit == null) return [];

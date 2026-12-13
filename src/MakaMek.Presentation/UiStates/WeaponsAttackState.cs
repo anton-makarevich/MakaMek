@@ -34,8 +34,11 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
     public bool IsActionRequired => this.CanHumanPlayerAct();
 
     public bool CanExecutePlayerAction =>
-        (CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection)
-        && !_viewModel.AreActionsMenuOffMap;
+        this.CanHumanPlayerAct()
+        && CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection;
+
+    /// <inheritdoc />
+    public bool CanCancelAction => CanExecutePlayerAction;
 
     public string PlayerActionLabel
     {
@@ -59,6 +62,24 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         if (CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection)
         {
             ConfirmWeaponSelections();
+        }
+    }
+
+    /// <inheritdoc />
+    public void CancelAction()
+    {
+        if (!this.CanHumanPlayerAct()) return;
+
+        switch (CurrentStep)
+        {
+            case WeaponsAttackStep.ActionSelection:
+                // Drop the attacker and return to unit selection without submitting a Skip.
+                ResetUnitSelection();
+                break;
+            case WeaponsAttackStep.TargetSelection:
+                // Keep the attacker but discard the pending target and weapon selections.
+                CancelTargetSelection();
+                break;
         }
     }
 
@@ -282,6 +303,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
             // Clear target and weapon selections
             Attacker?.WeaponAttackState.ClearAllWeaponTargets();
             SelectedTarget = null;
+            _presenter.ResetSelections();
             _viewModel.IsWeaponSelectionVisible = false;
 
             // Return to an action selection step

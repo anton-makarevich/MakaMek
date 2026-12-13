@@ -32,6 +32,22 @@ public sealed class WeaponSelectionPresenter
     {
         _weaponViewModels.Clear();
         _viewModel.WeaponSelectionItems.Clear();
+        _viewModel.HideAimedShotLocationSelector();
+    }
+
+    /// <summary>
+    /// Clears the pending selection and any retained aimed-shot location from every row while
+    /// keeping the rows themselves, so the next target selection reuses them unconfigured.
+    /// </summary>
+    public void ResetSelections()
+    {
+        _viewModel.HideAimedShotLocationSelector();
+
+        foreach (var vm in _weaponViewModels.Values)
+        {
+            vm.IsSelected = false;
+            vm.ClearAimedShot();
+        }
     }
 
     public void Rebuild(

@@ -652,6 +652,22 @@ public class EndStateTests
     }
 
     [Fact]
+    public void CanCancelAction_UsesDefaultInterfaceImplementation()
+    {
+        ((IUiState)_sut).CanCancelAction.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void CancelAction_UsesDefaultInterfaceImplementation_AndDoesNothing()
+    {
+        var state = (IUiState)_sut;
+
+        Should.NotThrow(state.CancelAction);
+
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<TurnEndedCommand>());
+    }
+
+    [Fact]
     public void CanActivePlayerAct_ShutdownActionBlocksThenAckUnblocks()
     {
         // This directly tests the underlying ACK mechanism on ClientGame

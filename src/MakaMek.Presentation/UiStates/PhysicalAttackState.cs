@@ -158,11 +158,14 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
         {
             lock (_stateLock)
             {
-                return _currentStep is PhysicalAttackStep.TargetSelection or PhysicalAttackStep.Declaration
-                       && !_viewModel.AreActionsMenuOffMap;
+                return this.CanHumanPlayerAct()
+                       && _currentStep is PhysicalAttackStep.TargetSelection or PhysicalAttackStep.Declaration;
             }
         }
     }
+
+    /// <inheritdoc />
+    public bool CanCancelAction => CanExecutePlayerAction;
 
     public string PlayerActionLabel
     {
@@ -197,6 +200,27 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
                     break;
                 case PhysicalAttackStep.Declaration:
                     ConfirmDeclaration();
+                    break;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void CancelAction()
+    {
+        if (!this.CanHumanPlayerAct()) return;
+
+        lock (_stateLock)
+        {
+            switch (_currentStep)
+            {
+                case PhysicalAttackStep.TargetSelection:
+                    // Drop the attacker without submitting a Skip.
+                    ReturnToAttackerSelection();
+                    break;
+                case PhysicalAttackStep.Declaration:
+                    // Keep the attacker and its target highlights, discard the pending declaration.
+                    CloseDeclaration();
                     break;
             }
         }
