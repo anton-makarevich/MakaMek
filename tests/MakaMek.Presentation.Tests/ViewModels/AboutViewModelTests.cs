@@ -28,6 +28,7 @@ public class AboutViewModelTests
         // Assert
         _sut.OpenGitHubCommand.ShouldNotBeNull();
         _sut.OpenMegaMekCommand.ShouldNotBeNull();
+        _sut.OpenPiranhaGamesCommand.ShouldNotBeNull();
         _sut.OpenGameContentRulesCommand.ShouldNotBeNull();
         _sut.OpenContactEmailCommand.ShouldNotBeNull();
     }
@@ -58,6 +59,16 @@ public class AboutViewModelTests
 
         // Assert
         await _externalNavigationService.Received(1).OpenUrlAsync("https://megamek.org");
+    }
+
+    [Fact]
+    public async Task OpenPiranhaGamesCommand_ShouldCallExternalNavigationService()
+    {
+        // Act
+        await ((IAsyncCommand)_sut.OpenPiranhaGamesCommand).ExecuteAsync();
+
+        // Assert
+        await _externalNavigationService.Received(1).OpenUrlAsync("https://piranhagames.com");
     }
 
     [Fact]

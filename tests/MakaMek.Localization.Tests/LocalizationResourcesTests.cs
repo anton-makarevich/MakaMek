@@ -888,6 +888,7 @@ public class LocalizationResourcesTests
     [InlineData("AboutView_VisitGitHub", "Visit GitHub Repository")]
     [InlineData("AboutView_AssetAttribution", "Assets Attribution")]
     [InlineData("AboutView_VisitMegaMek", "Visit MegaMek Website")]
+    [InlineData("AboutView_VisitPiranhaGames", "Visit Piranha Games Website")]
     [InlineData("AboutView_Contact", "Contact")]
     [InlineData("AboutView_SendEmail", "Send Email")]
     [InlineData("AboutView_License", "License")]

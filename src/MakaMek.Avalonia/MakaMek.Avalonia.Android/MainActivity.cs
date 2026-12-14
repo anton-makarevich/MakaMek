@@ -6,7 +6,7 @@ using Avalonia.Android;
 namespace Sanet.MakaMek.Avalonia.Android;
 
 [Activity(
-    Label = "MakaMek.Avalonia.Android",
+    Label = "MakaMek",
     Theme = "@style/MyTheme.NoActionBar",
     Icon = "@drawable/icon",
     MainLauncher = true,
