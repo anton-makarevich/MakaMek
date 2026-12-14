@@ -78,6 +78,7 @@ jobs:
             --packVersion ${{ env.APP_VERSION }} \
             --packDir publish \
             --packAuthors "Anton Makarevich" \
+            --packTitle "MakaMek" \
             --icon $GITHUB_WORKSPACE/src/MakaMek.Avalonia/MakaMek.Avalonia/Assets/avalonia-logo.ico \
             --mainExe MakaMek.exe \
             --signParallel 12 \

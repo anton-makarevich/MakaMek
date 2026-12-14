@@ -57,6 +57,7 @@ jobs:
           vpk pack --packId nl.sanetby.makamek \
                    --packVersion ${{ env.APP_VERSION }} \
                    --packDir publish \
+                   --packTitle "MakaMek" \
                    --mainExe MakaMek \
                    --icon ../MakaMek.Avalonia/Assets/logo.png
 
