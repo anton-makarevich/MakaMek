@@ -28,7 +28,9 @@ public class AboutViewModelTests
         // Assert
         _sut.OpenGitHubCommand.ShouldNotBeNull();
         _sut.OpenMegaMekCommand.ShouldNotBeNull();
+        _sut.OpenPiranhaGamesCommand.ShouldNotBeNull();
         _sut.OpenGameContentRulesCommand.ShouldNotBeNull();
+        _sut.OpenDiscordCommand.ShouldNotBeNull();
         _sut.OpenContactEmailCommand.ShouldNotBeNull();
     }
 
@@ -61,6 +63,16 @@ public class AboutViewModelTests
     }
 
     [Fact]
+    public async Task OpenPiranhaGamesCommand_ShouldCallExternalNavigationService()
+    {
+        // Act
+        await ((IAsyncCommand)_sut.OpenPiranhaGamesCommand).ExecuteAsync();
+
+        // Assert
+        await _externalNavigationService.Received(1).OpenUrlAsync("https://piranhagames.com");
+    }
+
+    [Fact]
     public async Task OpenGameContentRulesCommand_ShouldCallExternalNavigationService()
     {
         // Act
@@ -68,6 +80,16 @@ public class AboutViewModelTests
 
         // Assert
         await _externalNavigationService.Received(1).OpenUrlAsync("https://www.xbox.com/en-US/developers/rules");
+    }
+
+    [Fact]
+    public async Task OpenDiscordCommand_ShouldCallExternalNavigationService()
+    {
+        // Act
+        await ((IAsyncCommand)_sut.OpenDiscordCommand).ExecuteAsync();
+
+        // Assert
+        await _externalNavigationService.Received(1).OpenUrlAsync("https://discord.gg/tsJFnpjhd4");
     }
 
     [Fact]

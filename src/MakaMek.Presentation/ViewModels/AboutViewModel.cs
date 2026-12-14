@@ -23,7 +23,9 @@ public class AboutViewModel : BaseViewModel
 
         OpenGitHubCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(GitHubUrl));
         OpenMegaMekCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(MegaMekUrl));
+        OpenPiranhaGamesCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(PiranhaGamesUrl));
         OpenGameContentRulesCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(GameContentRulesUrl));
+        OpenDiscordCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(DiscordUrl));
         OpenContactEmailCommand = new AsyncCommand(() => externalNavigationService.OpenEmailAsync(ContactEmail, $"MakaMek {Version} question"));
     }
 
@@ -31,13 +33,17 @@ public class AboutViewModel : BaseViewModel
 
     public ICommand OpenGitHubCommand { get; }
     public ICommand OpenMegaMekCommand { get; }
+    public ICommand OpenPiranhaGamesCommand { get; }
     public ICommand OpenGameContentRulesCommand { get; }
+    public ICommand OpenDiscordCommand { get; }
     public ICommand OpenContactEmailCommand { get; }
 
     // URLs
     private const string GitHubUrl = "https://github.com/anton-makarevich/MakaMek";
     private const string MegaMekUrl = "https://megamek.org";
+    private const string PiranhaGamesUrl = "https://piranhagames.com";
     private const string GameContentRulesUrl = "https://www.xbox.com/en-US/developers/rules";
+    private const string DiscordUrl = "https://discord.gg/tsJFnpjhd4";
     private const string ContactEmail = "anton.makarevich@gmail.com";
 
     // Content
