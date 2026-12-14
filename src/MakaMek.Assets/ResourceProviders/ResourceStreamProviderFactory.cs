@@ -7,6 +7,8 @@ namespace Sanet.MakaMek.Assets.ResourceProviders;
 /// <summary>
 /// Maps <see cref="ProviderType"/> to the concrete <see cref="IResourceStreamProvider"/>
 /// implementation and resolves the per-asset-type file extension and manifest path.
+/// Every provider shares the injected <see cref="HttpClient"/>, so the host decides which request
+/// headers (notably <c>User-Agent</c>, forbidden for browser script) reach the remote sources.
 /// </summary>
 public sealed class ResourceStreamProviderFactory : IResourceStreamProviderFactory
 {
@@ -19,11 +21,16 @@ public sealed class ResourceStreamProviderFactory : IResourceStreamProviderFacto
 
     private readonly IFileCachingService _cachingService;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly HttpClient _httpClient;
 
-    public ResourceStreamProviderFactory(IFileCachingService cachingService, ILoggerFactory loggerFactory)
+    public ResourceStreamProviderFactory(
+        IFileCachingService cachingService,
+        ILoggerFactory loggerFactory,
+        HttpClient httpClient)
     {
         _cachingService = cachingService ?? throw new ArgumentNullException(nameof(cachingService));
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
     }
 
     public IResourceStreamProvider Create(AssetProviderConfigData config)
@@ -38,6 +45,7 @@ public sealed class ResourceStreamProviderFactory : IResourceStreamProviderFacto
                 config.UrlOrPath,
                 _cachingService,
                 _loggerFactory.CreateLogger<BucketResourceStreamProvider>(),
+                httpClient: _httpClient,
                 id: config.Id),
             ProviderType.GitHub => new GitHubResourceStreamProvider(
                 GetFileExtension(config.AssetType),
@@ -45,6 +53,7 @@ public sealed class ResourceStreamProviderFactory : IResourceStreamProviderFacto
                 GetAssetTypeSubPath(config.AssetType),
                 _cachingService,
                 _loggerFactory.CreateLogger<GitHubResourceStreamProvider>(),
+                httpClient: _httpClient,
                 id: config.Id),
             ProviderType.Filesystem => new LocalFolderResourceStreamProvider(
                 Path.Combine(config.UrlOrPath, GetAssetTypeSubPath(config.AssetType)),

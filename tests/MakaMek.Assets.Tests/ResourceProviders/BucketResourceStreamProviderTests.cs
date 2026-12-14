@@ -69,6 +69,22 @@ public class BucketResourceStreamProviderTests
     }
 
     [Fact]
+    public async Task GetAvailableResourceIds_ShouldNotAddUserAgentHeader()
+    {
+        // Arrange — a script-set User-Agent is not CORS-safelisted in Firefox/Safari, so every
+        // asset request must stay header-free and a CORS-simple GET (issue #1956).
+        _mockHttpMessageHandler.ResponseContent = CreateManifestJson();
+
+        // Act
+        await _sut.GetAvailableResourceIds();
+
+        // Assert
+        _mockHttpMessageHandler.Requests.ShouldHaveSingleItem()
+            .Headers.Contains("User-Agent")
+            .ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task GetAvailableResourceIds_ShouldExcludeForeignAssetTypeEntries()
     {
         // Arrange — the units manifest lists all unit subtypes, so a foreign-extension

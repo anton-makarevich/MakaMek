@@ -14,9 +14,11 @@ public class MockHttpMessageHandler : HttpMessageHandler
     public string? ResponseContent { get; set; }
     public HttpStatusCode StatusCode { get; set; } = HttpStatusCode.OK;
     public bool IsDisposed { get; private set; }
+    public List<HttpRequestMessage> Requests { get; } = [];
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        Requests.Add(request);
         await Task.CompletedTask; // Ensure async behavior
 
         if (StatusCode != HttpStatusCode.OK)
@@ -167,6 +169,68 @@ public class GitHubResourceStreamProviderTests
         // Assert - Should not throw and should be able to get resource IDs
         sut.ShouldNotBeNull();
         sut.Dispose();
+    }
+
+    [Fact]
+    public async Task GetAvailableResourceIds_ShouldNotAddUserAgent_WhenClientHasNoDefault()
+    {
+        // Arrange — a browser cannot set User-Agent without triggering a CORS preflight, so the
+        // provider never decorates the request itself (issue #1956).
+        _mockHttpMessageHandler.ResponseContent = "[]";
+
+        // Act
+        await _sut.GetAvailableResourceIds();
+
+        // Assert
+        _mockHttpMessageHandler.Requests.ShouldHaveSingleItem()
+            .Headers.Contains("User-Agent")
+            .ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task GetAvailableResourceIds_ShouldSendClientDefaultUserAgent()
+    {
+        // Arrange — GitHub's anonymous Contents API rejects requests without a User-Agent, so the
+        // native composition root configures it on the shared client (issue #1956).
+        _mockHttpMessageHandler.ResponseContent = "[]";
+        var httpClient = new HttpClient(_mockHttpMessageHandler);
+        httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("MakaMek-Game");
+        var sut = new GitHubResourceStreamProvider("mmux", "https://api.github.com", "test",
+            _cachingService, _logger, httpClient);
+
+        // Act
+        await sut.GetAvailableResourceIds();
+
+        // Assert
+        _mockHttpMessageHandler.Requests.ShouldHaveSingleItem()
+            .Headers.UserAgent.ToString()
+            .ShouldBe("MakaMek-Game");
+    }
+
+    [Fact]
+    public void CreateGetRequest_ShouldSendUserAgent_WhenClientIsOwned()
+    {
+        // Arrange — a provider that creates its own client still has to satisfy the anonymous
+        // Contents API, which rejects requests without a User-Agent (issue #1956).
+        var sut = new GitHubResourceStreamProvider("mmux", "https://api.github.com", "test",
+            _cachingService, _logger);
+
+        // Act
+        using var request = CreateGetRequest(sut, "https://api.github.com/test");
+
+        // Assert
+        request.Headers.UserAgent.ToString().ShouldBe("MakaMek-Game");
+        sut.Dispose();
+    }
+
+    private static HttpRequestMessage CreateGetRequest(
+        GitHubResourceStreamProvider provider,
+        string url)
+    {
+        var method = typeof(RemoteResourceStreamProvider).GetMethod(
+            "CreateGetRequest", BindingFlags.Instance | BindingFlags.NonPublic);
+        method.ShouldNotBeNull();
+        return (HttpRequestMessage)method.Invoke(provider, [url])!;
     }
 
     [Fact]
