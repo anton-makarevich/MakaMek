@@ -15,7 +15,7 @@
     
     <ItemGroup>
       <PackageReference Include="AsyncAwaitBestPractices" Version="11.0.0" />
-      <PackageReference Include="Microsoft.AspNetCore.SignalR.Common" Version="11.0.0" />
+      <PackageReference Include="Microsoft.AspNetCore.SignalR.Common" Version="11.0.1" />
       <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
       <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />
       <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
