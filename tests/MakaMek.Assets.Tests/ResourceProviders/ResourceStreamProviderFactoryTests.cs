@@ -13,8 +13,10 @@ public class ResourceStreamProviderFactoryTests
 {
     private readonly IFileCachingService _cachingService = Substitute.For<IFileCachingService>();
     private readonly ILoggerFactory _loggerFactory = NullLoggerFactory.Instance;
+    private readonly MockHttpMessageHandler _httpMessageHandler = new();
 
-    private ResourceStreamProviderFactory CreateSut() => new(_cachingService, _loggerFactory);
+    private ResourceStreamProviderFactory CreateSut() =>
+        new(_cachingService, _loggerFactory, new HttpClient(_httpMessageHandler));
 
     private static object? GetPrivateField(object instance, string fieldName)
     {
@@ -146,6 +148,35 @@ public class ResourceStreamProviderFactoryTests
 
         GetPrivateField(provider, "_folderPath").ShouldBe(Path.Combine("C:\\assets\\hexes", "hexes/biomes"));
         GetPrivateField(provider, "_fileExtension").ShouldBe("mmtx");
+    }
+
+    [Fact]
+    public async Task Create_RemoteProviders_RequestThroughInjectedHttpClient()
+    {
+        // Arrange — every provider shares the host's client, so its headers (and the absence of a
+        // User-Agent for browsers) apply to all asset traffic (issue #1956).
+        _httpMessageHandler.ResponseContent = """{ "files": [] }""";
+        var sut = CreateSut();
+        var config = new AssetProviderConfigData(
+            "bucket", ProviderType.Bucket, AssetType.Units, "https://data.example.com", IsActive: true,
+            IsDefault: true, SortOrder: 0);
+
+        // Act
+        await sut.Create(config).GetAvailableResourceIds();
+
+        // Assert
+        _httpMessageHandler.Requests.ShouldHaveSingleItem()
+            .RequestUri!.ToString()
+            .ShouldBe("https://data.example.com/units/manifest.json");
+    }
+
+    [Fact]
+    public void Create_WithNullHttpClient_ThrowsArgumentNullException()
+    {
+        var exception = Should.Throw<ArgumentNullException>(() =>
+            new ResourceStreamProviderFactory(_cachingService, _loggerFactory, null!));
+
+        exception.ParamName.ShouldBe("httpClient");
     }
 
     [Fact]
