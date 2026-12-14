@@ -208,6 +208,43 @@ public class SquadBarTests
         }
     });
 
+    [Fact]
+    public Task Bar_KeepsPressesOffTheMapBeneathIt() => HarnessSession.Run(async () =>
+    {
+        var (window, view, _) = await ShowBattleMapWithSquad(width: 430, height: 880);
+        try
+        {
+            var bar = view.FindControl<Border>("SquadBar").ShouldNotBeNull();
+
+            // 2,2 is inside the bar's padding, where no tile covers the map.
+            var point = bar.TranslatePoint(new Point(2, 2), window)!.Value;
+            window.InputHitTest(point).ShouldBe(bar, "a press on the bar's padding must not reach the map");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Bar_ScrollsItsTiles_OnANarrowScreen() => HarnessSession.Run(async () =>
+    {
+        var (window, view, _) = await ShowBattleMapWithSquad(width: 430, height: 880);
+        try
+        {
+            var bar = view.FindControl<Border>("SquadBar").ShouldNotBeNull();
+            var scroll = bar.GetVisualDescendants().OfType<ScrollViewer>().First();
+
+            scroll.Extent.Width.ShouldBeGreaterThan(scroll.Viewport.Width,
+                "four tiles do not fit a phone width, so the bar has to scroll");
+            bar.Bounds.Width.ShouldBeLessThanOrEqualTo(view.Bounds.Width, "the bar stays within the screen");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static List<SquadUnitTile> Tiles(BattleMapView view) =>
         view.GetVisualDescendants().OfType<SquadUnitTile>().ToList();
 
