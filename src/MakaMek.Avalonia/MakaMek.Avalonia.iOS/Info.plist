@@ -7,7 +7,7 @@
 	<key>CFBundleName</key>
 	<string>MakaMek</string>
 	<key>CFBundleIdentifier</key>
-	<string>companyName.MakaMek.Avalonia</string>
+	<string>nl.sanetby.makamek</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
