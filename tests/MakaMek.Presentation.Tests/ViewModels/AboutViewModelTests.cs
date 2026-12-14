@@ -30,6 +30,7 @@ public class AboutViewModelTests
         _sut.OpenMegaMekCommand.ShouldNotBeNull();
         _sut.OpenPiranhaGamesCommand.ShouldNotBeNull();
         _sut.OpenGameContentRulesCommand.ShouldNotBeNull();
+        _sut.OpenDiscordCommand.ShouldNotBeNull();
         _sut.OpenContactEmailCommand.ShouldNotBeNull();
     }
 
@@ -79,6 +80,16 @@ public class AboutViewModelTests
 
         // Assert
         await _externalNavigationService.Received(1).OpenUrlAsync("https://www.xbox.com/en-US/developers/rules");
+    }
+
+    [Fact]
+    public async Task OpenDiscordCommand_ShouldCallExternalNavigationService()
+    {
+        // Act
+        await ((IAsyncCommand)_sut.OpenDiscordCommand).ExecuteAsync();
+
+        // Assert
+        await _externalNavigationService.Received(1).OpenUrlAsync("https://discord.gg/tsJFnpjhd4");
     }
 
     [Fact]

@@ -891,6 +891,7 @@ public class LocalizationResourcesTests
     [InlineData("AboutView_VisitPiranhaGames", "Visit Piranha Games Website")]
     [InlineData("AboutView_Contact", "Contact")]
     [InlineData("AboutView_SendEmail", "Send Email")]
+    [InlineData("AboutView_JoinDiscord", "Join Discord")]
     [InlineData("AboutView_License", "License")]
     [InlineData("AboutView_TrademarkNotices", "Trademark Notices")]
     [InlineData("AboutView_ViewContentRules", "View Game Content Usage Rules")]
