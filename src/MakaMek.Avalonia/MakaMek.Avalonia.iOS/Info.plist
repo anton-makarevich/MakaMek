@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>MakaMek.Avalonia</string>
+	<string>MakaMek</string>
+	<key>CFBundleName</key>
+	<string>MakaMek</string>
 	<key>CFBundleIdentifier</key>
 	<string>companyName.MakaMek.Avalonia</string>
 	<key>CFBundleShortVersionString</key>
