@@ -169,7 +169,7 @@ The assets are located in the `data` folder and are supposed to be distributed s
 
 If you have any concerns regarding the usage of these assets, please reach out to me at: anton.makarevich@gmail.com
 
-Or message me here [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/eEfauRpd7)
+Or message me here [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/tsJFnpjhd4)
 
 ## Acknowledgments
 

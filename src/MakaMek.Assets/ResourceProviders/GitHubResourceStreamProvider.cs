@@ -6,6 +6,12 @@ namespace Sanet.MakaMek.Assets.ResourceProviders;
 
 public class GitHubResourceStreamProvider : RemoteResourceStreamProvider
 {
+    /// <summary>
+    /// The anonymous Contents API rejects requests that carry no User-Agent. Browsers send their
+    /// own, so this only applies to a client the provider creates itself.
+    /// </summary>
+    private const string UserAgent = "MakaMek-Game";
+
     private readonly string _apiUrl;
     private readonly string _fileExtension;
 
@@ -32,6 +38,8 @@ public class GitHubResourceStreamProvider : RemoteResourceStreamProvider
         _apiUrl = $"{baseUrl.TrimEnd('/')}/{subPath}";
         _fileExtension = fileExtension;
     }
+
+    protected override string? OwnedClientUserAgent => UserAgent;
 
     protected override string ListingDescription => "GitHub contents";
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -48,6 +49,18 @@ public static class CoreServices
 {
     public static void RegisterServices(this IServiceCollection services)
     {
+        // A single HTTP client for all remote asset providers. Native hosts keep the MakaMek-Game
+        // User-Agent because GitHub's anonymous Contents API rejects requests without one. A
+        // browser head registers its own header-free client before this runs: a script-set
+        // User-Agent is not CORS-safelisted there, so it turns every asset GET into a preflight
+        // that the data bucket answers with 403 (see issue #1956).
+        services.TryAddSingleton(_ =>
+        {
+            var client = new HttpClient();
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("MakaMek-Game");
+            return client;
+        });
+
         // Factory that maps AssetProviderConfigData to concrete IResourceStreamProvider instances.
         services.AddSingleton<IResourceStreamProviderFactory, ResourceStreamProviderFactory>();
 
