@@ -11,11 +11,15 @@ namespace Sanet.MakaMek.Assets.ResourceProviders;
 /// Fetches a remote JSON listing of resources over HTTP, downloads file content, and shares
 /// caching, hash-based cache versioning and stale/offline fallback semantics through
 /// <see cref="IFileCachingService"/>.
+/// Request headers belong to the injected <see cref="HttpClient"/>, and therefore to the
+/// composition root: a <c>User-Agent</c> set from browser script is not CORS-safelisted, so it
+/// turns every asset fetch into a preflight the bucket rejects. Only a client the provider created
+/// itself is decorated (see <see cref="OwnedClientUserAgent"/>).
 /// </summary>
 public abstract class RemoteResourceStreamProvider : IResourceStreamProvider, IDisposable
 {
     private readonly HttpClient _httpClient;
-    private readonly bool _disposeHttpClient;
+    private readonly bool _ownsHttpClient;
     private readonly Lazy<Task<List<(string Url, string Sha)>>> _availableResourceIds;
     private readonly IFileCachingService _cachingService;
     private readonly ILogger _logger;
@@ -25,7 +29,7 @@ public abstract class RemoteResourceStreamProvider : IResourceStreamProvider, ID
     /// </summary>
     /// <param name="cachingService">Caching service to cache downloaded files and listings</param>
     /// <param name="logger">Logger for the derived provider type</param>
-    /// <param name="httpClient">HTTP client to use for requests. If null, create a new one.</param>
+    /// <param name="httpClient">HTTP client to use for requests. If null, a private client is created and remains owned by this provider.</param>
     /// <param name="id">Stable provider identifier. Defaults to the concrete type name.</param>
     protected RemoteResourceStreamProvider(
         IFileCachingService cachingService,
@@ -39,13 +43,12 @@ public abstract class RemoteResourceStreamProvider : IResourceStreamProvider, ID
         if (httpClient != null)
         {
             _httpClient = httpClient;
-            _disposeHttpClient = false;
+            _ownsHttpClient = false;
         }
         else
         {
             _httpClient = new HttpClient();
-            _httpClient.DefaultRequestHeaders.Add("User-Agent", "MakaMek-Game");
-            _disposeHttpClient = true;
+            _ownsHttpClient = true;
         }
 
         _availableResourceIds = new Lazy<Task<List<(string Url, string Sha)>>>(LoadAvailableResourceIds);
@@ -53,6 +56,12 @@ public abstract class RemoteResourceStreamProvider : IResourceStreamProvider, ID
 
     /// <inheritdoc />
     public string Id { get; }
+
+    /// <summary>
+    /// User-Agent sent with requests when this provider created its own <see cref="HttpClient"/>.
+    /// Ignored for an injected client, whose headers belong to the caller.
+    /// </summary>
+    protected virtual string? OwnedClientUserAgent => null;
 
     /// <summary>
     /// Description of the remote listing, used in log messages (e.g. "GitHub contents")
@@ -120,7 +129,8 @@ public abstract class RemoteResourceStreamProvider : IResourceStreamProvider, ID
 
         try
         {
-            using var response = await _httpClient.SendAsync(CreateRequest(resourceId));
+            using var request = CreateGetRequest(resourceId);
+            using var response = await _httpClient.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogFailedToDownloadFile(resourceId, response.StatusCode);
@@ -165,16 +175,16 @@ public abstract class RemoteResourceStreamProvider : IResourceStreamProvider, ID
     }
 
     /// <summary>
-    /// Creates a GET request for <paramref name="url"/>, ensuring a valid User-Agent header is
-    /// present. The header is applied on the request itself so an injected <see cref="HttpClient"/>
-    /// is never mutated, while the internally-created client keeps its configured default.
+    /// Creates the bare GET request for <paramref name="url"/>. A provider-owned client gets the
+    /// provider's own User-Agent (GitHub's anonymous Contents API rejects requests without one);
+    /// an injected client is left untouched.
     /// </summary>
-    private HttpRequestMessage CreateRequest(string url)
+    private HttpRequestMessage CreateGetRequest(string url)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, url);
-        if (_httpClient.DefaultRequestHeaders.UserAgent.Count == 0)
+        if (_ownsHttpClient && OwnedClientUserAgent is { } userAgent)
         {
-            request.Headers.TryAddWithoutValidation("User-Agent", "MakaMek-Game");
+            request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
         }
 
         return request;
@@ -193,7 +203,8 @@ public abstract class RemoteResourceStreamProvider : IResourceStreamProvider, ID
     {
         try
         {
-            using var response = await _httpClient.SendAsync(CreateRequest(listingUrl));
+            using var request = CreateGetRequest(listingUrl);
+            using var response = await _httpClient.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogFailedToFetchListing(ListingDescription, listingUrl, response.StatusCode);
@@ -276,7 +287,7 @@ public abstract class RemoteResourceStreamProvider : IResourceStreamProvider, ID
     /// </summary>
     protected virtual void Dispose(bool disposing)
     {
-        if (!disposing || !_disposeHttpClient) return;
+        if (!disposing || !_ownsHttpClient) return;
         _httpClient.Dispose();
     }
 }

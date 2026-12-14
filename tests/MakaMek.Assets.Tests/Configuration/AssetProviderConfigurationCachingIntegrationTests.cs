@@ -105,7 +105,7 @@ public class AssetProviderConfigurationCachingIntegrationTests
         await configProvider.AddProvider(new AssetProviderConfigData(
             "local", ProviderType.Filesystem, AssetType.Units, tempDir.Path, IsActive: true, IsDefault: false, SortOrder: 5));
 
-        var providerFactory = new ResourceStreamProviderFactory(configStore, CreateLoggerFactory());
+        var providerFactory = new ResourceStreamProviderFactory(configStore, CreateLoggerFactory(), new HttpClient());
 
         // Mimic the DI wiring in CoreServices: caching service gets a lazy factory that resolves
         // active providers from config on first access.
@@ -141,7 +141,7 @@ public class AssetProviderConfigurationCachingIntegrationTests
         await configProvider.AddProvider(new AssetProviderConfigData(
             "local", ProviderType.Filesystem, AssetType.Units, tempDir.Path, IsActive: true, IsDefault: false, SortOrder: 5));
 
-        var providerFactory = new ResourceStreamProviderFactory(configStore, CreateLoggerFactory());
+        var providerFactory = new ResourceStreamProviderFactory(configStore, CreateLoggerFactory(), new HttpClient());
 
         var cachingService = new UnitCachingService(
             [],
