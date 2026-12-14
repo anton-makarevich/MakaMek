@@ -547,8 +547,10 @@
   <data name="AboutView_VisitGitHub" xml:space="preserve"><value>Visit GitHub Repository</value></data>
   <data name="AboutView_AssetAttribution" xml:space="preserve"><value>Assets Attribution</value></data>
   <data name="AboutView_VisitMegaMek" xml:space="preserve"><value>Visit MegaMek Website</value></data>
+  <data name="AboutView_VisitPiranhaGames" xml:space="preserve"><value>Visit Piranha Games Website</value></data>
   <data name="AboutView_Contact" xml:space="preserve"><value>Contact</value></data>
   <data name="AboutView_SendEmail" xml:space="preserve"><value>Send Email</value></data>
+  <data name="AboutView_JoinDiscord" xml:space="preserve"><value>Join Discord</value></data>
   <data name="AboutView_License" xml:space="preserve"><value>License</value></data>
   <data name="AboutView_TrademarkNotices" xml:space="preserve"><value>Trademark Notices</value></data>
   <data name="AboutView_ViewContentRules" xml:space="preserve"><value>View Game Content Usage Rules</value></data>

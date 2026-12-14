@@ -98,6 +98,7 @@ return await Deployment.RunAsync(() =>
                     {
                         Origins = new[] { "*" },
                         Methods = new[] { "GET", "HEAD" },
+                        Headers = new[] { "*" },
                     },
                     MaxAgeSeconds = 7200,
                 },

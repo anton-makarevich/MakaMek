@@ -241,7 +241,17 @@ Per-file:
 
 The bucket (`BucketResourceStreamProvider` + per-asset-type `manifest.json`) is the **single built-in asset source for every head**, including local development and the main-branch WASM deployment. Dev builds simply fall back to the public bucket URL when no `DataBucketBaseUrl` is embedded.
 
-The GitHub Contents API (`GitHubResourceStreamProvider`) is **not** a default: anonymous callers get 60 requests/hour per IP, which a first launch on a shared network can exhaust, leaving the provider with an empty listing and the app showing "No units found". GitHub remains available as an **optional provider added in Settings** (e.g. to test unreleased assets from a branch), and the provider itself is unchanged.
+The GitHub Contents API (`GitHubResourceStreamProvider`) is **not** a default: anonymous callers get 60 requests/hour per IP, which a first launch on a shared network can exhaust, leaving the provider with an empty listing and the app showing "No units found". GitHub remains available as an **optional provider added in Settings** (e.g. to test unreleased assets from a branch); see [Request Headers and CORS](#request-headers-and-cors) for how it decorates requests the bucket provider does not.
+
+### Request Headers and CORS
+
+In the app, every remote provider shares one `HttpClient`, registered in `CoreServices` and injected into `ResourceStreamProviderFactory`. (Hosts outside the app, such as `BotContainerServices`, construct providers without a client; such a provider then owns a header-free one.) Request headers are therefore a **composition-root** decision: a provider only decorates requests with a `User-Agent` when it created its own client (`RemoteResourceStreamProvider.OwnedClientUserAgent`), and an injected client is never touched.
+
+- Native heads keep the `MakaMek-Game` `User-Agent`, because the anonymous GitHub Contents API rejects requests without one.
+- The browser head (`BrowserServices`) registers a **header-free** client. Browsers own the `User-Agent` header and a script-set value is not CORS-safelisted, so Firefox/Safari send it and turn every asset GET into an `OPTIONS` preflight; Chromium silently drops it, which is why only some browsers failed (#1956). Without that header each asset fetch stays a CORS-simple request and needs no preflight at all — important because a first launch fetches ~199 distinct URLs and preflight results are cached per URL.
+- As a safety net the bucket's Pulumi CORS rule allows request headers (`R2BucketCorsRuleAllowedArgs.Headers = ["*"]` in `src/MakaMek.Infra/MakaMek.Infra.Data`), so an unexpected header yields one preflight instead of a hard `403`.
+
+Regression tests in `tests/MakaMek.Assets.Tests/ResourceProviders` assert that the bucket provider adds no `User-Agent`, that the GitHub provider inherits whatever the injected client sets, and that a provider-owned client still sends the UA the Contents API requires.
 
 ## Possible Future Enhancements
 
