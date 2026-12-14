@@ -348,7 +348,7 @@ jobs:
 
       - name: Post coverage comment
         if: steps.report.outputs.report-path != ''
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@v4
         with:
           number: ${{ steps.pr.outputs.pr_number }}
           header: cocodif-coverage
