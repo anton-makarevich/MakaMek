@@ -59,10 +59,17 @@
                         <TextBlock Text="{Binding MegaMekAttribution}"
                                    TextWrapping="Wrap"
                                    Classes="body"/>
-                        <Button Content="{extensions:Localize 'AboutView_VisitMegaMek'}"
-                                Command="{Binding OpenMegaMekCommand}"
-                                Classes="primary"
-                                HorizontalAlignment="Left"/>
+                        <WrapPanel Orientation="Horizontal"
+                                   ItemSpacing="10"
+                                   LineSpacing="10"
+                                   HorizontalAlignment="Left">
+                            <Button Content="{extensions:Localize 'AboutView_VisitMegaMek'}"
+                                    Command="{Binding OpenMegaMekCommand}"
+                                    Classes="primary"/>
+                            <Button Content="{extensions:Localize 'AboutView_VisitPiranhaGames'}"
+                                    Command="{Binding OpenPiranhaGamesCommand}"
+                                    Classes="primary"/>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 
