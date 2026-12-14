@@ -652,7 +652,7 @@ jobs:
           rm -f comment.full.md
 
       - name: Post sticky comment
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@v4
         with:
           number: ${{ needs.review.outputs.pr_number }}
           header: pr-review
