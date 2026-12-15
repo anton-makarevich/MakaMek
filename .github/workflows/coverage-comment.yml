@@ -1,8 +1,8 @@
 name: Coverage Comments
 permissions:
   actions: read
-  contents: write
-  pull-requests: write
+  contents: read
+  pull-requests: read
 on:
   workflow_run:
     workflows:

@@ -481,7 +481,7 @@ jobs:
           fi
           paths="$(git diff --no-renames --name-only --cached "${HEAD_BEFORE}")"
           invalid="$(printf '%s\n' "${paths}" \
-            | awk 'NF && $0 !~ /^tests\/[A-Za-z0-9._\/-]+\.cs$/ { print }')"
+            | awk 'NF && ($0 !~ /^tests\/([A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.cs$/ || $0 ~ /(^|\/)\.\.?(\/|$)/) { print }')"
           if [ -n "${invalid}" ]; then
             echo "::error::The agent changed files outside tests/**/*.cs:"
             printf '%s\n' "${invalid}"
@@ -569,7 +569,7 @@ jobs:
             exit 1
           fi
           invalid="$(printf '%s\n' "${paths[@]}" \
-            | awk '$0 !~ /^tests\/[A-Za-z0-9._\/-]+\.cs$/ { print }')"
+            | awk '$0 !~ /^tests\/([A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.cs$/ || $0 ~ /(^|\/)\.\.?(\/|$)/ { print }')"
           if [ -n "${invalid}" ]; then
             echo "::error::Refusing to validate a patch that changes paths outside tests/**/*.cs:"
             printf '%s\n' "${invalid}"
@@ -665,7 +665,7 @@ jobs:
             exit 1
           fi
           invalid="$(printf '%s\n' "${patch_paths}" \
-            | awk '$0 !~ /^tests\/[A-Za-z0-9._\/-]+\.cs$/ { print }')"
+            | awk '$0 !~ /^tests\/([A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.cs$/ || $0 ~ /(^|\/)\.\.?(\/|$)/ { print }')"
           if [ -n "${invalid}" ]; then
             echo "::error::Refusing a patch that changes paths outside tests/**/*.cs:"
             printf '%s\n' "${invalid}"
@@ -730,7 +730,8 @@ jobs:
               echo "::error::Refusing a patch that deletes or renames '${path}'."
               exit 1
             fi
-            if ! [[ "${path}" =~ ^tests/[A-Za-z0-9._/-]+\.cs$ ]]; then
+            if ! [[ "${path}" =~ ^tests/([A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\.cs$ ]] \
+                || [[ "/${path}/" == */./* ]] || [[ "/${path}/" == */../* ]]; then
               echo "::error::Refusing a patch that changes '${path}' outside tests/**/*.cs."
               exit 1
             fi
