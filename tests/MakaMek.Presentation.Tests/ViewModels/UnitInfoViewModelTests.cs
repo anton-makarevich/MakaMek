@@ -1,5 +1,7 @@
 using NSubstitute;
+using Sanet.MakaMek.Core.Data.Game.Mechanics;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Tests.Utils;
@@ -7,12 +9,21 @@ using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Shouldly;
+using Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 
 public class UnitInfoViewModelTests
 {
     private readonly IMechFactory _mechFactory = Substitute.For<IMechFactory>();
+    private readonly IBattleValueCalculator _battleValueCalculator = Substitute.For<IBattleValueCalculator>();
+
+    public UnitInfoViewModelTests()
+    {
+        _battleValueCalculator.CalculateBattleValue(Arg.Any<Unit>())
+            .Returns(CreateBreakdown(1000));
+    }
 
     [Fact]
     public void Constructor_SetsUnitFromFactory()
@@ -21,10 +32,25 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator);
 
         sut.Unit.ShouldBe(unit);
         sut.HasPilot.ShouldBeFalse();
+        sut.BattleValue.ShouldBe(1000);
+    }
+
+    [Fact]
+    public void Constructor_UsesCalculatorForDesignBattleValue()
+    {
+        var unitData = MechFactoryTests.CreateDummyMechData();
+        var unit = CreateRealUnit(unitData);
+        _mechFactory.Create(unitData).Returns(unit);
+        _battleValueCalculator.CalculateBattleValue(unit).Returns(CreateBreakdown(1335));
+
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator);
+
+        sut.BattleValue.ShouldBe(1335);
+        _battleValueCalculator.Received(1).CalculateBattleValue(unit);
     }
 
     [Fact]
@@ -35,7 +61,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, pilotData, _mechFactory);
+        var sut = new UnitInfoViewModel(unitData, pilotData, _mechFactory, _battleValueCalculator);
 
         sut.HasPilot.ShouldBeTrue();
     }
@@ -48,7 +74,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        _ = new UnitInfoViewModel(unitData, pilotData, _mechFactory);
+        _ = new UnitInfoViewModel(unitData, pilotData, _mechFactory, _battleValueCalculator);
 
         unit.Pilot.ShouldNotBeNull();
     }
@@ -60,7 +86,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator);
 
         var resultTask = sut.GetResultAsync();
         resultTask.IsCompleted.ShouldBeFalse();
@@ -78,7 +104,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator);
 
         sut.CanEdit.ShouldBeFalse();
     }
@@ -90,7 +116,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, canEdit: true);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator, canEdit: true);
 
         sut.CanEdit.ShouldBeTrue();
     }
@@ -109,7 +135,7 @@ public class UnitInfoViewModelTests
             Piloting = 5
         };
 
-        var sut = new UnitInfoViewModel(unitData, pilotData, _mechFactory, canEdit: true);
+        var sut = new UnitInfoViewModel(unitData, pilotData, _mechFactory, _battleValueCalculator, canEdit: true);
 
         var resultTask = sut.GetResultAsync();
         sut.Pilot!.EditableFirstName = "Jane";
@@ -129,7 +155,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, canEdit: true);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator, canEdit: true);
 
         var resultTask = sut.GetResultAsync();
         sut.EditableName = "Renamed";
@@ -147,7 +173,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, canEdit: true);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator, canEdit: true);
 
         var resultTask = sut.GetResultAsync();
         sut.SaveCommand.Execute(null);
@@ -164,7 +190,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, canEdit: false);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator, canEdit: false);
 
         var resultTask = sut.GetResultAsync();
         sut.EditableName = "Should Not Stick";
@@ -189,7 +215,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, pilotData, _mechFactory, canEdit: false);
+        var sut = new UnitInfoViewModel(unitData, pilotData, _mechFactory, _battleValueCalculator, canEdit: false);
 
         var resultTask = sut.GetResultAsync();
         sut.SaveCommand.Execute(null);
@@ -206,7 +232,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, canEdit: true);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator, canEdit: true);
 
         sut.EditableName.ShouldBe("My Mech");
     }
@@ -218,7 +244,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator);
 
         sut.EditableName.ShouldBe("Locust LCT-1V");
     }
@@ -230,7 +256,7 @@ public class UnitInfoViewModelTests
         var unit = CreateRealUnit(unitData);
         _mechFactory.Create(unitData).Returns(unit);
 
-        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, canEdit: true);
+        var sut = new UnitInfoViewModel(unitData, null, _mechFactory, _battleValueCalculator, canEdit: true);
 
         var resultTask = sut.GetResultAsync();
         sut.CloseCommand.Execute(null);
@@ -238,6 +264,36 @@ public class UnitInfoViewModelTests
         var result = await resultTask;
         result.ShouldBeNull();
     }
+
+    private static BattleValueBreakdown CreateBreakdown(int total) => new()
+    {
+        ArmorPoints = 0,
+        StructurePoints = 0,
+        ArmorBattleValue = 0,
+        StructureBattleValue = 0,
+        GyroBattleValue = 0,
+        DefensiveEquipmentBattleValue = 0,
+        ExplosiveAmmoPenalty = 0,
+        DefensiveSubtotal = 0,
+        TargetMovementModifier = 0,
+        DefensiveFactor = 1,
+        DefensiveBattleRating = 0,
+        HeatSinkCapacity = 0,
+        MovementHeat = 0,
+        HeatEfficiency = 0,
+        TotalWeaponHeat = 0,
+        Weapons = [],
+        AmmoBattleValue = 0,
+        EquipmentBattleValue = 0,
+        TonnageBattleValue = 0,
+        WeaponBattleRating = 0,
+        BattleValueMovementPoints = 0,
+        SpeedFactor = 1,
+        OffensiveBattleRating = 0,
+        PilotSkillMultiplier = 1,
+        UnskilledBattleValue = total,
+        Total = total
+    };
 
     private static Unit CreateRealUnit(UnitData unitData)
     {

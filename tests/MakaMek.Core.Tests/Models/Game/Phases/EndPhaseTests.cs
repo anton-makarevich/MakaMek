@@ -19,6 +19,7 @@ using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Phases;
 
@@ -709,6 +710,7 @@ public class EndPhaseTests : GamePhaseTestsBase
             MockPilotingSkillCalculator,
             MockConsciousnessCalculator,
             MockHeatEffectsCalculator,
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),

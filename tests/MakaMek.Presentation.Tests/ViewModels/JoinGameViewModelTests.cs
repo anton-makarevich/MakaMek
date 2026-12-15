@@ -39,6 +39,7 @@ using System.Reactive.Concurrency;
 using System.Reactive.Subjects;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Presentation.Tests.TestHelpers;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 
@@ -80,6 +81,7 @@ public class JoinGameViewModelTests
             _pilotingSkillCalculator,
             _consciousnessCalculator,
             _heatEffectsCalculator,
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),
@@ -137,7 +139,10 @@ public class JoinGameViewModelTests
                 _gameFactory,
                 _botManager,
                 new DefaultPlayerStore(cachingService ?? _cachingService),
-                new GameSetupDialogService(_mechFactory, tint => new ColorPickerViewModel(tint)),
+                new GameSetupDialogService(
+                    _mechFactory,
+                    new MechBattleValueCalculator(_rulesProvider),
+                    tint => new ColorPickerViewModel(tint)),
                 new LocalPlayerCommands(_botManager)),
             CreateDependenciesFactory(localizationService),
             localizationService ?? _localizationService,

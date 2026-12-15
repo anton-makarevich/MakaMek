@@ -1,8 +1,9 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -19,14 +20,16 @@ public class EndGameViewModel : BaseViewModel
 {
     private readonly ILocalizationService _localizationService;
     private readonly IMechFactory _mechFactory;
+    private readonly IBattleValueCalculator _battleValueCalculator;
     private IClientGame? _game;
     private GameEndReason _endReason;
 
     public EndGameViewModel(ILocalizationService localizationService, IMechFactory mechFactory,
-        IImageService imageService)
+        IBattleValueCalculator battleValueCalculator, IImageService imageService)
     {
         _localizationService = localizationService;
         _mechFactory = mechFactory;
+        _battleValueCalculator = battleValueCalculator;
         ImageService = imageService;
         ReturnToMenuCommand = new AsyncCommand(ReturnToMenu);
         ShowUnitInfoCommand = new AsyncCommand<EndGameUnitViewModel>(ShowUnitInfo);
@@ -106,7 +109,7 @@ public class EndGameViewModel : BaseViewModel
         var playerViewModels = _game.Players
             .Select(p => new EndGamePlayerViewModel(p, p.Id == victorId, _localizationService))
             .OrderByDescending(p => p.IsVictor)
-            .ThenBy(p => p.Name);
+            .ThenBy(p => p.Name, StringComparer.InvariantCulture);
 
         foreach (var playerVm in playerViewModels)
         {
@@ -128,7 +131,8 @@ public class EndGameViewModel : BaseViewModel
         if (unit == null) return;
 
         // Editing makes no sense on the victory screen, so the record sheet is read-only
-        var infoViewModel = new UnitInfoViewModel(unit.UnitData, unit.PilotData, _mechFactory, canEdit: false);
+        var infoViewModel = new UnitInfoViewModel(
+            unit.UnitData, unit.PilotData, _mechFactory, _battleValueCalculator, canEdit: false);
         infoViewModel.SetNavigationService(NavigationService);
 
         await NavigationService.ShowViewModelForResultAsync<UnitInfoViewModel, PilotEditResult?>(infoViewModel);

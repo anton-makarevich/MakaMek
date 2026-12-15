@@ -734,7 +734,6 @@ public class UnitPartTests
 
     public class TestUnit() : Unit("Test", "Unit", 20, [], Guid.NewGuid())
     {
-        public override int CalculateBattleValue() => 0;
         
         public override int Height => 2;
 

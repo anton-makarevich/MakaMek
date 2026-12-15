@@ -51,6 +51,7 @@ using Sanet.MVVM.Core.Models;
 using Sanet.MVVM.Core.Services;
 using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 
@@ -1539,7 +1540,7 @@ public class BattleMapViewModelTests
         // Arrange
         var navigationService = Substitute.For<INavigationService>();
         var endGameViewModel = new EndGameViewModel(_localizationService, _mechFactory,
-            Substitute.For<IImageService>());
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
         navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
         var game = CreateClientGame();
         game.SetBattleMap(BattleMapFactory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain())));
@@ -5587,6 +5588,7 @@ public class BattleMapViewModelTests
             Substitute.For<IPilotingSkillCalculator>(),
             Substitute.For<IConsciousnessCalculator>(),
             Substitute.For<IHeatEffectsCalculator>(),
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),
@@ -6444,6 +6446,7 @@ public class BattleMapViewModelTests
             Substitute.For<IPilotingSkillCalculator>(),
             Substitute.For<IConsciousnessCalculator>(),
             Substitute.For<IHeatEffectsCalculator>(),
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),
@@ -6656,7 +6659,7 @@ public class BattleMapViewModelTests
         _sut.Game = game;
         var navigationService = Substitute.For<INavigationService>();
         var endGameViewModel = new EndGameViewModel(_localizationService, _mechFactory,
-            Substitute.For<IImageService>());
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
         navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
         _sut.SetNavigationService(navigationService);
 
@@ -6734,7 +6737,7 @@ public class BattleMapViewModelTests
 
         var navigationService = Substitute.For<INavigationService>();
         var endGameViewModel = new EndGameViewModel(_localizationService, _mechFactory,
-            Substitute.For<IImageService>());
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
         navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
         _sut.SetNavigationService(navigationService);
 
@@ -6813,7 +6816,7 @@ public class BattleMapViewModelTests
         winnerViewModel.Game = winnerGame;
         var winnerNavigation = Substitute.For<INavigationService>();
         var winnerResults = new EndGameViewModel(_localizationService, _mechFactory,
-            Substitute.For<IImageService>());
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
         winnerNavigation.GetNewViewModelAsync<EndGameViewModel>().Returns(winnerResults);
         winnerViewModel.SetNavigationService(winnerNavigation);
 
@@ -6859,7 +6862,7 @@ public class BattleMapViewModelTests
         _game.Players.Single(player => player.Id == loser.Id).Units.Single().MarkDestroyed();
 
         var endGameViewModel = new EndGameViewModel(_localizationService, _mechFactory,
-            Substitute.For<IImageService>());
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
         navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
         _sut.SetNavigationService(navigationService);
         return endGameViewModel;

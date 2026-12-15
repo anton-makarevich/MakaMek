@@ -5,6 +5,8 @@ using Sanet.MakaMek.Presentation.ViewModels.Setup;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MVVM.Core.Services;
 using Shouldly;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels.Setup;
 
@@ -18,7 +20,8 @@ public class GameSetupDialogServiceTests
     {
         _sut = new GameSetupDialogService(
             Substitute.For<IMechFactory>(),
-            tint =>
+            Substitute.For<IBattleValueCalculator>(),
+                tint =>
             {
                 _requestedTint = tint;
                 return new ColorPickerViewModel(tint);

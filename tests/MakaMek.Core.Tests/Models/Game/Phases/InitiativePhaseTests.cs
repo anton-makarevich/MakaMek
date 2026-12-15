@@ -18,6 +18,7 @@ using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Phases;
 
@@ -329,6 +330,7 @@ public class InitiativePhaseTests : GamePhaseTestsBase
             Substitute.For<IPilotingSkillCalculator>(),
             Substitute.For<IConsciousnessCalculator>(),
             Substitute.For<IHeatEffectsCalculator>(),
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),
@@ -385,22 +387,26 @@ public class InitiativePhaseTests : GamePhaseTestsBase
         // assumption was previously only encoded in a hand-written replay in the Presentation
         // tests, which could have been wrong about the real server.
         Game.IsAutoRoll = true;
+        Game.SetPhase(PhaseNames.Initiative);
         SetupDiceRolls(8, 5);
-        var published = new List<string>();
+        var published = new List<IGameCommand>();
         CommandPublisher.When(publisher => publisher.PublishCommand(Arg.Any<IGameCommand>()))
-            .Do(call => published.Add(call.Arg<IGameCommand>().GetType().Name));
+            .Do(call => published.Add(call.Arg<IGameCommand>()));
 
         _sut.Enter();
 
-        // Rolls precede the phase change, so TurnPhase is still Initiative when they are handled.
-        var lastRoll = published.FindLastIndex(name => name == nameof(DiceRolledCommand));
-        var phaseMove = published.FindIndex(name => name == nameof(ChangePhaseCommand));
-        lastRoll.ShouldBeGreaterThanOrEqualTo(0, $"no rolls were published: {string.Join(", ", published)}");
-        published.Count(name => name == nameof(DiceRolledCommand)).ShouldBe(2);
-        if (phaseMove >= 0)
-            lastRoll.ShouldBeLessThan(phaseMove, "a roll arriving after the phase move would be ignored");
-        published.ShouldContain(nameof(ChangeActivePlayerCommand),
-            "the server activates each roller, which the banner queue has to order around");
+        var players = Game.AlivePlayers;
+        players.Count.ShouldBe(2);
+        published.Count.ShouldBe(5);
+        published[0].ShouldBeOfType<ChangeActivePlayerCommand>().PlayerId.ShouldBe(players[0].Id);
+        var firstRoll = published[1].ShouldBeOfType<DiceRolledCommand>();
+        firstRoll.PlayerId.ShouldBe(players[0].Id);
+        firstRoll.Roll.ShouldBe(8);
+        published[2].ShouldBeOfType<ChangeActivePlayerCommand>().PlayerId.ShouldBe(players[1].Id);
+        var secondRoll = published[3].ShouldBeOfType<DiceRolledCommand>();
+        secondRoll.PlayerId.ShouldBe(players[1].Id);
+        secondRoll.Roll.ShouldBe(5);
+        published[4].ShouldBeOfType<ChangePhaseCommand>();
     }
 
 }
