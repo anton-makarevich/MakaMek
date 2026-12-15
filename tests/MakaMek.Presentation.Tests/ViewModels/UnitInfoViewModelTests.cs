@@ -9,6 +9,8 @@ using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Shouldly;
+using Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 

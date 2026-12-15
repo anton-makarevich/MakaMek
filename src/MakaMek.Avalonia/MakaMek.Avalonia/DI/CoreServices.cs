@@ -42,6 +42,7 @@ using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.Transport;
 using Sanet.Transport.Rx;
 using Sanet.Transport.SignalR.Client.Factories;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Avalonia.DI;
 

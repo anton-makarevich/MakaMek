@@ -1,9 +1,8 @@
-﻿using System.Collections.ObjectModel;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Models.Game;
-using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;

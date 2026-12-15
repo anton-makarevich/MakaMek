@@ -1,4 +1,4 @@
-namespace Sanet.MakaMek.Core.Data.Game.Mechanics;
+namespace Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
 
 public sealed record WeaponBattleValueBreakdown
 {

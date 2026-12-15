@@ -5,7 +5,6 @@
              xmlns:controls="using:Sanet.MakaMek.Avalonia.Controls"
              xmlns:templatedControls="using:Sanet.MakaMek.Avalonia.Controls.TemplatedControls"
              xmlns:viewModels="using:Sanet.MakaMek.Presentation.ViewModels"
-             xmlns:extensions="using:Sanet.MakaMek.Avalonia.Controls.Extensions"
              mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="500"
              x:Class="Sanet.MakaMek.Avalonia.Views.UnitInfoView"
              x:DataType="viewModels:UnitInfoViewModel">
@@ -14,20 +13,14 @@
         VerticalAlignment="Center"
         Title="{Binding Unit.Name}"
         CloseCommand="{Binding CloseCommand}">
-        <Grid RowDefinitions="*,Auto">
-            <controls:UnitRecordSheet
-                Grid.Row="0"
-                Unit="{Binding Unit}"
-                HasPilot="{Binding HasPilot}"
-                CanEdit="{Binding CanEdit}"
-                EditablePilot="{Binding Pilot}"
-                SaveCommand="{Binding SaveCommand}"
-                CancelCommand="{Binding CloseCommand}"
-                EditableName="{Binding EditableName, Mode=TwoWay}"/>
-            <TextBlock Grid.Row="1"
-                       Margin="0,0,0,8"
-                       HorizontalAlignment="Center"
-                       Text="{Binding BattleValue, StringFormat={extensions:Localize 'UnitInfo_BattleValue'}}"/>
-        </Grid>
+        <controls:UnitRecordSheet
+            Unit="{Binding Unit}"
+            BattleValue="{Binding BattleValue}"
+            HasPilot="{Binding HasPilot}"
+            CanEdit="{Binding CanEdit}"
+            EditablePilot="{Binding Pilot}"
+            SaveCommand="{Binding SaveCommand}"
+            CancelCommand="{Binding CloseCommand}"
+            EditableName="{Binding EditableName, Mode=TwoWay}"/>
     </templatedControls:GamePanel>
 </UserControl>
