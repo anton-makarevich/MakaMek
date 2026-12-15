@@ -1,6 +1,8 @@
 name: Coverage Comments
 permissions:
+  actions: read
   contents: read
+  pull-requests: read
 on:
   workflow_run:
     workflows:
@@ -29,6 +31,10 @@ jobs:
       contents: read
       pull-requests: write
     if: github.event.workflow_run.event == 'pull_request'
+    outputs:
+      pr_number: ${{ steps.pr.outputs.pr_number }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      has_report: ${{ steps.report.outputs.has_report }}
     steps:
       # workflow_run uses the base repository's default branch here. Only the
       # trusted Mise configuration is checked out; PR code is never checked out.
@@ -324,6 +330,7 @@ jobs:
           Cocodif "${args[@]}"
           cat "$report_path"
           echo "report-path=$report_path" >> "$GITHUB_OUTPUT"
+          echo "has_report=true" >> "$GITHUB_OUTPUT"
 
       # A module whose job failed (or was cancelled) leaves no artifact: say so
       # in the posted table instead of silently dropping its files.
@@ -346,6 +353,15 @@ jobs:
           echo "::error::Cocodif produced no report although the PR changes instrumented source files"
           exit 1
 
+      - name: Upload coverage report for the test coverage agent
+        if: steps.report.outputs.report-path != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: cocodif-report
+          path: ${{ steps.report.outputs.report-path }}
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Post coverage comment
         if: steps.report.outputs.report-path != ''
         uses: marocchino/sticky-pull-request-comment@v4
@@ -355,3 +371,17 @@ jobs:
           path: ${{ steps.report.outputs.report-path }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  trigger-coverage-agent:
+    needs: post-coverage-comment
+    if: needs.post-coverage-comment.outputs.has_report == 'true'
+    uses: ./.github/workflows/test-coverage-agent.yml
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    secrets: inherit
+    with:
+      pr_number: ${{ needs.post-coverage-comment.outputs.pr_number }}
+      head_sha: ${{ needs.post-coverage-comment.outputs.head_sha }}
+      report_artifact: cocodif-report
