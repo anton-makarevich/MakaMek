@@ -126,10 +126,14 @@ jobs:
             echo "::error::Coverage report artifact at ${REPORT_FILE} is missing or empty."
             exit 1
           fi
-          report_body="$(cat "${REPORT_FILE}")"
+          report_body="$(tr -d '\r' < "${REPORT_FILE}")"
 
-          gaps="$(grep -oE '\*\*Files with gaps\*\*: [0-9]+' <<<"${report_body}" \
-            | grep -oE '[0-9]+$' | head -n1 || true)"
+          gap_line="$(grep -m1 -E '^- \*\*Files with gaps\*\*: [0-9]+$' <<<"${report_body}" || true)"
+          if [ -z "${gap_line}" ]; then
+            echo "::error::Cocodif report is missing the expected 'Files with gaps' summary line; refusing to guess whether there are gaps."
+            exit 1
+          fi
+          gaps="${gap_line##*: }"
           if ! [[ "${gaps}" =~ ^[1-9][0-9]*$ ]]; then
             skip "Cocodif report has no coverage gaps; nothing to do."
           fi
@@ -578,24 +582,64 @@ jobs:
 
           git -c core.hooksPath=/nonexistent apply --binary --whitespace=nowarn "${patch}"
 
-          projects=()
-          fallback_all=false
-          for path in "${paths[@]}"; do
-            dir="${path#tests/}"
-            dir="tests/${dir%%/*}"
-            shopt -s nullglob
-            matches=("${dir}"/*.csproj)
-            if [ "${#matches[@]}" -eq 0 ]; then
-              fallback_all=true
-            else
-              projects+=("${matches[@]}")
-            fi
-          done
-          if [ "${fallback_all}" = true ] || [ "${#projects[@]}" -eq 0 ]; then
-            mapfile -t projects < <(find tests -mindepth 2 -maxdepth 2 -name '*.csproj' -print | sort)
-          else
-            mapfile -t projects < <(printf '%s\n' "${projects[@]}" | sort -u)
-          fi
+          # Start from the test projects owning the changed files, then include
+          # every test project that references them (directly or transitively)
+          # so a change to shared helpers cannot leave a dependent test project
+          # uncompiled. Fall back to all test projects when a changed path does
+          # not map to a test project.
+          mapfile -t projects < <(python3 - "${paths[@]}" <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          changed = sys.argv[1:]
+          all_projects = {str(p).replace("\\", "/") for p in Path("tests").glob("*/*.csproj")}
+          by_dir = {p.rsplit("/", 1)[0]: p for p in all_projects}
+
+          selected = set()
+          fallback_all = False
+          for path in changed:
+              parts = path.split("/")
+              if len(parts) < 3 or parts[0] != "tests":
+                  fallback_all = True
+                  break
+              project = by_dir.get("tests/" + parts[1])
+              if project is None:
+                  fallback_all = True
+                  break
+              selected.add(project)
+
+          if selected and not fallback_all:
+              pattern = re.compile(
+                  r"<ProjectReference\b[^>]*\bInclude\s*=\s*[\"']([^\"']+)[\"']",
+                  re.IGNORECASE,
+              )
+              reverse = {p: set() for p in all_projects}
+              for project in all_projects:
+                  text = Path(project).read_text(encoding="utf-8", errors="replace")
+                  base = os.path.dirname(project)
+                  for include in pattern.findall(text):
+                      ref = os.path.normpath(
+                          os.path.join(base, include.replace("\\", "/"))
+                      ).replace("\\", "/")
+                      if ref in all_projects:
+                          reverse[ref].add(project)
+              queue = list(selected)
+              while queue:
+                  current = queue.pop()
+                  for dependent in reverse.get(current, ()):
+                      if dependent not in selected:
+                          selected.add(dependent)
+                          queue.append(dependent)
+
+          if fallback_all or not selected:
+              selected = all_projects
+
+          for project in sorted(selected):
+              print(project)
+          PY
+          )
 
           for project in "${projects[@]}"; do
             echo "::group::dotnet test ${project}"
