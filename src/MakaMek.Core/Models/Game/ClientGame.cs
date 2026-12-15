@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 
 namespace Sanet.MakaMek.Core.Models.Game;

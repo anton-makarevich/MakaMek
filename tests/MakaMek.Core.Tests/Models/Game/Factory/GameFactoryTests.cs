@@ -14,6 +14,7 @@ using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Factories;
 using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Factory;
 

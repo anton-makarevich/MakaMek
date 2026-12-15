@@ -1,10 +1,10 @@
 using NSubstitute;
-using Sanet.MakaMek.Core.Data.Game.Mechanics;
-using Sanet.MakaMek.Core.Models.Game.Mechanics;
+using Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Units;
 using Shouldly;
 
-namespace Sanet.MakaMek.Core.Tests.Models.Game.Mechanics;
+namespace Sanet.MakaMek.Core.Tests.Models.Game.Mechanics.BattleValue;
 
 public class BattleValueCalculatorTests
 {

@@ -26,7 +26,7 @@ using Sanet.MakaMek.Tools.BotContainer.Configuration;
 using Sanet.MakaMek.Tools.BotContainer.Models.Mcp.Tools;
 using Sanet.MakaMek.Tools.BotContainer.Services;
 using Sanet.Transport.Rx;
-
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 namespace Sanet.MakaMek.Tools.BotContainer.DependencyInjection;
 
 public static class BotContainerServices

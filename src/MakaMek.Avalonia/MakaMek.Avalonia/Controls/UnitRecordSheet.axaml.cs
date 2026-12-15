@@ -43,6 +43,9 @@ public partial class UnitRecordSheet : UserControl
     public static readonly StyledProperty<string?> EditableNameProperty =
         AvaloniaProperty.Register<UnitRecordSheet, string?>(nameof(EditableName));
 
+    public static readonly StyledProperty<int?> BattleValueProperty =
+        AvaloniaProperty.Register<UnitRecordSheet, int?>(nameof(BattleValue));
+
     public Unit? Unit
     {
         get => GetValue(UnitProperty);
@@ -101,6 +104,12 @@ public partial class UnitRecordSheet : UserControl
     {
         get => GetValue(EditableNameProperty);
         set => SetValue(EditableNameProperty, value);
+    }
+
+    public int? BattleValue
+    {
+        get => GetValue(BattleValueProperty);
+        set => SetValue(BattleValueProperty, value);
     }
 
     public UnitRecordSheet()

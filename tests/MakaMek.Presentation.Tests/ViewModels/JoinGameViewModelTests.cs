@@ -39,6 +39,7 @@ using System.Reactive.Concurrency;
 using System.Reactive.Subjects;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Presentation.Tests.TestHelpers;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 

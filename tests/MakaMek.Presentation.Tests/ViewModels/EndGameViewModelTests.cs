@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 ﻿using Microsoft.Extensions.Logging;
 using AsyncAwaitBestPractices.MVVM;
 using NSubstitute;
