@@ -555,6 +555,7 @@
   <data name="AboutView_TrademarkNotices" xml:space="preserve"><value>Trademark Notices</value></data>
   <data name="AboutView_ViewContentRules" xml:space="preserve"><value>View Game Content Usage Rules</value></data>
   <data name="AboutView_SourceCode" xml:space="preserve"><value>Source Code</value></data>
+  <data name="AboutView_Contributors" xml:space="preserve"><value>Contributors</value></data>
   <data name="SettingsView_Title" xml:space="preserve"><value>Settings</value></data>
   <data name="Settings_Game_SectionTitle" xml:space="preserve"><value>Game</value></data>
   <data name="Settings_Game_UnitAnimationEnabled" xml:space="preserve"><value>Unit animations</value></data>

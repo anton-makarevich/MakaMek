@@ -27,6 +27,8 @@ public class AboutViewModel : BaseViewModel
         OpenGameContentRulesCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(GameContentRulesUrl));
         OpenDiscordCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(DiscordUrl));
         OpenContactEmailCommand = new AsyncCommand(() => externalNavigationService.OpenEmailAsync(ContactEmail, $"MakaMek {Version} question"));
+        OpenCalebGitHubCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(CalebGitHubUrl));
+        OpenRemyGitHubCommand = new AsyncCommand(() => externalNavigationService.OpenUrlAsync(RemyGitHubUrl));
     }
 
     public string Version { get; }
@@ -37,6 +39,8 @@ public class AboutViewModel : BaseViewModel
     public ICommand OpenGameContentRulesCommand { get; }
     public ICommand OpenDiscordCommand { get; }
     public ICommand OpenContactEmailCommand { get; }
+    public ICommand OpenCalebGitHubCommand { get; }
+    public ICommand OpenRemyGitHubCommand { get; }
 
     // URLs
     private const string GitHubUrl = "https://github.com/anton-makarevich/MakaMek";
@@ -45,6 +49,8 @@ public class AboutViewModel : BaseViewModel
     private const string GameContentRulesUrl = "https://www.xbox.com/en-US/developers/rules";
     private const string DiscordUrl = "https://discord.gg/tsJFnpjhd4";
     private const string ContactEmail = "anton.makarevich@gmail.com";
+    private const string CalebGitHubUrl = "https://github.com/Caleb68864";
+    private const string RemyGitHubUrl = "https://github.com/JoMarker";
 
     // Content
     public string GameDescription => _localizationService.GetString("About_GameDescription");
