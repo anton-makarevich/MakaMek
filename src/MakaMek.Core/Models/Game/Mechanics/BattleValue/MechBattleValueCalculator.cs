@@ -105,7 +105,7 @@ public sealed class MechBattleValueCalculator : IUnitBattleValueCalculator
             ? mech.DamageReducedMovement
             : CalculateDesignWalkingMp(mech);
         var hasMasc = mech.GetAllComponents<Masc>().Any(masc =>
-            !isCurrentState || IsFunctionalComponent(masc));
+            !isCurrentState || masc.IsFunctional);
         var runningMp = hasMasc
             ? walkingMp * 2
             : (int)Math.Ceiling(walkingMp * 1.5);
@@ -178,14 +178,6 @@ public sealed class MechBattleValueCalculator : IUnitBattleValueCalculator
     private static int RoundHalfUp(decimal value)
     {
         return (int)Math.Round(value, 0, MidpointRounding.AwayFromZero);
-    }
-
-    private static bool IsFunctionalComponent(Component component)
-    {
-        return !component.IsDestroyed
-               && component.IsMounted
-               && !component.IsFlooded
-               && !component.SlotAssignments.Any(assignment => assignment.UnitPart.IsDestroyed);
     }
 
     private sealed record MovementProfile(
