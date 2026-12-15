@@ -32,6 +32,8 @@ public class AboutViewModelTests
         _sut.OpenGameContentRulesCommand.ShouldNotBeNull();
         _sut.OpenDiscordCommand.ShouldNotBeNull();
         _sut.OpenContactEmailCommand.ShouldNotBeNull();
+        _sut.OpenCalebGitHubCommand.ShouldNotBeNull();
+        _sut.OpenRemyGitHubCommand.ShouldNotBeNull();
     }
 
     [Fact]
@@ -172,6 +174,26 @@ public class AboutViewModelTests
         // Assert
         result.ShouldNotBeNullOrEmpty();
         result.ShouldContain("Game Content Usage Rules");
+    }
+
+    [Fact]
+    public async Task OpenCalebGitHubCommand_ShouldCallExternalNavigationService()
+    {
+        // Act
+        await ((IAsyncCommand)_sut.OpenCalebGitHubCommand).ExecuteAsync();
+
+        // Assert
+        await _externalNavigationService.Received(1).OpenUrlAsync("https://github.com/Caleb68864");
+    }
+
+    [Fact]
+    public async Task OpenRemyGitHubCommand_ShouldCallExternalNavigationService()
+    {
+        // Act
+        await ((IAsyncCommand)_sut.OpenRemyGitHubCommand).ExecuteAsync();
+
+        // Assert
+        await _externalNavigationService.Received(1).OpenUrlAsync("https://github.com/JoMarker");
     }
 
     [Fact]
