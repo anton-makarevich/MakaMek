@@ -581,8 +581,8 @@ jobs:
           projects=()
           fallback_all=false
           for path in "${paths[@]}"; do
-            dir="tests/${path#tests/}"
-            dir="${dir%%/*}"
+            dir="${path#tests/}"
+            dir="tests/${dir%%/*}"
             shopt -s nullglob
             matches=("${dir}"/*.csproj)
             if [ "${#matches[@]}" -eq 0 ]; then
