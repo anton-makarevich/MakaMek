@@ -7,7 +7,7 @@ public abstract record ComponentDefinition(
     string Name,
     int Size,
     int HealthPoints,
-    int BattleValue,
+    decimal BattleValue,
     bool IsRemovable,
     MakaMekComponent ComponentType,
     decimal Mass = 0m);
@@ -37,7 +37,7 @@ public record InternalDefinition(
 public record EquipmentDefinition(
     string Name,
     MakaMekComponent ComponentType,
-    int BattleValue = 0,
+    decimal BattleValue = 0,
     int Size = 1,
     int HealthPoints = 1,
     bool IsRemovable = true,

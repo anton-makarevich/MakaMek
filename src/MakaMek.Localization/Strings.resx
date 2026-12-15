@@ -539,6 +539,7 @@
   <data name="UnitPilot_LastName" xml:space="preserve"><value>Last Name:</value></data>
   <data name="UnitInfo_Save" xml:space="preserve"><value>Save</value></data>
   <data name="UnitInfo_EditName" xml:space="preserve"><value>Edit Name</value></data>
+  <data name="UnitInfo_BattleValue" xml:space="preserve"><value>Battle Value: {0}</value></data>
   <data name="Initiative_WaitingLabel" xml:space="preserve"><value>Waiting for initiative rolls</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="AvailableUnits_UnitInfo" xml:space="preserve"><value>Unit Info</value></data>

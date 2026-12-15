@@ -42,12 +42,15 @@ public sealed class Ammo : Component
         return new EquipmentDefinition(
             $"{weaponDefinition.Name} Ammo",
             weaponDefinition.AmmoComponentType ?? throw new InvalidOperationException("Ammo component type not defined"),
+            BattleValue: weaponDefinition.AmmoBattleValuePerTon * massRoundsMultiplier,
             Mass: 1m * massRoundsMultiplier); 
     }
 
     public WeaponDefinition Definition { get; }
     
     public int RemainingShots => _remainingShots;
+
+    public int FullAmmoShots => (int)(Definition.FullAmmoRounds * _massRoundsMultiplier);
 
     public bool UseShot()
     {

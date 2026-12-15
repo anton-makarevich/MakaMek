@@ -29,6 +29,7 @@ public class GameFactoryTests
     private readonly IPilotingSkillCalculator _pilotingSkillCalculator= Substitute.For<IPilotingSkillCalculator>();
     private readonly IConsciousnessCalculator _consciousnessCalculator= Substitute.For<IConsciousnessCalculator>();
     private readonly IHeatEffectsCalculator _heatEffectsCalculator= Substitute.For<IHeatEffectsCalculator>();
+    private readonly IBattleValueCalculator _battleValueCalculator = Substitute.For<IBattleValueCalculator>();
     private readonly IPhysicalAttackEligibility _physicalAttackEligibility = Substitute.For<IPhysicalAttackEligibility>();
     private readonly IPhysicalAttackCalculator _physicalAttackCalculator = Substitute.For<IPhysicalAttackCalculator>();
     private readonly IMovementAttackValidator _movementAttackValidator =
@@ -60,6 +61,7 @@ public class GameFactoryTests
             _pilotingSkillCalculator,
             _consciousnessCalculator,
             _heatEffectsCalculator,
+            _battleValueCalculator,
             _physicalAttackEligibility,
             _physicalAttackCalculator,
             _movementAttackValidator,
@@ -78,6 +80,7 @@ public class GameFactoryTests
         // Assert
         serverGame.ShouldNotBeNull();
         serverGame.ShouldBeOfType<ServerGame>();
+        serverGame.BattleValueCalculator.ShouldBe(_battleValueCalculator);
         serverGame.PhysicalAttackResolver.ShouldBe(_physicalAttackResolver);
         serverGame.PhysicalAttackEligibility.ShouldBe(_physicalAttackEligibility);
         // Implicitly checks if dependencies were passed, as constructor would fail otherwise
@@ -92,6 +95,7 @@ public class GameFactoryTests
         // Assert
         clientGame.ShouldNotBeNull();
         clientGame.ShouldBeOfType<ClientGame>();
+        clientGame.BattleValueCalculator.ShouldBe(_battleValueCalculator);
         clientGame.PhysicalAttackEligibility.ShouldBe(_physicalAttackEligibility);
         clientGame.PhysicalAttackCalculator.ShouldBe(_physicalAttackCalculator);
     }

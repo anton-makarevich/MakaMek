@@ -2,6 +2,7 @@
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MVVM.Core.ViewModels;
@@ -16,6 +17,7 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     private readonly ObservableCollection<UnitData> _availableUnits;
     private readonly TaskCompletionSource<UnitSelectionResult> _resultTaskCompletionSource = new();
     private readonly IMechFactory _mechFactory;
+    private readonly IBattleValueCalculator _battleValueCalculator;
     private UnitData? _selectedUnit;
     private WeightClass? _selectedWeightClassFilter; // Default is `all` so no filtering
     private bool _showAllClasses;
@@ -29,10 +31,12 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
         Tonnage
     }
 
-    public AvailableUnitsTableViewModel(IList<UnitData> availableUnits, IMechFactory mechFactory)
+    public AvailableUnitsTableViewModel(IList<UnitData> availableUnits, IMechFactory mechFactory,
+        IBattleValueCalculator battleValueCalculator)
     {
         _availableUnits = [with(availableUnits)];
         _mechFactory = mechFactory;
+        _battleValueCalculator = battleValueCalculator;
 
         // Initialize with "All" filter selected
         _showAllClasses = true;
@@ -244,7 +248,8 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     {
         if (!CanShowUnitInfo || _selectedUnit == null) return;
 
-        var infoViewModel = new UnitInfoViewModel(_selectedUnit.Value, null, _mechFactory);
+        var infoViewModel = new UnitInfoViewModel(
+            _selectedUnit.Value, null, _mechFactory, _battleValueCalculator);
         await NavigationService.ShowViewModelForResultAsync<UnitInfoViewModel, PilotEditResult?>(infoViewModel);
     }
 

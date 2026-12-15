@@ -1,6 +1,7 @@
 using AsyncAwaitBestPractices.MVVM;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
@@ -15,6 +16,8 @@ namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 public class AvailableUnitsTableViewModelTests
 {
     private readonly IMechFactory _mechFactory = Substitute.For<IMechFactory>();
+    private readonly IBattleValueCalculator _battleValueCalculator =
+        new MechBattleValueCalculator(new TotalWarfareRulesProvider());
     [Fact]
     public void Constructor_ShouldInitializeWithAllUnitsSortedByName_WhenShowAllClassesIsTrue()
     {
@@ -22,7 +25,7 @@ public class AvailableUnitsTableViewModelTests
         var units = CreateTestUnits();
 
         // Act
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Assert
         sut.WeightClassFilters.ShouldBe([
@@ -55,7 +58,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory)
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator)
         {
             // Act
             SelectedWeightClassFilterString = weightClass.ToString()
@@ -73,7 +76,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory)
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator)
         {
             SelectedWeightClassFilterString = nameof(WeightClass.Light)
         };
@@ -98,7 +101,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         var propertyChanged = false;
         var filteredUnitsChanged = false;
@@ -122,7 +125,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
         var unit = units.First();
         sut.CanAddUnit.ShouldBeFalse();
 
@@ -139,7 +142,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
         var unit = units.First();
         sut.SelectedUnit = unit; // First set to a unit
         sut.CanAddUnit.ShouldBeTrue();
@@ -157,7 +160,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
         var unit = units.First();
 
         var selectedUnitChanged = false;
@@ -182,7 +185,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act & Assert
         sut.CanAddUnit.ShouldBeFalse();
@@ -194,7 +197,7 @@ public class AvailableUnitsTableViewModelTests
         // Arrange
         var unit = MechFactoryTests.CreateDummyMechData() with { Mass = 20 }; // Light class unit
         var units = new List<UnitData> { unit };
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory)
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator)
         {
             // Act - Set filter to Heavy class, but unit is Light class
             SelectedWeightClassFilterString = nameof(WeightClass.Heavy)
@@ -211,7 +214,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory)
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator)
         {
             // Act
             SelectedWeightClassFilterString = "InvalidClass"
@@ -226,7 +229,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act - First click toggles to descending
         await (sut.SortByNameCommand as IAsyncCommand)!.ExecuteAsync();
@@ -251,7 +254,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act - First click to descending, second click back to ascending
         await (sut.SortByNameCommand as IAsyncCommand)!.ExecuteAsync();
@@ -277,7 +280,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act
         await (sut.SortByTonnageCommand as IAsyncCommand)!.ExecuteAsync();
@@ -302,7 +305,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act - First click to ascending, second click to descending
         await (sut.SortByTonnageCommand as IAsyncCommand)!.ExecuteAsync();
@@ -328,7 +331,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act - Sort by tonnage, then switch to name
         await (sut.SortByTonnageCommand as IAsyncCommand)!.ExecuteAsync();
@@ -354,7 +357,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act - Sort by tonnage descending, then apply filter
         await (sut.SortByTonnageCommand as IAsyncCommand)!.ExecuteAsync();
@@ -397,7 +400,7 @@ public class AvailableUnitsTableViewModelTests
                 Mass = 100
             }
         };
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act - Default is ascending by name
         var result = sut.FilteredAvailableUnits.ToList();
@@ -431,7 +434,7 @@ public class AvailableUnitsTableViewModelTests
                 Mass = 70
             }
         };
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act - Sort by tonnage
         await (sut.SortByTonnageCommand as IAsyncCommand)!.ExecuteAsync();
@@ -447,7 +450,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         var filteredUnitsChanged = false;
         var nameSortIndicatorChanged = false;
@@ -477,7 +480,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
         var unit = units.First();
         sut.SelectedUnit = unit;
 
@@ -495,7 +498,7 @@ public class AvailableUnitsTableViewModelTests
     {
         // Arrange
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         // Act
         var resultTask = sut.GetResultAsync();
@@ -510,7 +513,7 @@ public class AvailableUnitsTableViewModelTests
     public void CanShowUnitInfo_ShouldBeFalse_WhenNoUnitSelected()
     {
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         sut.CanShowUnitInfo.ShouldBeFalse();
     }
@@ -519,7 +522,7 @@ public class AvailableUnitsTableViewModelTests
     public void CanShowUnitInfo_ShouldBeTrue_WhenUnitIsSelected()
     {
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
         var unit = units.First();
 
         sut.SelectedUnit = unit;
@@ -531,7 +534,7 @@ public class AvailableUnitsTableViewModelTests
     public void CanShowUnitInfo_ShouldUpdateToFalse_WhenSelectionCleared()
     {
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
         sut.SelectedUnit = units.First();
         sut.CanShowUnitInfo.ShouldBeTrue();
 
@@ -544,7 +547,7 @@ public class AvailableUnitsTableViewModelTests
     public void CanShowUnitInfo_ShouldNotifyPropertyChanged_WhenUnitSelected()
     {
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
         var unit = units.First();
 
         var canShowUnitInfoChanged = false;
@@ -562,7 +565,7 @@ public class AvailableUnitsTableViewModelTests
     public async Task ShowUnitInfoCommand_ShouldNavigateToUnitInfoView_WhenUnitIsSelected()
     {
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
         var unit = units.First();
         sut.SelectedUnit = unit;
 
@@ -584,7 +587,7 @@ public class AvailableUnitsTableViewModelTests
     public async Task ShowUnitInfoCommand_ShouldNotNavigate_WhenNoUnitSelected()
     {
         var units = CreateTestUnits();
-        var sut = new AvailableUnitsTableViewModel(units, _mechFactory);
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
 
         var navigationService = Substitute.For<INavigationService>();
         sut.SetNavigationService(navigationService);

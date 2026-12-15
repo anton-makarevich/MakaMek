@@ -376,19 +376,20 @@ public class MechTests
     }
 
     [Fact]
-    public void CalculateBattleValue_IncludesWeapons()
+    public void DesignHeatDissipation_IgnoresDestroyedHeatSinks()
     {
         // Arrange
         var parts = CreateBasicPartsData();
         var centerTorso = parts.Single(p => p.Location == PartLocation.CenterTorso);
-        centerTorso.TryAddComponent(new MediumLaser()).ShouldBeTrue();
+        centerTorso.TryAddComponent(new HeatSink()).ShouldBeTrue();
+        centerTorso.TryAddComponent(new HeatSink()).ShouldBeTrue();
         var mech = new Mech("Test", "TST-1A", 50, parts);
-
-        // Act
-        var bv = mech.CalculateBattleValue();
+        var sink = mech.GetAllComponents<HeatSink>().First();
+        sink.Hit();
 
         // Assert
-        bv.ShouldBe(5046, "5000 (base BV for 50 tons) + 46 (medium laser)");
+        mech.DesignHeatDissipation.ShouldBe(6, "2 mounted sinks + 4 engine sinks");
+        mech.HeatDissipation.ShouldBe(5, "only available sinks count for gameplay");
     }
 
     [Fact]

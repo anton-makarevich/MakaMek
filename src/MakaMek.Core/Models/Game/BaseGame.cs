@@ -67,6 +67,7 @@ public abstract class BaseGame : IGame, IDisposable
     public IObservable<IGameCommand> Commands => _commandSubject.AsObservable();
     public IBattleMap? BattleMap { get; protected set; }
     public IToHitCalculator ToHitCalculator { get; }
+    public IBattleValueCalculator BattleValueCalculator { get; }
     public IPilotingSkillCalculator PilotingSkillCalculator { get; }
     public IRulesProvider RulesProvider { get; }
     public IConsciousnessCalculator ConsciousnessCalculator { get; }
@@ -148,6 +149,7 @@ public abstract class BaseGame : IGame, IDisposable
         IPilotingSkillCalculator pilotingSkillCalculator,
         IConsciousnessCalculator consciousnessCalculator,
         IHeatEffectsCalculator heatEffectsCalculator,
+        IBattleValueCalculator battleValueCalculator,
         IPhysicalAttackEligibility physicalAttackEligibility,
         IPhysicalAttackCalculator physicalAttackCalculator,
         IMovementAttackValidator movementAttackValidator,
@@ -162,6 +164,7 @@ public abstract class BaseGame : IGame, IDisposable
         PilotingSkillCalculator = pilotingSkillCalculator;
         ConsciousnessCalculator = consciousnessCalculator;
         HeatEffectsCalculator = heatEffectsCalculator;
+        BattleValueCalculator = battleValueCalculator;
         PhysicalAttackEligibility = physicalAttackEligibility;
         PhysicalAttackCalculator = physicalAttackCalculator;
         MovementAttackValidator = movementAttackValidator;

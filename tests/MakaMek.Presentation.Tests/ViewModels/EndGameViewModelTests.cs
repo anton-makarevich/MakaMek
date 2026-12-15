@@ -43,7 +43,8 @@ public class EndGameViewModelTests
             rulesProvider,
             new ClassicBattletechComponentProvider(),
             localizationService);
-        _sut = new EndGameViewModel(localizationService, _mechFactory, _imageService);
+        _sut = new EndGameViewModel(
+            localizationService, _mechFactory, new MechBattleValueCalculator(rulesProvider), _imageService);
         _sut.SetNavigationService(_navigationService);
 
         var commandPublisher = Substitute.For<ICommandPublisher>();
@@ -61,6 +62,7 @@ public class EndGameViewModelTests
             pilotingSkillCalculator,
             consciousnessCalculator,
             heatEffectsCalculator,
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),

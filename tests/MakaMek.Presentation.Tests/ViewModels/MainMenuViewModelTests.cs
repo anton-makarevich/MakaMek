@@ -21,6 +21,7 @@ using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.Services;
 using Shouldly;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 
@@ -94,7 +95,10 @@ public class MainMenuViewModelTests
                 gameFactory,
                 botManager,
                 new DefaultPlayerStore(Substitute.For<IFileCachingService>()),
-                new GameSetupDialogService(Substitute.For<IMechFactory>(), tint => new ColorPickerViewModel(tint)),
+                new GameSetupDialogService(
+                    Substitute.For<IMechFactory>(),
+                    Substitute.For<IBattleValueCalculator>(),
+                    tint => new ColorPickerViewModel(tint)),
                 new LocalPlayerCommands(botManager)),
             new SetupDependenciesFactory(
                 Substitute.For<IGameManager>(),
@@ -132,7 +136,10 @@ public class MainMenuViewModelTests
                 Substitute.For<IGameFactory>(),
                 botManager,
                 new DefaultPlayerStore(Substitute.For<IFileCachingService>()),
-                new GameSetupDialogService(Substitute.For<IMechFactory>(), tint => new ColorPickerViewModel(tint)),
+                new GameSetupDialogService(
+                    Substitute.For<IMechFactory>(),
+                    Substitute.For<IBattleValueCalculator>(),
+                    tint => new ColorPickerViewModel(tint)),
                 new LocalPlayerCommands(botManager)),
             new SetupDependenciesFactory(
                 Substitute.For<IGameManager>(),

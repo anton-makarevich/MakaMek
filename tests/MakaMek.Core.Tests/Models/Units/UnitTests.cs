@@ -72,7 +72,6 @@ public class UnitTests
         Guid? id = null)
         : Unit(chassis, model, tonnage, parts, id)
     {
-        public override int CalculateBattleValue() => 0;
         
         public override int Height => 2;
 
@@ -1240,6 +1239,28 @@ public class UnitTests
         totalCurrentArmor.ShouldBe(30); // 5 + 5 + 20
     }
     
+    [Fact]
+    public void TotalArmor_IncludesRearArmor_ForTorsos()
+    {
+        var parts = new List<UnitPart>
+        {
+            new CenterTorso("Center Torso", 10, 4, 5),
+            new SideTorso("Left Torso", PartLocation.LeftTorso, 8, 2, 5),
+            new SideTorso("Right Torso", PartLocation.RightTorso, 8, 2, 5),
+            new Arm("Left Arm", PartLocation.LeftArm, 6, 3)
+        };
+        var unit = new TestUnit("Test", "Unit", 20, parts);
+
+        unit.TotalMaxArmor.ShouldBe(40);
+        unit.TotalCurrentArmor.ShouldBe(40);
+
+        unit.Parts[PartLocation.CenterTorso].ApplyDamage(2, HitDirection.Rear);
+        unit.Parts[PartLocation.LeftTorso].ApplyDamage(1, HitDirection.Front);
+
+        unit.TotalMaxArmor.ShouldBe(40);
+        unit.TotalCurrentArmor.ShouldBe(37);
+    }
+
     [Fact]
     public void TotalMaxStructure_ShouldReturnSumOfAllPartsMaxStructure()
     {

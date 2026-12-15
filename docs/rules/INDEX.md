@@ -11,3 +11,4 @@ BattleTech game rules implementation documentation. This category contains only 
 | [roads-and-bridges.md](roads-and-bridges.md) | Summarized rules around paved areas, roads and bridges |
 | [physical-attacks.md](physical-attacks.md) | Declaration & resolution of physical attacks (punch, kick, club, push, physical weapons, charge, DFA) plus kick leg-per-leg firing restrictions |
 | [jump-movement.md](jump-movement.md) | Jump shortest routes, the jump-height ceiling, reference levels, the stored vertical profile, and DFA LOS |
+| [battle-value.md](battle-value.md) | TechManual BV 4.1 design and current-state calculation, rounding, and explicit exclusions |
