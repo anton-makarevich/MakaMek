@@ -701,7 +701,7 @@ public class LocalizationResourcesTests
     }
 
     [Theory]
-    [InlineData("BattleMap_Turn", "TURN")]
+    [InlineData("BattleMap_Turn", "ROUND")]
     [InlineData("BattleMap_Phase", "PHASE")]
     [InlineData("BattleMap_ActivePlayer", "ACTIVE PLAYER")]
     [InlineData("BattleMap_SelectUnitToDeploy", "Select a Unit to deploy")]
