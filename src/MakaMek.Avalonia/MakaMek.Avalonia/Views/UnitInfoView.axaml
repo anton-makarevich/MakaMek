@@ -5,7 +5,6 @@
              xmlns:controls="using:Sanet.MakaMek.Avalonia.Controls"
              xmlns:templatedControls="using:Sanet.MakaMek.Avalonia.Controls.TemplatedControls"
              xmlns:viewModels="using:Sanet.MakaMek.Presentation.ViewModels"
-             xmlns:extensions="using:Sanet.MakaMek.Avalonia.Controls.Extensions"
              mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="500"
              x:Class="Sanet.MakaMek.Avalonia.Views.UnitInfoView"
              x:DataType="viewModels:UnitInfoViewModel">
@@ -16,6 +15,7 @@
         CloseCommand="{Binding CloseCommand}">
         <controls:UnitRecordSheet
             Unit="{Binding Unit}"
+            BattleValue="{Binding BattleValue}"
             HasPilot="{Binding HasPilot}"
             CanEdit="{Binding CanEdit}"
             EditablePilot="{Binding Pilot}"

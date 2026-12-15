@@ -37,6 +37,7 @@ using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Services;
 using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Presentation.Tests.UiStates;
 
@@ -124,6 +125,7 @@ public class WeaponsAttackStateTests
             Substitute.For<IPilotingSkillCalculator>(),
             Substitute.For<IConsciousnessCalculator>(),
             Substitute.For<IHeatEffectsCalculator>(),
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),

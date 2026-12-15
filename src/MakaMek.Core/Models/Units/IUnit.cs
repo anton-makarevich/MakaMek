@@ -113,6 +113,7 @@ public interface IUnit : IUnitHeatPenalties
     bool IsDeployed { get; }
     int CurrentHeat { get; }
     int HeatDissipation { get; }
+    int DesignHeatDissipation { get; }
     int EngineHeatSinks { get; }
     IReadOnlyDictionary<PartLocation, UnitPart> Parts { get; }
     Guid Id { get; }
@@ -255,7 +256,6 @@ public interface IUnit : IUnitHeatPenalties
 
     void ApplyWeaponConfiguration(WeaponConfiguration config);
 
-    int CalculateBattleValue();
     void Startup();
 
     /// <summary>

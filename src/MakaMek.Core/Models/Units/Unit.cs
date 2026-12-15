@@ -14,6 +14,7 @@ using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Engines;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Map.Models;
 
@@ -314,6 +315,8 @@ public abstract class Unit : IUnit
     public int CurrentHeat { get; private set; }
     public int HeatDissipation => GetAvailableComponents<HeatSink>().Sum(hs => hs.HeatDissipation)
                                   + EngineHeatSinks; // Engine heat sinks
+    public int DesignHeatDissipation => GetAllComponents<HeatSink>().Sum(hs => hs.HeatDissipation)
+                                        + EngineHeatSinks;
 
     public virtual int EngineHeatSinks => 0;
 
@@ -465,10 +468,13 @@ public abstract class Unit : IUnit
     }
 
     // Armor and Structure totals
-    public int TotalMaxArmor => _parts.Values.Sum(p => p.MaxArmor);
-    public int TotalCurrentArmor => _parts.Values.Sum(p => p.CurrentArmor);
+    public int TotalMaxArmor => _parts.Values.Sum(p => p.MaxArmor + GetRearArmor(p, rearArmor => rearArmor.MaxRearArmor));
+    public int TotalCurrentArmor => _parts.Values.Sum(p => p.CurrentArmor + GetRearArmor(p, rearArmor => rearArmor.CurrentRearArmor));
     public int TotalMaxStructure => _parts.Values.Sum(p => p.MaxStructure);
     public int TotalCurrentStructure => _parts.Values.Sum(p => p.CurrentStructure);
+
+    private static int GetRearArmor(UnitPart part, Func<Torso, int> selector) =>
+        part is Torso torso ? selector(torso) : 0;
 
     // Movement tracking
     public int MovementPointsSpent => MovementTaken?.TotalCost ?? 0;
@@ -661,8 +667,6 @@ public abstract class Unit : IUnit
     }
 
     // Methods
-    public abstract int CalculateBattleValue();
-    
     // Status management
     public virtual void Startup()
     {

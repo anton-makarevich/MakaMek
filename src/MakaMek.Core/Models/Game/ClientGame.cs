@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 
 namespace Sanet.MakaMek.Core.Models.Game;
@@ -40,6 +41,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         IPilotingSkillCalculator pilotingSkillCalculator,
         IConsciousnessCalculator consciousnessCalculator,
         IHeatEffectsCalculator heatEffectsCalculator,
+        IBattleValueCalculator battleValueCalculator,
         IPhysicalAttackEligibility physicalAttackEligibility,
         IPhysicalAttackCalculator physicalAttackCalculator,
         IMovementAttackValidator movementAttackValidator,
@@ -48,7 +50,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         ILogger<ClientGame> logger,
         Guid? serverGameId = null,
         int ackTimeoutMilliseconds = 10000)
-        : base(rulesProvider, mechFactory, commandPublisher, toHitCalculator, pilotingSkillCalculator, consciousnessCalculator, heatEffectsCalculator, physicalAttackEligibility, physicalAttackCalculator, movementAttackValidator, logger)
+        : base(rulesProvider, mechFactory, commandPublisher, toHitCalculator, pilotingSkillCalculator, consciousnessCalculator, heatEffectsCalculator, battleValueCalculator, physicalAttackEligibility, physicalAttackCalculator, movementAttackValidator, logger)
     {
         _mapFactory = mapFactory;
         _hashService = hashService;

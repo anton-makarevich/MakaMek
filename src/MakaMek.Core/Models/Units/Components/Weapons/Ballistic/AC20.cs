@@ -15,7 +15,8 @@ public sealed class Ac20(ComponentData? componentData = null) : Weapon(Definitio
         Size: 10,
         FullAmmoRounds: 5,
         WeaponComponentType: MakaMekComponent.AC20,
-        AmmoComponentType: MakaMekComponent.ISAmmoAC20);
+        AmmoComponentType: MakaMekComponent.ISAmmoAC20,
+        AmmoBattleValuePerTon: 22m);
 
     public static Ammo CreateAmmo()
     {

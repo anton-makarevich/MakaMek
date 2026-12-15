@@ -42,6 +42,7 @@ using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.Transport;
 using Sanet.Transport.Rx;
 using Sanet.Transport.SignalR.Client.Factories;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Avalonia.DI;
 
@@ -190,6 +191,8 @@ public static class CoreServices
         services.AddSingleton<IConsciousnessCalculator, ConsciousnessCalculator>();
         services.AddSingleton<IHeatEffectsCalculator, HeatEffectsCalculator>();
         services.AddSingleton<IToHitCalculator, ToHitCalculator>();
+        services.AddSingleton<IUnitBattleValueCalculator, MechBattleValueCalculator>();
+        services.AddSingleton<IBattleValueCalculator, BattleValueCalculator>();
         services.AddSingleton<IPhysicalAttackCalculator, PhysicalAttackCalculator>();
         services.AddSingleton<IPhysicalAttackResolver, PhysicalAttackResolver>();
         services.AddSingleton<IPhysicalAttackEligibility, PhysicalAttackEligibility>();
@@ -300,6 +303,7 @@ public static class CoreServices
         services.AddTransient<GameSetupDialogService>(sp =>
             new GameSetupDialogService(
                 sp.GetRequiredService<IMechFactory>(),
+                sp.GetRequiredService<IBattleValueCalculator>(),
                 tint => new ColorPickerViewModel(tint)));
         services.AddTransient<LocalPlayerCommands>();
         services.AddTransient<HostingHubProbe>();

@@ -42,12 +42,20 @@ public sealed class Ammo : Component
         return new EquipmentDefinition(
             $"{weaponDefinition.Name} Ammo",
             weaponDefinition.AmmoComponentType ?? throw new InvalidOperationException("Ammo component type not defined"),
+            BattleValue: weaponDefinition.AmmoBattleValuePerTon * massRoundsMultiplier,
             Mass: 1m * massRoundsMultiplier); 
     }
 
     public WeaponDefinition Definition { get; }
     
     public int RemainingShots => _remainingShots;
+
+    /// <summary>
+    /// Full shot capacity of this ammo bin, scaled by its mass multiplier (for example,
+    /// 100 shots for a half-ton machine gun bin). Used as the denominator when scaling
+    /// ammo Battle Value by remaining shots.
+    /// </summary>
+    public int FullAmmoShots => (int)(Definition.FullAmmoRounds * _massRoundsMultiplier);
 
     public bool UseShot()
     {

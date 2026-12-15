@@ -10,6 +10,8 @@ using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.Models;
 using Sanet.MVVM.Core.Services;
 using Shouldly;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels.BattleMapChildren;
 
@@ -296,7 +298,7 @@ public class BattleMapSessionLifecycleViewModelTests
         var endGameViewModel = new EndGameViewModel(
             _localizationService,
             Substitute.For<IMechFactory>(),
-            Substitute.For<IImageService>());
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
         _navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
         await _sut.ProcessGameEnded(new GameEndedCommand
         {
@@ -332,7 +334,7 @@ public class BattleMapSessionLifecycleViewModelTests
         var endGameViewModel = new EndGameViewModel(
             _localizationService,
             Substitute.For<IMechFactory>(),
-            Substitute.For<IImageService>());
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
         _navigationService.GetNewViewModelAsync<EndGameViewModel>()
             .Returns(_ =>
             {

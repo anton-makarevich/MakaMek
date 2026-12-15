@@ -26,7 +26,7 @@ using Sanet.MakaMek.Tools.BotContainer.Configuration;
 using Sanet.MakaMek.Tools.BotContainer.Models.Mcp.Tools;
 using Sanet.MakaMek.Tools.BotContainer.Services;
 using Sanet.Transport.Rx;
-
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 namespace Sanet.MakaMek.Tools.BotContainer.DependencyInjection;
 
 public static class BotContainerServices
@@ -99,6 +99,8 @@ public static class BotContainerServices
         services.AddSingleton<IConsciousnessCalculator, ConsciousnessCalculator>();
         services.AddSingleton<IHeatEffectsCalculator, HeatEffectsCalculator>();
         services.AddSingleton<IToHitCalculator, ToHitCalculator>();
+        services.AddSingleton<IUnitBattleValueCalculator, MechBattleValueCalculator>();
+        services.AddSingleton<IBattleValueCalculator, BattleValueCalculator>();
         services.AddSingleton<IPhysicalAttackCalculator, PhysicalAttackCalculator>();
         services.AddSingleton<IPhysicalAttackResolver, PhysicalAttackResolver>();
         services.AddSingleton<IPhysicalAttackEligibility, PhysicalAttackEligibility>();

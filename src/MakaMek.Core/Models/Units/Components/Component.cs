@@ -43,11 +43,12 @@ public abstract class Component : IManufacturedItem
         IsFlooded = true;
     }
 
-    public virtual bool IsAvailable => IsActive
-                               && !IsDestroyed
-                               && IsMounted
-                               && !IsFlooded
-                               && !SlotAssignments.Any(a => a.UnitPart.IsDestroyed);
+    public bool IsFunctional => !IsDestroyed
+                                && IsMounted
+                                && !IsFlooded
+                                && !SlotAssignments.Any(a => a.UnitPart.IsDestroyed);
+
+    public virtual bool IsAvailable => IsActive && IsFunctional;
 
     /// <summary>
     /// Indicates whether this component is submerged in water.
@@ -57,7 +58,7 @@ public abstract class Component : IManufacturedItem
 
     public int Size => BaseDefinition.Size;
     public string Manufacturer => field ?? "Unknown";
-    public int BattleValue => BaseDefinition.BattleValue;
+    public decimal BattleValue => BaseDefinition.BattleValue;
     public bool IsRemovable => BaseDefinition.IsRemovable;
 
     // Multi-location slot assignments

@@ -19,7 +19,8 @@ public sealed class Srm4(ComponentData? componentData = null) : Weapon(Definitio
         ClusterSize: 1,
         FullAmmoRounds: 25,
         WeaponComponentType: MakaMekComponent.SRM4,
-        AmmoComponentType: MakaMekComponent.ISAmmoSRM4);
+        AmmoComponentType: MakaMekComponent.ISAmmoSRM4,
+        AmmoBattleValuePerTon: 5m);
     
     public static Ammo CreateAmmo()
     {
