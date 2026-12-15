@@ -1,8 +1,9 @@
-using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -108,7 +109,7 @@ public class EndGameViewModel : BaseViewModel
         var playerViewModels = _game.Players
             .Select(p => new EndGamePlayerViewModel(p, p.Id == victorId, _localizationService))
             .OrderByDescending(p => p.IsVictor)
-            .ThenBy(p => p.Name);
+            .ThenBy(p => p.Name, StringComparer.InvariantCulture);
 
         foreach (var playerVm in playerViewModels)
         {

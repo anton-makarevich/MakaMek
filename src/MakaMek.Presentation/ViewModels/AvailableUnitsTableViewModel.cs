@@ -1,7 +1,8 @@
-using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MVVM.Core.ViewModels;
@@ -214,15 +215,15 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
         return _currentSortColumn switch
         {
             SortColumn.Name => _isSortAscending
-                ? units.OrderBy(u => u.Chassis)
-                    .ThenBy(u => u.Model)
-                : units.OrderByDescending(u => u.Chassis)
-                    .ThenByDescending(u => u.Model),
+                ? units.OrderBy(u => u.Chassis, StringComparer.InvariantCulture)
+                    .ThenBy(u => u.Model, StringComparer.InvariantCulture)
+                : units.OrderByDescending(u => u.Chassis, StringComparer.InvariantCulture)
+                    .ThenByDescending(u => u.Model, StringComparer.InvariantCulture),
             SortColumn.Tonnage => _isSortAscending
                 ? units.OrderBy(u => u.Mass)
-                    .ThenBy(u => u.Chassis)
+                    .ThenBy(u => u.Chassis, StringComparer.InvariantCulture)
                 : units.OrderByDescending(u => u.Mass)
-                    .ThenByDescending(u => u.Chassis),
+                    .ThenByDescending(u => u.Chassis, StringComparer.InvariantCulture),
             _ => units
         };
     }
