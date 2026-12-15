@@ -43,11 +43,12 @@ public abstract class Component : IManufacturedItem
         IsFlooded = true;
     }
 
-    public virtual bool IsAvailable => IsActive
-                               && !IsDestroyed
-                               && IsMounted
-                               && !IsFlooded
-                               && !SlotAssignments.Any(a => a.UnitPart.IsDestroyed);
+    public bool IsFunctional => !IsDestroyed
+                                && IsMounted
+                                && !IsFlooded
+                                && !SlotAssignments.Any(a => a.UnitPart.IsDestroyed);
+
+    public virtual bool IsAvailable => IsActive && IsFunctional;
 
     /// <summary>
     /// Indicates whether this component is submerged in water.

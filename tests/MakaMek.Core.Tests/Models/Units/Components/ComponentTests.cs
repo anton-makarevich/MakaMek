@@ -695,6 +695,18 @@ public class ComponentTests
     }
 
     [Fact]
+    public void IsFunctional_ReturnsTrue_WhenMountedComponentIsDeactivated()
+    {
+        var sut = new TestComponent("Test");
+        var part = new Leg("TestLeg", PartLocation.LeftLeg, 10, 5);
+        sut.Mount(part, [0]);
+        sut.Deactivate();
+
+        sut.IsAvailable.ShouldBeFalse();
+        sut.IsFunctional.ShouldBeTrue();
+    }
+
+    [Fact]
     public void ToData_ShouldIncludeIsFlooded_WhenTrue()
     {
         var sut = new HeatSink();
