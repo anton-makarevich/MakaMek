@@ -231,11 +231,11 @@ jobs:
           # PR head cannot weaken permissions/instructions when we run with a
           # secret. The publish job never publishes this file (tests/**/*.cs only).
           trusted_agent="${RUNNER_TEMP}/test-coverage-writer.md"
-          has_trusted_agent=false
-          if [ -f .opencode/agents/test-coverage-writer.md ]; then
-            cp .opencode/agents/test-coverage-writer.md "${trusted_agent}"
-            has_trusted_agent=true
+          if [ ! -f .opencode/agents/test-coverage-writer.md ]; then
+            echo "::error::Trusted agent definition .opencode/agents/test-coverage-writer.md is missing from the default branch; refusing to run."
+            exit 1
           fi
+          cp .opencode/agents/test-coverage-writer.md "${trusted_agent}"
 
           # Immutable PR head, never a mutable branch ref.
           git fetch --no-tags --depth=1 origin "${HEAD_SHA}"
@@ -243,18 +243,16 @@ jobs:
           test "$(git rev-parse HEAD)" = "${HEAD_SHA}"
 
           # Restore the trusted agent config after the untrusted checkout.
-          if [ "${has_trusted_agent}" = true ]; then
-            mkdir -p .opencode/agents
-            cp "${trusted_agent}" .opencode/agents/test-coverage-writer.md
-            git_path=".opencode/agents/test-coverage-writer.md"
-            if git ls-files --error-unmatch -- "${git_path}" >/dev/null 2>&1; then
-              # Prevent the restored trusted file from appearing as a local change.
-              git update-index --skip-worktree -- "${git_path}" 2>/dev/null || true
-            elif ! grep -qxF "/${git_path}" .git/info/exclude; then
-              # Older PR branches do not track the agent file; keep it untracked
-              # and excluded so `git add -A` does not stage it.
-              echo "/${git_path}" >> .git/info/exclude
-            fi
+          mkdir -p .opencode/agents
+          cp "${trusted_agent}" .opencode/agents/test-coverage-writer.md
+          git_path=".opencode/agents/test-coverage-writer.md"
+          if git ls-files --error-unmatch -- "${git_path}" >/dev/null 2>&1; then
+            # Prevent the restored trusted file from appearing as a local change.
+            git update-index --skip-worktree -- "${git_path}" 2>/dev/null || true
+          elif ! grep -qxF "/${git_path}" .git/info/exclude; then
+            # Older PR branches do not track the agent file; keep it untracked
+            # and excluded so `git add -A` does not stage it.
+            echo "/${git_path}" >> .git/info/exclude
           fi
 
           # Keep the request/summary and generated OpenCode config files out of
@@ -430,15 +428,17 @@ jobs:
           git clean -fdq
           # Re-apply trusted agent config after resetting the PR-controlled worktree.
           trusted_agent="${RUNNER_TEMP}/test-coverage-writer.md"
-          if [ -f "${trusted_agent}" ]; then
-            mkdir -p .opencode/agents
-            cp "${trusted_agent}" .opencode/agents/test-coverage-writer.md
-            git_path=".opencode/agents/test-coverage-writer.md"
-            if git ls-files --error-unmatch -- "${git_path}" >/dev/null 2>&1; then
-              git update-index --skip-worktree -- "${git_path}" 2>/dev/null || true
-            elif ! grep -qxF "/${git_path}" .git/info/exclude; then
-              echo "/${git_path}" >> .git/info/exclude
-            fi
+          if [ ! -f "${trusted_agent}" ]; then
+            echo "::error::Trusted agent definition is missing; refusing to retry without it."
+            exit 1
+          fi
+          mkdir -p .opencode/agents
+          cp "${trusted_agent}" .opencode/agents/test-coverage-writer.md
+          git_path=".opencode/agents/test-coverage-writer.md"
+          if git ls-files --error-unmatch -- "${git_path}" >/dev/null 2>&1; then
+            git update-index --skip-worktree -- "${git_path}" 2>/dev/null || true
+          elif ! grep -qxF "/${git_path}" .git/info/exclude; then
+            echo "/${git_path}" >> .git/info/exclude
           fi
           trusted_opencode="${RUNNER_TEMP}/opencode.json"
           if [ -f "${trusted_opencode}" ]; then
@@ -804,11 +804,37 @@ jobs:
               echo "**No test changes were pushed.**"
               include_summary=true
             elif [ "${VALIDATE_RESULT}" != "success" ]; then
-              echo "**Run failed:** the generated tests failed validation (${VALIDATE_RESULT}). See the [workflow run](${RUN_URL}) for details."
               include_summary=true
+              case "${VALIDATE_RESULT}" in
+                failure)
+                  echo "**Run failed:** the generated tests failed validation. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+                cancelled)
+                  echo "**Validation was cancelled.** The generated tests were not validated or published. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+                skipped)
+                  echo "**Validation was skipped.** The generated tests were not validated or published. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+                *)
+                  echo "**Validation did not complete** (${VALIDATE_RESULT}). The generated tests were not published. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+              esac
             elif [ "${PUBLISH_RESULT}" != "success" ]; then
-              echo "**Run failed:** the generated tests could not be published (${PUBLISH_RESULT}). See the [workflow run](${RUN_URL}) for details."
               include_summary=true
+              case "${PUBLISH_RESULT}" in
+                failure)
+                  echo "**Run failed:** the generated tests could not be published. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+                cancelled)
+                  echo "**Publishing was cancelled.** The validated tests were not pushed. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+                skipped)
+                  echo "**Publishing was skipped.** The validated tests were not pushed. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+                *)
+                  echo "**Publishing did not complete** (${PUBLISH_RESULT}). The validated tests were not pushed. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+              esac
             else
               echo "**Pushed:** \`${PUSHED_SHA}\`"
               include_summary=true
