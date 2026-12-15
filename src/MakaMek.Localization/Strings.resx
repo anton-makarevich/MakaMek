@@ -479,7 +479,7 @@
   <data name="ConnectFragment_EnterServerIP" xml:space="preserve"><value>Enter Server IP</value></data>
   <data name="ConnectFragment_Connect" xml:space="preserve"><value>Connect</value></data>
   <data name="ConnectFragment_Connected" xml:space="preserve"><value>Connected</value></data>
-  <data name="BattleMap_Turn" xml:space="preserve"><value>TURN</value></data>
+  <data name="BattleMap_Turn" xml:space="preserve"><value>ROUND</value></data>
   <data name="BattleMap_Phase" xml:space="preserve"><value>PHASE</value></data>
   <data name="BattleMap_ActivePlayer" xml:space="preserve"><value>ACTIVE PLAYER</value></data>
   <data name="BattleMap_SelectUnitToDeploy" xml:space="preserve"><value>Select a Unit to deploy</value></data>
