@@ -42,9 +42,19 @@ permissions:
   - action: edit
     resource: ".coverage-agent/summary.md"
     effect: allow
-  # No shell commands are permitted: the job holds an API key and consumes
-  # PR-derived untrusted content, so no process here may run PR-controlled code.
-  # CI commits, validates and publishes the generated tests in separate jobs.
+  # Serena provides symbol-level navigation for the C# codebase.
+  - action: "serena_*"
+    resource: "*"
+    effect: allow
+  # Shell access is needed to build and run the affected test projects and to
+  # commit the generated tests. The workflow still validates the published
+  # patch in a separate credential-free job before pushing.
+  - action: "shell"
+    resource: "*"
+    effect: allow
+  - action: "bash"
+    resource: "*"
+    effect: allow
 ---
 
 # Test Coverage Writer Agent
@@ -70,9 +80,10 @@ maintaining.
   `.coverage-agent/summary.md`. Never modify production code, test project
   files, workflows, docs, or existing assertions to make tests pass. The
   workflow rejects and never publishes anything outside `tests/**/*.cs`.
-- Do not run shell commands. You cannot commit, push, open pull requests, or
-  post comments: CI stages, commits, validates and publishes your test changes
-  after the run.
+- You cannot push, open pull requests, or post comments: CI validates, publishes
+  and reports your committed changes after the run.
+- Use Serena to navigate the codebase and find symbols, references and existing
+  tests efficiently.
 - Work autonomously. Do not ask questions.
 
 ## Workflow
@@ -92,16 +103,17 @@ maintaining.
 4. Load the `generate-unit-tests` skill and follow it to add tests in the
    existing test class (or a new `<ClassName>Tests.cs` file in the correct test
    project and matching namespace).
-5. Do not run shell commands, `dotnet build`, or `dotnet test`: CI commits and
-   validates your patch in separate jobs. Read the existing test project and
-   test files carefully instead. Do not weaken or delete existing tests.
-6. As your last action, write a short, well-formatted Markdown summary to
+5. Run the focused tests, for example:
+   `dotnet test tests/MakaMek.Core.Tests/MakaMek.Core.Tests.csproj --filter "FullyQualifiedName~<TestClass>"`
+   Fix failures before finishing. Do not weaken or delete existing tests.
+6. If you changed tracked files, commit them with a Conventional Commit subject
+   starting with `test:` (for example `test: cover mech battle value edge cases`).
+7. As your last action, write a short, well-formatted Markdown summary to
    `.coverage-agent/summary.md` with the write tool. Include:
    - the uncovered files and line ranges you verified;
    - the tests you added and what each protects;
    - any uncovered lines you deliberately skipped and why;
-   - anything the reviewer should know. CI runs the affected test projects; do
-     not claim a test run.
+   - the test command(s) and result.
    Only that file is posted back to the pull request. Do not include tool
    output, logs, or the session transcript.
 
