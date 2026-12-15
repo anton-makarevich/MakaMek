@@ -896,6 +896,7 @@ public class LocalizationResourcesTests
     [InlineData("AboutView_TrademarkNotices", "Trademark Notices")]
     [InlineData("AboutView_ViewContentRules", "View Game Content Usage Rules")]
     [InlineData("AboutView_SourceCode", "Source Code")]
+    [InlineData("AboutView_Contributors", "Contributors")]
     public void GetString_AboutView_ReturnsExpectedString(string key, string expected)
     {
         // Arrange
