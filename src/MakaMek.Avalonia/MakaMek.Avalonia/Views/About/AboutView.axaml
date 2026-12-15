@@ -51,6 +51,25 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Contributors -->
+                <Border Classes="card">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{extensions:Localize 'AboutView_Contributors'}"
+                                   Classes="h3"/>
+                        <WrapPanel Orientation="Horizontal"
+                                   ItemSpacing="10"
+                                   LineSpacing="10"
+                                   HorizontalAlignment="Left">
+                            <Button Content="@Caleb68864"
+                                    Command="{Binding OpenCalebGitHubCommand}"
+                                    Classes="primary"/>
+                            <Button Content="@JoMarker"
+                                    Command="{Binding OpenRemyGitHubCommand}"
+                                    Classes="primary"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
                 <!-- MegaMek Attribution -->
                 <Border Classes="card">
                     <StackPanel Spacing="10">
