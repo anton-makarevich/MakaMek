@@ -42,36 +42,9 @@ permissions:
   - action: edit
     resource: ".coverage-agent/summary.md"
     effect: allow
-  # Needed to run focused test commands and inspect the local diff. Bash is
-  # limited to an allowlist because the job holds an API key and consumes
-  # PR-derived untrusted content.
-  - action: bash
-    resource: "dotnet test*"
-    effect: allow
-  - action: bash
-    resource: "dotnet build*"
-    effect: allow
-  - action: bash
-    resource: "git status*"
-    effect: allow
-  - action: bash
-    resource: "git diff*"
-    effect: allow
-  - action: bash
-    resource: "git log*"
-    effect: allow
-  - action: bash
-    resource: "git show*"
-    effect: allow
-  - action: bash
-    resource: "git add *"
-    effect: allow
-  - action: bash
-    resource: "git commit *"
-    effect: allow
-  - action: bash
-    resource: "git rev-parse*"
-    effect: allow
+  # No shell commands are permitted: the job holds an API key and consumes
+  # PR-derived untrusted content, so no process here may run PR-controlled code.
+  # CI commits, validates and publishes the generated tests in separate jobs.
 ---
 
 # Test Coverage Writer Agent
@@ -97,8 +70,9 @@ maintaining.
   `.coverage-agent/summary.md`. Never modify production code, test project
   files, workflows, docs, or existing assertions to make tests pass. The
   workflow rejects and never publishes anything outside `tests/**/*.cs`.
-- You cannot push, open pull requests, or post comments. CI publishes and
-  reports your committed changes after the run.
+- Do not run shell commands. You cannot commit, push, open pull requests, or
+  post comments: CI stages, commits, validates and publishes your test changes
+  after the run.
 - Work autonomously. Do not ask questions.
 
 ## Workflow
@@ -118,17 +92,16 @@ maintaining.
 4. Load the `generate-unit-tests` skill and follow it to add tests in the
    existing test class (or a new `<ClassName>Tests.cs` file in the correct test
    project and matching namespace).
-5. Run the focused tests, for example:
-   `dotnet test tests/MakaMek.Core.Tests/MakaMek.Core.Tests.csproj --filter "FullyQualifiedName~<TestClass>"`
-   Fix failures before finishing. Do not weaken or delete existing tests.
-6. If you changed tracked files, commit them with a Conventional Commit subject
-   starting with `test:` (for example `test: cover mech battle value edge cases`).
-7. As your last action, write a short, well-formatted Markdown summary to
+5. Do not run shell commands, `dotnet build`, or `dotnet test`: CI commits and
+   validates your patch in separate jobs. Read the existing test project and
+   test files carefully instead. Do not weaken or delete existing tests.
+6. As your last action, write a short, well-formatted Markdown summary to
    `.coverage-agent/summary.md` with the write tool. Include:
    - the uncovered files and line ranges you verified;
    - the tests you added and what each protects;
    - any uncovered lines you deliberately skipped and why;
-   - the test command(s) and result.
+   - anything the reviewer should know. CI runs the affected test projects; do
+     not claim a test run.
    Only that file is posted back to the pull request. Do not include tool
    output, logs, or the session transcript.
 
