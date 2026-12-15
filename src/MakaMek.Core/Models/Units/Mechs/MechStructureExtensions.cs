@@ -1,5 +1,4 @@
 using Sanet.MakaMek.Core.Models.Units.Components.Internal;
-using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 
 namespace Sanet.MakaMek.Core.Models.Units.Mechs;
 
@@ -64,16 +63,6 @@ internal static class MechStructureExtensions
 
                 return false;
             }
-        }
-
-        /// <summary>
-        /// The mech's battle value: base tonnage value plus the battle value of its weapons.
-        /// </summary>
-        public int GetBattleValue()
-        {
-            var bv = mech.Tonnage * 100; // Base value
-            bv += mech.GetAllComponents<Weapon>().Sum(w => w.BattleValue);
-            return bv;
         }
     }
 }

@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MVVM.Core.Services;
@@ -12,13 +13,16 @@ namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 public sealed class GameSetupDialogService
 {
     private readonly IMechFactory _mechFactory;
+    private readonly IBattleValueCalculator _battleValueCalculator;
     private readonly Func<string, ColorPickerViewModel> _colorPickerFactory;
 
     public GameSetupDialogService(
         IMechFactory mechFactory,
+        IBattleValueCalculator battleValueCalculator,
         Func<string, ColorPickerViewModel> colorPickerFactory)
     {
         _mechFactory = mechFactory;
+        _battleValueCalculator = battleValueCalculator;
         _colorPickerFactory = colorPickerFactory;
     }
 
@@ -32,7 +36,8 @@ public sealed class GameSetupDialogService
     {
         if (!canAddUnit) return null;
 
-        var tableViewModel = new AvailableUnitsTableViewModel(availableUnits, _mechFactory);
+        var tableViewModel = new AvailableUnitsTableViewModel(
+            availableUnits, _mechFactory, _battleValueCalculator);
         tableViewModel.SetNavigationService(navigationService);
 
         var result = await navigationService.ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(tableViewModel);
@@ -48,7 +53,8 @@ public sealed class GameSetupDialogService
         PilotData? pilotData,
         bool canEdit)
     {
-        var infoViewModel = new UnitInfoViewModel(unitData, pilotData, _mechFactory, canEdit);
+        var infoViewModel = new UnitInfoViewModel(
+            unitData, pilotData, _mechFactory, _battleValueCalculator, canEdit);
         infoViewModel.SetNavigationService(navigationService);
         return navigationService.ShowViewModelForResultAsync<UnitInfoViewModel, PilotEditResult?>(infoViewModel);
     }

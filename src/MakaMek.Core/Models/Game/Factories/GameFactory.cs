@@ -31,6 +31,7 @@ public class GameFactory : IGameFactory
     private readonly IPilotingSkillCalculator _pilotingSkillCalculator;
     private readonly IConsciousnessCalculator _consciousnessCalculator;
     private readonly IHeatEffectsCalculator _heatEffectsCalculator;
+    private readonly IBattleValueCalculator _battleValueCalculator;
     private readonly IPhysicalAttackEligibility _physicalAttackEligibility;
     private readonly IPhysicalAttackCalculator _physicalAttackCalculator;
     private readonly IMovementAttackValidator _movementAttackValidator;
@@ -53,6 +54,7 @@ public class GameFactory : IGameFactory
         IPilotingSkillCalculator pilotingSkillCalculator,
         IConsciousnessCalculator consciousnessCalculator,
         IHeatEffectsCalculator heatEffectsCalculator,
+        IBattleValueCalculator battleValueCalculator,
         IPhysicalAttackEligibility physicalAttackEligibility,
         IPhysicalAttackCalculator physicalAttackCalculator,
         IMovementAttackValidator movementAttackValidator,
@@ -74,6 +76,7 @@ public class GameFactory : IGameFactory
         _pilotingSkillCalculator = pilotingSkillCalculator;
         _consciousnessCalculator = consciousnessCalculator;
         _heatEffectsCalculator = heatEffectsCalculator;
+        _battleValueCalculator = battleValueCalculator;
         _physicalAttackEligibility = physicalAttackEligibility;
         _physicalAttackCalculator = physicalAttackCalculator;
         _movementAttackValidator = movementAttackValidator;
@@ -98,6 +101,7 @@ public class GameFactory : IGameFactory
             _pilotingSkillCalculator,
             _consciousnessCalculator,
             _heatEffectsCalculator,
+            _battleValueCalculator,
             _physicalAttackEligibility,
             _physicalAttackCalculator,
             _movementAttackValidator,
@@ -119,6 +123,7 @@ public class GameFactory : IGameFactory
             _pilotingSkillCalculator,
             _consciousnessCalculator,
             _heatEffectsCalculator,
+            _battleValueCalculator,
             _physicalAttackEligibility,
             _physicalAttackCalculator,
             _movementAttackValidator,

@@ -113,6 +113,7 @@ public class PhysicalAttackStateTests
         Substitute.For<IPilotingSkillCalculator>(),
         Substitute.For<IConsciousnessCalculator>(),
         Substitute.For<IHeatEffectsCalculator>(),
+        Substitute.For<IBattleValueCalculator>(),
         new PhysicalAttackEligibility(),
         _physicalAttackCalculator,
         Substitute.For<IMovementAttackValidator>(),

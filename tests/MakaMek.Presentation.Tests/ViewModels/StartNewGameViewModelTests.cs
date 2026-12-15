@@ -101,6 +101,7 @@ public class StartNewGameViewModelTests
             _pilotingSkillCalculator,
             _consciousnessCalculator,
             _heatEffectsCalculator,
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),
@@ -1557,7 +1558,10 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         _gameFactory,
         _botManager,
         new DefaultPlayerStore(_cachingService),
-        new GameSetupDialogService(_mechFactory, tint => new ColorPickerViewModel(tint)),
+        new GameSetupDialogService(
+            _mechFactory,
+            new MechBattleValueCalculator(new TotalWarfareRulesProvider()),
+            tint => new ColorPickerViewModel(tint)),
         new LocalPlayerCommands(_botManager));
 
     private SetupDependenciesFactory CreateDependenciesFactory(
@@ -2565,6 +2569,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             Substitute.For<IPilotingSkillCalculator>(),
             Substitute.For<IConsciousnessCalculator>(),
             Substitute.For<IHeatEffectsCalculator>(),
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),

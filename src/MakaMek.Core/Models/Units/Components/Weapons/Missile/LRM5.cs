@@ -19,7 +19,8 @@ public sealed class Lrm5(ComponentData? componentData = null) : Weapon(Definitio
         ClusterSize: 5,
         FullAmmoRounds: 24,
         WeaponComponentType: MakaMekComponent.LRM5,
-        AmmoComponentType: MakaMekComponent.ISAmmoLRM5);
+        AmmoComponentType: MakaMekComponent.ISAmmoLRM5,
+        AmmoBattleValuePerTon: 6m);
     
     public static Ammo CreateAmmo()
     {

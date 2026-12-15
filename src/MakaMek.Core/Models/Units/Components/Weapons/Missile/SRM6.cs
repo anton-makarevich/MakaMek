@@ -20,7 +20,8 @@ public sealed class Srm6(ComponentData? componentData = null) : Weapon(Definitio
         Size: 2,
         FullAmmoRounds: 15,
         WeaponComponentType: MakaMekComponent.SRM6,
-        AmmoComponentType: MakaMekComponent.ISAmmoSRM6);
+        AmmoComponentType: MakaMekComponent.ISAmmoSRM6,
+        AmmoBattleValuePerTon: 7m);
     
     public static Ammo CreateAmmo()
     {

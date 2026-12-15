@@ -14,7 +14,8 @@ public sealed class MachineGun(ComponentData? componentData = null) : Weapon(Def
         BattleValue: 5,
         FullAmmoRounds:200,
         WeaponComponentType: MakaMekComponent.MachineGun,
-        AmmoComponentType: MakaMekComponent.ISAmmoMG);
+        AmmoComponentType: MakaMekComponent.ISAmmoMG,
+        AmmoBattleValuePerTon: 1m);
 
     public static Ammo CreateAmmo()
     {

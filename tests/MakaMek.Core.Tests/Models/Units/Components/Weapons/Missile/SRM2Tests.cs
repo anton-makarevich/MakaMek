@@ -17,7 +17,7 @@ public class Srm2Tests
         sut.Size.ShouldBe(1);
         sut.Heat.ShouldBe(2);
         sut.Damage.ShouldBe(4); // Total damage for all missiles
-        sut.BattleValue.ShouldBe(15);
+        sut.BattleValue.ShouldBe(21);
         sut.AmmoType.ShouldBe(MakaMekComponent.ISAmmoSRM2);
         sut.Range!.MinimumRange.ShouldBe(0);
         sut.Range.ShortRange.ShouldBe(3);

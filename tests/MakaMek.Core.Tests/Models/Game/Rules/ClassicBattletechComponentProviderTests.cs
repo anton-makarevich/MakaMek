@@ -139,19 +139,21 @@ public class ClassicBattletechComponentProviderTests
     }
 
     [Theory]
-    [InlineData(MakaMekComponent.ISAmmoMG)]
-    [InlineData(MakaMekComponent.ISAmmoSRM2)]
-    [InlineData(MakaMekComponent.ISAmmoSRM4)]
-    [InlineData(MakaMekComponent.ISAmmoSRM6)]
-    [InlineData(MakaMekComponent.ISAmmoLRM5)]
-    [InlineData(MakaMekComponent.ISAmmoLRM10)]
-    [InlineData(MakaMekComponent.ISAmmoLRM15)]
-    [InlineData(MakaMekComponent.ISAmmoLRM20)]
-    [InlineData(MakaMekComponent.ISAmmoAC2)]
-    [InlineData(MakaMekComponent.ISAmmoAC5)]
-    [InlineData(MakaMekComponent.ISAmmoAC10)]
-    [InlineData(MakaMekComponent.ISAmmoAC20)]
-    public void GetDefinition_ValidAmmoComponent_ShouldReturnCorrectDefinition(MakaMekComponent componentType)
+    [InlineData(MakaMekComponent.ISAmmoMG, 1)]
+    [InlineData(MakaMekComponent.ISAmmoSRM2, 3)]
+    [InlineData(MakaMekComponent.ISAmmoSRM4, 5)]
+    [InlineData(MakaMekComponent.ISAmmoSRM6, 7)]
+    [InlineData(MakaMekComponent.ISAmmoLRM5, 6)]
+    [InlineData(MakaMekComponent.ISAmmoLRM10, 11)]
+    [InlineData(MakaMekComponent.ISAmmoLRM15, 17)]
+    [InlineData(MakaMekComponent.ISAmmoLRM20, 23)]
+    [InlineData(MakaMekComponent.ISAmmoAC2, 5)]
+    [InlineData(MakaMekComponent.ISAmmoAC5, 9)]
+    [InlineData(MakaMekComponent.ISAmmoAC10, 15)]
+    [InlineData(MakaMekComponent.ISAmmoAC20, 22)]
+    public void GetDefinition_ValidAmmoComponent_ShouldReturnCorrectDefinition(
+        MakaMekComponent componentType,
+        int expectedBattleValue)
     {
         // Act
         var result = _sut.GetDefinition(componentType);
@@ -162,7 +164,7 @@ public class ClassicBattletechComponentProviderTests
         result.Name.ShouldNotBeNullOrEmpty();
         result.Size.ShouldBe(1);
         result.HealthPoints.ShouldBe(1);
-        result.BattleValue.ShouldBe(0);
+        result.BattleValue.ShouldBe(expectedBattleValue);
     }
 
     [Fact]

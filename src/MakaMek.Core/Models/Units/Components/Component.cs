@@ -57,7 +57,7 @@ public abstract class Component : IManufacturedItem
 
     public int Size => BaseDefinition.Size;
     public string Manufacturer => field ?? "Unknown";
-    public int BattleValue => BaseDefinition.BattleValue;
+    public decimal BattleValue => BaseDefinition.BattleValue;
     public bool IsRemovable => BaseDefinition.IsRemovable;
 
     // Multi-location slot assignments

@@ -138,8 +138,6 @@ public class Mech : Unit
     public override IReadOnlyList<RollModifier> GetAttackModifiers(PartLocation location) =>
         this.CalculateAttackModifiers(location);
 
-    public override int CalculateBattleValue() => this.GetBattleValue();
-
     public override bool CanMoveBackward(MovementType type) => type == MovementType.Walk;
     
     public bool CanJump => this.IsJumpPossible;

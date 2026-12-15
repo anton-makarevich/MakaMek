@@ -13,7 +13,7 @@ public record WeaponDefinition(
     int Heat,
     WeaponRange Range,
     WeaponType Type,
-    int BattleValue,
+    decimal BattleValue,
     WeaponRange? UnderwaterRange = null,
     int Clusters = 1,
     int ClusterSize = 1,
@@ -22,8 +22,9 @@ public record WeaponDefinition(
     MakaMekComponent WeaponComponentType = MakaMekComponent.MachineGun, // TODO: why is that machine gun???
     MakaMekComponent? AmmoComponentType = null,
     int ExternalHeat = 0,
-    MountingOptions MountingOptions = MountingOptions.Standard)
-    : ComponentDefinition(Name, Size, 1, BattleValue, true, WeaponComponentType, 0m)
+    MountingOptions MountingOptions = MountingOptions.Standard,
+    decimal AmmoBattleValuePerTon = 0m)
+    : ComponentDefinition(Name, Size, 1, BattleValue, true, WeaponComponentType)
 {
     /// <summary>
     /// Indicates whether this weapon requires ammunition to fire

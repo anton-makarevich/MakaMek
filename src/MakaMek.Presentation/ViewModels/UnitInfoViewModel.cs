@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Utils;
@@ -15,6 +16,7 @@ public class UnitInfoViewModel : BaseViewModel, IResultProvider<PilotEditResult?
     private UnitData _originalUnitData;
 
     public Unit Unit { get; }
+    public int BattleValue { get; }
     public bool HasPilot { get; }
     public bool CanEdit { get; }
     public PilotViewModel? Pilot { get; }
@@ -23,12 +25,13 @@ public class UnitInfoViewModel : BaseViewModel, IResultProvider<PilotEditResult?
     public ICommand SaveCommand { get; }
 
     public UnitInfoViewModel(UnitData unitData, PilotData? pilotData, IMechFactory mechFactory,
-        bool canEdit = false)
+        IBattleValueCalculator battleValueCalculator, bool canEdit = false)
     {
         _originalUnitData = unitData;
         CanEdit = canEdit;
 
         Unit = mechFactory.Create(unitData);
+        BattleValue = battleValueCalculator.CalculateBattleValue(Unit).Total;
 
         if (pilotData.HasValue)
         {

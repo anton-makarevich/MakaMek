@@ -83,6 +83,7 @@ public class GameManagerTests : IDisposable
             pilotingSkillCalculator,
             consciousnessCalculator,
             heatEffectsCalculator,
+            Substitute.For<IBattleValueCalculator>(),
             new PhysicalAttackEligibility(),
             Substitute.For<IPhysicalAttackCalculator>(),
             Substitute.For<IMovementAttackValidator>(),

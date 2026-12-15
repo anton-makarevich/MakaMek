@@ -11,6 +11,7 @@ using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.Services;
 using Shouldly;
+using Sanet.MakaMek.Core.Models.Game.Mechanics;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels.Setup;
 
@@ -29,6 +30,7 @@ public class GameSetupSessionTests
             new DefaultPlayerStore(_cachingService),
             new GameSetupDialogService(
                 Substitute.For<IMechFactory>(),
+                Substitute.For<IBattleValueCalculator>(),
                 tint => new ColorPickerViewModel(tint)),
             new LocalPlayerCommands(Substitute.For<IBotManager>()));
     }
