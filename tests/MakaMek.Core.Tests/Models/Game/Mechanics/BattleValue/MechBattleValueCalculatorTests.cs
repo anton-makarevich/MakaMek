@@ -19,6 +19,7 @@ using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
+using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.Localization;
 using Shouldly;
 
@@ -713,6 +714,24 @@ public class MechBattleValueCalculatorTests
 
         designAfter.BattleValueMovementPoints.ShouldBe(designBefore.BattleValueMovementPoints);
         current.BattleValueMovementPoints.ShouldBeLessThan(designBefore.BattleValueMovementPoints);
+    }
+
+    [Fact]
+    public void CalculateCurrentBattleValue_ExcludesSubmergedJumpJets_WhileDesignKeepsThem()
+    {
+        var mech = CreateMech(configure: m =>
+        {
+            MountJumpJets(m, 3);
+            var hex = new Hex(new HexCoordinates(1, 1));
+            hex.AddTerrain(new WaterTerrain(-2));
+            m.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), hex);
+        });
+
+        var design = _sut.CalculateBattleValue(mech);
+        var current = _sut.CalculateCurrentBattleValue(mech);
+
+        design.BattleValueMovementPoints.ShouldBe(10);
+        current.BattleValueMovementPoints.ShouldBe(8);
     }
 
     [Fact]

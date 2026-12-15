@@ -146,7 +146,7 @@ public sealed class MechBattleValueCalculator : IUnitBattleValueCalculator
     private static int CalculateJumpingMp(Mech mech, bool isCurrentState)
     {
         return mech.GetAllComponents<JumpJets>()
-            .Where(jumpJet => !isCurrentState || IsOperationalComponent(jumpJet))
+            .Where(jumpJet => !isCurrentState || jumpJet.IsAvailable)
             .Sum(jumpJet => jumpJet.JumpMp);
     }
 
@@ -178,11 +178,6 @@ public sealed class MechBattleValueCalculator : IUnitBattleValueCalculator
     private static int RoundHalfUp(decimal value)
     {
         return (int)Math.Round(value, 0, MidpointRounding.AwayFromZero);
-    }
-
-    private static bool IsOperationalComponent(Component component)
-    {
-        return component.IsActive && IsFunctionalComponent(component);
     }
 
     private static bool IsFunctionalComponent(Component component)
