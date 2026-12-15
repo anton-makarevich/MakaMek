@@ -50,6 +50,28 @@ public class MechBattleValueCalculatorTests
         _sut.CanCalculate(otherUnit).ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CalculateBattleValue_ThrowsForNonMechUnit(bool useCurrentState)
+    {
+        var otherUnit = Substitute.For<IUnit>();
+
+        var exception = Should.Throw<NotSupportedException>(() =>
+        {
+            if (useCurrentState)
+            {
+                _sut.CalculateCurrentBattleValue(otherUnit);
+            }
+            else
+            {
+                _sut.CalculateBattleValue(otherUnit);
+            }
+        });
+
+        exception.Message.ShouldContain("not supported for unit type");
+    }
+
     [Fact]
     public void CalculateBattleValue_IncludesFrontAndRearArmor()
     {
@@ -745,6 +767,22 @@ public class MechBattleValueCalculatorTests
 
         design.BattleValueMovementPoints.ShouldBe(8);
         current.BattleValueMovementPoints.ShouldBe(2);
+    }
+
+    [Fact]
+    public void CalculateCurrentBattleValue_HandlesZeroMovement_WhenBothLegsAreDestroyed()
+    {
+        var mech = CreateMech();
+        mech.Parts[PartLocation.LeftLeg].ApplyDamage(100, HitDirection.Front);
+        mech.Parts[PartLocation.RightLeg].ApplyDamage(100, HitDirection.Front);
+
+        var design = _sut.CalculateBattleValue(mech);
+        var current = _sut.CalculateCurrentBattleValue(mech);
+
+        design.BattleValueMovementPoints.ShouldBe(8);
+        current.BattleValueMovementPoints.ShouldBe(0);
+        current.TargetMovementModifier.ShouldBe(0);
+        current.MovementHeat.ShouldBe(0);
     }
 
     [Fact]
