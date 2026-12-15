@@ -21,9 +21,15 @@ permissions:
   - action: glob
     resource: "*"
     effect: allow
+  - action: glob
+    resource: "*.env*"
+    effect: deny
   - action: grep
     resource: "*"
     effect: allow
+  - action: grep
+    resource: "*.env*"
+    effect: deny
   # The repository skill is installed from the trusted base revision.
   - action: skill
     resource: "generate-unit-tests"
@@ -36,9 +42,35 @@ permissions:
   - action: edit
     resource: ".coverage-agent/summary.md"
     effect: allow
-  # Needed to run the focused test command(s) and inspect the diff.
+  # Needed to run focused test commands and inspect the local diff. Bash is
+  # limited to an allowlist because the job holds an API key and consumes
+  # PR-derived untrusted content.
   - action: bash
-    resource: "*"
+    resource: "dotnet test*"
+    effect: allow
+  - action: bash
+    resource: "dotnet build*"
+    effect: allow
+  - action: bash
+    resource: "git status*"
+    effect: allow
+  - action: bash
+    resource: "git diff*"
+    effect: allow
+  - action: bash
+    resource: "git log*"
+    effect: allow
+  - action: bash
+    resource: "git show*"
+    effect: allow
+  - action: bash
+    resource: "git add *"
+    effect: allow
+  - action: bash
+    resource: "git commit *"
+    effect: allow
+  - action: bash
+    resource: "git rev-parse*"
     effect: allow
 ---
 
