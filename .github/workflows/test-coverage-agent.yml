@@ -14,12 +14,13 @@ name: Test Coverage Agent
 #     latest head commit was produced by this agent (so a push that leaves gaps
 #     cannot loop). It also skips reports with no coverage gaps.
 #   - write_tests checks out tooling from the default branch, installs the
-#     pinned OpenCode CLI and repository skills, then checks out the PR head by
-#     immutable SHA with a read-only GITHUB_TOKEN. The request file carries the
-#     Cocodif report as untrusted data. The agent may only edit tests/**/*.cs
-#     and the ignored summary file; any other change fails collect. The agent
-#     has no shell access (no dotnet build/test), so PR-controlled code never
-#     runs in the process tree holding OPENCODE_API_KEY.
+#     pinned OpenCode CLI, repository skills and Serena, then checks out the PR
+#     head by immutable SHA with a read-only GITHUB_TOKEN. The request file
+#     carries the Cocodif report as untrusted data. The agent may only edit
+#     tests/**/*.cs and the ignored summary file; any other change fails
+#     collect. The agent has shell access and Serena to build, test and
+#     navigate the codebase; the provider key is therefore exposed to the
+#     agent's shell process tree by design.
 #   - validate runs without secrets. It applies the exact candidate patch to the
 #     captured PR head and runs the affected test projects; publish only runs
 #     when this validation succeeds.
@@ -216,6 +217,9 @@ jobs:
       - name: Install skills
         run: mise run install-skills
 
+      - name: Install Serena
+        run: mise run install-serena
+
       - name: Prepare working branch
         id: branch
         env:
@@ -253,14 +257,42 @@ jobs:
             fi
           fi
 
-          # Keep the request/summary files out of `git add -A` even when the PR
-          # branch predates this workflow and has no .coverage-agent/.gitignore entry.
+          # Keep the request/summary and generated OpenCode config files out of
+          # `git add -A` even when the PR branch predates this workflow and has
+          # no matching .gitignore entries.
           echo ".coverage-agent/" >> .git/info/exclude
+          if ! grep -qxF "/opencode.json" .git/info/exclude; then
+            echo "/opencode.json" >> .git/info/exclude
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Disable hooks in the PR-controlled worktree.
           git config core.hooksPath /nonexistent
           echo "head_before=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Serena for OpenCode
+        run: |
+          # Ensure uv tool bin dir is in PATH so `serena` is found
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          cat > opencode.json << 'EOF'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "mcp": {
+              "servers": {
+                "serena": {
+                  "type": "local",
+                  "command": ["serena", "start-mcp-server", "--context=ide", "--project", "."],
+                  "codemode": false,
+                  "disabled": false
+                }
+              }
+            }
+          }
+          EOF
+          cp opencode.json "${RUNNER_TEMP}/opencode.json"
+          if git ls-files --error-unmatch -- opencode.json >/dev/null 2>&1; then
+            git update-index --skip-worktree -- opencode.json 2>/dev/null || true
+          fi
 
       - name: Download coverage report
         uses: actions/download-artifact@v8
@@ -330,6 +362,8 @@ jobs:
           - Load the `generate-unit-tests` skill BEFORE writing tests: call the
             `skill` tool with id `generate-unit-tests`. It is installed from the
             trusted repository skills.
+          - Use Serena to navigate the codebase and find symbols, references and
+            existing tests efficiently.
           - Read the repository AGENTS.md testing conventions and the existing
             tests for each target class first.
           - Only edit C# test files under tests/ and the summary file below.
@@ -343,20 +377,19 @@ jobs:
             trivial, defensive or unreachable lines (or lines where a test adds
             no value) and explain why in the summary.
           - Tests must be deterministic and follow the existing xUnit, Shouldly
-            and NSubstitute patterns. Do not run shell commands, `dotnet build`
-            or `dotnet test`: CI commits and validates the generated tests in
-            separate jobs. Read the existing tests carefully instead. Do not
-            weaken an existing test to make it pass.
-          - Do not commit, push, open pull requests, or post comments: CI
-            commits, validates, publishes and reports your changes after the
-            run.
-          - As your last action, write a short, well-formatted Markdown summary
-            to __SUMMARY_FILE__ with the write tool. Include the uncovered
-            files/lines verified, the tests added and what each protects, lines
-            skipped with the reason, and anything the reviewer should know. CI
-            runs the affected test projects; do not claim a test run. Only that
-            file is posted back to the pull request. Do not include tool output,
-            logs, or the session transcript.
+            and NSubstitute patterns. Run the affected test project(s) with
+            `dotnet test` and fix failures before finishing. Do not weaken an
+            existing test to make it pass.
+          - Do not run `git push`, open pull requests, or post comments: CI
+            validates, publishes and reports your changes after the run.
+          - If you change tracked files, commit them with a Conventional Commit
+            subject starting with `test:`.
+          - As your last action, after committing any changes, write a short,
+            well-formatted Markdown summary to __SUMMARY_FILE__ with the write
+            tool. Include the uncovered files/lines verified, the tests added
+            and what each protects, lines skipped with the reason, and the test
+            command/result. Only that file is posted back to the pull request.
+            Do not include tool output, logs, or the session transcript.
           PROMPT
           )"
           prompt="${prompt//__REQUEST_FILE__/${REQUEST_FILE}}"
@@ -405,6 +438,13 @@ jobs:
               git update-index --skip-worktree -- "${git_path}" 2>/dev/null || true
             elif ! grep -qxF "/${git_path}" .git/info/exclude; then
               echo "/${git_path}" >> .git/info/exclude
+            fi
+          fi
+          trusted_opencode="${RUNNER_TEMP}/opencode.json"
+          if [ -f "${trusted_opencode}" ]; then
+            cp "${trusted_opencode}" opencode.json
+            if git ls-files --error-unmatch -- opencode.json >/dev/null 2>&1; then
+              git update-index --skip-worktree -- opencode.json 2>/dev/null || true
             fi
           fi
           git config core.hooksPath /nonexistent
