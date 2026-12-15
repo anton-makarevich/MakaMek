@@ -184,3 +184,5 @@ The name MakaMek contains references to MegaMek, but also to my surname and the 
 
 This is a fan-made project and is not affiliated with or endorsed by any commercial mech combat game properties. All trademarks belong to their respective owners.
 This project is primarily a learning experience and a labor of love—developed for the enjoyment of the development process itself.
+
+This game follows Microsoft's [Game Content Usage Rules](https://www.xbox.com/en-US/developers/rules), which allow it to exist as a non-commercial fan project.
