@@ -21,8 +21,8 @@ name: PR Review Remediation
 #     exposed to the agent's shell process tree by design.
 #   - validate runs without secrets. It applies the exact candidate patch to the
 #     captured PR head, builds the solution, runs affected/dependent test
-#     projects and the analyzer gate on changed C# files; publish only runs
-#     when validation succeeds.
+#     projects and the analyzer gate on changed C# files using the reviewed
+#     base's tooling/config; publish only runs when validation succeeds.
 #   - publish holds the PAT and runs on a fresh runner. The patch is validated
 #     again (src/**, tests/**, docs/** only, added or modified regular files, no
 #     deletes/renames/binaries) and applied as data with hooks disabled. The
@@ -914,6 +914,26 @@ jobs:
           mapfile -t cs_files < <(printf '%s\n' "${paths[@]}" | grep -E '\.cs$' || true)
           if [ "${#cs_files[@]}" -gt 0 ]; then
             echo "::group::analyzer gate"
+            # Use the reviewed base's analyzer tooling and rule configuration so
+            # PR-head changes cannot weaken the gate.
+            tooling="${RUNNER_TEMP}/pr-review-trusted-tooling"
+            rm -rf "${tooling}"
+            git worktree add --detach "${tooling}" "${BASE_SHA}"
+            for file in mise.toml .editorconfig .globalconfig CodeMetricsConfig.txt Directory.Build.props; do
+              if [ -f "${tooling}/${file}" ]; then
+                cp "${tooling}/${file}" "${file}"
+              else
+                echo "::error::Trusted analyzer config ${file} is missing from the reviewed base ${BASE_SHA}."
+                exit 1
+              fi
+            done
+            if [ -d "${tooling}/tools/analyzer-gate" ]; then
+              rm -rf tools/analyzer-gate
+              cp -R "${tooling}/tools/analyzer-gate" tools/analyzer-gate
+            else
+              echo "::error::Trusted analyzer gate is missing from the reviewed base ${BASE_SHA}."
+              exit 1
+            fi
             ANALYZER_BASE="${BASE_SHA}" mise run analyzer-gate -- "${cs_files[@]}"
             echo "::endgroup::"
           fi
