@@ -8,9 +8,9 @@ name: PR Review Remediation
 # Trust model (mirrors the test coverage agent):
 #   - triage runs without checkout and without secrets. It downloads the review
 #     result artifact, validates its metadata and findings, accepts only an
-#     open, same-repository PR whose live head matches the reviewed SHA, and
-#     skips when the latest head commit was produced by this agent (so a push
-#     that leaves findings cannot loop).
+#     open, same-repository PR whose live head and base match the reviewed SHAs,
+#     and skips automatic runs when the latest head commit was produced by this
+#     agent (so a push that leaves findings cannot loop).
 #   - remediate checks out tooling from the default branch, installs the pinned
 #     OpenCode CLI, repository skills and Serena, then checks out the PR head by
 #     immutable SHA with a read-only GITHUB_TOKEN. The request files carry the
@@ -50,6 +50,10 @@ on:
       review_artifact:
         required: true
         type: string
+      automatic:
+        required: false
+        type: boolean
+        default: false
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -117,6 +121,7 @@ jobs:
           NUMBER: ${{ inputs.pr_number }}
           REPORT_SHA: ${{ inputs.head_sha }}
           REVIEW_RUN_ID: ${{ inputs.review_run_id }}
+          AUTOMATIC: ${{ inputs.automatic }}
           ARTIFACT_DIR: ${{ runner.temp }}/review-artifact
         run: |
           set -euo pipefail
@@ -163,26 +168,37 @@ jobs:
 
           meta_pr="$(jq -r '.pr_number // empty' "${meta}")"
           meta_head="$(jq -r '.head_sha // empty' "${meta}")"
+          meta_base="$(jq -r '.base_sha // empty' "${meta}")"
           if [ "${meta_pr}" != "${NUMBER}" ] || [ "${meta_head}" != "${REPORT_SHA}" ]; then
             echo "::error::Review artifact is for PR '${meta_pr}' at '${meta_head}', but remediation was requested for PR '${NUMBER}' at '${REPORT_SHA}'."
             exit 1
           fi
 
-          if ! jq -e '
-                type == "object" and .schema_version == 1
-                and (.findings | type) == "array"
-                and (.findings | length) <= 60
-                and ([.findings[] | type == "object"
-                    and (.file | type) == "string"
-                    and (.priority | IN("P0", "P1", "P2", "P3", "P4"))
-                    and (.category | IN("correctness", "concurrency", "resource_management",
-                           "security", "api", "performance", "tests",
-                           "observability", "maintainability"))
-                    and (.problem | type) == "string"
-                    and (.impact | type) == "string"
-                    and (.recommendation | type) == "string"] | all)
+          if [ "$(wc -c < "${result}")" -gt 100000 ] || ! jq -e -s '
+                length == 1 and (.[0] |
+                  type == "object" and .schema_version == 1
+                  and (.summary | type) == "string"
+                  and (.changes | type) == "array" and (.changes | length) <= 40
+                  and ([.changes[] | type == "object"
+                        and (.file | type) == "string"
+                        and (.description | type) == "string"] | all)
+                  and (.findings | type) == "array" and (.findings | length) <= 60
+                  and ([.findings[] | type == "object"
+                        and (.file | type) == "string"
+                        and ((.line == null) or ((.line | type) == "number"))
+                        and (.priority | IN("P0", "P1", "P2", "P3", "P4"))
+                        and (.category | IN("correctness", "concurrency", "resource_management",
+                               "security", "api", "performance", "tests",
+                               "observability", "maintainability"))
+                        and (.problem | type) == "string"
+                        and (.impact | type) == "string"
+                        and (.recommendation | type) == "string"
+                        and ((.evidence == null) or ((.evidence | type) == "string"))] | all)
+                  and (.residual_risks | type) == "array" and (.residual_risks | length) <= 10
+                  and ([.residual_risks[] | type == "string"] | all)
+                )
               ' "${result}" > /dev/null 2>&1; then
-            echo "::error::Review result has an invalid or unexpected findings structure; refusing to remediate."
+            echo "::error::Review result has an invalid or unexpected structure; refusing to remediate."
             exit 1
           fi
           findings="$(jq '.findings | length' "${result}")"
@@ -211,11 +227,16 @@ jobs:
           if [ "${REPORT_SHA}" != "${head_sha}" ]; then
             skip "Review result was generated for ${REPORT_SHA}, but pull request #${NUMBER} head is ${head_sha}; skipping the stale review result."
           fi
+          if [ "${meta_base}" != "${base_sha}" ]; then
+            skip "Review result was generated against base ${meta_base}, but pull request #${NUMBER} base is ${base_sha}; run /code-review for the current base before remediation."
+          fi
 
-          commit_json="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}")"
-          commit_message="$(jq -r '.commit.message // empty' <<<"${commit_json}")"
-          if grep -qxF 'Agent: pr-review-remediation' <<<"${commit_message}"; then
-            skip "The latest head commit was produced by the remediation agent; waiting for a new push before running again."
+          if [ "${AUTOMATIC}" = "true" ]; then
+            commit_json="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}")"
+            commit_message="$(jq -r '.commit.message // empty' <<<"${commit_json}")"
+            if grep -qxF 'Agent: pr-review-remediation' <<<"${commit_message}"; then
+              skip "The latest head commit was produced by the remediation agent; waiting for a new push before running again."
+            fi
           fi
 
           runnable=true
@@ -232,6 +253,7 @@ jobs:
       contents: read
     outputs:
       has_changes: ${{ steps.collect.outputs.has_changes }}
+      touches_ios: ${{ steps.collect.outputs.touches_ios }}
       agent_model: ${{ steps.agent.outputs.model }}
     steps:
       # Fail before any checkout or tool install if the provider credentials are
@@ -300,6 +322,16 @@ jobs:
           cp .opencode/agents/pr-review-remediation.md "${trusted_agent}"
           cp AGENTS.md "${trusted_agents}"
 
+          # The agent runs with project configuration disabled, so keep the
+          # trusted agent definition and skills in a trusted config directory.
+          config_dir="${RUNNER_TEMP}/opencode-config"
+          mkdir -p "${config_dir}/agents"
+          cp "${trusted_agent}" "${config_dir}/agents/pr-review-remediation.md"
+          if [ -d .agents/skills ]; then
+            mkdir -p "${config_dir}/skills"
+            cp -R .agents/skills/. "${config_dir}/skills/"
+          fi
+
           # Make the reviewed base commit available for the analyzer gate.
           git fetch --no-tags --depth=1 origin "${BASE_SHA}"
           git cat-file -e "${BASE_SHA}^{commit}"
@@ -334,7 +366,9 @@ jobs:
       - name: Configure Serena and docs for OpenCode
         run: |
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          cat > opencode.json << 'EOF'
+          config_dir="${RUNNER_TEMP}/opencode-config"
+          mkdir -p "${config_dir}"
+          cat > "${config_dir}/opencode.json" << 'EOF'
           {
             "$schema": "https://opencode.ai/config.json",
             "mcp": {
@@ -354,7 +388,8 @@ jobs:
             }
           }
           EOF
-          cp opencode.json "${RUNNER_TEMP}/opencode.json"
+          cp "${config_dir}/opencode.json" "${RUNNER_TEMP}/opencode.json"
+          cp "${config_dir}/opencode.json" opencode.json
           if git ls-files --error-unmatch -- opencode.json >/dev/null 2>&1; then
             git update-index --skip-worktree -- opencode.json 2>/dev/null || true
           fi
@@ -487,6 +522,8 @@ jobs:
           BASE_SHA: ${{ needs.triage.outputs.base_sha }}
           PRIMARY_MODEL: opencode-go/deepseek-v4.1-flash
           NO_COLOR: "1"
+          OPENCODE_CONFIG_DIR: ${{ runner.temp }}/opencode-config
+          OPENCODE_DISABLE_PROJECT_CONFIG: "1"
         run: |
           set -uo pipefail
           prompt="$(cat <<'PROMPT'
@@ -570,9 +607,12 @@ jobs:
           rm -f "${SUMMARY_FILE}"
 
           echo "::group::opencode run --model ${PRIMARY_MODEL}"
-          opencode run --standalone --auto --agent pr-review-remediation --model "${PRIMARY_MODEL}" \
-            "${prompt}" 2>&1 | tee -a "${log}"
-          rc=${PIPESTATUS[0]}
+          if opencode run --standalone --auto --agent pr-review-remediation --model "${PRIMARY_MODEL}" \
+            "${prompt}" 2>&1 | tee -a "${log}"; then
+            rc=0
+          else
+            rc=${PIPESTATUS[0]}
+          fi
           echo "::endgroup::"
           if [ "${rc}" -ne 0 ]; then
             echo "::warning::opencode run --model ${PRIMARY_MODEL} exited ${rc}; judging the run by its summary file."
@@ -610,9 +650,9 @@ jobs:
           fi
           paths="$(git diff --no-renames --name-only --cached "${HEAD_BEFORE}")"
           invalid="$(printf '%s\n' "${paths}" \
-            | awk 'NF && ($0 !~ /^(src|tests|docs)\/([A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/ || $0 ~ /(^|\/)\.\.?(\/|$)/) { print }')"
+            | awk 'NF && ($0 !~ /^(src|tests|docs)\/([A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/ || $0 ~ /(^|\/)\.\.?(\/|$)/ || $0 ~ /(^|\/)Directory\.[^\/]+(\/|$)/) { print }')"
           if [ -n "${invalid}" ]; then
-            echo "::error::The agent changed files outside src/, tests/ or docs/:"
+            echo "::error::The agent changed files outside src/, tests/ or docs/ or protected Directory.* files:"
             printf '%s\n' "${invalid}"
             exit 1
           fi
@@ -626,8 +666,14 @@ jobs:
 
           if [ ! -s "${result}/changes.patch" ]; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "touches_ios=false" >> "$GITHUB_OUTPUT"
           else
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            if printf '%s\n' "${paths}" | grep -qE '^src/MakaMek\.Avalonia/MakaMek\.Avalonia\.iOS/'; then
+              echo "touches_ios=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "touches_ios=false" >> "$GITHUB_OUTPUT"
+            fi
             if [ "$(git rev-parse HEAD)" != "${HEAD_BEFORE}" ]; then
               git log -1 --pretty=%s > "${result}/subject.txt"
             else
@@ -708,9 +754,9 @@ jobs:
             exit 1
           fi
           invalid="$(printf '%s\n' "${paths[@]}" \
-            | awk '$0 !~ /^(src|tests|docs)\/([A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/ || $0 ~ /(^|\/)\.\.?(\/|$)/ { print }')"
+            | awk '$0 !~ /^(src|tests|docs)\/([A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/ || $0 ~ /(^|\/)\.\.?(\/|$)/ || $0 ~ /(^|\/)Directory\.[^\/]+(\/|$)/ { print }')"
           if [ -n "${invalid}" ]; then
-            echo "::error::Refusing to validate a patch that changes paths outside src/, tests/ or docs/:"
+            echo "::error::Refusing to validate a patch that changes paths outside src/, tests/ or docs/ or protected Directory.* files:"
             printf '%s\n' "${invalid}"
             exit 1
           fi
@@ -721,15 +767,48 @@ jobs:
 
           git -c core.hooksPath=/nonexistent apply --binary --whitespace=nowarn "${patch}"
 
-          echo "::group::dotnet build MakaMek.slnx"
-          dotnet build MakaMek.slnx --nologo
+          # Build the projects supported by this runner. Mobile and browser heads
+          # need workloads/Xcode that are not installed here; changes under the
+          # iOS project are validated on macOS in a separate job.
+          build_projects_file="${RUNNER_TEMP}/pr-review-remediation-build-projects.txt"
+          if ! python3 - "${build_projects_file}" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          slnx = Path("MakaMek.slnx").read_text(encoding="utf-8", errors="replace")
+          selected = []
+          for path in re.findall(r'<Project\s+Path="([^"]+\.csproj)"', slnx):
+              project = Path(path)
+              if not project.is_file():
+                  continue
+              text = project.read_text(encoding="utf-8", errors="replace")
+              match = re.search(r"<TargetFramework>([^<]+)</TargetFramework>", text)
+              if match and re.fullmatch(r"net[0-9]+\.[0-9]+|netstandard[0-9.]+", match.group(1).strip()):
+                  selected.append(path)
+          if not selected:
+              sys.exit("No supported build projects were found in MakaMek.slnx")
+          Path(sys.argv[1]).write_text("\n".join(selected) + "\n", encoding="utf-8")
+          PY
+          then
+            echo "::error::Failed to resolve buildable projects from MakaMek.slnx."
+            exit 1
+          fi
+          mapfile -t build_projects < "${build_projects_file}"
+          echo "::group::dotnet build supported projects"
+          for project in "${build_projects[@]}"; do
+            if [ -n "${project}" ]; then
+              dotnet build "${project}" --nologo
+            fi
+          done
           echo "::endgroup::"
 
           # Start from the projects owning the changed files, then include every
           # project that references them (directly or transitively). Run the
           # affected test projects; fall back to all test projects when a changed
           # path does not map to a project.
-          mapfile -t projects < <(python3 - "${paths[@]}" <<'PY'
+          projects_file="${RUNNER_TEMP}/pr-review-remediation-test-projects.txt"
+          if ! python3 - "${paths[@]}" > "${projects_file}" <<'PY'
           import os
           import re
           import sys
@@ -796,7 +875,11 @@ jobs:
           for project in sorted(selected_tests):
               print(project)
           PY
-          )
+          then
+            echo "::error::Failed to select test projects from the changed files."
+            exit 1
+          fi
+          mapfile -t projects < "${projects_file}"
 
           for project in "${projects[@]}"; do
             if [ -n "${project}" ]; then
@@ -813,13 +896,71 @@ jobs:
             echo "::endgroup::"
           fi
 
+  # iOS heads need the iOS workload and Xcode, so validate them on a macOS
+  # runner only when the patch changes the iOS project.
+  validate_ios:
+    needs: [triage, remediate, validate]
+    if: >-
+      !cancelled() &&
+      needs.remediate.result == 'success' &&
+      needs.validate.result == 'success' &&
+      needs.remediate.outputs.has_changes == 'true' &&
+      needs.remediate.outputs.touches_ios == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout pull request head
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.triage.outputs.head_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Download the agent result
+        uses: actions/download-artifact@v8
+        with:
+          name: pr-review-remediation-result
+          path: ${{ runner.temp }}/pr-review-remediation-result
+
+      - name: Validate the iOS build
+        env:
+          HEAD_BEFORE: ${{ needs.triage.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          result="${RUNNER_TEMP}/pr-review-remediation-result"
+          patch="${result}/changes.patch"
+          if [ ! -s "${patch}" ]; then
+            echo "::error::The agent result artifact has no changes to validate."
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" != "${HEAD_BEFORE}" ]; then
+            echo "::error::Expected the checked out PR head ${HEAD_BEFORE}, got $(git rev-parse HEAD)."
+            exit 1
+          fi
+          git -c core.hooksPath=/nonexistent apply --binary --whitespace=nowarn "${patch}"
+          dotnet workload install ios
+          dotnet build src/MakaMek.Avalonia/MakaMek.Avalonia.iOS/MakaMek.Avalonia.iOS.csproj --nologo
+
   # The only job that holds a PAT. It runs on a fresh runner with a fresh
   # checkout of trusted code and treats the agent's patch as data: the patch is
   # applied with hooks disabled. The agent-controlled worktree, its hooks, its
   # filters and its git config never reach this job.
   publish:
-    needs: [triage, remediate, validate]
-    if: ${{ !cancelled() && needs.remediate.result == 'success' && needs.validate.result == 'success' && needs.remediate.outputs.has_changes == 'true' }}
+    needs: [triage, remediate, validate, validate_ios]
+    if: >-
+      !cancelled() &&
+      needs.remediate.result == 'success' &&
+      needs.validate.result == 'success' &&
+      (needs.validate_ios.result == 'success' || needs.validate_ios.result == 'skipped') &&
+      needs.remediate.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -876,9 +1017,9 @@ jobs:
             exit 1
           fi
           invalid="$(printf '%s\n' "${patch_paths}" \
-            | awk '$0 !~ /^(src|tests|docs)\/([A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/ || $0 ~ /(^|\/)\.\.?(\/|$)/ { print }')"
+            | awk '$0 !~ /^(src|tests|docs)\/([A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/ || $0 ~ /(^|\/)\.\.?(\/|$)/ || $0 ~ /(^|\/)Directory\.[^\/]+(\/|$)/ { print }')"
           if [ -n "${invalid}" ]; then
-            echo "::error::Refusing a patch that changes paths outside src/, tests/ or docs/:"
+            echo "::error::Refusing a patch that changes paths outside src/, tests/ or docs/ or protected Directory.* files:"
             printf '%s\n' "${invalid}"
             exit 1
           fi
@@ -941,8 +1082,9 @@ jobs:
               exit 1
             fi
             if ! [[ "${path}" =~ ^(src|tests|docs)/([A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] \
-                || [[ "/${path}/" == */./* ]] || [[ "/${path}/" == */../* ]]; then
-              echo "::error::Refusing a patch that changes '${path}' outside src/, tests/ or docs/."
+                || [[ "/${path}/" == */./* ]] || [[ "/${path}/" == */../* ]] \
+                || [[ "${path}" =~ (^|/)Directory\.[^/]+(/|$) ]]; then
+              echo "::error::Refusing a patch that changes '${path}' outside src/, tests/ or docs/ or a protected Directory.* file."
               exit 1
             fi
             mode="$(git ls-files --stage -- "${path}" | awk '{ print $1 }')"
@@ -971,10 +1113,9 @@ jobs:
           echo "sha=${commit}" >> "$GITHUB_OUTPUT"
 
   report:
-    needs: [triage, remediate, validate, publish]
+    needs: [triage, remediate, validate, validate_ios, publish]
     if: >-
       always() &&
-      !cancelled() &&
       needs.triage.outputs.runnable == 'true' &&
       (needs.remediate.result == 'success' || needs.remediate.result == 'failure')
     runs-on: ubuntu-latest
@@ -996,6 +1137,7 @@ jobs:
           REVIEW_RUN_URL: ${{ needs.triage.outputs.review_run_url }}
           REMEDIATE_RESULT: ${{ needs.remediate.result }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
+          IOS_VALIDATE_RESULT: ${{ needs.validate_ios.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           HAS_CHANGES: ${{ needs.remediate.outputs.has_changes }}
           PUSHED_SHA: ${{ needs.publish.outputs.sha }}
@@ -1031,7 +1173,20 @@ jobs:
                   echo "**Validation did not complete** (${VALIDATE_RESULT}). The changes were not published. See the [workflow run](${RUN_URL}) for details."
                   ;;
               esac
-            elif [ "${PUBLISH_RESULT}" != "success" ]; then
+            elif [ "${IOS_VALIDATE_RESULT}" != "success" ] && [ "${IOS_VALIDATE_RESULT}" != "skipped" ]; then
+              include_summary=true
+              case "${IOS_VALIDATE_RESULT}" in
+                failure)
+                  echo "**Run failed:** the iOS validation failed. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+                cancelled)
+                  echo "**iOS validation was cancelled.** The changes were not validated or published. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+                *)
+                  echo "**iOS validation did not complete** (${IOS_VALIDATE_RESULT}). The changes were not published. See the [workflow run](${RUN_URL}) for details."
+                  ;;
+              esac
+            elif [ "${PUBLISH_RESULT}" != "success" ] && [ -z "${PUSHED_SHA:-}" ]; then
               include_summary=true
               case "${PUBLISH_RESULT}" in
                 failure)
@@ -1072,7 +1227,14 @@ jobs:
           if include_summary == "true":
               summary_file = pathlib.Path(summary_path)
               if summary_file.is_file() and summary_file.stat().st_size > 0:
-                  summary = summary_file.read_text(encoding="utf-8", errors="replace").rstrip("\n") + "\n"
+                  summary = summary_file.read_text(encoding="utf-8", errors="replace")
+                  summary = summary.replace("\r\n", "\n").replace("\r", "\n")
+                  summary = summary.replace("@", "@\u200b")
+                  summary = "".join(
+                      ch for ch in summary
+                      if ch in "\n\t" or (ord(ch) >= 0x20 and ord(ch) != 0x7F)
+                  )
+                  summary = summary.rstrip("\n") + "\n"
               else:
                   summary = "The agent did not write a summary.\n"
 
