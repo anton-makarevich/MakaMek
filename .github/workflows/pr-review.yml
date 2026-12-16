@@ -838,8 +838,8 @@ jobs:
           import os
           import re
           import sys
-          body = os.environ.get("COMMENT_BODY", "")
-          match = re.search(r'(?m)^[ \t]*/remediate-review\b[ \t]*([^\s]*)', body)
+          body = os.environ.get("COMMENT_BODY", "").replace("\r\n", "\n").replace("\r", "\n")
+          match = re.search(r'(?m)^[ \t]*/remediate-review\b[ \t]*(.*?)[ \t]*$', body)
           if not match:
               sys.exit(1)
           print(match.group(1))
@@ -974,9 +974,23 @@ jobs:
               | map(select(length > 0))
               | .[]
             ')"
-            branch_runs="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?head_sha=${head_sha}&status=completed&per_page=50" \
-              --jq '.workflow_runs | sort_by(.created_at) | reverse | .[].id')"
-            candidate_runs="$(printf '%s\n%s\n' "${comment_runs}" "${branch_runs}" | awk 'NF && !seen[$0]++')"
+            artifact_runs="$(gh api --paginate --slurp "repos/${REPO}/actions/artifacts?name=pr-review&per_page=100" | jq -r '
+              [.[].artifacts[]?]
+              | map(select(.name == "pr-review" and (.expired | not) and (.workflow_run.id != null)))
+              | sort_by(.created_at)
+              | reverse
+              | map(.workflow_run.id | tostring)
+              | .[]
+            ')"
+            raw_candidates="$(printf '%s\n%s\n' "${comment_runs}" "${artifact_runs}" | awk 'NF && !seen[$0]++')"
+            candidates_with_dates=""
+            for candidate in ${raw_candidates}; do
+              created_at="$(gh api "repos/${REPO}/actions/runs/${candidate}" --jq '.created_at // empty' 2>/dev/null || true)"
+              if [ -n "${created_at}" ]; then
+                candidates_with_dates+="${created_at}"$'\t'"${candidate}"$'\n'
+              fi
+            done
+            candidate_runs="$(printf '%s' "${candidates_with_dates}" | sort -r | cut -f2)"
             selected=false
             for candidate in ${candidate_runs}; do
               if check_run "${candidate}"; then
