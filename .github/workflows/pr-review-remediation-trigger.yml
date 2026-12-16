@@ -1,0 +1,396 @@
+name: PR Review Remediation Trigger
+
+# Trusted entry points for remediation. Both `workflow_run` and
+# `issue_comment` run this workflow from the default branch, so the workflow
+# definition and the reusable remediation workflow never come from the pull
+# request head and the PAT secrets stay out of PR-controlled workflows.
+#
+# Automatic remediation listens for completed PR Review runs. It only proceeds
+# when the run uploaded a valid `pr-review` result artifact with findings, and
+# cross-checks the reviewed head and PR against the workflow_run event.
+
+on:
+  workflow_run:
+    workflows:
+      - PR Review
+    types:
+      - completed
+  issue_comment:
+    types:
+      - created
+
+permissions:
+  contents: read
+
+jobs:
+  resolve_workflow_run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: |
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'issue_comment')
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      runnable: ${{ steps.resolve.outputs.runnable }}
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+    steps:
+      - name: Resolve review result
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          EVENT_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          EVENT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ARTIFACT_DIR: ${{ runner.temp }}/review-artifact
+        run: |
+          set -euo pipefail
+          runnable=false
+          pr_number=""
+          head_sha=""
+
+          write_outputs() {
+            {
+              echo "runnable=${runnable}"
+              echo "pr_number=${pr_number}"
+              echo "head_sha=${head_sha}"
+            } >> "$GITHUB_OUTPUT"
+          }
+
+          if ! gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "pr-review" --dir "${ARTIFACT_DIR}" >/dev/null 2>&1; then
+            echo "PR Review run ${RUN_ID} has no pr-review artifact; skipping automatic remediation."
+            write_outputs
+            exit 0
+          fi
+          meta="$(find "${ARTIFACT_DIR}" -type f -name artifact-meta.json -print -quit)"
+          result="$(find "${ARTIFACT_DIR}" -type f -name result.json -print -quit)"
+          if [ -z "${meta}" ] || [ -z "${result}" ] || [ ! -s "${meta}" ] || [ ! -s "${result}" ]; then
+            echo "PR Review run ${RUN_ID} has no reusable review result; skipping automatic remediation."
+            write_outputs
+            exit 0
+          fi
+          findings="$(jq -r 'if type == "object" and (.findings | type) == "array" then (.findings | length) else empty end' "${result}" 2>/dev/null || true)"
+          if ! [[ "${findings}" =~ ^[0-9]+$ ]] || [ "${findings}" -eq 0 ]; then
+            echo "PR Review run ${RUN_ID} has no findings; skipping automatic remediation."
+            write_outputs
+            exit 0
+          fi
+          meta_pr="$(jq -r '.pr_number // empty' "${meta}")"
+          meta_head="$(jq -r '.head_sha // empty' "${meta}")"
+          if ! [[ "${meta_pr}" =~ ^[0-9]+$ ]] || ! [[ "${meta_head}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Review result metadata for run ${RUN_ID} is invalid."
+            exit 1
+          fi
+          pr_number="${meta_pr}"
+          head_sha="${meta_head}"
+          if [ "${EVENT}" = "pull_request" ]; then
+            if [ -n "${EVENT_HEAD_SHA}" ] && [ "${EVENT_HEAD_SHA}" != "${head_sha}" ]; then
+              echo "::error::Review result head ${head_sha} does not match PR Review run head ${EVENT_HEAD_SHA}."
+              exit 1
+            fi
+            if [ -n "${EVENT_PR_NUMBER}" ] && [ "${EVENT_PR_NUMBER}" != "${pr_number}" ]; then
+              echo "::error::Review result PR #${pr_number} does not match PR Review run PR #${EVENT_PR_NUMBER}."
+              exit 1
+            fi
+          fi
+          runnable=true
+          write_outputs
+          echo "PR Review run ${RUN_ID} reported ${findings} finding(s) for PR #${pr_number} at ${head_sha}."
+
+  remediate_findings:
+    needs: resolve_workflow_run
+    if: ${{ !cancelled() && needs.resolve_workflow_run.outputs.runnable == 'true' }}
+    uses: ./.github/workflows/pr-review-remediation.yml
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      OPENCODE_BOT_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN }}
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    with:
+      pr_number: ${{ needs.resolve_workflow_run.outputs.pr_number }}
+      head_sha: ${{ needs.resolve_workflow_run.outputs.head_sha }}
+      review_run_id: ${{ github.event.workflow_run.id }}
+      review_artifact: pr-review
+      automatic: true
+
+  # Maintainer `/remediate-review` command. Resolves the review result before
+  # calling the reusable workflow: either the supplied review workflow run URL,
+  # or the latest valid review result for the current PR head.
+  resolve_remediation_command:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: |
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request != null &&
+      contains(github.event.comment.body, '/remediate-review') &&
+      github.event.comment.user.type != 'Bot' &&
+      contains(fromJson('["OWNER","MEMBER"]'), github.event.comment.author_association)
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    outputs:
+      runnable: ${{ steps.resolve.outputs.runnable }}
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      head_ref: ${{ steps.resolve.outputs.head_ref }}
+      base_ref: ${{ steps.resolve.outputs.base_ref }}
+      base_sha: ${{ steps.resolve.outputs.base_sha }}
+      review_run_id: ${{ steps.resolve.outputs.review_run_id }}
+    steps:
+      - name: Resolve PR, review run and command
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          runnable=false
+          head_sha=""
+          head_ref=""
+          base_ref=""
+          base_sha=""
+          review_run_id=""
+
+          write_outputs() {
+            {
+              echo "runnable=${runnable}"
+              echo "pr_number=${PR_NUMBER}"
+              echo "head_sha=${head_sha}"
+              echo "head_ref=${head_ref}"
+              echo "base_ref=${base_ref}"
+              echo "base_sha=${base_sha}"
+              echo "review_run_id=${review_run_id}"
+            } >> "$GITHUB_OUTPUT"
+          }
+
+          post_comment() {
+            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$1" > /dev/null 2>&1 || true
+          }
+
+          fail_command() {
+            echo "::error::$1"
+            post_comment "**PR review remediation:** $1"
+            exit 1
+          }
+
+          skip_command() {
+            echo "$1"
+            post_comment "**PR review remediation:** $1"
+            write_outputs
+            exit 0
+          }
+
+          if ! [[ "${PR_NUMBER}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid pull request number '${PR_NUMBER}'."
+            exit 1
+          fi
+
+          if ! arg="$(python3 - <<'PY'
+          import os
+          import re
+          import sys
+          body = os.environ.get("COMMENT_BODY", "").replace("\r\n", "\n").replace("\r", "\n")
+          match = re.search(r'(?m)^[ \t]*/remediate-review\b[ \t]*(.*?)[ \t]*$', body)
+          if not match:
+              sys.exit(1)
+          print(match.group(1))
+          PY
+          )"; then
+            echo "Ignoring comment: /remediate-review must appear as a dedicated command line."
+            exit 0
+          fi
+
+          pr_json="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}")"
+          state="$(jq -r '.state // empty' <<<"${pr_json}")"
+          head_ref="$(jq -r '.head.ref // empty' <<<"${pr_json}")"
+          head_sha="$(jq -r '.head.sha // empty' <<<"${pr_json}")"
+          base_ref="$(jq -r '.base.ref // empty' <<<"${pr_json}")"
+          base_sha="$(jq -r '.base.sha // empty' <<<"${pr_json}")"
+          head_repo="$(jq -r '.head.repo.full_name // empty' <<<"${pr_json}")"
+
+          if [ "${state}" != "open" ]; then
+            skip_command "Pull request #${PR_NUMBER} is not open; nothing to remediate."
+          fi
+          if [ "${head_repo}" != "${REPO}" ]; then
+            skip_command "Fork pull requests are not supported: the remediation agent only pushes to branches in \`${REPO}\`."
+          fi
+          if [ -z "${head_ref}" ] || [ -z "${base_ref}" ] || ! [[ "${head_sha}" =~ ^[0-9a-f]{40}$ ]] || ! [[ "${base_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            fail_command "Could not resolve the current head and base of pull request #${PR_NUMBER}."
+          fi
+
+          workflow_id="$(gh api "repos/${REPO}/actions/workflows/pr-review.yml" --jq '.id // empty' 2>/dev/null || true)"
+          if [ -z "${workflow_id}" ]; then
+            fail_command "Could not resolve the PR Review workflow for \`${REPO}\`."
+          fi
+
+          checked_findings=0
+          check_error=""
+          check_run() {
+            local candidate="$1"
+            local run_json run_workflow_id run_repo artifact_dir meta result
+            local meta_pr meta_head meta_base
+            check_error=""
+            if ! run_json="$(gh api "repos/${REPO}/actions/runs/${candidate}" 2>/dev/null)"; then
+              check_error="Could not read review run ${candidate}."
+              return 1
+            fi
+            run_workflow_id="$(jq -r '.workflow_id // empty' <<<"${run_json}")"
+            run_repo="$(jq -r '.repository.full_name // empty' <<<"${run_json}")"
+            if [ "${run_workflow_id}" != "${workflow_id}" ] || [ "${run_repo}" != "${REPO}" ]; then
+              check_error="Run ${candidate} is not a PR Review workflow run in \`${REPO}\`."
+              return 1
+            fi
+            artifact_dir="$(mktemp -d)"
+            if ! gh run download "${candidate}" --repo "${REPO}" --name "pr-review" --dir "${artifact_dir}" >/dev/null 2>&1; then
+              rm -rf "${artifact_dir}"
+              check_error="Review run ${candidate} has no usable \`pr-review\` result artifact (it may have expired). Run \`/code-review\` first, then retry \`/remediate-review\`."
+              return 1
+            fi
+            meta="$(find "${artifact_dir}" -type f -name artifact-meta.json -print -quit)"
+            result="$(find "${artifact_dir}" -type f -name result.json -print -quit)"
+            if [ -z "${meta}" ] || [ -z "${result}" ] || [ ! -s "${meta}" ] || [ ! -s "${result}" ]; then
+              rm -rf "${artifact_dir}"
+              check_error="Review run ${candidate} has no reusable review metadata. Run \`/code-review\` first, then retry \`/remediate-review\`."
+              return 1
+            fi
+            meta_pr="$(jq -r '.pr_number // empty' "${meta}")"
+            meta_head="$(jq -r '.head_sha // empty' "${meta}")"
+            meta_base="$(jq -r '.base_sha // empty' "${meta}")"
+            if [ "${meta_pr}" != "${PR_NUMBER}" ] || [ "${meta_head}" != "${head_sha}" ]; then
+              rm -rf "${artifact_dir}"
+              check_error="Review run ${candidate} does not match pull request #${PR_NUMBER} at the current head \`${head_sha}\`. Run \`/code-review\` on the current head and retry \`/remediate-review\`."
+              return 1
+            fi
+            if [ "${meta_base}" != "${base_sha}" ]; then
+              rm -rf "${artifact_dir}"
+              check_error="Review run ${candidate} was generated against base \`${meta_base}\`, but pull request #${PR_NUMBER} now targets \`${base_sha}\`. Run \`/code-review\` for the current base and retry \`/remediate-review\`."
+              return 1
+            fi
+            if [ "$(wc -c < "${result}")" -gt 100000 ] || ! jq -e -s '
+                  length == 1 and (.[0] |
+                    type == "object" and .schema_version == 1
+                    and (.summary | type) == "string"
+                    and (.changes | type) == "array" and (.changes | length) <= 40
+                    and ([.changes[] | type == "object"
+                          and (.file | type) == "string"
+                          and (.description | type) == "string"] | all)
+                    and (.findings | type) == "array" and (.findings | length) <= 60
+                    and ([.findings[] | type == "object"
+                          and (.file | type) == "string"
+                          and ((.line == null) or ((.line | type) == "number"))
+                          and (.priority | IN("P0", "P1", "P2", "P3", "P4"))
+                          and (.category | IN("correctness", "concurrency", "resource_management",
+                                 "security", "api", "performance", "tests",
+                                 "observability", "maintainability"))
+                          and (.problem | type) == "string"
+                          and (.impact | type) == "string"
+                          and (.recommendation | type) == "string"
+                          and ((.evidence == null) or ((.evidence | type) == "string"))] | all)
+                    and (.residual_risks | type) == "array" and (.residual_risks | length) <= 10
+                    and ([.residual_risks[] | type == "string"] | all)
+                  )
+                ' "${result}" > /dev/null 2>&1; then
+              rm -rf "${artifact_dir}"
+              check_error="Review run ${candidate} has an invalid result and cannot be remediated."
+              return 1
+            fi
+            checked_findings="$(jq '.findings | length' "${result}")"
+            rm -rf "${artifact_dir}"
+            return 0
+          }
+
+          if [ -n "${arg}" ]; then
+            if [[ "${arg}" =~ ^https://github\.com/([^/]+)/([^/]+)/actions/runs/([0-9]+)(/.*)?$ ]]; then
+              owner="${BASH_REMATCH[1]}"
+              repo="${BASH_REMATCH[2]}"
+              review_run_id="${BASH_REMATCH[3]}"
+              if [ "${owner}/${repo}" != "${REPO}" ]; then
+                fail_command "The review run URL must belong to \`${REPO}\`."
+              fi
+            else
+              fail_command "Usage: \`/remediate-review\` or \`/remediate-review <review workflow run URL>\`."
+            fi
+            if ! check_run "${review_run_id}"; then
+              fail_command "${check_error}"
+            fi
+          else
+            comment_runs="$(gh api --paginate --slurp "repos/${REPO}/issues/${PR_NUMBER}/comments" | jq -r --arg head "${head_sha}" '
+              (add // [])
+              | map(select(.user.login == "github-actions[bot]"
+                  and ((.body // "") | contains("### Code Review"))
+                  and ((.body // "") | contains("**Reviewed:** `" + $head + "`"))))
+              | sort_by(.updated_at)
+              | reverse
+              | map((.body // "") | (try capture("\\*\\*Run:\\*\\* \\[workflow run\\]\\(https://github\\.com/[^/]+/[^/]+/actions/runs/(?<run>[0-9]+)\\)").run catch ""))
+              | map(select(length > 0))
+              | .[]
+            ')"
+            artifact_runs="$(gh api --paginate --slurp "repos/${REPO}/actions/artifacts?name=pr-review&per_page=100" | jq -r '
+              [.[].artifacts[]?]
+              | map(select(.name == "pr-review" and (.expired | not) and (.workflow_run.id != null)))
+              | sort_by(.created_at)
+              | reverse
+              | map(.workflow_run.id | tostring)
+              | .[]
+            ')"
+            raw_candidates="$(printf '%s\n%s\n' "${comment_runs}" "${artifact_runs}" | awk 'NF && !seen[$0]++')"
+            candidates_with_dates=""
+            for candidate in ${raw_candidates}; do
+              created_at="$(gh api "repos/${REPO}/actions/runs/${candidate}" --jq '.created_at // empty' 2>/dev/null || true)"
+              if [ -n "${created_at}" ]; then
+                candidates_with_dates+="${created_at}"$'\t'"${candidate}"$'\n'
+              fi
+            done
+            candidate_runs="$(printf '%s' "${candidates_with_dates}" | sort -r | cut -f2)"
+            selected=false
+            for candidate in ${candidate_runs}; do
+              if check_run "${candidate}"; then
+                review_run_id="${candidate}"
+                selected=true
+                break
+              fi
+            done
+            if [ "${selected}" != "true" ]; then
+              fail_command "No current PR review result with a usable artifact was found for head \`${head_sha}\`. Run \`/code-review\` first, then retry \`/remediate-review\`."
+            fi
+          fi
+
+          findings="${checked_findings}"
+          if [ "${findings}" -eq 0 ]; then
+            skip_command "Review run ${review_run_id} has no findings to remediate."
+          fi
+
+          runnable=true
+          write_outputs
+          echo "Remediation command resolved review run ${review_run_id} for pull request #${PR_NUMBER} at ${head_sha} (${findings} finding(s))."
+
+  run_remediation_command:
+    needs: resolve_remediation_command
+    if: ${{ !cancelled() && needs.resolve_remediation_command.outputs.runnable == 'true' }}
+    uses: ./.github/workflows/pr-review-remediation.yml
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      OPENCODE_BOT_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN }}
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    with:
+      pr_number: ${{ needs.resolve_remediation_command.outputs.pr_number }}
+      head_sha: ${{ needs.resolve_remediation_command.outputs.head_sha }}
+      review_run_id: ${{ needs.resolve_remediation_command.outputs.review_run_id }}
+      review_artifact: pr-review
+      automatic: false

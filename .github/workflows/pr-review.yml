@@ -19,6 +19,12 @@ name: PR Review
 # The reviewer is read-only: it runs no shell commands and executes no code from
 # the PR. Its checklist is committed under .opencode/skills/code-review, so the
 # review does not depend on network installs at review time.
+#
+# Findings are remediated by the separate `PR Review Remediation Trigger`
+# workflow, which runs automatic and `/remediate-review` remediation from the
+# default branch so PAT secrets never sit in this PR-head-controlled workflow.
+# A command without a URL uses the latest valid review result for the current
+# head.
 
 on:
   pull_request:
@@ -57,6 +63,7 @@ jobs:
     outputs:
       pr_number: ${{ steps.resolve_pr.outputs.pr_number }}
       head_sha: ${{ steps.resolve_pr.outputs.head_sha }}
+      base_sha: ${{ steps.resolve_pr.outputs.base_sha }}
       agent_outcome: ${{ steps.agent_run.outcome }}
     steps:
       # Fail before doing any work if the maintainers have not configured the
@@ -382,11 +389,31 @@ jobs:
             exit 1
           fi
 
+      - name: Write result metadata
+        env:
+          PR_NUMBER: ${{ steps.resolve_pr.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.resolve_pr.outputs.head_sha }}
+          BASE_SHA: ${{ steps.resolve_pr.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          if [ ! -s .pr-review/result.json ]; then
+            echo "No review result to attach metadata to."
+            exit 0
+          fi
+          jq -n \
+            --argjson pr_number "${PR_NUMBER}" \
+            --arg head_sha "${HEAD_SHA}" \
+            --arg base_sha "${BASE_SHA}" \
+            '{schema_version: 1, pr_number: $pr_number, head_sha: $head_sha, base_sha: $base_sha}' \
+            > .pr-review/artifact-meta.json
+
       - name: Upload result artifact
         uses: actions/upload-artifact@v7
         with:
           name: pr-review
-          path: .pr-review/result.json
+          path: |
+            .pr-review/result.json
+            .pr-review/artifact-meta.json
           if-no-files-found: ignore
           retention-days: 1
 
@@ -402,6 +429,9 @@ jobs:
     permissions:
       actions: read
       pull-requests: write
+    outputs:
+      findings_count: ${{ steps.verdict.outputs.findings_count }}
+      has_findings: ${{ steps.verdict.outputs.has_findings }}
     steps:
       # No checkout: this job only consumes the artifact and the event context.
       - name: Download result artifact
@@ -540,9 +570,20 @@ jobs:
             fi
           fi
 
+          findings_count=0
+          if [ "${status}" = "blocking" ] || [ "${status}" = "advisory" ]; then
+            findings_count="$(jq '.findings | length' "${result}")"
+          fi
+          has_findings=false
+          if [ "${findings_count}" -gt 0 ]; then
+            has_findings=true
+          fi
+
           {
             echo "status=${status}"
             echo "reason=${reason}"
+            echo "findings_count=${findings_count}"
+            echo "has_findings=${has_findings}"
           } >> "$GITHUB_OUTPUT"
 
           # Agent-authored text is untrusted: neutralize @-mentions so a PR cannot
