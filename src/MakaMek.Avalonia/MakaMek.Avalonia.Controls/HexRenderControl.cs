@@ -237,12 +237,19 @@ public class HexRenderControl : Control
 
         return _bitmapCache.Schedule(assetKey, async () =>
         {
-            var variants = await assetService.GetAvailableVariants(biome, TerrainAssetType.Base, "base");
-            await CacheVariantsAsync(
-                variants,
-                variant => DecodedBitmapCache.BaseKey(biome, variant),
-                variant => assetService.GetBaseBiomeImage(biome, variant));
-            _assetVariants[assetKey] = variants;
+            try
+            {
+                var variants = await assetService.GetAvailableVariants(biome, TerrainAssetType.Base, "base");
+                await CacheVariantsAsync(
+                    variants,
+                    variant => DecodedBitmapCache.BaseKey(biome, variant),
+                    variant => assetService.GetBaseBiomeImage(biome, variant));
+                _assetVariants[assetKey] = variants;
+            }
+            catch
+            {
+                _assetVariants.TryAdd(assetKey, []);
+            }
         });
     }
 
@@ -256,12 +263,19 @@ public class HexRenderControl : Control
 
         return _bitmapCache.Schedule(assetKey, async () =>
         {
-            var variants = await assetService.GetAvailableVariants(biome, TerrainAssetType.Overlay, terrainType);
-            await CacheVariantsAsync(
-                variants,
-                variant => DecodedBitmapCache.OverlayKey(biome, terrainType, variant),
-                variant => assetService.GetTerrainOverlayImage(biome, terrainType, variant));
-            _assetVariants[assetKey] = variants;
+            try
+            {
+                var variants = await assetService.GetAvailableVariants(biome, TerrainAssetType.Overlay, terrainType);
+                await CacheVariantsAsync(
+                    variants,
+                    variant => DecodedBitmapCache.OverlayKey(biome, terrainType, variant),
+                    variant => assetService.GetTerrainOverlayImage(biome, terrainType, variant));
+                _assetVariants[assetKey] = variants;
+            }
+            catch
+            {
+                _assetVariants.TryAdd(assetKey, []);
+            }
         });
     }
 
