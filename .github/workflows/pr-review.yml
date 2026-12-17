@@ -25,7 +25,8 @@ name: PR Review
 # workflow, which runs automatic and `/remediate-review` remediation from the
 # default branch so PAT secrets never sit in this PR-head-controlled workflow.
 # A command without a URL uses the latest valid review result for the current
-# head.
+# head. Stacked agent branches (`agent/...`) are skipped for automatic reviews;
+# a maintainer can still request one manually with `/code-review`.
 
 on:
   pull_request:
@@ -41,9 +42,16 @@ concurrency:
   # sticky-comment jobs and Codecov all comment within a minute of a push. Those
   # runs are skipped by the review job's `if:`, but only after they have entered
   # this group, so cancelling in progress would let a bot comment kill a review
-  # that is already running. Only a newer commit may supersede a review.
+  # that is already running. Skipped pull_request events (drafts, forks and
+  # agent/ branches) also must not cancel an in-progress manual `/code-review`
+  # run without starting a replacement. Only a pull_request event that will
+  # actually run a review may supersede a review.
   group: pr-review-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: >-
+    ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !startsWith(github.event.pull_request.head.ref, 'agent/') }}
 
 jobs:
   review:
@@ -52,7 +60,8 @@ jobs:
     if: |
       (github.event_name == 'pull_request' &&
        github.event.pull_request.draft == false &&
-       github.event.pull_request.head.repo.full_name == github.repository) ||
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       !startsWith(github.event.pull_request.head.ref, 'agent/')) ||
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request != null &&
        contains(github.event.comment.body, '/code-review') &&
