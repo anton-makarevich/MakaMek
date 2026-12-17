@@ -42,9 +42,16 @@ concurrency:
   # sticky-comment jobs and Codecov all comment within a minute of a push. Those
   # runs are skipped by the review job's `if:`, but only after they have entered
   # this group, so cancelling in progress would let a bot comment kill a review
-  # that is already running. Only a newer commit may supersede a review.
+  # that is already running. Skipped pull_request events (drafts, forks and
+  # agent/ branches) also must not cancel an in-progress manual `/code-review`
+  # run without starting a replacement. Only a pull_request event that will
+  # actually run a review may supersede a review.
   group: pr-review-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: >-
+    ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !startsWith(github.event.pull_request.head.ref, 'agent/') }}
 
 jobs:
   review:
