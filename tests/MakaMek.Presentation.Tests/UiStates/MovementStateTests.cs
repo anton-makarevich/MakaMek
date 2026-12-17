@@ -2924,6 +2924,66 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void CanSelectUnit_RejectsOutOfCommissionUnit_AndAllowsDeselection()
+    {
+        _unit1.AssignPilot(CreateDeadPilot());
+
+        _sut.CanSelectUnit(_unit1).ShouldBeFalse();
+        _sut.CanSelectUnit(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void SelectedUnitSetter_KeepsCurrentSelection_WhenRequestedUnitIsOutOfCommission()
+    {
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        mech!.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        var ally = CreateFriendlyAlly(new HexPosition(new HexCoordinates(2, 1), HexDirection.Top));
+        ally.AssignPilot(CreateDeadPilot());
+
+        _battleMapViewModel.SelectedUnit = mech;
+        _battleMapViewModel.SelectedUnit = ally;
+
+        _battleMapViewModel.SelectedUnit.ShouldBe(mech);
+    }
+
+    [Fact]
+    public void HandleHexSelection_KeepsCurrentSelection_WhenClickingOutOfCommissionUnitHex()
+    {
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        mech!.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        var ally = CreateFriendlyAlly(new HexPosition(new HexCoordinates(2, 1), HexDirection.Top));
+        ally.AssignPilot(CreateDeadPilot());
+
+        _battleMapViewModel.SelectedUnit = mech;
+        _sut.HandleHexSelection(_game.BattleMap!.GetHex(ally.Position!.Coordinates)!);
+
+        _battleMapViewModel.SelectedUnit.ShouldBe(mech);
+    }
+
+    private IPilot CreateDeadPilot()
+    {
+        var pilot = Substitute.For<IPilot>();
+        pilot.IsDead.Returns(true);
+        return pilot;
+    }
+
+    private Mech CreateFriendlyAlly(HexPosition position)
+    {
+        var mechFactory = new MechFactory(_rulesProvider, _componentProvider, _localizationService);
+        var allyData = MechFactoryTests.CreateDummyMechData();
+        allyData.Id = Guid.NewGuid();
+        var ally = mechFactory.Create(allyData);
+        ally.AssignPilot(_pilot);
+        _player.AddUnit(ally);
+        ally.Deploy(position, null);
+        return ally;
+    }
+
+    [Fact]
     public void StandupWithZeroRemainingMp_CompletesMovement_WithCompletedCommand()
     {
         SetPhase(PhaseNames.Movement);
