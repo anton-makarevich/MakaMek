@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Options;
 using Sanet.MakaMek.Core.Data.Serialization.Converters;
 using Sanet.MakaMek.Tools.BotAgent.Configuration;
-using Sanet.MakaMek.Tools.BotAgent.Models;
 using Sanet.MakaMek.Tools.BotAgent.Models.Agents;
 using Sanet.MakaMek.Tools.BotAgent.Orchestration;
 using Sanet.MakaMek.Tools.BotAgent.Services.LlmProviders;
@@ -64,7 +63,6 @@ public static class BotAgentServices
             .AddJsonOptions(options =>
             {
                 options.JsonSerializerOptions.Converters.Add(new GameCommandJsonConverter());
-                options.JsonSerializerOptions.Converters.Add(new UnitStateDataJsonConverter());
             });
         services.AddOpenApi();
 
