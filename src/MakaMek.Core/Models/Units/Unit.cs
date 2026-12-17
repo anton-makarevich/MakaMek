@@ -3,6 +3,7 @@ using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Events;
+using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers;
@@ -761,11 +762,12 @@ public abstract class Unit : IUnit
 
     /// <summary>
     /// Notifies the unit that its pilot's state changed (for example, the pilot died outside a damage flow).
-    /// A unit whose pilot is lost cannot complete a pending movement attack.
+    /// A charge cannot resolve without a pilot and is cancelled; a pending DFA stays so the physical
+    /// attack phase can still ground the attacker with its mandatory miss fall.
     /// </summary>
     internal void OnPilotStateChanged()
     {
-        if (IsOutOfCommission)
+        if (IsOutOfCommission && DeclaredPhysicalAttack is { AttackType: PhysicalAttackType.Charge })
             VoidPendingMovementAttack();
 
         UpdateDestructionTransition();

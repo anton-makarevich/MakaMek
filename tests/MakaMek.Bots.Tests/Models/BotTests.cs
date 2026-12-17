@@ -620,19 +620,25 @@ public class BotTests : IDisposable
     public async Task MakeDecision_ShouldPassConfiguredBotSettings()
     {
         var settings = new BotSettings(0.7f);
+        var decisionEngineProvider = Substitute.For<IDecisionEngineProvider>();
+        var movementEngine = Substitute.For<IBotDecisionEngine>();
+        movementEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(Task.CompletedTask);
+        decisionEngineProvider.GetEngineForPhase(PhaseNames.Movement).Returns(movementEngine);
+
         using var bot = new Bot(
             _player.Id,
             _clientGame,
-            _decisionEngineProvider,
+            decisionEngineProvider,
             settings,
             decisionDelayMilliseconds: 0);
 
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
 
-        await WaitUntilAsync(() => _movementEngine.ReceivedCalls().Any());
+        await WaitUntilAsync(() => movementEngine.ReceivedCalls().Any());
 
-        await _movementEngine.Received().MakeDecision(
+        await movementEngine.Received().MakeDecision(
             _player,
             Arg.Any<ITurnState>(),
             Arg.Is<BotSettings>(s => Math.Abs(s.AggressivenessIndex - 0.7f) < 0.05));

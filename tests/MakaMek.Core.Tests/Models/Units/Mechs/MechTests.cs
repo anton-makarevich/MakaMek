@@ -598,7 +598,7 @@ public class MechTests
         var pilot = (MechWarrior)mech.Pilot!;
         mech.DeclarePhysicalAttack(new PhysicalAttackDeclarationData
         {
-            AttackType = PhysicalAttackType.DFA,
+            AttackType = PhysicalAttackType.Charge,
             AttackerLimbs = [],
             TargetId = Guid.NewGuid()
         });
@@ -609,6 +609,32 @@ public class MechTests
         mech.IsOutOfCommission.ShouldBeTrue();
         mech.Status.ShouldBe(UnitStatus.OutOfCommission);
         mech.HasDeclaredPhysicalAttack.ShouldBeFalse();
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(0);
+    }
+
+    [Fact]
+    public void IsOutOfCommission_KeepsPendingDfa_WhenPilotIsKilledOutsideDamageFlow()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var start = mech.Position!;
+        var dfaStop = start with { AirborneLevel = 4 };
+        mech.Move(MovementPath.CreateSingleSegmentPath(start, MovementType.Jump), null,
+            isCompleted: true, stopAt: dfaStop);
+        mech.DeclarePhysicalAttack(new PhysicalAttackDeclarationData
+        {
+            AttackType = PhysicalAttackType.DFA,
+            AttackerLimbs = [],
+            TargetId = Guid.NewGuid()
+        });
+        var pilot = (MechWarrior)mech.Pilot!;
+
+        pilot.Kill();
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.HasDeclaredPhysicalAttack.ShouldBeTrue();
+        mech.DeclaredPhysicalAttack!.AttackType.ShouldBe(PhysicalAttackType.DFA);
+        mech.Position!.AirborneLevel.ShouldBe(4);
         mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(0);
     }
 

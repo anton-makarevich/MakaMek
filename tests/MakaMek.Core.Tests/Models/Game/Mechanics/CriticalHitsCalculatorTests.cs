@@ -6,6 +6,7 @@ using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Sanet.MakaMek.Core.Models.Units.Components.Internal;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Tests.Models.Units.Components.Weapons;
@@ -288,6 +289,11 @@ public class CriticalHitsCalculatorTests
         var testUnit = CreateTestMech();
         var pilot = new MechWarrior("John", "Doe");
         testUnit.AssignPilot(pilot);
+        var capturingFactory = new CapturingMechFactory(_mechFactory);
+        var calculator = new CriticalHitsCalculator(
+            _mockDiceRoller,
+            _mockDamageTransferCalculator,
+            capturingFactory);
         List<LocationDamageData> hitLocationsData =
         [
             CreateLocationDamageData(PartLocation.Head, 0, 1)
@@ -296,14 +302,24 @@ public class CriticalHitsCalculatorTests
         _mockDiceRoller.RollD6().Returns(new DiceResult(3)); // Head slot 2 = cockpit
 
         // Act
-        var result = _sut.CalculateCriticalHits(testUnit, hitLocationsData);
+        var result = calculator.CalculateCriticalHits(testUnit, hitLocationsData);
 
         // Assert
         result.ShouldNotBeNull();
         result.UnitDestroyed.ShouldBeFalse("pilot loss makes the unit out of commission, not destroyed");
         result.DestroyedParts.ShouldBeNull("only the pilot died; no location was destroyed");
+
+        var simulationUnit = capturingFactory.CreatedUnits.ShouldHaveSingleItem();
+        simulationUnit.Parts[PartLocation.Head].GetComponents<Cockpit>()
+            .ShouldHaveSingleItem()
+            .IsDestroyed.ShouldBeTrue("the cockpit critical hit should be applied to the simulation unit");
+        simulationUnit.Pilot.ShouldNotBeNull();
+        simulationUnit.Pilot!.IsDead.ShouldBeTrue("the simulation pilot should die from the cockpit hit");
+        simulationUnit.IsOutOfCommission.ShouldBeTrue("pilot loss makes the simulation unit out of commission");
+
         pilot.IsDead.ShouldBeFalse("calculation must evaluate pilot death on a simulation copy, not the original unit");
         testUnit.IsDestroyed.ShouldBeFalse("critical-hit calculation must not mutate the authoritative unit");
+        testUnit.IsOutOfCommission.ShouldBeFalse("the original unit must stay in commission");
     }
 
     [Fact]
@@ -756,6 +772,18 @@ public class CriticalHitsCalculatorTests
         result.CriticalHits.ShouldNotContain(ch => ch.Location == PartLocation.CenterTorso);
         result.CriticalHits.ShouldNotContain(ch => ch.Location == PartLocation.RightArm);
         _mockDiceRoller.Received(2).Roll2D6(); // Only for locations with structure damage
+    }
+
+    private sealed class CapturingMechFactory(IMechFactory inner) : IMechFactory
+    {
+        public List<Mech> CreatedUnits { get; } = [];
+
+        public Mech Create(UnitData unitData)
+        {
+            var mech = inner.Create(unitData);
+            CreatedUnits.Add(mech);
+            return mech;
+        }
     }
 
     private sealed class NullCriticalHitsMech : Mech
