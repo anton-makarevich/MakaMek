@@ -670,6 +670,25 @@ public class MechTests
     }
 
     [Fact]
+    public void IsDestroyed_BecomesFalse_WhenCriticalPartIsRestoredAfterPilotReassignment()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var head = mech.Parts[PartLocation.Head];
+        head.ApplyDamage(head.MaxArmor + head.MaxStructure, HitDirection.Front);
+        mech.IsDestroyed.ShouldBeTrue();
+
+        mech.AssignPilot(new MechWarrior("Jane", "Roe"));
+        mech.IsDestroyed.ShouldBeTrue();
+
+        head.RestoreState(head.MaxArmor, head.MaxStructure, false);
+        mech.UpdateDestroyedStatus();
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeFalse();
+        mech.Status.ShouldBe(UnitStatus.Active);
+    }
+
+    [Fact]
     public void MarkDestroyed_EmitsUnitDestroyedEventOnce()
     {
         var mech = CreateDeployedMechWithPilot();
