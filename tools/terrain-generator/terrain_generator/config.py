@@ -1,0 +1,50 @@
+"""Configuration loading and stable project paths."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+from pathlib import Path
+
+TOOL_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = TOOL_ROOT.parent.parent
+
+
+@dataclass(frozen=True)
+class BiomeConfig:
+    path: Path
+    data: dict
+
+    @property
+    def name(self) -> str:
+        return self.data["name"]
+
+    @property
+    def package_file_name(self) -> str:
+        return self.data["packageFile"]
+
+    @property
+    def manifest(self) -> dict:
+        return self.data["manifest"]
+
+    @property
+    def sprite_library_root(self) -> Path:
+        return TOOL_ROOT / "sprites" / self.data["spriteLibrary"]
+
+    @property
+    def seeds(self) -> dict[str, int]:
+        return self.data["seeds"]
+
+    @property
+    def tiles(self) -> dict:
+        return self.data["tiles"]
+
+
+def load_config(path: Path) -> BiomeConfig:
+    resolved = path.resolve()
+    with resolved.open("r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    for required in ("name", "packageFile", "spriteLibrary", "manifest", "seeds", "palette", "tiles"):
+        if required not in data:
+            raise ValueError(f"{resolved}: missing required config key {required!r}")
+    return BiomeConfig(path=resolved, data=data)

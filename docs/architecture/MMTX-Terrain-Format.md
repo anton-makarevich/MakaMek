@@ -39,7 +39,8 @@ theme.mmtx
   "version": "1.0.0",
   "requiredMakaMekVersion": "0.53.6",
   "description": "Grasslands biome",
-  "author": "MakaMek"
+  "author": "MakaMek",
+  "provenance": "Short statement of asset origin and licensing"
 }
 ```
 
@@ -54,6 +55,7 @@ theme.mmtx
 
 - **description**: Theme description
 - **author**: Creator attribution
+- **provenance**: Optional short statement of asset origin/licensing (preserved by generated packages; older readers ignore unknown fields)
 
 ## Asset Naming Conventions
 
@@ -66,6 +68,8 @@ base-{variant}.png
 ```
 
 - Located in root directory
+- **Dimensions**: The terrain generator emits all new assets at **100×87** px RGBA (legacy
+  Grasslands assets remain at 84×72).
 - **variant**: Optional numeric suffix (1-indexed)
   - `base-1.png` → variant 1
   - `base-2.png` → variant 2
@@ -103,7 +107,7 @@ terrains/road/{bitmask}.png
 - **bitmask**: 6-character binary string representing which neighboring hexes contain road or bridge terrain
   - Each character position corresponds to a hex direction (0–5)
   - `1` = connected, `0` = not connected
-  - Canonical bitmask after rotation normalization (13 canonical patterns)
+  - Canonical bitmask after rotation normalization (14 canonical patterns, including `000000`)
 
 Examples:
 - `terrains/road/000001.png` - Road connects to neighbor in direction 0 only
