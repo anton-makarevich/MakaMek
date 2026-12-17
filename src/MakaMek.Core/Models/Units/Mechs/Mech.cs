@@ -77,7 +77,7 @@ public class Mech : Unit
         this.IsConfigurationApplied(config);
 
     protected override bool IsDestroyedByCriticalDamage =>
-        this.IsPilotLost || this.IsHeadDestroyed || this.IsCenterTorsoDestroyed;
+        this.IsHeadDestroyed || this.IsCenterTorsoDestroyed;
 
     protected override void ApplyStructuralConsequences()
     {

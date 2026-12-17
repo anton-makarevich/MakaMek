@@ -763,6 +763,7 @@ public class LocalizationResourcesTests
     [InlineData("UnitStatus_Immobile", "Immobile")]
     [InlineData("UnitStatus_NotDeployed", "Not Deployed")]
     [InlineData("UnitStatus_Destroyed", "Destroyed")]
+    [InlineData("UnitStatus_OutOfCommission", "Out of Commission")]
     public void GetString_UnitStatuses_ReturnsExpectedString(string key, string expected)
     {
         var localizationService = TestLocalizationService.Create();

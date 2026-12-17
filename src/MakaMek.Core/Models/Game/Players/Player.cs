@@ -17,7 +17,7 @@ public class Player(Guid id, string name, PlayerControlType controlType, string 
     public string Tint { get; set; } = tint;
     public PlayerControlType ControlType { get; } = controlType;
     public IReadOnlyList<IUnit> Units => _units;
-    public IReadOnlyList<IUnit> AliveUnits => Units.Where(u => !u.IsDestroyed).ToList();
+    public IReadOnlyList<IUnit> AliveUnits => Units.Where(u => !u.IsOutOfCommission).ToList();
     public bool CanAct => AliveUnits.Count > 0 ;
 
     /// <summary>

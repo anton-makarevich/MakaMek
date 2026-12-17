@@ -32,8 +32,8 @@ public interface IUnit : IUnitHeatPenalties
     /// <summary>
     /// Gets the unit's status as a read-only projection of its underlying facts. Use it for display,
     /// logging and change detection only; rules, bots and UI logic must read the <c>Is*</c> facts.
-    /// Destroyed is exclusive and takes precedence over NotDeployed, which takes precedence over the
-    /// combat flags (Active/Shutdown, Prone, Immobile).
+    /// Destroyed is exclusive and takes precedence over NotDeployed, which takes precedence over
+    /// OutOfCommission; otherwise the combat flags (Active/Shutdown, Prone, Immobile) are combined.
     /// </summary>
     UnitStatus Status { get; }
 
@@ -75,6 +75,9 @@ public interface IUnit : IUnitHeatPenalties
     /// </summary>
     bool IsImmobile { get; }
 
+    /// <summary>
+    /// Gets whether the unit cannot operate: it is destroyed or its pilot is dead.
+    /// </summary>
     bool IsOutOfCommission { get; }
     WeightClass Class { get; }
     

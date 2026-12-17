@@ -49,8 +49,7 @@ public class DominoEffectRollActionTests : GamePhaseTestsBase
         });
         _proneMech.IsProne.ShouldBeTrue();
 
-        _destroyedMech.Pilot!.Kill();
-        _destroyedMech.UpdateDestroyedStatus();
+        _destroyedMech.MarkDestroyed();
         _destroyedMech.IsDestroyed.ShouldBeTrue();
     }
 

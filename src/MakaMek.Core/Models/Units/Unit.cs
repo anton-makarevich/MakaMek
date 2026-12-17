@@ -76,7 +76,8 @@ public abstract class Unit : IUnit
 
     /// <summary>
     /// Gets the unit's status as a projection of its underlying facts.
-    /// Destroyed takes precedence over NotDeployed, which takes precedence over the combat flags.
+    /// Destroyed takes precedence over NotDeployed, which takes precedence over OutOfCommission;
+    /// otherwise the combat flags are combined.
     /// </summary>
     public UnitStatus Status
     {
@@ -84,6 +85,7 @@ public abstract class Unit : IUnit
         {
             if (IsDestroyed) return UnitStatus.Destroyed;
             if (!IsDeployed) return UnitStatus.NotDeployed;
+            if (IsOutOfCommission) return UnitStatus.OutOfCommission;
 
             var status = IsShutdown ? UnitStatus.Shutdown : UnitStatus.Active;
             if (IsProne) status |= UnitStatus.Prone;
@@ -98,7 +100,7 @@ public abstract class Unit : IUnit
     public bool IsDestroyedOutright => _isDestroyedOutright;
 
     /// <summary>
-    /// Gets whether the unit's type-specific facts (critical structure or pilot state) destroy it.
+    /// Gets whether the unit's type-specific structural facts destroy it.
     /// </summary>
     protected virtual bool IsDestroyedByCriticalDamage => false;
 
@@ -744,22 +746,27 @@ public abstract class Unit : IUnit
 
         // A movement-origin declaration is voided without resolution when its attacker is
         // destroyed. Other declarations stay for the resolution phase to skip.
-        if (HasPendingMovementAttack)
-        {
-            DeclaredPhysicalAttack = null;
-            ClearAirborneLevel();
-        }
+        VoidPendingMovementAttack();
 
         AddEvent(new UiEvent(UiEventType.UnitDestroyed, Name));
     }
 
+    private void VoidPendingMovementAttack()
+    {
+        if (!HasPendingMovementAttack) return;
+
+        DeclaredPhysicalAttack = null;
+        ClearAirborneLevel();
+    }
+
     /// <summary>
     /// Notifies the unit that its pilot's state changed (for example, the pilot died outside a damage flow).
+    /// A unit whose pilot is lost cannot complete a pending movement attack.
     /// </summary>
     internal void OnPilotStateChanged()
     {
-        if (IsDestroyed)
-            _isDestroyedOutright = true;
+        if (IsOutOfCommission)
+            VoidPendingMovementAttack();
 
         UpdateDestructionTransition();
     }

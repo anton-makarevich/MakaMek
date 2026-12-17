@@ -9,5 +9,6 @@ public enum UnitStatus
     Prone = 4,
     Immobile = 8,
     NotDeployed = 16,
-    Destroyed = 32
+    Destroyed = 32,
+    OutOfCommission = 64
 }

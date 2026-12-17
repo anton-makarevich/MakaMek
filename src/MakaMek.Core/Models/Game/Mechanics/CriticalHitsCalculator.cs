@@ -140,8 +140,8 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
     private Unit CreateSimulationUnit(IUnit unit)
     {
         var simulationUnit = unit.CloneUnit(_mechFactory);
-        // The clone drops the pilot; critical hits that kill the crew must still destroy the
-        // simulated unit, so attach a fresh copy of the pilot without touching the original.
+        // The clone drops the pilot; copy it so critical-hit crew effects are evaluated on the
+        // simulation without touching the original pilot.
         if (unit.Pilot is { } pilot)
             simulationUnit.AssignPilot(new MechWarrior(pilot.ToData()));
         return simulationUnit;
