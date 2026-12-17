@@ -7,6 +7,7 @@ using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Tests.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
@@ -278,6 +279,31 @@ public class CriticalHitsCalculatorTests
         testUnit.Parts[PartLocation.CenterTorso].HitSlots.ShouldBeEmpty(
             "Critical-hit slots must be applied by the server command flow, not during calculation");
         _mockDiceRoller.Received(1).Roll2D6();
+    }
+
+    [Fact]
+    public void CalculateCriticalHits_WhenPilotWouldDieOnSimulation_ShouldMarkUnitDestroyedAndLeaveOriginalPilotAlive()
+    {
+        // Arrange
+        var testUnit = CreateTestMech();
+        var pilot = new MechWarrior("John", "Doe");
+        testUnit.AssignPilot(pilot);
+        List<LocationDamageData> hitLocationsData =
+        [
+            CreateLocationDamageData(PartLocation.Head, 0, 1)
+        ];
+        _mockDiceRoller.Roll2D6().Returns([new DiceResult(4), new DiceResult(4)]); // Roll of 8 = 1 critical hit
+        _mockDiceRoller.RollD6().Returns(new DiceResult(3)); // Head slot 2 = cockpit
+
+        // Act
+        var result = _sut.CalculateCriticalHits(testUnit, hitLocationsData);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.UnitDestroyed.ShouldBeTrue("simulation must copy the pilot so cockpit critical-hit pilot death destroys the simulated unit");
+        result.DestroyedParts.ShouldBeNull("only the pilot died; no location was destroyed");
+        pilot.IsDead.ShouldBeFalse("calculation must evaluate pilot death on a simulation copy, not the original unit");
+        testUnit.IsDestroyed.ShouldBeFalse("critical-hit calculation must not mutate the authoritative unit");
     }
 
     [Fact]
