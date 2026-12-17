@@ -32,8 +32,9 @@ name: PR Review Remediation
 #     single sticky comment so repeated runs do not stack comments.
 #
 # Fork pull requests are neither checked out nor pushed: the agent only pushes
-# to branches in this repository. The remediation model differs from the
-# reviewer model so the fixer does not share the reviewer's blind spots.
+# to branches in this repository. The remediation model pair matches the
+# implementation agents in opencode.yml and test-coverage-agent.yml; the review
+# agents intentionally use a different fallback model.
 
 on:
   workflow_call:
@@ -331,7 +332,8 @@ jobs:
           cp AGENTS.md "${trusted_agents}"
 
           # The agent runs with project configuration disabled, so keep the
-          # trusted agent definition and skills in a trusted config directory.
+          # trusted agent definition, skills and AGENTS.md in a trusted config
+          # directory outside the worktree.
           config_dir="${RUNNER_TEMP}/opencode-config"
           mkdir -p "${config_dir}/agents"
           cp "${trusted_agent}" "${config_dir}/agents/pr-review-remediation.md"
@@ -339,6 +341,7 @@ jobs:
             mkdir -p "${config_dir}/skills"
             cp -R .agents/skills/. "${config_dir}/skills/"
           fi
+          cp "${trusted_agents}" "${config_dir}/AGENTS.md"
 
           # Make the reviewed base commit available for the analyzer gate.
           git fetch --no-tags --depth=1 origin "${BASE_SHA}"
@@ -349,20 +352,28 @@ jobs:
           git checkout -B "${HEAD_REF}" "${HEAD_SHA}"
           test "$(git rev-parse HEAD)" = "${HEAD_SHA}"
 
-          # Restore the trusted agent config after the untrusted checkout.
-          mkdir -p .opencode/agents
-          cp "${trusted_agent}" .opencode/agents/pr-review-remediation.md
-          git_path=".opencode/agents/pr-review-remediation.md"
-          if git ls-files --error-unmatch -- "${git_path}" >/dev/null 2>&1; then
-            git update-index --skip-worktree -- "${git_path}" 2>/dev/null || true
-          elif ! grep -qxF "/${git_path}" .git/info/exclude; then
-            echo "/${git_path}" >> .git/info/exclude
-          fi
+          # Restore trusted files after the untrusted checkout. Tracked paths
+          # get skip-worktree; untracked ones are excluded so `git add -A` does
+          # not stage them.
+          restore_trusted() {
+            local src="$1" dest="$2"
+            mkdir -p "$(dirname "${dest}")"
+            cp "${src}" "${dest}"
+            if git ls-files --error-unmatch -- "${dest}" >/dev/null 2>&1; then
+              git update-index --skip-worktree -- "${dest}" 2>/dev/null || true
+            elif ! grep -qxF "/${dest}" .git/info/exclude; then
+              echo "/${dest}" >> .git/info/exclude
+            fi
+          }
+          restore_trusted "${trusted_agent}" .opencode/agents/pr-review-remediation.md
+          restore_trusted "${trusted_agents}" AGENTS.md
 
           # Keep the request/summary and generated OpenCode config files out of
           # `git add -A` even when the PR branch predates this workflow and has
           # no matching .gitignore entries.
-          echo "/.pr-review-remediation/" >> .git/info/exclude
+          if ! grep -qxF "/.pr-review-remediation/" .git/info/exclude; then
+            echo "/.pr-review-remediation/" >> .git/info/exclude
+          fi
           if ! grep -qxF "/opencode.json" .git/info/exclude; then
             echo "/opencode.json" >> .git/info/exclude
           fi
@@ -400,6 +411,8 @@ jobs:
           cp "${config_dir}/opencode.json" opencode.json
           if git ls-files --error-unmatch -- opencode.json >/dev/null 2>&1; then
             git update-index --skip-worktree -- opencode.json 2>/dev/null || true
+          elif ! grep -qxF "/opencode.json" .git/info/exclude; then
+            echo "/opencode.json" >> .git/info/exclude
           fi
 
       - name: Download review result artifact
@@ -527,13 +540,20 @@ jobs:
           RESULT_FILE: ${{ steps.request.outputs.result_file }}
           AGENTS_FILE: ${{ steps.request.outputs.agents_file }}
           SUMMARY_FILE: ${{ steps.request.outputs.summary_file }}
+          HEAD_BEFORE: ${{ steps.branch.outputs.head_before }}
           BASE_SHA: ${{ needs.triage.outputs.base_sha }}
-          PRIMARY_MODEL: opencode-go/deepseek-v4.1-flash
+          PRIMARY_MODEL: opencode/big-pickle
+          FALLBACK_MODEL: opencode-go/deepseek-v4.1-flash
           NO_COLOR: "1"
           OPENCODE_CONFIG_DIR: ${{ runner.temp }}/opencode-config
           OPENCODE_DISABLE_PROJECT_CONFIG: "1"
         run: |
           set -uo pipefail
+          if [ "${OPENCODE_DISABLE_PROJECT_CONFIG:-}" != "1" ] \
+              || [ ! -f "${OPENCODE_CONFIG_DIR:-/nonexistent}/agents/pr-review-remediation.md" ]; then
+            echo "::error::OpenCode must run with the trusted config directory and project config disabled."
+            exit 1
+          fi
           prompt="$(cat <<'PROMPT'
           Read the remediation request first: __REQUEST_FILE__
 
@@ -612,27 +632,71 @@ jobs:
 
           log="${RUNNER_TEMP}/pr-review-remediation.log"
           : > "${log}"
-          rm -f "${SUMMARY_FILE}"
 
-          echo "::group::opencode run --model ${PRIMARY_MODEL}"
-          if opencode run --standalone --auto --agent pr-review-remediation --model "${PRIMARY_MODEL}" \
-            "${prompt}" 2>&1 | tee -a "${log}"; then
-            rc=0
-          else
+          # The exit code is advisory; the summary file is the completion
+          # contract, matching opencode.yml and the coverage agent.
+          attempt() {
+            model="$1"
+            rm -f "${SUMMARY_FILE}"
+            echo "::group::opencode run --model ${model}"
+            opencode run --standalone --auto --agent pr-review-remediation --model "${model}" \
+              "${prompt}" 2>&1 | tee -a "${log}"
             rc=${PIPESTATUS[0]}
-          fi
-          echo "::endgroup::"
-          if [ "${rc}" -ne 0 ]; then
-            echo "::warning::opencode run --model ${PRIMARY_MODEL} exited ${rc}; judging the run by its summary file."
-          fi
+            echo "::endgroup::"
+            if [ "${rc}" -ne 0 ]; then
+              echo "::warning::opencode run --model ${model} exited ${rc}; judging the run by its summary file."
+            fi
+            [ -s "${SUMMARY_FILE}" ]
+          }
 
-          if [ -s "${SUMMARY_FILE}" ]; then
+          if attempt "${PRIMARY_MODEL}"; then
             echo "model=${PRIMARY_MODEL}" >> "$GITHUB_OUTPUT"
             echo "Run completed by ${PRIMARY_MODEL}."
             exit 0
           fi
 
-          echo "::error::${PRIMARY_MODEL} did not complete a turn with a summary. See the run log for details."
+          echo "::warning::${PRIMARY_MODEL} did not produce a summary; retrying with ${FALLBACK_MODEL}."
+
+          # Discard any partial edits from the failed attempt before retrying;
+          # the request files are ignored by .git/info/exclude and survive.
+          if [ -z "${HEAD_BEFORE:-}" ]; then
+            echo "::error::The starting commit was not recorded; refusing to retry in an unknown worktree."
+            exit 1
+          fi
+          git reset --hard --quiet "${HEAD_BEFORE}"
+          git clean -fdq
+          # Re-apply trusted config after resetting the PR-controlled worktree.
+          trusted_agent="${RUNNER_TEMP}/pr-review-remediation.md"
+          trusted_agents="${RUNNER_TEMP}/trusted-AGENTS.md"
+          trusted_opencode="${RUNNER_TEMP}/opencode.json"
+          if [ ! -f "${trusted_agent}" ] || [ ! -f "${trusted_agents}" ]; then
+            echo "::error::Trusted agent definition or AGENTS.md is missing; refusing to retry without it."
+            exit 1
+          fi
+          restore_trusted() {
+            local src="$1" dest="$2"
+            mkdir -p "$(dirname "${dest}")"
+            cp "${src}" "${dest}"
+            if git ls-files --error-unmatch -- "${dest}" >/dev/null 2>&1; then
+              git update-index --skip-worktree -- "${dest}" 2>/dev/null || true
+            elif ! grep -qxF "/${dest}" .git/info/exclude; then
+              echo "/${dest}" >> .git/info/exclude
+            fi
+          }
+          restore_trusted "${trusted_agent}" .opencode/agents/pr-review-remediation.md
+          restore_trusted "${trusted_agents}" AGENTS.md
+          if [ -f "${trusted_opencode}" ]; then
+            restore_trusted "${trusted_opencode}" opencode.json
+          fi
+          git config core.hooksPath /nonexistent
+
+          if attempt "${FALLBACK_MODEL}"; then
+            echo "model=${FALLBACK_MODEL}" >> "$GITHUB_OUTPUT"
+            echo "Run completed by ${FALLBACK_MODEL}."
+            exit 0
+          fi
+
+          echo "::error::Neither ${PRIMARY_MODEL} nor ${FALLBACK_MODEL} completed a turn with a summary. See the run log for details."
           exit 1
 
       - name: Collect changes

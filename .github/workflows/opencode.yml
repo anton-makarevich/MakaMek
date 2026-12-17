@@ -593,6 +593,9 @@ jobs:
               reason="a step before the agent failed"
             fi
           fi
+          prefix="${RUNNER_TEMP}/comment.prefix.md"
+          suffix="${RUNNER_TEMP}/comment.suffix.md"
+          output="${RUNNER_TEMP}/comment.trimmed.md"
           {
             echo "### 🤖 opencode"
             echo
@@ -623,30 +626,58 @@ jobs:
               echo
               echo "Nothing was published, so the unused branch \`${HEAD_REF}\` was deleted."
             fi
-            if [ -z "${failed}${reason}" ]; then
-              # Post the agent's own summary only. The CLI transcript stays in the
-              # job log (and in the log file used for failure diagnostics), so the
-              # comment never carries tool output.
-              if [ -n "${SUMMARY_FILE:-}" ] && [ -s "${SUMMARY_FILE}" ]; then
-                if [ "$(wc -c < "${SUMMARY_FILE}")" -gt 55000 ]; then
-                  echo "_(summary truncated, showing the first 55000 bytes)_"
-                  head -c 55000 "${SUMMARY_FILE}"
-                else
-                  cat "${SUMMARY_FILE}"
-                fi
-              else
-                echo "The agent did not write a summary. See the run log for details."
-              fi
+            # Post the agent's own summary only. The CLI transcript stays in the
+            # job log (and in the log file used for failure diagnostics), so the
+            # comment never carries tool output.
+            if [ -z "${failed}${reason}" ] && { [ -z "${SUMMARY_FILE:-}" ] || [ ! -s "${SUMMARY_FILE}" ]; }; then
+              echo "The agent did not write a summary. See the run log for details."
             fi
+          } > "${prefix}"
+          {
             echo
             if [ -n "${AGENT_MODEL}" ] && [ -z "${failed}${reason}" ]; then
               echo "**Model:** \`${AGENT_MODEL}\`"
             fi
             echo "**Run:** [workflow run](${RUN_URL})"
-          } > "${RUNNER_TEMP}/comment.md"
-          head -c 60000 "${RUNNER_TEMP}/comment.md" > "${RUNNER_TEMP}/comment.trimmed.md"
+          } > "${suffix}"
+          include_summary=false
+          if [ -z "${failed}${reason}" ] && [ -n "${SUMMARY_FILE:-}" ] && [ -s "${SUMMARY_FILE}" ]; then
+            include_summary=true
+          fi
+          python3 - "${prefix}" "${SUMMARY_FILE:-}" "${suffix}" "${include_summary}" "${output}" <<'PY'
+          import pathlib
+          import sys
+
+          prefix_path, summary_path, suffix_path, include_summary, output_path = sys.argv[1:6]
+          def sanitize(text):
+              text = text.replace("\r\n", "\n").replace("\r", "\n")
+              text = text.replace("@", "@\u200b")
+              return "".join(
+                  ch for ch in text
+                  if ch in "\n\t" or (ord(ch) >= 0x20 and ord(ch) != 0x7F)
+              )
+          prefix = sanitize(pathlib.Path(prefix_path).read_text(encoding="utf-8"))
+          suffix = pathlib.Path(suffix_path).read_text(encoding="utf-8")
+          summary = ""
+          if include_summary == "true":
+              summary_file = pathlib.Path(summary_path)
+              if summary_file.is_file() and summary_file.stat().st_size > 0:
+                  summary = sanitize(
+                      summary_file.read_text(encoding="utf-8", errors="replace")
+                  ).rstrip("\n") + "\n"
+          main = prefix + summary
+          limit = 60000
+          max_main = limit - len(suffix)
+          if len(main) > max_main:
+              marker = "\n_(comment truncated to fit the comment limit)_\n"
+              if max_main > len(marker):
+                  main = main[: max_main - len(marker)].rstrip() + marker
+              else:
+                  main = main[: max(0, max_main)]
+          pathlib.Path(output_path).write_text(main + suffix, encoding="utf-8")
+          PY
           gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" \
-            -F body="@${RUNNER_TEMP}/comment.trimmed.md" > /dev/null 2>&1 || \
+            -F body="@${output}" > /dev/null 2>&1 || \
             echo "::warning::Could not post the result comment."
           # Mirror the old action's behaviour: a failed agent/collect/upload run
           # fails the run, so an unpublished change is never reported as success.
@@ -852,6 +883,10 @@ jobs:
           # The job only runs when there is something to publish, so a skipped
           # or cancelled Publish step is a failure too.
           if [ "${PUBLISH_OUTCOME}" != "success" ]; then failed="publish"; fi
+          prefix="${RUNNER_TEMP}/comment.prefix.md"
+          suffix="${RUNNER_TEMP}/comment.suffix.md"
+          output="${RUNNER_TEMP}/comment.trimmed.md"
+          include_summary=false
           {
             echo "### 🤖 opencode"
             echo
@@ -872,16 +907,13 @@ jobs:
                 echo "Opened ${PR_URL}"
                 echo
               fi
-              if [ -n "${SUMMARY_FILE}" ] && [ -s "${SUMMARY_FILE}" ]; then
-                if [ "$(wc -c < "${SUMMARY_FILE}")" -gt 55000 ]; then
-                  echo "_(summary truncated, showing the first 55000 bytes)_"
-                  head -c 55000 "${SUMMARY_FILE}"
-                else
-                  cat "${SUMMARY_FILE}"
-                fi
-              else
+              if [ -z "${SUMMARY_FILE}" ] || [ ! -s "${SUMMARY_FILE}" ]; then
                 echo "The agent did not write a summary. See the run log for details."
               fi
+            fi
+          } > "${prefix}"
+          {
+            if [ -z "${failed}" ]; then
               echo
               if [ -n "${AGENT_MODEL}" ]; then
                 echo "**Model:** \`${AGENT_MODEL}\`"
@@ -891,10 +923,44 @@ jobs:
               fi
             fi
             echo "**Run:** [workflow run](${RUN_URL})"
-          } > "${RUNNER_TEMP}/comment.md"
-          head -c 60000 "${RUNNER_TEMP}/comment.md" > "${RUNNER_TEMP}/comment.trimmed.md"
+          } > "${suffix}"
+          if [ -z "${failed}" ] && [ -n "${SUMMARY_FILE}" ] && [ -s "${SUMMARY_FILE}" ]; then
+            include_summary=true
+          fi
+          python3 - "${prefix}" "${SUMMARY_FILE}" "${suffix}" "${include_summary}" "${output}" <<'PY'
+          import pathlib
+          import sys
+
+          prefix_path, summary_path, suffix_path, include_summary, output_path = sys.argv[1:6]
+          def sanitize(text):
+              text = text.replace("\r\n", "\n").replace("\r", "\n")
+              text = text.replace("@", "@\u200b")
+              return "".join(
+                  ch for ch in text
+                  if ch in "\n\t" or (ord(ch) >= 0x20 and ord(ch) != 0x7F)
+              )
+          prefix = sanitize(pathlib.Path(prefix_path).read_text(encoding="utf-8"))
+          suffix = pathlib.Path(suffix_path).read_text(encoding="utf-8")
+          summary = ""
+          if include_summary == "true":
+              summary_file = pathlib.Path(summary_path)
+              if summary_file.is_file() and summary_file.stat().st_size > 0:
+                  summary = sanitize(
+                      summary_file.read_text(encoding="utf-8", errors="replace")
+                  ).rstrip("\n") + "\n"
+          main = prefix + summary
+          limit = 60000
+          max_main = limit - len(suffix)
+          if len(main) > max_main:
+              marker = "\n_(comment truncated to fit the comment limit)_\n"
+              if max_main > len(marker):
+                  main = main[: max_main - len(marker)].rstrip() + marker
+              else:
+                  main = main[: max(0, max_main)]
+          pathlib.Path(output_path).write_text(main + suffix, encoding="utf-8")
+          PY
           gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" \
-            -F body="@${RUNNER_TEMP}/comment.trimmed.md" > /dev/null 2>&1 || \
+            -F body="@${output}" > /dev/null 2>&1 || \
             echo "::warning::Could not post the result comment."
           if [ -n "${failed}" ]; then
             exit 1
@@ -980,8 +1046,7 @@ jobs:
             fi
             echo
             echo "**Run:** [workflow run](${RUN_URL})"
-          } > "${RUNNER_TEMP}/comment.md"
-          head -c 60000 "${RUNNER_TEMP}/comment.md" > "${RUNNER_TEMP}/comment.trimmed.md"
+          } > "${RUNNER_TEMP}/comment.trimmed.md"
           gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" \
             -F body="@${RUNNER_TEMP}/comment.trimmed.md" > /dev/null 2>&1 || \
             echo "::warning::Could not post the result comment."
