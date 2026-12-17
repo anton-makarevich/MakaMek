@@ -24,6 +24,7 @@ Architectural designs for core game modules, network protocol, AI bot subsystems
 | [blender-render-driver.md](blender-render-driver.md) | Stage-2 renderer contract: headless Blender invocation, scene/preset mapping, determinism rules, engine policy, MCP split |
 | [Game-(Protocol)-High-Level-Architecture.md](Game-(Protocol)-High-Level-Architecture.md) | High-level network protocol design for client-server game communication |
 | [MMTX-Terrain-Format.md](MMTX-Terrain-Format.md) | MMTX binary/text terrain file format specification and parser design |
+| [Terrain-Generator.md](Terrain-Generator.md) | Reusable style/config-driven terrain generator: snow biome package, determinism, validation, previews and adding a new biome |
 | [hub-deployment.md](hub-deployment.md) | Hub deployment (OCI Always Free + Pulumi), container configuration reference, TLS, and secret-safety guidance |
 
 ## Bot Architecture
