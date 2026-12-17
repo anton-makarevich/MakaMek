@@ -146,6 +146,36 @@ public class GameSetupSessionTests
     }
 
     [Fact]
+    public void InitializeHostSession_AfterJoinSession_ShouldSwitchToHostAndResetConfig()
+    {
+        _sut.InitializeJoinClientSession();
+        _sut.IsHostSession.ShouldBeFalse();
+
+        _sut.InitializeHostSession();
+
+        _sut.IsHostSession.ShouldBeTrue();
+        _sut.IsServerConfigSynchronized.ShouldBeTrue();
+        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ApplyHostServerConfig_WhenInJoinSession_ShouldNotChangeConfig()
+    {
+        _sut.InitializeJoinClientSession();
+        _sut.ApplyServerConfigSnapshot(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
+        {
+            MaxBattleValuePerPlayer = 4000
+        });
+
+        _sut.ApplyHostServerConfig(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
+        {
+            MaxBattleValuePerPlayer = 1000
+        });
+
+        _sut.MaxBattleValuePerPlayer.ShouldBe(4000);
+    }
+
+    [Fact]
     public void ApplyServerConfigSnapshot_UpdatesEveryPlayerBudgetAndCanJoinState()
     {
         var player = new Player(
