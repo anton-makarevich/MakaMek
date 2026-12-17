@@ -3021,4 +3021,45 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
         sut.IsBattleValueLimitEnabled.ShouldBeTrue();
         sut.BattleValueLimit.ShouldBe(5000);
     }
+
+    [Fact]
+    public async Task InitializeLobbyAndSubscribe_StagesHostConfigBeforeCreatingTheLanServer()
+    {
+        _sut.IsBattleValueLimitEnabled = true;
+        _sut.BattleValueLimit = 3000;
+        _gameManager.ClearReceivedCalls();
+
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+
+        Received.InOrder(() =>
+        {
+            _gameManager.TryUpdateServerConfig(Arg.Is<GameServerConfig>(config =>
+                config.MaxBattleValuePerPlayer == 3000));
+            _gameManager.InitializeLobby(Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task AttachHandlers_StagesHostConfigBeforeCreatingTheLocalServer()
+    {
+        var gameManager = Substitute.For<IGameManager>();
+        var commandPublisher = Substitute.For<ICommandPublisher>();
+        _gameFactory.CreateClientGame(commandPublisher, Arg.Any<Guid?>()).Returns(_clientGame);
+        gameManager.InitializeLocalLobby(Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
+        gameManager.TryUpdateServerConfig(Arg.Any<GameServerConfig>()).Returns(true);
+        gameManager.ServerGameId.Returns(Guid.NewGuid());
+        var sut = CreateSut(gameManager, commandPublisher);
+        sut.IsBattleValueLimitEnabled = true;
+        gameManager.ClearReceivedCalls();
+
+        sut.AttachHandlers();
+        await WaitFor(() => commandPublisher.ReceivedCalls().Any());
+
+        Received.InOrder(() =>
+        {
+            gameManager.TryUpdateServerConfig(Arg.Is<GameServerConfig>(config =>
+                config.MaxBattleValuePerPlayer == GameServerConfig.DefaultBattleValueLimit));
+            gameManager.InitializeLocalLobby(Arg.Any<CancellationToken>());
+        });
+    }
 }

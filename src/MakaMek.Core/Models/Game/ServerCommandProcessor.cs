@@ -15,6 +15,7 @@ internal sealed class ServerCommandProcessor
 {
     private readonly ServerGame _game;
     private readonly ConcurrentDictionary<Guid, byte> _processedCommandKeys = new();
+    private readonly ConcurrentDictionary<Guid, byte> _keysRejectedDuringDispatch = new();
 
     public ServerCommandProcessor(ServerGame game)
     {
@@ -24,6 +25,7 @@ internal sealed class ServerCommandProcessor
     public void ResetDuplicateTracking()
     {
         _processedCommandKeys.Clear();
+        _keysRejectedDuringDispatch.Clear();
     }
 
     public void Process(IGameCommand command)
@@ -52,20 +54,7 @@ internal sealed class ServerCommandProcessor
         var validationResult = _game.ValidateCommand(command);
         if (!validationResult.IsValid)
         {
-            var failureIdempotencyKey = command is IClientCommand { IdempotencyKey: not null } failedClientCommand
-                ? failedClientCommand.IdempotencyKey.Value
-                : (Guid?)null;
-            _game.Logger.LogCommandRejectedByValidationFailure(
-                command.GetType().Name,
-                failureIdempotencyKey?.ToString() ?? "none",
-                validationResult.ErrorCode ?? ErrorCode.UnknownError);
-            _game.CommandPublisher.PublishCommand(new ErrorCommand
-            {
-                GameOriginId = _game.Id,
-                IdempotencyKey = failureIdempotencyKey,
-                ErrorCode = validationResult.ErrorCode ?? ErrorCode.UnknownError,
-                Timestamp = DateTime.UtcNow
-            });
+            Reject(command, validationResult.ErrorCode ?? ErrorCode.UnknownError);
             return;
         }
 
@@ -78,6 +67,41 @@ internal sealed class ServerCommandProcessor
         }
 
         _game.DispatchToPhase(command);
+        if (GetIdempotencyKey(command) is { } key && _keysRejectedDuringDispatch.TryRemove(key, out _)) return;
         _game.RecordCommand(command);
     }
+
+    /// <summary>
+    /// Rejects a command that passed preliminary validation but was refused by the phase while
+    /// dispatching it, so the requester gets the reason and the command is not recorded.
+    /// </summary>
+    public void RejectDuringDispatch(IGameCommand command, ErrorCode errorCode)
+    {
+        if (GetIdempotencyKey(command) is { } key) _keysRejectedDuringDispatch.TryAdd(key, 0);
+        Reject(command, errorCode);
+    }
+
+    /// <summary>
+    /// Reports a rejected command to its requester. The idempotency key is released because a
+    /// rejected command had no effect, so a corrected retry with the same key must be processed.
+    /// </summary>
+    private void Reject(IGameCommand command, ErrorCode errorCode)
+    {
+        var idempotencyKey = GetIdempotencyKey(command);
+        if (idempotencyKey is { } key) _processedCommandKeys.TryRemove(key, out _);
+        _game.Logger.LogCommandRejectedByValidationFailure(
+            command.GetType().Name,
+            idempotencyKey?.ToString() ?? "none",
+            errorCode);
+        _game.CommandPublisher.PublishCommand(new ErrorCommand
+        {
+            GameOriginId = _game.Id,
+            IdempotencyKey = idempotencyKey,
+            ErrorCode = errorCode,
+            Timestamp = DateTime.UtcNow
+        });
+    }
+
+    private static Guid? GetIdempotencyKey(IGameCommand command) =>
+        command is IClientCommand { IdempotencyKey: { } key } ? key : null;
 }
