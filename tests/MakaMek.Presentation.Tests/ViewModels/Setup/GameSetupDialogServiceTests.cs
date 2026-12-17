@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using NSubstitute;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Units;
@@ -127,6 +128,62 @@ public class GameSetupDialogServiceTests
 
         captured.ShouldNotBeNull();
         captured!.RemainingBattleValue.ShouldBe(750);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("RemainingBattleValue")]
+    public async Task ShowAvailableUnitsAsync_WhenBudgetSourceRaisesBudgetChange_RefreshesPickerBudget(
+        string? propertyName)
+    {
+        var budgetSource = Substitute.For<INotifyPropertyChanged>();
+        var refreshedProperties = new List<string?>();
+        _navigationService
+            .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
+                Arg.Any<AvailableUnitsTableViewModel>())
+            .Returns(ci =>
+            {
+                var picker = ci.Arg<AvailableUnitsTableViewModel>();
+                picker.PropertyChanged += (_, args) => refreshedProperties.Add(args.PropertyName);
+                budgetSource.PropertyChanged += Raise.Event<PropertyChangedEventHandler>(
+                    new PropertyChangedEventArgs(propertyName!));
+                return Task.FromResult(UnitSelectionResult.Cancelled());
+            });
+
+        await _sut.ShowAvailableUnitsAsync(
+            _navigationService,
+            [MechFactoryTests.CreateDummyMechData()],
+            canAddUnit: true,
+            budgetSource: budgetSource);
+
+        refreshedProperties.ShouldContain(nameof(AvailableUnitsTableViewModel.RemainingBattleValue));
+    }
+
+    [Fact]
+    public async Task ShowAvailableUnitsAsync_WhenBudgetSourceRaisesUnrelatedChange_DoesNotRefreshPickerBudget()
+    {
+        var budgetSource = Substitute.For<INotifyPropertyChanged>();
+        var refreshedProperties = new List<string?>();
+        _navigationService
+            .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
+                Arg.Any<AvailableUnitsTableViewModel>())
+            .Returns(ci =>
+            {
+                var picker = ci.Arg<AvailableUnitsTableViewModel>();
+                picker.PropertyChanged += (_, args) => refreshedProperties.Add(args.PropertyName);
+                budgetSource.PropertyChanged += Raise.Event<PropertyChangedEventHandler>(
+                    new PropertyChangedEventArgs("SomeOtherProperty"));
+                return Task.FromResult(UnitSelectionResult.Cancelled());
+            });
+
+        await _sut.ShowAvailableUnitsAsync(
+            _navigationService,
+            [MechFactoryTests.CreateDummyMechData()],
+            canAddUnit: true,
+            budgetSource: budgetSource);
+
+        refreshedProperties.ShouldBeEmpty();
     }
 
     private void StubResult(ColorSelectionResult result) =>
