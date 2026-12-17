@@ -17,7 +17,7 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     private readonly TaskCompletionSource<UnitSelectionResult> _resultTaskCompletionSource = new();
     private readonly IMechFactory _mechFactory;
     private readonly IBattleValueCalculator _battleValueCalculator;
-    private readonly int? _remainingBattleValue;
+    private readonly Func<int?> _remainingBattleValueProvider;
     private AvailableUnitViewModel? _selectedAvailableUnit;
     private WeightClass? _selectedWeightClassFilter; // Default is `all` so no filtering
     private bool _showAllClasses;
@@ -33,11 +33,12 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     }
 
     public AvailableUnitsTableViewModel(IList<UnitData> availableUnits, IMechFactory mechFactory,
-        IBattleValueCalculator battleValueCalculator, int? remainingBattleValue = null)
+        IBattleValueCalculator battleValueCalculator, int? remainingBattleValue = null,
+        Func<int?>? remainingBattleValueProvider = null)
     {
         _mechFactory = mechFactory;
         _battleValueCalculator = battleValueCalculator;
-        _remainingBattleValue = remainingBattleValue;
+        _remainingBattleValueProvider = remainingBattleValueProvider ?? (() => remainingBattleValue);
         _availableUnits = [.. availableUnits.Select(CreateRow)];
 
         // Initialize with "All" filter selected
@@ -52,15 +53,33 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
         ShowUnitInfoCommand = new AsyncCommand(ShowUnitInfo, _ => CanShowUnitInfo);
     }
 
-    public int? RemainingBattleValue => _remainingBattleValue;
+    public int? RemainingBattleValue => _remainingBattleValueProvider();
 
-    public bool HasBattleValueBudget => _remainingBattleValue.HasValue;
+    public bool HasBattleValueBudget => RemainingBattleValue.HasValue;
 
-    private AvailableUnitViewModel CreateRow(UnitData unitData)
+    private AvailableUnitViewModel CreateRow(UnitData unitData) =>
+        new(unitData, () => CalculateBattleValue(unitData));
+
+    private int CalculateBattleValue(UnitData unitData)
     {
-        var unit = _mechFactory.Create(unitData);
-        var battleValue = _battleValueCalculator.CalculateBattleValue(unit).Total;
-        return new AvailableUnitViewModel(unitData, battleValue);
+        try
+        {
+            var unit = _mechFactory.Create(unitData);
+            return _battleValueCalculator.CalculateBattleValue(unit).Total;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    public void RefreshBattleValueBudget()
+    {
+        NotifyPropertyChanged(nameof(RemainingBattleValue));
+        NotifyPropertyChanged(nameof(HasBattleValueBudget));
+        NotifyPropertyChanged(nameof(FilteredAvailableUnits));
+        NotifyPropertyChanged(nameof(CanAddUnit));
+        (AddUnitCommand as AsyncCommand)?.RaiseCanExecuteChanged();
     }
 
     /// <summary>
@@ -74,7 +93,7 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
                 ? _availableUnits
                 : _availableUnits.Where(u => u.Mass.ToWeightClass() == _selectedWeightClassFilter);
 
-            if (_remainingBattleValue is { } remainingBattleValue)
+            if (RemainingBattleValue is { } remainingBattleValue)
             {
                 filtered = filtered.Where(u => u.BattleValue <= remainingBattleValue);
             }
@@ -156,7 +175,9 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     /// <summary>
     /// Gets whether a unit can be added right now (unit is selected and player can add units)
     /// </summary>
-    public bool CanAddUnit => _selectedAvailableUnit != null;
+    public bool CanAddUnit =>
+        _selectedAvailableUnit != null &&
+        (RemainingBattleValue is not { } remainingBattleValue || _selectedAvailableUnit.BattleValue <= remainingBattleValue);
 
     /// <summary>
     /// Gets whether unit info can be shown (unit is selected)

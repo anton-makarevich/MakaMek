@@ -60,6 +60,8 @@ public static class JoinCommandExtensions
                     break;
 
                 case GameServerConfigUpdatedCommand configCommand:
+                    if (deps.Session.LocalGame?.ServerGameId is { } serverGameId &&
+                        configCommand.GameOriginId != serverGameId) break;
                     deps.Session.ApplyServerConfigSnapshot(configCommand.Config);
                     controller.NotifyExternal(nameof(NewGameViewModel.IsBattleValueLimitEnabled));
                     controller.NotifyExternal(nameof(NewGameViewModel.BattleValueLimit));

@@ -34,10 +34,14 @@ public static class GameSetupSessionExtensions
                 navigationService,
                 [.. session.AvailableUnits],
                 playerVm.CanAddUnit,
-                playerVm.RemainingBattleValue);
-            if (selectedUnit.HasValue)
+                playerVm.RemainingBattleValue,
+                () => playerVm.RemainingBattleValue,
+                playerVm);
+            if (selectedUnit is { } unit &&
+                (playerVm.RemainingBattleValue is not { } remainingBattleValue ||
+                 session.CalculateDesignBattleValue(unit) <= remainingBattleValue))
             {
-                await playerVm.AddUnit(selectedUnit.Value);
+                await playerVm.AddUnit(unit);
             }
         }
 

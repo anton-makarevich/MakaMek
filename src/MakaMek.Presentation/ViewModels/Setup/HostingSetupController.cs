@@ -196,8 +196,11 @@ public sealed class HostingSetupController : SetupState, IDisposable
     private void ApplyBattleValueLimitConfig(int? limit)
     {
         var config = new GameServerConfig { MaxBattleValuePerPlayer = limit };
-        _deps.Session.ApplyHostServerConfig(config);
-        _deps.GameManager.TryUpdateServerConfig(config);
+        var accepted = _deps.GameManager.TryUpdateServerConfig(config);
+        if (accepted || _deps.GameManager.ServerGameId is null)
+        {
+            _deps.Session.ApplyHostServerConfig(config);
+        }
         NotifyPropertyChanged(nameof(IsBattleValueLimitEnabled));
         NotifyPropertyChanged(nameof(BattleValueLimit));
         NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
