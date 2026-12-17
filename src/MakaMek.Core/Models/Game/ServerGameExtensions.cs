@@ -11,11 +11,14 @@ public static class ServerGameExtensions
         /// </summary>
         public bool TryUpdateServerConfig(GameServerConfig config)
         {
-            if (game.Players.Count > 0) return false;
+            lock (game.PlayerRosterLock)
+            {
+                if (game.Players.Count > 0) return false;
 
-            game.SetServerConfig(config);
-            game.CommandPublisher.PublishCommand(game.CreateGameServerConfigUpdatedCommand(config));
-            return true;
+                game.SetServerConfig(config);
+                game.CommandPublisher.PublishCommand(game.CreateGameServerConfigUpdatedCommand(config));
+                return true;
+            }
         }
     }
 }

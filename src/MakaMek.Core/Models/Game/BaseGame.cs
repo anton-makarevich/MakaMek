@@ -37,6 +37,12 @@ public abstract class BaseGame : IGame, IDisposable
     private readonly List<IPlayer> _players = [];
     private readonly IMechFactory _mechFactory;
 
+    /// <summary>
+    /// Serializes roster mutations with server configuration updates so a join cannot be
+    /// validated against a limit that changes before the player is inserted.
+    /// </summary>
+    internal Lock PlayerRosterLock { get; } = new();
+
     private readonly Subject<int> _turnSubject = new();
     private readonly Subject<PhaseNames> _phaseSubject = new();
     private readonly Subject<PhaseStepState?> _phaseStepStateSubject = new();
@@ -218,33 +224,36 @@ public abstract class BaseGame : IGame, IDisposable
     /// <returns><see langword="true"/> when a new player was added; otherwise, <see langword="false"/>.</returns>
     internal bool OnPlayerJoined(JoinGameCommand joinGameCommand)
     {
-        if (!ValidateJoinCommand(joinGameCommand).IsValid) return false;
-        
-        var controlType = GetLocalPlayerControlType(joinGameCommand.PlayerId) ?? PlayerControlType.Remote;
-        var player = new Player(joinGameCommand.PlayerId,
-            joinGameCommand.PlayerName,
-            controlType,
-            joinGameCommand.Tint);
-
-        // Create units from unit data
-        foreach (var unitData in joinGameCommand.Units)
+        lock (PlayerRosterLock)
         {
-            var unit = _mechFactory.Create(unitData);
+            if (!ValidateJoinCommand(joinGameCommand).IsValid) return false;
+            
+            var controlType = GetLocalPlayerControlType(joinGameCommand.PlayerId) ?? PlayerControlType.Remote;
+            var player = new Player(joinGameCommand.PlayerId,
+                joinGameCommand.PlayerName,
+                controlType,
+                joinGameCommand.Tint);
 
-            // Find and assign a pilot for this unit
-            var pilotAssignment = joinGameCommand.PilotAssignments.FirstOrDefault(pa => pa.UnitId == unitData.Id);
-            if (pilotAssignment.UnitId != Guid.Empty)
+            // Create units from unit data
+            foreach (var unitData in joinGameCommand.Units)
             {
-                var pilot = new MechWarrior(pilotAssignment.PilotData);
-                unit.AssignPilot(pilot);
+                var unit = _mechFactory.Create(unitData);
+
+                // Find and assign a pilot for this unit
+                var pilotAssignment = joinGameCommand.PilotAssignments.FirstOrDefault(pa => pa.UnitId == unitData.Id);
+                if (pilotAssignment.UnitId != Guid.Empty)
+                {
+                    var pilot = new MechWarrior(pilotAssignment.PilotData);
+                    unit.AssignPilot(pilot);
+                }
+
+                player.AddUnit(unit);
             }
 
-            player.AddUnit(unit);
+            player.Status = PlayerStatus.Joined;
+            _players.Add(player);
+            return true;
         }
-
-        player.Status = PlayerStatus.Joined;
-        _players.Add(player);
-        return true;
     }
     
     protected virtual void OnPlayerLeft(PlayerLeftCommand command)

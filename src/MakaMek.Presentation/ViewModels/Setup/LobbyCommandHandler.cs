@@ -57,7 +57,7 @@ public sealed class LobbyCommandHandler
                     }
                     // Else: Remote player sending join again? Ignore.
                 }
-                else
+                else if (joinCmd.GameOriginId == _gameManager.ServerGameId)
                 {
                     // Player doesn't exist - must be a remote player joining
                     var remotePlayer = new Player(joinCmd.PlayerId,
@@ -85,7 +85,7 @@ public sealed class LobbyCommandHandler
                 }
                 break;
 
-            case GameServerConfigUpdatedCommand configCommand:
+            case GameServerConfigUpdatedCommand configCommand when configCommand.GameOriginId == _gameManager.ServerGameId:
                 _session.ApplyServerConfigSnapshot(configCommand.Config);
                 notify(nameof(NewGameViewModel.IsBattleValueLimitEnabled));
                 notify(nameof(NewGameViewModel.BattleValueLimit));

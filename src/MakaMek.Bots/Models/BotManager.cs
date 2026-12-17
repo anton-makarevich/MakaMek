@@ -38,9 +38,15 @@ public class BotManager : IBotManager
             throw new ArgumentException("Player must have ControlType.Bot", nameof(player));
         }
 
+        // Replace any registration left by an earlier attempt so a retry uses the current settings.
+        if (_bots.Remove(player.Id, out var existingBot))
+        {
+            existingBot.Dispose();
+        }
+
         // BotManager tracks which players are bots
         var bot = new Bot(player.Id, ClientGame, DecisionEngineProvider, settings);
-        _bots.Add(player.Id, bot);
+        _bots[player.Id] = bot;
     }
 
     public void RemoveBot(Guid playerId)
