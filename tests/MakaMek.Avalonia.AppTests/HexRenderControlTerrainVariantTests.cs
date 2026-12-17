@@ -112,6 +112,70 @@ public class HexRenderControlTerrainVariantTests
         }
     });
 
+    [Fact]
+    public Task Render_WhenBaseVariantDiscoveryFails_DoesNotRetryOnEachRender() => HarnessSession.Run(async () =>
+    {
+        var service = Substitute.For<ITerrainAssetService>();
+        service.GetAvailableVariants(Biome, TerrainAssetType.Base, "base")
+            .Returns(Task.FromException<IReadOnlyList<int>>(new InvalidOperationException("boom")));
+
+        var renderer = CreateRenderer(service, new Hex(new HexCoordinates(0, 0)));
+        await renderer.PrefetchAllBitmapsAsync();
+        var window = ShowInWindow(renderer);
+        try
+        {
+            RenderPixels(renderer);
+            RenderPixels(renderer);
+            await renderer.BitmapCache.WhenAllDecoded();
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+            RenderPixels(renderer);
+            await renderer.BitmapCache.WhenAllDecoded();
+
+            await service.Received(1).GetAvailableVariants(Biome, TerrainAssetType.Base, "base");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Render_WhenOverlayVariantDiscoveryFails_DoesNotRetryOnEachRender() => HarnessSession.Run(async () =>
+    {
+        var service = Substitute.For<ITerrainAssetService>();
+        service.GetAvailableVariants(Biome, TerrainAssetType.Base, "base")
+            .Returns(Task.FromResult<IReadOnlyList<int>>([0]));
+        service.GetBaseBiomeImage(Biome, 0).Returns(Task.FromResult<byte[]?>(Png(BlackPng)));
+        service.GetAvailableVariants(Biome, TerrainAssetType.Overlay, "lightwoods")
+            .Returns(Task.FromException<IReadOnlyList<int>>(new InvalidOperationException("boom")));
+
+        var hex = new Hex(new HexCoordinates(0, 0));
+        hex.AddTerrain(new LightWoodsTerrain());
+
+        var renderer = CreateRenderer(service, hex);
+        await renderer.PrefetchAllBitmapsAsync();
+        var window = ShowInWindow(renderer);
+        try
+        {
+            RenderPixels(renderer);
+            RenderPixels(renderer);
+            await renderer.BitmapCache.WhenAllDecoded();
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+            RenderPixels(renderer);
+            await renderer.BitmapCache.WhenAllDecoded();
+
+            await service.Received(1).GetAvailableVariants(Biome, TerrainAssetType.Overlay, "lightwoods");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static HexRenderControl CreateRenderer(ITerrainAssetService service, params Hex[] hexes)
     {
         var renderer = new HexRenderControl(service, null, Scheduler.Immediate, null)
