@@ -33,6 +33,7 @@ public class BotAgentClient
 
         // Add GameCommandJsonConverter to handle IGameCommand deserialization
         _jsonOptions.Converters.Add(new GameCommandJsonConverter());
+        _jsonOptions.Converters.Add(new UnitStateDataJsonConverter());
     }
 
     /// <summary>

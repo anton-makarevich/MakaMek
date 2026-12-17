@@ -16,8 +16,13 @@ public class StartPhase(ServerGame game) : GamePhase(game)
         {
             case JoinGameCommand joinGameCommand:
                 Game.Logger.LogJoinGameCommandReceived(joinGameCommand.PlayerName);
-                var broadcastJoinCommand = joinGameCommand with { GameOriginId = Game.Id };
-                if (Game.OnPlayerJoined(joinGameCommand))
+                // Players join with roster data only; battle state is established by the host.
+                var acceptedJoinCommand = joinGameCommand with
+                {
+                    Units = [.. joinGameCommand.Units.Select(unit => unit with { State = null })]
+                };
+                var broadcastJoinCommand = acceptedJoinCommand with { GameOriginId = Game.Id };
+                if (Game.OnPlayerJoined(acceptedJoinCommand))
                 {
                     Game.CommandPublisher.PublishCommand(broadcastJoinCommand);
                 }
