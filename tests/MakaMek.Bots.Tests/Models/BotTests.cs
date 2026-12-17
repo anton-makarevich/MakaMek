@@ -107,8 +107,7 @@ public class BotTests : IDisposable
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
+        await WaitUntilAsync(() => _movementEngine.ReceivedCalls().Any());
         await _movementEngine.Received(1).MakeDecision(_player, Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
     
@@ -237,7 +236,7 @@ public class BotTests : IDisposable
             phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, player, 1));
 
             // Give async operation time to complete
-            await Task.Delay(100);
+            await WaitUntilAsync(() => logger.ReceivedCalls().Any());
 
             // Assert
             logger.Received(1).Log(
@@ -269,8 +268,7 @@ public class BotTests : IDisposable
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.End, _player, 0));
 
         // Assert - Bot should act in the End Phase
-        // wait for bg task to complete
-        await Task.Delay(100);
+        await WaitUntilAsync(() => endPhaseEngine.ReceivedCalls().Any());
         await endPhaseEngine.Received(1).MakeDecision(_player, Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
@@ -305,8 +303,7 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(weaponConfigCommand);
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
+        await WaitUntilAsync(() => weaponsEngine.ReceivedCalls().Any());
         await weaponsEngine.Received(1).MakeDecision(_player, Arg.Is<ITurnState>(ts => ts.PhaseActiveUnitId == weaponConfigCommand.UnitId), Arg.Any<BotSettings>());
     }
 
@@ -367,8 +364,7 @@ public class BotTests : IDisposable
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
 
-        // wait for bg task to complete
-        await Task.Delay(100);
+        await WaitUntilAsync(() => capturedTurnState != null);
 
         // Assert
         capturedTurnState.ShouldNotBeNull();
@@ -394,7 +390,7 @@ public class BotTests : IDisposable
         // Set up the initial phase and make the first decision to establish the initial state
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
-        await Task.Delay(100);
+        await WaitUntilAsync(() => capturedTurnState != null);
         
         // Reset captured state for next test
         capturedTurnState = null;
@@ -410,8 +406,7 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(turnIncrementedCommand);
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
 
-        // wait for bg task to complete
-        await Task.Delay(100);
+        await WaitUntilAsync(() => capturedTurnState != null);
 
         // Assert
         capturedTurnState.ShouldNotBeNull();
@@ -462,8 +457,7 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(standUpCommand);
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
+        await WaitUntilAsync(() => movementEngine.ReceivedCalls().Any());
         await movementEngine.Received(1).MakeDecision(_player, Arg.Is<ITurnState>(ts => ts.PhaseActiveUnitId == unitId), Arg.Any<BotSettings>());
     }
 
@@ -545,8 +539,7 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(fallCommand);
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
+        await WaitUntilAsync(() => movementEngine.ReceivedCalls().Any());
         await movementEngine.Received(1).MakeDecision(_player, Arg.Is<ITurnState>(ts => ts.PhaseActiveUnitId == unitId), Arg.Any<BotSettings>());
     }
 
@@ -627,22 +620,39 @@ public class BotTests : IDisposable
     public async Task MakeDecision_ShouldPassConfiguredBotSettings()
     {
         var settings = new BotSettings(0.7f);
+        var decisionEngineProvider = Substitute.For<IDecisionEngineProvider>();
+        var movementEngine = Substitute.For<IBotDecisionEngine>();
+        movementEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(Task.CompletedTask);
+        decisionEngineProvider.GetEngineForPhase(PhaseNames.Movement).Returns(movementEngine);
+
         using var bot = new Bot(
             _player.Id,
             _clientGame,
-            _decisionEngineProvider,
+            decisionEngineProvider,
             settings,
             decisionDelayMilliseconds: 0);
 
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
 
-        await Task.Delay(100);
+        await WaitUntilAsync(() => movementEngine.ReceivedCalls().Any());
 
-        await _movementEngine.Received().MakeDecision(
+        await movementEngine.Received().MakeDecision(
             _player,
             Arg.Any<ITurnState>(),
             Arg.Is<BotSettings>(s => Math.Abs(s.AggressivenessIndex - 0.7f) < 0.05));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMilliseconds = 5000)
+    {
+        var deadline = Environment.TickCount64 + timeoutMilliseconds;
+        while (!condition())
+        {
+            if (Environment.TickCount64 >= deadline)
+                throw new TimeoutException($"Condition was not met within {timeoutMilliseconds} ms.");
+            await Task.Delay(10);
+        }
     }
 
     public void Dispose()

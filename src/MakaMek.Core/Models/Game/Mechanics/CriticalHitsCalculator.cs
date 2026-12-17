@@ -3,6 +3,7 @@ using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Utils;
 
 namespace Sanet.MakaMek.Core.Models.Game.Mechanics;
@@ -50,7 +51,7 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
             .ToHashSet();
         var wasDestroyedBefore = unit.IsDestroyed;
         
-        var simulationUnit = unit.CloneUnit(_mechFactory);
+        var simulationUnit = CreateSimulationUnit(unit);
         var allCriticalHitsData = ProcessAndApplyCriticalHitsDamage(simulationUnit, hitLocationsData);
 
         // If no critical hits occurred, no need to send a command
@@ -115,7 +116,7 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
             .ToHashSet();
         var wasDestroyedBefore = unit.IsDestroyed;
 
-        var simulationUnit = unit.CloneUnit(_mechFactory);
+        var simulationUnit = CreateSimulationUnit(unit);
         simulationUnit.ApplyCriticalHits([forcedCriticalHit]);
         var explosionConsequences =
             ProcessAndApplyCriticalHitsDamage(simulationUnit, [.. explosionDamageData]);
@@ -136,6 +137,16 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
             !wasDestroyedBefore && simulationUnit.IsDestroyed);
     }
     
+    private Unit CreateSimulationUnit(IUnit unit)
+    {
+        var simulationUnit = unit.CloneUnit(_mechFactory);
+        // The clone drops the pilot; copy it so critical-hit crew effects are evaluated on the
+        // simulation without touching the original pilot.
+        if (unit.Pilot is { } pilot)
+            simulationUnit.AssignPilot(new MechWarrior(pilot.ToData()));
+        return simulationUnit;
+    }
+
     private List<LocationCriticalHitsData> ProcessAndApplyCriticalHitsDamage(Unit unit, List<LocationDamageData> hitLocationsData)
     {
         var allCriticalHitsData = new List<LocationCriticalHitsData>();

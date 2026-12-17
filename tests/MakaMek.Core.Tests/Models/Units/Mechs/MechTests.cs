@@ -69,6 +69,14 @@ public class MechTests
             new Leg("LeftLeg", PartLocation.LeftLeg, 25, 8)
         ];
     }
+
+    private static Mech CreateDeployedMechWithPilot()
+    {
+        var mech = new Mech("Test", "TST-1A", 50, CreateBasicPartsData());
+        mech.AssignPilot(new MechWarrior("John", "Doe"));
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        return mech;
+    }
     
     private static LocationHitData CreateHitDataForLocation(PartLocation partLocation,
         int damage,
@@ -393,15 +401,42 @@ public class MechTests
     }
 
     [Fact]
-    public void Status_StartsActive()
+    public void Status_StartsNotDeployed()
     {
         // Arrange & Act
+        var sut = new Mech("Test", "TST-1A", 50, CreateBasicPartsData());
+
+        // Assert
+        sut.Status.ShouldBe(UnitStatus.NotDeployed);
+    }
+
+    [Fact]
+    public void Status_IsNotDeployed_WhenUnitHasNoPosition_EvenWithoutPilot()
+    {
+        // Regression for #1979: a lobby unit shows only NotDeployed, never Active/Immobile.
+        var sut = new Mech("Test", "TST-1A", 50, CreateBasicPartsData());
+
+        sut.IsDeployed.ShouldBeFalse();
+        sut.IsImmobile.ShouldBeTrue();
+        sut.Status.ShouldBe(UnitStatus.NotDeployed);
+    }
+
+    [Fact]
+    public void Status_IsNotDeployed_EvenWithConsciousPilot_WhenUnitHasNoPosition()
+    {
         var sut = new Mech("Test", "TST-1A", 50, CreateBasicPartsData());
         var pilot = Substitute.For<IPilot>();
         pilot.IsConscious.Returns(true);
         sut.AssignPilot(pilot);
 
-        // Assert
+        sut.Status.ShouldBe(UnitStatus.NotDeployed);
+    }
+
+    [Fact]
+    public void Status_IsActive_WhenDeployedWithConsciousPilot()
+    {
+        var sut = CreateDeployedMechWithPilot();
+
         sut.Status.ShouldBe(UnitStatus.Active);
     }
 
@@ -409,7 +444,7 @@ public class MechTests
     public void Shutdown_ChangesStatusToShutdown()
     {
         // Arrange
-        var mech = new Mech("Test", "TST-1A", 50, CreateBasicPartsData());
+        var mech = CreateDeployedMechWithPilot();
         var shutdownData = new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 };
 
         // Act
@@ -420,13 +455,41 @@ public class MechTests
     }
 
     [Fact]
+    public void Shutdown_Startup_RoundTrip_ClearsShutdownData()
+    {
+        var sut = CreateDeployedMechWithPilot();
+        var shutdownData = new ShutdownData { Reason = ShutdownReason.Heat, Turn = 3 };
+
+        sut.Shutdown(shutdownData);
+        sut.IsShutdown.ShouldBeTrue();
+        sut.CurrentShutdownData.ShouldBe(shutdownData);
+        sut.Status.ShouldHaveFlag(UnitStatus.Shutdown);
+
+        sut.Startup();
+
+        sut.IsShutdown.ShouldBeFalse();
+        sut.CurrentShutdownData.ShouldBeNull();
+        sut.Status.ShouldBe(UnitStatus.Active);
+    }
+
+    [Fact]
+    public void Shutdown_IsIgnored_WhenAlreadyShutdown()
+    {
+        var sut = CreateDeployedMechWithPilot();
+        var first = new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 };
+        var second = new ShutdownData { Reason = ShutdownReason.Heat, Turn = 2 };
+        sut.Shutdown(first);
+
+        sut.Shutdown(second);
+
+        sut.CurrentShutdownData.ShouldBe(first);
+    }
+
+    [Fact]
     public void Startup_ChangesStatusToActive()
     {
         // Arrange
-        var sut = new Mech("Test", "TST-1A", 50, CreateBasicPartsData());
-        var pilot = Substitute.For<IPilot>();
-        pilot.IsConscious.Returns(true);
-        sut.AssignPilot(pilot);
+        var sut = CreateDeployedMechWithPilot();
         var shutdownData = new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 };
         sut.Shutdown(shutdownData);
 
@@ -441,7 +504,7 @@ public class MechTests
     public void SetProne_AddsProneStatus()
     {
         // Arrange
-        var mech = new Mech("Test", "TST-1A", 50, CreateBasicPartsData());
+        var mech = CreateDeployedMechWithPilot();
 
         // Act
         mech.SetProne();
@@ -449,6 +512,253 @@ public class MechTests
         // Assert
         (mech.Status & UnitStatus.Prone).ShouldBe(UnitStatus.Prone);
         mech.IsProne.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Status_IncludesProneAndShutdown_WhenBothFactsHold()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        mech.SetProne();
+        mech.Shutdown(new ShutdownData { Reason = ShutdownReason.Heat, Turn = 1 });
+
+        mech.Status.ShouldBe(UnitStatus.Shutdown | UnitStatus.Prone | UnitStatus.Immobile);
+    }
+
+    [Fact]
+    public void Status_IsDestroyed_Exclusively_RegardlessOfOtherFacts()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        mech.SetProne();
+        mech.Shutdown(new ShutdownData { Reason = ShutdownReason.Heat, Turn = 1 });
+        mech.MarkDestroyed();
+
+        mech.Status.ShouldBe(UnitStatus.Destroyed);
+    }
+
+    [Fact]
+    public void Status_IsDestroyed_WhenHeadIsDestroyed()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var head = mech.Parts[PartLocation.Head];
+        head.ApplyDamage(head.MaxArmor + head.MaxStructure, HitDirection.Front);
+
+        mech.Status.ShouldBe(UnitStatus.Destroyed);
+    }
+
+    [Fact]
+    public void Status_IsDestroyed_WhenCenterTorsoIsDestroyed()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var centerTorso = mech.Parts[PartLocation.CenterTorso];
+        centerTorso.ApplyDamage(centerTorso.MaxArmor + centerTorso.MaxStructure, HitDirection.Front);
+
+        mech.Status.ShouldBe(UnitStatus.Destroyed);
+    }
+
+    [Fact]
+    public void IsProne_StaysTrue_WhenProneMechIsDestroyed()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        mech.SetProne();
+        mech.MarkDestroyed();
+
+        mech.IsProne.ShouldBeTrue();
+        mech.Height.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Startup_OnDestroyedUnit_KeepsStatusDestroyed()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        mech.Shutdown(new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 });
+        mech.MarkDestroyed();
+
+        mech.Startup();
+
+        mech.Status.ShouldBe(UnitStatus.Destroyed);
+        mech.IsDestroyed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Shutdown_OnDestroyedUnit_IsNoOp()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        mech.MarkDestroyed();
+
+        mech.Shutdown(new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 });
+
+        mech.IsShutdown.ShouldBeFalse();
+        mech.Status.ShouldBe(UnitStatus.Destroyed);
+    }
+
+    [Fact]
+    public void IsOutOfCommission_BecomesTrue_WhenPilotIsKilledOutsideDamageFlow()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var pilot = (MechWarrior)mech.Pilot!;
+        mech.DeclarePhysicalAttack(new PhysicalAttackDeclarationData
+        {
+            AttackType = PhysicalAttackType.Charge,
+            AttackerLimbs = [],
+            TargetId = Guid.NewGuid()
+        });
+
+        pilot.Kill();
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.Status.ShouldBe(UnitStatus.OutOfCommission);
+        mech.HasDeclaredPhysicalAttack.ShouldBeFalse();
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(0);
+    }
+
+    [Fact]
+    public void IsOutOfCommission_KeepsPendingDfa_WhenPilotIsKilledOutsideDamageFlow()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var start = mech.Position!;
+        var dfaStop = start with { AirborneLevel = 4 };
+        mech.Move(MovementPath.CreateSingleSegmentPath(start, MovementType.Jump), null,
+            isCompleted: true, stopAt: dfaStop);
+        mech.DeclarePhysicalAttack(new PhysicalAttackDeclarationData
+        {
+            AttackType = PhysicalAttackType.DFA,
+            AttackerLimbs = [],
+            TargetId = Guid.NewGuid()
+        });
+        var pilot = (MechWarrior)mech.Pilot!;
+
+        pilot.Kill();
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.HasDeclaredPhysicalAttack.ShouldBeTrue();
+        mech.DeclaredPhysicalAttack!.AttackType.ShouldBe(PhysicalAttackType.DFA);
+        mech.Position!.AirborneLevel.ShouldBe(4);
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(0);
+    }
+
+    [Fact]
+    public void IsOutOfCommission_BecomesTrue_WhenPilotDiesFromLethalHitOutsideDamageFlow()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var pilot = (MechWarrior)mech.Pilot!;
+
+        pilot.Hit(MechWarrior.DefaultHealth);
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.Status.ShouldBe(UnitStatus.OutOfCommission);
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(0);
+    }
+
+    [Fact]
+    public void AssignPilot_WithHealthyPilot_RestoresOperationalUnitAfterPilotLoss()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var pilot = (MechWarrior)mech.Pilot!;
+        pilot.Kill();
+        mech.IsOutOfCommission.ShouldBeTrue();
+
+        mech.AssignPilot(new MechWarrior("Jane", "Roe"));
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeFalse();
+        mech.Status.ShouldBe(UnitStatus.Active);
+    }
+
+    [Fact]
+    public void AssignPilot_WithHealthyPilot_DoesNotReviveStructurallyDestroyedMech()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        mech.MarkDestroyed();
+
+        mech.AssignPilot(new MechWarrior("Jane", "Roe"));
+
+        mech.IsDestroyed.ShouldBeTrue();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.Status.ShouldBe(UnitStatus.Destroyed);
+    }
+
+    [Fact]
+    public void IsDestroyed_BecomesFalse_WhenCriticalPartIsRestored()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var head = mech.Parts[PartLocation.Head];
+        head.ApplyDamage(head.MaxArmor + head.MaxStructure, HitDirection.Front);
+        mech.IsDestroyed.ShouldBeTrue();
+
+        head.RestoreState(head.MaxArmor, head.MaxStructure, false);
+        mech.UpdateDestroyedStatus();
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.Status.ShouldNotBe(UnitStatus.Destroyed);
+    }
+
+    [Fact]
+    public void IsDestroyed_BecomesFalse_WhenCriticalPartIsRestoredAfterPilotReassignment()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var head = mech.Parts[PartLocation.Head];
+        head.ApplyDamage(head.MaxArmor + head.MaxStructure, HitDirection.Front);
+        mech.IsDestroyed.ShouldBeTrue();
+
+        mech.AssignPilot(new MechWarrior("Jane", "Roe"));
+        mech.IsDestroyed.ShouldBeTrue();
+
+        head.RestoreState(head.MaxArmor, head.MaxStructure, false);
+        mech.UpdateDestroyedStatus();
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeFalse();
+        mech.Status.ShouldBe(UnitStatus.Active);
+    }
+
+    [Fact]
+    public void MarkDestroyed_EmitsUnitDestroyedEventOnce()
+    {
+        var mech = CreateDeployedMechWithPilot();
+
+        mech.MarkDestroyed();
+        mech.MarkDestroyed();
+        mech.UpdateDestroyedStatus();
+
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(1);
+    }
+
+    [Fact]
+    public void DestructionSideEffects_FireOnlyOnTransition()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        mech.DeclarePhysicalAttack(new PhysicalAttackDeclarationData
+        {
+            AttackType = PhysicalAttackType.Charge,
+            AttackerLimbs = [],
+            TargetId = Guid.NewGuid()
+        });
+        var centerTorso = mech.Parts[PartLocation.CenterTorso];
+        var lethalHit = new List<LocationHitData>
+        {
+            new(
+                [
+                    new LocationDamageData(
+                        PartLocation.CenterTorso,
+                        centerTorso.CurrentArmor + centerTorso.CurrentStructure + 10,
+                        0,
+                        false)
+                ],
+                [],
+                [],
+                PartLocation.CenterTorso)
+        };
+
+        mech.ApplyDamage(lethalHit, HitDirection.Front);
+        mech.ApplyDamage(lethalHit, HitDirection.Front);
+        mech.MarkDestroyed();
+
+        mech.IsDestroyed.ShouldBeTrue();
+        mech.DeclaredPhysicalAttack.ShouldBeNull();
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(1);
     }
     
     [Fact]
@@ -2939,6 +3249,7 @@ public class MechTests
         var pilot = Substitute.For<IPilot>();
         pilot.IsConscious.Returns(false);
         sut.AssignPilot(pilot);
+        sut.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
 
         // Act
         sut.Status.ShouldHaveFlag(UnitStatus.Immobile);
@@ -3564,7 +3875,7 @@ public class MechTests
     }
 
     [Fact]
-    public void UpdateDestroyedStatus_ShouldDestroyUnit_WhenPilotIsDead()
+    public void PilotDeath_PutsUnitOutOfCommission_Immediately()
     {
         var parts = CreateBasicPartsData();
         var mech = new Mech("Test", "TST-1A", 50, parts);
@@ -3573,9 +3884,8 @@ public class MechTests
 
         pilot.Kill();
 
-        mech.UpdateDestroyedStatus();
-
-        mech.IsDestroyed.ShouldBeTrue();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.IsDestroyed.ShouldBeFalse();
     }
 
     [Theory]

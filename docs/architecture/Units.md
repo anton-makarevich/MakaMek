@@ -10,8 +10,8 @@ The Units module provides the core abstractions and logic for all controllable u
 ### 1. Unit
 - **Purpose:** Abstract base class for all game units (e.g., mechs, vehicles).
 - **Responsibilities:**
-  - Stores chassis, model, tonnage, owner, status, and unique ID.
-  - **Status Properties:** Boolean properties (`IsDestroyed`, `IsProne`, `IsImmobile`) for cleaner status checking.
+  - Stores chassis, model, tonnage, owner, and unique ID.
+  - **Status Facts:** Boolean properties (`IsDestroyed`, `IsProne`, `IsImmobile`, `IsShutdown`, `IsDeployed`, `IsOutOfCommission`) are the source of truth for rules, bots and UI logic. `Status` is a read-only projection of those facts for display, logging and change detection only; destroyed is exclusive and takes precedence over not deployed, which takes precedence over out of commission, which takes precedence over combat flags. Structural destruction is separate from pilot loss: a healthy replacement pilot restores an otherwise intact unit to operation. Out-of-commission units cannot take actions, but mechanical effects (heat, falling, displacement) still apply regardless of pilot state.
   - Maintains a list of `UnitPart` objects representing the physical structure (e.g., torso, arms, legs).
   - **Phase-Based Damage Tracking:** `TotalPhaseDamage` property tracks damage accumulated during each game phase.
   - **Phase State Management:** `ResetPhaseState()` method called during phase transitions to reset damage tracking.
@@ -69,7 +69,7 @@ The Units module provides the core abstractions and logic for all controllable u
 - **ArmorLocation, PartLocation:** Enumerate possible part/armor locations for hit/damage logic.
 - **HitDirection:** Indicates direction of incoming damage (front, side, rear).
 - **MovementType:** Enumerates movement modes (walk, run, jump, sprint, MASC, prone, etc.).
-- **UnitStatus:** **Enhanced Flags Enum** tracks operational state with validation (Active, Shutdown, Prone, Immobile, Destroyed).
+- **UnitStatus:** **Enhanced Flags Enum** projected from unit facts (Active, Shutdown, Prone, Immobile, NotDeployed, Destroyed, OutOfCommission).
 - **ComponentStatus:** Tracks component operational state (Active, Destroyed, Removed, Lost, Deactivated, Damaged).
 - **WeightClass:** Categorizes units by tonnage (light, medium, heavy, assault).
 - **PilotingSkillRollType:** Enum for PSR system integration defining various conditions requiring piloting skill rolls.

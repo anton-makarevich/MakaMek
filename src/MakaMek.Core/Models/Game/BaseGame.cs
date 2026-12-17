@@ -99,9 +99,9 @@ public abstract class BaseGame : IGame, IDisposable
             PhaseStepState = null;
 
             // Reset phase damage tracking for all units when the phase changes
-            foreach (var player in AlivePlayers)
+            foreach (var player in _players)
             {
-                foreach (var unit in player.AliveUnits)
+                foreach (var unit in player.Units)
                 {
                     unit.ResetPhaseState();
                 }

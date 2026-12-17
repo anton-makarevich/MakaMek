@@ -463,7 +463,7 @@ public class PhysicalAttackCalculatorTests
         var (attacker, target) = CreateUnits(
             new HexPosition(2, 2, HexDirection.Bottom),
             new HexPosition(2, 3, HexDirection.Bottom));
-        target.Status.Returns(UnitStatus.Active);
+        target.IsProne.Returns(false);
         var map = CreateMap();
 
         // Act

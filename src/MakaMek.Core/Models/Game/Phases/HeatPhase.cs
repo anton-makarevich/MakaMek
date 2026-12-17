@@ -14,6 +14,7 @@ public class HeatPhase(ServerGame game) : GamePhase(game)
     
     // List of players in initiative order for heat resolution
     private List<IPlayer> _playersInOrder = [];
+    private List<IUnit> _currentPlayerUnits = [];
 
     public override void Enter()
     {
@@ -21,6 +22,7 @@ public class HeatPhase(ServerGame game) : GamePhase(game)
         _playersInOrder = [.. Game.InitiativeOrder];
         _currentPlayerIndex = 0;
         _currentUnitIndex = 0;
+        _currentPlayerUnits = SnapshotUnits();
         
         // Start processing heat for all units
         ProcessNextUnitHeat();
@@ -42,18 +44,15 @@ public class HeatPhase(ServerGame game) : GamePhase(game)
             return;
         }
 
-        var currentPlayer = _playersInOrder[_currentPlayerIndex];
-        var units = currentPlayer.AliveUnits;
-
         // Check if we've processed all units for the current player
-        if (_currentUnitIndex >= units.Count)
+        if (_currentUnitIndex >= _currentPlayerUnits.Count)
         {
             MoveToNextPlayer();
             ProcessNextUnitHeat();
             return;
         }
 
-        var currentUnit = units[_currentUnitIndex];
+        var currentUnit = _currentPlayerUnits[_currentUnitIndex];
         
         // Calculate and apply heat for the current unit
         CalculateAndApplyHeat(currentUnit);
@@ -69,7 +68,13 @@ public class HeatPhase(ServerGame game) : GamePhase(game)
     {
         _currentPlayerIndex++;
         _currentUnitIndex = 0;
+        _currentPlayerUnits = SnapshotUnits();
     }
+
+    private List<IUnit> SnapshotUnits() =>
+        _currentPlayerIndex < _playersInOrder.Count
+            ? [.. _playersInOrder[_currentPlayerIndex].Units.Where(unit => !unit.IsDestroyed)]
+            : [];
     
     private void CalculateAndApplyHeat(IUnit unit)
     {

@@ -502,6 +502,14 @@
   <data name="BattleMap_CommandRejected" xml:space="preserve"><value>Action rejected: {0}</value></data>
   <data name="BattleMap_CommandTimedOut" xml:space="preserve"><value>No response from the server</value></data>
   <data name="UnitBasicInfo_TurnIndicator" xml:space="preserve"><value>T</value></data>
+  <data name="UnitStatus_None" xml:space="preserve"><value>None</value></data>
+  <data name="UnitStatus_Active" xml:space="preserve"><value>Active</value></data>
+  <data name="UnitStatus_Shutdown" xml:space="preserve"><value>Shutdown</value></data>
+  <data name="UnitStatus_Prone" xml:space="preserve"><value>Prone</value></data>
+  <data name="UnitStatus_Immobile" xml:space="preserve"><value>Immobile</value></data>
+  <data name="UnitStatus_NotDeployed" xml:space="preserve"><value>Not Deployed</value></data>
+  <data name="UnitStatus_Destroyed" xml:space="preserve"><value>Destroyed</value></data>
+  <data name="UnitStatus_OutOfCommission" xml:space="preserve"><value>Out of Commission</value></data>
   <data name="UnitComponents_Component" xml:space="preserve"><value>Component</value></data>
   <data name="UnitComponents_Slots" xml:space="preserve"><value>Slots</value></data>
   <data name="UnitComponents_Hits" xml:space="preserve"><value>Hits</value></data>

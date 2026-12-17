@@ -113,6 +113,33 @@ public sealed class BaseGameTests : BaseGame
     }
 
     [Fact]
+    public void TurnPhase_ShouldResetPhaseState_ForOutOfCommissionUnits()
+    {
+        var mechData = MechFactoryTests.CreateDummyMechData();
+        mechData.Id = Guid.NewGuid();
+        var joinCommand = new JoinGameCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = [mechData],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        };
+        OnPlayerJoined(joinCommand).ShouldBeTrue();
+        var unit = Players[0].Units[0];
+        unit.AssignPilot(new MechWarrior("John", "Doe"));
+        unit.Pilot!.Kill();
+        unit.IsOutOfCommission.ShouldBeTrue();
+        unit.ApplyDamage([CreateHitDataForLocation(PartLocation.CenterTorso, 1)], HitDirection.Front);
+        unit.TotalPhaseDamage.ShouldBeGreaterThan(0);
+
+        TurnPhase = PhaseNames.Movement;
+
+        unit.TotalPhaseDamage.ShouldBe(0);
+    }
+
+    [Fact]
     public void SetBattleMap_AllowsRepeatedUpdates_WhileInStartPhase()
     {
         // Arrange
@@ -1943,7 +1970,7 @@ public sealed class BaseGameTests : BaseGame
 
         OnPlayerJoined(joinCommand);
         var unit = Players.SelectMany(p => p.Units).First(u => u.Id == unitId);
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
 
         var command = new UnitShutdownCommand
         {
@@ -1958,7 +1985,6 @@ public sealed class BaseGameTests : BaseGame
         OnUnitShutdown(command);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
 
@@ -2003,7 +2029,6 @@ public sealed class BaseGameTests : BaseGame
         OnUnitShutdown(command);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
 
@@ -2048,7 +2073,7 @@ public sealed class BaseGameTests : BaseGame
         OnUnitShutdown(command);
 
         // Assert
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
         unit.IsShutdown.ShouldBeFalse();
     }
 
@@ -2114,7 +2139,7 @@ public sealed class BaseGameTests : BaseGame
         OnMechRestart(command);
 
         // Assert
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
         unit.IsShutdown.ShouldBeFalse();
     }
     
@@ -2157,7 +2182,7 @@ public sealed class BaseGameTests : BaseGame
         OnMechRestart(command);
 
         // Assert
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
         unit.IsShutdown.ShouldBeFalse();
     }
 
@@ -2194,7 +2219,6 @@ public sealed class BaseGameTests : BaseGame
         OnMechRestart(command);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
 
@@ -2243,7 +2267,6 @@ public sealed class BaseGameTests : BaseGame
         OnMechRestart(command);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
     

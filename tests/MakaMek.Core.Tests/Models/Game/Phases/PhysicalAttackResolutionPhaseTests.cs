@@ -1972,6 +1972,28 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void Enter_DfaByADeadPilotAttacker_StillLandsAndFallsAsAMiss()
+    {
+        SetMap();
+        SetUpDfa(_player1Mech, _player2Mech);
+        _player1Mech.Pilot!.Kill();
+        _player1Mech.HasDeclaredPhysicalAttack.ShouldBeTrue();
+        StubDfaFall();
+
+        _sut.Enter();
+
+        var resolution = PublishedCommands().OfType<PhysicalAttackResolutionCommand>()
+            .ShouldHaveSingleItem();
+        resolution.ResolutionData.Dfa!.Outcome.ShouldBe(DfaOutcome.Miss);
+        MockDfaAttackResolver.DidNotReceiveWithAnyArgs().ResolveDfa(null!);
+        _player1Mech.Position!.Coordinates.ShouldBe(TargetHex);
+        PublishedCommands().OfType<DfaLandingCommand>()
+            .ShouldHaveSingleItem()
+            .LandingKind.ShouldBe(DfaLandingKind.MissLanding);
+        PublishedCommands().OfType<MechFallCommand>().ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void Enter_DfaWhenTheTargetMovedAway_AutoFailsAndLandsInTheDeclaredTargetHex()
     {
         SetMap();

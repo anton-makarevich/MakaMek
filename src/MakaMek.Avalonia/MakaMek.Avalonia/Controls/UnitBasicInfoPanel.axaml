@@ -17,7 +17,7 @@
                 BorderBrush="{Binding Owner.Tint, Converter={StaticResource ContrastingForegroundConverter}}"
                 BorderThickness="1"
                 Padding="5,2">
-            <TextBlock Text="{Binding Status}"
+            <TextBlock Text="{Binding Status, Converter={StaticResource UnitStatusTextConverter}}"
                      Foreground="{Binding Owner.Tint, Converter={StaticResource ContrastingForegroundConverter}}"/>
         </Border>
     </StackPanel>

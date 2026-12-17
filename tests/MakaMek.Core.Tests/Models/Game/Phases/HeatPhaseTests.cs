@@ -8,9 +8,11 @@ using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Engines;
+using Sanet.MakaMek.Core.Models.Units.Components.Internal;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Energy;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -421,6 +423,54 @@ public class HeatPhaseTests : GamePhaseTestsBase
         // Assert
         MockHeatEffectsCalculator.Received(1).CheckForHeatAmmoExplosion(mech!);
         CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<AmmoExplosionCommand>());
+    }
+
+    [Fact]
+    public void Enter_ShouldApplyHeatToUnitWithDeadPilot()
+    {
+        var extraPlayerId = Guid.NewGuid();
+        Game.HandleCommand(CreateJoinCommand(extraPlayerId, "Heat Player"));
+        var player = Game.Players.First(p => p.Id == extraPlayerId);
+        Game.SetInitiativeOrder(new List<IPlayer> { player });
+        var unit = (Mech)player.Units[0];
+        unit.Pilot!.Kill();
+        unit.IsOutOfCommission.ShouldBeTrue();
+
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.Enter();
+
+        CommandPublisher.Received(1).PublishCommand(
+            Arg.Is<HeatUpdatedCommand>(cmd => cmd.UnitId == unit.Id));
+    }
+
+    [Fact]
+    public void Enter_ShouldProcessRemainingUnits_WhenEarlierUnitPilotDiesFromHeat()
+    {
+        var extraPlayerId = Guid.NewGuid();
+        Game.HandleCommand(CreateJoinCommand(extraPlayerId, "Heat Player", unitsCount: 2));
+        var player = Game.Players.First(p => p.Id == extraPlayerId);
+        Game.SetInitiativeOrder(new List<IPlayer> { player });
+        var firstUnit = (Mech)player.Units[0];
+        var secondUnit = (Mech)player.Units[1];
+
+        SetupUnitWithHeat(firstUnit, 25);
+        firstUnit.ResetTurnState();
+        firstUnit.GetAllComponents<LifeSupport>().First().Hit();
+        var pilot = (MechWarrior)firstUnit.Pilot!;
+        pilot.Hit(pilot.Health - 1);
+        pilot.IsDead.ShouldBeFalse();
+
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.Enter();
+
+        pilot.IsDead.ShouldBeTrue();
+        firstUnit.IsOutOfCommission.ShouldBeTrue();
+        CommandPublisher.Received(1).PublishCommand(
+            Arg.Is<HeatUpdatedCommand>(cmd => cmd.UnitId == firstUnit.Id));
+        CommandPublisher.Received(1).PublishCommand(
+            Arg.Is<HeatUpdatedCommand>(cmd => cmd.UnitId == secondUnit.Id));
     }
 
     [Fact]
