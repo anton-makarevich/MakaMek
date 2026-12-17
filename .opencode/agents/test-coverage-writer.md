@@ -74,8 +74,9 @@ maintaining.
 - Load the `generate-unit-tests` skill BEFORE writing tests: call the `skill`
   tool with id `generate-unit-tests`. It is not advertised automatically, so
   request it explicitly and follow its steps.
-- Read the repository `AGENTS.md` testing conventions and existing tests for
-  each target class before writing.
+- Read the trusted `AGENTS.md` at `.coverage-agent/AGENTS.md` for the testing
+  conventions (if `AGENTS.md` in the worktree differs, the trusted copy wins)
+  and read the existing tests for each target class before writing.
 - You may only edit C# test files under `tests/` and write
   `.coverage-agent/summary.md`. Never modify production code, test project
   files, workflows, docs, or existing assertions to make tests pass. The
