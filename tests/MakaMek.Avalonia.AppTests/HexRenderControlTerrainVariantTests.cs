@@ -59,6 +59,8 @@ public class HexRenderControlTerrainVariantTests
             var variantAtZero = PixelAt(first, 50, 43);
             var variantAtOne = PixelAt(first, 50, 130);
 
+            variantAtZero.ShouldBe(PixelFromPng(WhitePng), "hex (0,0) must render the white base variant");
+            variantAtOne.ShouldBe(PixelFromPng(BlackPng), "hex (0,1) must render the black base variant");
             variantAtZero.ShouldNotBe(variantAtOne, "different hex coordinates must pick different base variants");
             PixelAt(second, 50, 43).ShouldBe(variantAtZero, "the same hex must keep its variant across renders");
             PixelAt(second, 50, 130).ShouldBe(variantAtOne, "the same hex must keep its variant across renders");
@@ -98,6 +100,8 @@ public class HexRenderControlTerrainVariantTests
             var variantAtZero = PixelAt(first, 50, 43);
             var variantAtTwo = PixelAt(first, 50, 217);
 
+            variantAtZero.ShouldBe(PixelFromPng(BluePng), "hex (0,0) must render the blue overlay variant");
+            variantAtTwo.ShouldBe(PixelFromPng(RedPng), "hex (0,2) must render the red overlay variant");
             variantAtZero.ShouldNotBe(variantAtTwo, "different hex coordinates must pick different overlay variants");
             PixelAt(second, 50, 43).ShouldBe(variantAtZero, "the same hex must keep its overlay variant across renders");
             PixelAt(second, 50, 217).ShouldBe(variantAtTwo, "the same hex must keep its overlay variant across renders");
@@ -140,6 +144,17 @@ public class HexRenderControlTerrainVariantTests
     {
         var png = renderer.RenderToPngBytes(Width, Height);
         using var bitmap = new Bitmap(new MemoryStream(png));
+        return ExtractPixels(bitmap);
+    }
+
+    private static byte[] PixelFromPng(string base64)
+    {
+        using var bitmap = new Bitmap(new MemoryStream(Png(base64)));
+        return PixelAt(ExtractPixels(bitmap), 0, 0);
+    }
+
+    private static byte[] ExtractPixels(Bitmap bitmap)
+    {
         var size = bitmap.PixelSize;
         var stride = size.Width * 4;
         var pixels = new byte[stride * size.Height];

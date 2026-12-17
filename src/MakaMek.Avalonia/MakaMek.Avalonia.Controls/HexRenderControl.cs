@@ -275,12 +275,19 @@ public class HexRenderControl : Control
             var cacheKey = cacheKeyForVariant(variant);
             if (_bitmapCache.IsCached(cacheKey)) continue;
 
-            var bytes = await fetchVariant(variant);
             Bitmap? bitmap = null;
-            if (bytes != null)
+            try
             {
-                using var stream = new MemoryStream(bytes);
-                bitmap = new Bitmap(stream);
+                var bytes = await fetchVariant(variant);
+                if (bytes != null)
+                {
+                    using var stream = new MemoryStream(bytes);
+                    bitmap = new Bitmap(stream);
+                }
+            }
+            catch
+            {
+                bitmap = null;
             }
             _bitmapCache.SetCached(cacheKey, bitmap);
         }
