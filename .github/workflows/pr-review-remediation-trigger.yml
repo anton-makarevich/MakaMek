@@ -124,7 +124,9 @@ jobs:
 
   # Maintainer `/remediate-review` command. Resolves the review result before
   # calling the reusable workflow: either the supplied review workflow run URL,
-  # or the latest valid review result for the current PR head.
+  # or the latest valid review result for the current PR head. The command must
+  # be the first word of the comment, matching `/oc`, `/code-review` and
+  # `/rules-review`.
   resolve_remediation_command:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -202,13 +204,14 @@ jobs:
           import re
           import sys
           body = os.environ.get("COMMENT_BODY", "").replace("\r\n", "\n").replace("\r", "\n")
-          match = re.search(r'(?m)^[ \t]*/remediate-review\b[ \t]*(.*?)[ \t]*$', body)
+          first_line = body.split("\n", 1)[0].lstrip(" \t")
+          match = re.match(r'^/remediate-review(?:[ \t]+(.*?))?[ \t]*$', first_line)
           if not match:
               sys.exit(1)
-          print(match.group(1))
+          print((match.group(1) or "").strip())
           PY
           )"; then
-            echo "Ignoring comment: /remediate-review must appear as a dedicated command line."
+            echo "Ignoring comment: /remediate-review must be the first word of the comment."
             exit 0
           fi
 
