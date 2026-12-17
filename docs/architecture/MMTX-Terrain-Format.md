@@ -190,7 +190,7 @@ var hashValue = BitConverter.ToUInt32(hash, 0);
 var index = hashValue % variants.Count;
 ```
 
-For edge assets, the seed is derived from hex coordinates:
+For base, overlay and edge assets, the seed is derived from hex coordinates:
 ```csharp
 var seed = coordinates.Q + coordinates.R * 31;
 ```
