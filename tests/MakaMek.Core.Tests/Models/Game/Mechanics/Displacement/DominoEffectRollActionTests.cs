@@ -21,20 +21,23 @@ public class DominoEffectRollActionTests : GamePhaseTestsBase
     private Mech _deployedMech = null!;
     private Mech _proneMech = null!;
     private Mech _destroyedMech = null!;
+    private Mech _deadPilotMech = null!;
     private Mech _undeployedMech = null!;
 
     protected override void SetupSut()
     {
-        Game.HandleCommand(CreateJoinCommand(Guid.NewGuid(), "Player 1", unitsCount: 4));
+        Game.HandleCommand(CreateJoinCommand(Guid.NewGuid(), "Player 1", unitsCount: 5));
         var units = Game.Players[0].Units;
         _deployedMech = (Mech)units[0];
         _proneMech = (Mech)units[1];
         _destroyedMech = (Mech)units[2];
-        _undeployedMech = (Mech)units[3];
+        _deadPilotMech = (Mech)units[3];
+        _undeployedMech = (Mech)units[4];
 
         _deployedMech.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
         _proneMech.Deploy(new HexPosition(2, 2, HexDirection.Top), null);
         _destroyedMech.Deploy(new HexPosition(3, 2, HexDirection.Top), null);
+        _deadPilotMech.Deploy(new HexPosition(4, 2, HexDirection.Top), null);
 
         // A fall during the same event makes a Mech prone.
         Game.OnMechFalling(new MechFallCommand
@@ -51,6 +54,9 @@ public class DominoEffectRollActionTests : GamePhaseTestsBase
 
         _destroyedMech.MarkDestroyed();
         _destroyedMech.IsDestroyed.ShouldBeTrue();
+
+        _deadPilotMech.Pilot!.Kill();
+        _deadPilotMech.IsOutOfCommission.ShouldBeTrue();
     }
 
     [Fact]
@@ -86,6 +92,31 @@ public class DominoEffectRollActionTests : GamePhaseTestsBase
         MockFallProcessor.DidNotReceive().ProcessMovementAttempt(
             _undeployedMech, Arg.Any<PilotingSkillRollContext>(), Arg.Any<IGame>(),
             Arg.Any<MovementType>(), Arg.Any<HexPosition?>());
+    }
+
+    [Fact]
+    public void Process_StillResolvesMechWithDeadPilot()
+    {
+        MockFallProcessor.ProcessMovementAttempt(
+                _deadPilotMech, Arg.Any<DominoEffectRollContext>(), Game,
+                Arg.Any<MovementType>(), Arg.Any<HexPosition?>())
+            .Returns(new FallContextData
+            {
+                UnitId = _deadPilotMech.Id,
+                GameId = Game.Id,
+                IsFalling = false
+            });
+
+        var sut = new DominoEffectRollAction([_deadPilotMech], MockFallProcessor);
+
+        sut.Process(Game);
+
+        MockFallProcessor.Received(1).ProcessMovementAttempt(
+            _deadPilotMech,
+            Arg.Any<DominoEffectRollContext>(),
+            Game,
+            Arg.Any<MovementType>(),
+            Arg.Any<HexPosition?>());
     }
 
     [Fact]
