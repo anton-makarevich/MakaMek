@@ -15,6 +15,7 @@ public class DecodedBitmapCache
 {
     private readonly Action _invalidateAction;
     private readonly ConcurrentDictionary<string, Bitmap?> _cache = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task>> _scheduled = new();
     private readonly HashSet<string> _inFlight = [];
     private int _pendingDecodes;
     private TaskCompletionSource? _allDecodedTcs;
@@ -49,6 +50,43 @@ public class DecodedBitmapCache
     {
         AssetService = assetService;
         _invalidateAction = invalidateAction;
+    }
+
+    /// <summary>
+    /// Runs an async preparation task for the given key once, keeping
+    /// <see cref="WhenAllDecoded"/> pending until it finishes so captures wait for it too.
+    /// </summary>
+    public Task Schedule(string key, Func<Task> load)
+    {
+        var lazy = _scheduled.GetOrAdd(key, _ => new Lazy<Task>(() => RunScheduledAsync(key, load)));
+        return lazy.Value;
+    }
+
+    private async Task RunScheduledAsync(string key, Func<Task> load)
+    {
+        lock (_inFlight) { _pendingDecodes++; }
+        try
+        {
+            await load();
+        }
+        catch
+        {
+            // Preparation failures are cached by the loader; avoid unobserved task exceptions.
+        }
+        finally
+        {
+            _scheduled.TryRemove(key, out _);
+            lock (_inFlight)
+            {
+                _pendingDecodes--;
+                if (_pendingDecodes == 0 && _allDecodedTcs != null)
+                {
+                    _allDecodedTcs.TrySetResult();
+                    _allDecodedTcs = null;
+                }
+            }
+            _invalidateAction();
+        }
     }
 
     /// <summary>
@@ -111,6 +149,7 @@ public class DecodedBitmapCache
         foreach (var value in _cache.Values)
             value?.Dispose();
         _cache.Clear();
+        _scheduled.Clear();
         lock (_inFlight)
         {
             _inFlight.Clear();
@@ -130,13 +169,13 @@ public class DecodedBitmapCache
     }
 
     // Cache key builders
-    public static string BaseKey(string biomeId) => $"base:{biomeId}";
+    public static string BaseKey(string biomeId, int variant) => $"base:{biomeId}:{variant}";
     public static string EdgeKey(string biomeId, HexDirection direction, string edgeType, int q, int r) =>
         $"edge:{biomeId}:{(int)direction}:{edgeType}:{q}:{r}";
     public static string WaterKey(string biomeId, byte canonicalMask, int rotationSteps) =>
         $"water:{biomeId}:{canonicalMask}:{rotationSteps}";
     public static string RoadKey(string biomeId, byte canonicalMask, int rotationSteps) =>
         $"road:{biomeId}:{canonicalMask}:{rotationSteps}";
-    public static string OverlayKey(string biomeId, string terrainType) =>
-        $"overlay:{biomeId}:{terrainType}";
+    public static string OverlayKey(string biomeId, string terrainType, int variant) =>
+        $"overlay:{biomeId}:{terrainType}:{variant}";
 }

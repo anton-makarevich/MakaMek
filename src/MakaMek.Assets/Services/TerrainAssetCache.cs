@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using System.Security.Cryptography;
-using System.Text;
 using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
 using TerrainCacheState = Sanet.MakaMek.Assets.Services.TerrainCachingService.TerrainCacheState;
@@ -28,7 +25,7 @@ public static class TerrainCacheStateExtensions
             if (variants.Count == 0) return null;
 
             var selectedVariant = request.Variant
-                                  ?? SelectVariant(variants, biomeId, request.AssetName, request.SelectionSeed);
+                                  ?? TerrainVariantSelector.SelectVariant(variants, biomeId, request.AssetName, request.SelectionSeed);
             var cacheKey = GetCacheKey(biomeId, request.AssetType, request.AssetName, selectedVariant);
 
             return state.ImageCache.GetValueOrDefault(cacheKey);
@@ -129,23 +126,5 @@ public static class TerrainCacheStateExtensions
     private static string GetVariantKey(string biomeId, TerrainAssetType assetType, string assetName)
     {
         return $"{biomeId}/{assetType}/{assetName}";
-    }
-
-    /// <summary>
-    /// Selects a variant deterministically based on a seed value
-    /// Uses hash-based selection for consistent results across sessions
-    /// </summary>
-    private static int SelectVariant(IReadOnlyList<int> variants, string biomeId, string assetName, int seed)
-    {
-        if (variants.Count == 0) return 0;
-        if (variants.Count == 1) return variants[0];
-
-        // Combine biome, asset name, and seed for deterministic selection
-        var combined = $"{biomeId}-{assetName}-{seed}";
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(combined));
-        var hashValue = BitConverter.ToUInt32(hash, 0);
-
-        var index = (int)(hashValue % (uint)variants.Count);
-        return variants[index];
     }
 }
