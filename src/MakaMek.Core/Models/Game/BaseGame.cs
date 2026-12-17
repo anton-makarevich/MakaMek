@@ -218,42 +218,63 @@ public abstract class BaseGame : IGame, IDisposable
     }
 
     /// <summary>
-    /// Adds a player to the game when the join command passes validation.
+    /// Admits a player on the authoritative side: validates the join, including the server
+    /// configuration limits, and adds the player atomically with respect to configuration updates.
     /// </summary>
-    /// <param name="joinGameCommand">The player join request to process.</param>
+    /// <param name="joinGameCommand">The player join request to admit.</param>
+    /// <returns>The validation result; the player was added only when it is valid.</returns>
+    internal CommandValidationResult AdmitPlayer(JoinGameCommand joinGameCommand)
+    {
+        lock (PlayerRosterLock)
+        {
+            var validationResult = ValidateJoinCommand(joinGameCommand);
+            if (validationResult.IsValid) AddPlayer(joinGameCommand);
+            return validationResult;
+        }
+    }
+
+    /// <summary>
+    /// Applies a join the server has already accepted. Only duplicates are rejected: the server
+    /// enforced its configuration limits, so a stale local configuration must not drop the player.
+    /// </summary>
+    /// <param name="joinGameCommand">The accepted player join to apply.</param>
     /// <returns><see langword="true"/> when a new player was added; otherwise, <see langword="false"/>.</returns>
     internal bool OnPlayerJoined(JoinGameCommand joinGameCommand)
     {
         lock (PlayerRosterLock)
         {
-            if (!ValidateJoinCommand(joinGameCommand).IsValid) return false;
-            
-            var controlType = GetLocalPlayerControlType(joinGameCommand.PlayerId) ?? PlayerControlType.Remote;
-            var player = new Player(joinGameCommand.PlayerId,
-                joinGameCommand.PlayerName,
-                controlType,
-                joinGameCommand.Tint);
-
-            // Create units from unit data
-            foreach (var unitData in joinGameCommand.Units)
-            {
-                var unit = _mechFactory.Create(unitData);
-
-                // Find and assign a pilot for this unit
-                var pilotAssignment = joinGameCommand.PilotAssignments.FirstOrDefault(pa => pa.UnitId == unitData.Id);
-                if (pilotAssignment.UnitId != Guid.Empty)
-                {
-                    var pilot = new MechWarrior(pilotAssignment.PilotData);
-                    unit.AssignPilot(pilot);
-                }
-
-                player.AddUnit(unit);
-            }
-
-            player.Status = PlayerStatus.Joined;
-            _players.Add(player);
+            if (!ValidateNewPlayer(joinGameCommand).IsValid) return false;
+            AddPlayer(joinGameCommand);
             return true;
         }
+    }
+
+    private void AddPlayer(JoinGameCommand joinGameCommand)
+    {
+        var controlType = GetLocalPlayerControlType(joinGameCommand.PlayerId) ?? PlayerControlType.Remote;
+        var player = new Player(joinGameCommand.PlayerId,
+            joinGameCommand.PlayerName,
+            controlType,
+            joinGameCommand.Tint);
+
+        // Create units from unit data
+        foreach (var unitData in joinGameCommand.Units)
+        {
+            var unit = _mechFactory.Create(unitData);
+
+            // Find and assign a pilot for this unit
+            var pilotAssignment = joinGameCommand.PilotAssignments.FirstOrDefault(pa => pa.UnitId == unitData.Id);
+            if (pilotAssignment.UnitId != Guid.Empty)
+            {
+                var pilot = new MechWarrior(pilotAssignment.PilotData);
+                unit.AssignPilot(pilot);
+            }
+
+            player.AddUnit(unit);
+        }
+
+        player.Status = PlayerStatus.Joined;
+        _players.Add(player);
     }
     
     protected virtual void OnPlayerLeft(PlayerLeftCommand command)
@@ -712,13 +733,22 @@ public abstract class BaseGame : IGame, IDisposable
 
     private CommandValidationResult ValidateJoinCommand(JoinGameCommand joinCommand)
     {
-        var existingPlayer = _players.FirstOrDefault(p => p.Id == joinCommand.PlayerId);
-        if (existingPlayer != null)
-        {
-            Logger.LogPlayerAlreadyJoinedGame(joinCommand.PlayerName);
-            return CommandValidationResult.Invalid(ErrorCode.ValidationFailed);
-        }
+        var newPlayerResult = ValidateNewPlayer(joinCommand);
+        return newPlayerResult.IsValid
+            ? ValidateForceBattleValue(joinCommand)
+            : newPlayerResult;
+    }
 
+    private CommandValidationResult ValidateNewPlayer(JoinGameCommand joinCommand)
+    {
+        var existingPlayer = _players.FirstOrDefault(p => p.Id == joinCommand.PlayerId);
+        if (existingPlayer == null) return CommandValidationResult.Valid();
+        Logger.LogPlayerAlreadyJoinedGame(joinCommand.PlayerName);
+        return CommandValidationResult.Invalid(ErrorCode.ValidationFailed);
+    }
+
+    private CommandValidationResult ValidateForceBattleValue(JoinGameCommand joinCommand)
+    {
         if (MaxBattleValuePerPlayer is not { } maxBattleValue)
             return CommandValidationResult.Valid();
 

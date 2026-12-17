@@ -36,8 +36,11 @@ public interface IGameManager : IDisposable, IAsyncDisposable
     void SetBattleMap(BattleMap battleMap);
 
     /// <summary>
-    /// Updates the hosted game's server configuration while no player has joined.
+    /// Records the host's server configuration and updates the hosted game while no player has
+    /// joined. Every server game created by a later lobby initialization starts with the recorded
+    /// configuration, so call this before initializing a lobby to avoid a default-config window.
     /// </summary>
+    /// <returns><see langword="false"/> when the current server game already has players.</returns>
     bool TryUpdateServerConfig(GameServerConfig config);
 
     /// <summary>

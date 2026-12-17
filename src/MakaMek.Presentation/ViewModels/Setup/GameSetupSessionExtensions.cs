@@ -1,7 +1,5 @@
-using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Units;
-using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MVVM.Core.Services;
 
@@ -67,12 +65,6 @@ public static class GameSetupSessionExtensions
             if (tint == null || !playerVm.CanEditTint) return;
 
             playerVm.UpdateTint(tint);
-        }
-
-        public void SyncHostConfigToServer(IGameManager gameManager)
-        {
-            if (!session.IsHostSession || session.ServerConfig == GameServerConfig.Unlimited) return;
-            gameManager.TryUpdateServerConfig(session.ServerConfig);
         }
     }
 }

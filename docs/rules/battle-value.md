@@ -44,7 +44,15 @@ has no joined players.
 - The authoritative `ServerGame` validates the complete `JoinGameCommand` by
   creating every unit through `IMechFactory` and summing its design BV. A force
   above the limit is rejected with `ErrorCode.BattleValueLimitExceeded` before
-  the player or any unit is added; equality is valid.
+  the player or any unit is added; equality is valid. The final check runs
+  atomically with configuration updates; a refusal at that point is still
+  reported to the requester, and a rejected join's idempotency key is released
+  so a corrected force can be resubmitted.
+- Clients use the limit only to pre-validate their own joins. A join the server
+  has accepted is always applied, even if a client's local copy of the limit
+  is stale.
+- The host's selected configuration is installed when the server game is
+  created, so no join can be admitted under a default configuration.
 - Lowering a limit below an already-staged force keeps those units editable
   and removable, shows the over-budget state, and blocks joining until the
   force fits or the limit is raised/disabled.
