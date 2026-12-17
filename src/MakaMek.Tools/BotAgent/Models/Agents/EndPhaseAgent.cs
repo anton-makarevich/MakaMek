@@ -131,7 +131,7 @@ public class EndPhaseAgent : BaseAgent
             
             sb.AppendLine($"  Current Heat: {unit.State?.CurrentHeat} (Max: 30)");
             
-            var isShutdown = unit.State?.StatusFlags?.Contains(UnitStatus.Shutdown) == true;
+            var isShutdown = unit.State?.ShutdownData != null;
             sb.AppendLine($"  Status: {(isShutdown ? "SHUTDOWN" : "ACTIVE")}");
         }
 

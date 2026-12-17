@@ -36,9 +36,9 @@ public class WeaponsAttackSelectionPolicyTests
     }
 
     [Fact]
-    public void Decide_WithDestroyedCandidate_IgnoresTheRequest()
+    public void Decide_WithOutOfCommissionCandidate_IgnoresTheRequest()
     {
-        _unit.IsDestroyed.Returns(true);
+        _unit.IsOutOfCommission.Returns(true);
 
         var result = Decide(WeaponsAttackStep.SelectingUnit, _unit, canAct: true, NoRanges);
 

@@ -203,15 +203,19 @@ public class PlayerTests
     }
 
     [Fact]
-    public void AliveUnits_ShouldReturnOnlyUnitsThatAreNotDestroyed()
+    public void AliveUnits_ShouldReturnOnlyOperationalUnits()
     {
         var player = new Player(Guid.NewGuid(), "Test Player", PlayerControlType.Human);
         var aliveUnit = CreateMech();
         var destroyedUnit = CreateMech();
         // Destroy the head of the destroyed unit
         destroyedUnit.ApplyDamage([CreateHitDataForLocation(PartLocation.Head, 100)], HitDirection.Front);
+        var pilotlessUnit = CreateMech();
+        pilotlessUnit.AssignPilot(new Sanet.MakaMek.Core.Models.Units.Pilots.MechWarrior("John", "Doe"));
+        pilotlessUnit.Pilot!.Kill();
         player.AddUnit(aliveUnit);
         player.AddUnit(destroyedUnit);
+        player.AddUnit(pilotlessUnit);
         player.AliveUnits.ShouldBe([aliveUnit]);
     }
 }

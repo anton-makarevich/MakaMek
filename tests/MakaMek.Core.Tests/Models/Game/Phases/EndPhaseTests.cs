@@ -400,6 +400,39 @@ public class EndPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_ShouldRejectShutdownCommand_WhenUnitIsOutOfCommission()
+    {
+        // Arrange
+        _sut.Enter();
+        var unit = Game.Players.First(p => p.Id == _player1Id).Units[0];
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        unit.Pilot!.Kill();
+        var idempotencyKey = Guid.NewGuid();
+        CommandPublisher.ClearReceivedCalls();
+
+        var shutdownCommand = new ShutdownUnitCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = _player1Id,
+            UnitId = unit.Id,
+            IdempotencyKey = idempotencyKey,
+            Timestamp = DateTime.UtcNow
+        };
+
+        // Act
+        _sut.HandleCommand(shutdownCommand);
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(
+            Arg.Is<ErrorCommand>(cmd =>
+                cmd.GameOriginId == Game.Id &&
+                cmd.IdempotencyKey == idempotencyKey &&
+                cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<ShutdownUnitCommand>());
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<UnitShutdownCommand>());
+    }
+
+    [Fact]
     public void HandleCommand_ShouldProcessStartupCommand_WhenValidRequest()
     {
         // Arrange
@@ -566,6 +599,40 @@ public class EndPhaseTests : GamePhaseTestsBase
         _sut.HandleCommand(startupCommand);
 
         // Assert
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<UnitStartupCommand>());
+        MockHeatEffectsCalculator.DidNotReceive().AttemptRestart(Arg.Any<Mech>(), Arg.Any<int>());
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldRejectStartupCommand_WhenUnitIsOutOfCommission()
+    {
+        // Arrange
+        _sut.Enter();
+        var unit = Game.Players.First(p => p.Id == _player1Id).Units[0];
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        unit.Shutdown(new ShutdownData { Reason = ShutdownReason.Heat, Turn = Game.Turn - 1 });
+        unit.Pilot!.Kill();
+        var idempotencyKey = Guid.NewGuid();
+        CommandPublisher.ClearReceivedCalls();
+
+        var startupCommand = new StartupUnitCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = _player1Id,
+            UnitId = unit.Id,
+            IdempotencyKey = idempotencyKey
+        };
+
+        // Act
+        _sut.HandleCommand(startupCommand);
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(
+            Arg.Is<ErrorCommand>(cmd =>
+                cmd.GameOriginId == Game.Id &&
+                cmd.IdempotencyKey == idempotencyKey &&
+                cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<StartupUnitCommand>());
         CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<UnitStartupCommand>());
         MockHeatEffectsCalculator.DidNotReceive().AttemptRestart(Arg.Any<Mech>(), Arg.Any<int>());
     }

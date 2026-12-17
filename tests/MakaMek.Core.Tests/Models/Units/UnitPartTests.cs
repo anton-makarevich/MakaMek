@@ -732,6 +732,14 @@ public class UnitPartTests
         data.IsBreached.ShouldBeTrue();
     }
 
+    [Fact]
+    public void Unit_IsDestroyed_DefaultsToFalse_WhenNoOutrightDestructionAndNoCriticalDamageOverride()
+    {
+        var unit = new TestUnit();
+
+        unit.IsDestroyed.ShouldBeFalse();
+    }
+
     public class TestUnit() : Unit("Test", "Unit", 20, [], Guid.NewGuid())
     {
         
@@ -739,7 +747,7 @@ public class UnitPartTests
 
         public override bool CanMoveBackward(MovementType type) => true;
 
-        public override void UpdateDestroyedStatus()
+        protected override void ApplyStructuralConsequences()
         {
             // Do nothing for tests
         }

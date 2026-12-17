@@ -222,7 +222,7 @@ public class MovementAgent : BaseAgent
         {
             sb.AppendLine($"MOVE UNIT: {request.UnitToAct.Value}");
             var unit = request.ControlledUnits.FirstOrDefault(u => u.Id == request.UnitToAct.Value);
-            sb.AppendLine($"Status: {(unit.State?.StatusFlags?.Contains(UnitStatus.Prone)==true ? "PRONE" : "STANDING")}");
+            sb.AppendLine($"Status: {(unit.State?.IsProne == true ? "PRONE" : "STANDING")}");
             if (unit.State?.Position != null)
                 sb.AppendLine($"Current Position: Q={unit.State?.Position.Coordinates.Q}, R={unit.State?.Position.Coordinates.R}, Facing={unit.State?.Position.Facing}");
                 
@@ -235,7 +235,7 @@ public class MovementAgent : BaseAgent
             foreach (var unit in request.ControlledUnits.Where(u => u is { Id: not null, State.MovementPathSegments: null }))
             {
                 sb.AppendLine($"ID: {unit.Id}");
-                sb.AppendLine($"Status: {(unit.State?.StatusFlags?.Contains(UnitStatus.Prone)==true ? "PRONE" : "STANDING")}");
+                sb.AppendLine($"Status: {(unit.State?.IsProne == true ? "PRONE" : "STANDING")}");
                 sb.AppendLine($"- {unit.Model} ({unit.Mass} tons)");
                 if (unit.State?.Position != null)
                     sb.AppendLine($"  Position: Q={unit.State?.Position.Coordinates.Q}, R={unit.State?.Position.Coordinates.R}, Facing={unit.State?.Position.Facing}");

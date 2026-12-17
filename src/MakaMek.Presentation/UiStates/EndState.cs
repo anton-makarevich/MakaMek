@@ -96,7 +96,7 @@ public class EndState : IUiState
     {
         if (_viewModel.IsGameOver || !IsActivePlayer || _viewModel.Game == null) return false;
 
-        return unit != null && !unit.IsDestroyed && IsActivePlayersUnit(unit);
+        return unit != null && !unit.IsOutOfCommission && IsActivePlayersUnit(unit);
     }
 
     private bool IsActivePlayersUnit(IUnit unit) =>

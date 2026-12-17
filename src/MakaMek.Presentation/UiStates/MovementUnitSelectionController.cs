@@ -13,6 +13,7 @@ internal static class MovementUnitSelectionController
     public static bool CanSelect(IMovementHost host, IUnit? unit)
     {
         if (unit == null) return true;
+        if (unit.IsOutOfCommission) return false;
         // The post-standup flow keeps its selected unit until the move completes; offering another
         // unit would be a no-op, so it must not be listed as selectable either.
         if (host.IsPostStandupMovement && host.SelectedUnit is not null) return false;
@@ -38,7 +39,6 @@ internal static class MovementUnitSelectionController
 
         if (!CanSelect(host, value)) return;
 
-        if (value.Status == UnitStatus.Destroyed) return;
         if (value.HasMoved && value.Id != host.DeferredUnitId) return;
 
         host.SelectedUnit = value;

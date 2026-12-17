@@ -17,6 +17,8 @@ public class Mech : Unit
 {
     private const int StandupCost = 2;
 
+    private bool _isProne;
+
     public int StandupAttempts { private set; get; }
 
     /// <summary>
@@ -47,7 +49,6 @@ public class Mech : Unit
     {
         PossibleTorsoRotation = possibleTorsoRotation;
         CanFlipArms = canFlipArms;
-        Status = UnitStatus.Active;
     }
 
     public override int GetMovementPoints(MovementType _) =>
@@ -75,23 +76,11 @@ public class Mech : Unit
     public override bool IsWeaponConfigurationApplied(WeaponConfiguration config) =>
         this.IsConfigurationApplied(config);
 
-    public override void UpdateDestroyedStatus()
-    {
-        if (this.IsPilotLost)
-        {
-            Status = UnitStatus.Destroyed;
-            return;
-        }
-        if (this.IsHeadDestroyed)
-        {
-            Status = UnitStatus.Destroyed;
-            return;
-        }
-        if (this.IsCenterTorsoDestroyed)
-        {
-            Status = UnitStatus.Destroyed;
-        }
+    protected override bool IsDestroyedByCriticalDamage =>
+        this.IsHeadDestroyed || this.IsCenterTorsoDestroyed;
 
+    protected override void ApplyStructuralConsequences()
+    {
         this.BlowOffArmOnTorsoDestruction(PartLocation.LeftTorso, PartLocation.LeftArm);
         this.BlowOffArmOnTorsoDestruction(PartLocation.RightTorso, PartLocation.RightArm);
     }
@@ -154,8 +143,10 @@ public class Mech : Unit
     public void SetProne(HexDirection? facing = null)
     {
         if (facing.HasValue && Position != null) Position = Position with { Facing = facing.Value };
-        Status |= UnitStatus.Prone;
+        _isProne = true;
     }
+
+    internal void RestoreProne(bool isProne) => _isProne = isProne;
 
     /// <summary>
     /// Determines if the mech can change its facing while prone
@@ -164,7 +155,7 @@ public class Mech : Unit
 
     public void StandUp(HexDirection newFacing)
     {
-        Status &= ~UnitStatus.Prone;
+        _isProne = false;
 
         // update the mech's facing
         if (Position != null) Position = Position with { Facing = newFacing };
@@ -222,7 +213,7 @@ public class Mech : Unit
     /// Gets whether the Mech is prone. Only a Mech can be prone, so this is the only override of
     /// <see cref="Unit.IsProne"/>.
     /// </summary>
-    public override bool IsProne => (Status & UnitStatus.Prone) == UnitStatus.Prone;
+    public override bool IsProne => _isProne;
 
     /// <summary>
     /// Gets the mech's height in levels. Standing mechs are height 2, prone mechs are height 1.

@@ -81,11 +81,6 @@ public static class UnitDataExtensions
                 partStates.Add(partState);
             }
 
-            var statusFlags = Enum.GetValues<UnitStatus>()
-                .Where(s => s is not UnitStatus.None and not UnitStatus.Active)
-                .Where(s => (unit.Status & s) == s)
-                .ToArray();
-
             var movementPathSegments = unit.MovementTaken?.ToData();
 
             var unitName = unit.Name;
@@ -105,11 +100,13 @@ public static class UnitDataExtensions
                 State = new UnitStateData
                 {
                     UnitPartStates = partStates.Count > 0 ? partStates : null,
-                    StatusFlags = statusFlags.Length > 0 ? statusFlags : null,
                     MovementPathSegments = movementPathSegments,
                     Position = unit.Position?.ToData(),
                     DeclaredWeaponTargets = unit.DeclaredWeaponTargets,
-                    CurrentHeat = unit.CurrentHeat
+                    CurrentHeat = unit.CurrentHeat,
+                    IsProne = unit.IsProne,
+                    ShutdownData = unit.CurrentShutdownData,
+                    IsDestroyedOutright = unit.IsDestroyedOutright
                 }
             };
         }

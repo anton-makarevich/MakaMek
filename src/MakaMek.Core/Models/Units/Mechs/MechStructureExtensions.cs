@@ -50,8 +50,8 @@ internal static class MechStructureExtensions
                 if (mech.IsShutdown)
                     return true;
 
-                // A mech with an unconscious pilot is immobile
-                if (mech.Pilot == null || mech.Pilot.IsConscious == false)
+                // A mech with an unconscious or dead pilot is immobile
+                if (mech.Pilot == null || mech.Pilot.IsConscious == false || mech.IsPilotLost)
                     return true;
 
                 // A mech with both legs and both arms destroyed/blown off is immobile
