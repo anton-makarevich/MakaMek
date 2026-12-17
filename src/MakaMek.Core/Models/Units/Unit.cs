@@ -758,6 +758,9 @@ public abstract class Unit : IUnit
     /// </summary>
     internal void OnPilotStateChanged()
     {
+        if (IsDestroyed)
+            _isDestroyedOutright = true;
+
         UpdateDestructionTransition();
     }
 
