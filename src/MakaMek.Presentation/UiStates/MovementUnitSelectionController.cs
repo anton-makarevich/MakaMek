@@ -38,7 +38,7 @@ internal static class MovementUnitSelectionController
 
         if (!CanSelect(host, value)) return;
 
-        if (value.IsDestroyed) return;
+        if (value.IsOutOfCommission) return;
         if (value.HasMoved && value.Id != host.DeferredUnitId) return;
 
         host.SelectedUnit = value;

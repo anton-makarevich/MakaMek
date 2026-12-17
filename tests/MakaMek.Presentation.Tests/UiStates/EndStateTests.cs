@@ -12,6 +12,7 @@ using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Services.Cryptography;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Tests.Utils;
@@ -459,6 +460,22 @@ public class EndStateTests
             100,
             [],
             [])], HitDirection.Front);
+        _battleMapViewModel.SelectedUnit = _unit1;
+
+        // Act
+        var actions = _sut.GetAvailableActions().ToList();
+
+        // Assert
+        actions.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void GetAvailableActions_ShouldNotReturnShutdownAction_WhenUnitIsOutOfCommission()
+    {
+        // Arrange
+        var pilot = Substitute.For<IPilot>();
+        pilot.IsDead.Returns(true);
+        _unit1.AssignPilot(pilot);
         _battleMapViewModel.SelectedUnit = _unit1;
 
         // Act
