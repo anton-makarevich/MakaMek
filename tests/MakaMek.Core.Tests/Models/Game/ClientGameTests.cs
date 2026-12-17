@@ -2479,7 +2479,7 @@ public class ClientGameTests
         _sut.HandleCommand(joinCommand);
 
         var unit = _sut.Players.First(p => p.Id == playerId).Units.First();
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
 
         var shutdownCommand = new UnitShutdownCommand
         {
@@ -2494,7 +2494,6 @@ public class ClientGameTests
         _sut.HandleCommand(shutdownCommand);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
 
@@ -2538,7 +2537,7 @@ public class ClientGameTests
         _sut.HandleCommand(shutdownCommand);
 
         // Assert
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
         unit.IsShutdown.ShouldBeFalse();
     }
 
@@ -2586,7 +2585,7 @@ public class ClientGameTests
         _sut.HandleCommand(startupCommand);
 
         // Assert
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
         unit.IsShutdown.ShouldBeFalse();
     }
 
@@ -2634,7 +2633,6 @@ public class ClientGameTests
         _sut.HandleCommand(startupCommand);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
 
@@ -2808,7 +2806,7 @@ public class ClientGameTests
         
         // Get the unit and verify it's prone
         unit.ShouldNotBeNull();
-        unit.Status.ShouldHaveFlag(UnitStatus.Prone);
+        unit.IsProne.ShouldBeTrue();
         
         // Verify damage was applied
         var currentArmor = unit.Parts[PartLocation.CenterTorso].CurrentArmor;
@@ -2969,7 +2967,7 @@ public class ClientGameTests
         // Get the unit and check initial heat
         var unit = _sut.Players.First(p => p.Id == playerId).Units.First() as Mech;
         unit!.SetProne();
-        unit.Status.ShouldHaveFlag(UnitStatus.Prone);
+        unit.IsProne.ShouldBeTrue();
         
         // Create the standup command
         var heatUpdateCommand = new MechStandUpCommand
@@ -2994,7 +2992,7 @@ public class ClientGameTests
         _sut.HandleCommand(heatUpdateCommand);
         
         // Assert
-        unit.Status.ShouldNotHaveFlag(UnitStatus.Prone);
+        unit.IsProne.ShouldBeFalse();
         unit.StandupAttempts.ShouldBe(1);
     }
     

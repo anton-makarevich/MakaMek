@@ -94,28 +94,20 @@ public class UnitTests
         {
         }
 
-        public override void UpdateDestroyedStatus()
+        protected override bool IsDestroyedByCriticalDamage
         {
-            // Implement the same logic as Mech for testing
-            var head = Parts.Values.FirstOrDefault(p => p.Location == PartLocation.Head);
-            if (head is { IsDestroyed: true })
+            get
             {
-                Status = UnitStatus.Destroyed;
-                return;
-            }
-            var centerTorso = Parts.Values.FirstOrDefault(p => p.Location == PartLocation.CenterTorso);
-            if (centerTorso is { IsDestroyed: true })
-            {
-                Status = UnitStatus.Destroyed;
+                var head = Parts.Values.FirstOrDefault(p => p.Location == PartLocation.Head);
+                if (head is { IsDestroyed: true })
+                    return true;
+                var centerTorso = Parts.Values.FirstOrDefault(p => p.Location == PartLocation.CenterTorso);
+                return centerTorso is { IsDestroyed: true };
             }
         }
 
-        /// <summary>
-        /// Helper method for testing - provides access to set the Status field
-        /// </summary>
-        public void SetStatusForTesting(UnitStatus status)
+        protected override void ApplyStructuralConsequences()
         {
-            Status = status;
         }
     }
     
@@ -2283,8 +2275,8 @@ public class UnitTests
         // Destroy the center torso by reducing structure to 0
         centerTorso.ApplyDamage(centerTorso.CurrentArmor + centerTorso.CurrentStructure, HitDirection.Front);
 
-        var initialDestroyedStatus = unit.IsDestroyed;
         var initialEventCount = unit.Events.Count;
+        unit.Events.Where(e => e.Type == UiEventType.UnitDestroyed).ShouldBeEmpty();
 
         var hitLocations = new List<LocationCriticalHitsData>
         {
@@ -2303,8 +2295,7 @@ public class UnitTests
         unit.ApplyCriticalHits(hitLocations);
 
         // Assert
-        initialDestroyedStatus.ShouldBeFalse(); // Unit was not destroyed initially
-        unit.IsDestroyed.ShouldBeTrue(); // Unit should now be destroyed due to center torso destruction
+        unit.IsDestroyed.ShouldBeTrue(); // Unit is destroyed due to center torso destruction
         unit.Events.Count.ShouldBe(initialEventCount + 2); // Should have added critical hit and destruction events
         unit.Events[^1].Type.ShouldBe(UiEventType.UnitDestroyed);
         unit.Events[^1].Parameters[0].ShouldBe(unit.Name);
@@ -2806,7 +2797,6 @@ public class UnitTests
     {
         // Arrange
         var sut = CreateTestUnit();
-        sut.SetStatusForTesting(UnitStatus.Active);
         sut.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
         sut.DeclarePhysicalAttack(new PhysicalAttackDeclarationData
         {
@@ -2982,69 +2972,49 @@ public class UnitTests
     }
 
     [Fact]
-    public void IsDestroyed_ShouldReturnTrue_WhenStatusContainsDestroyedFlag()
+    public void IsDestroyed_ShouldReturnTrue_WhenCriticalPartIsDestroyed()
+    {
+        // Arrange
+        var unit = CreateTestUnit();
+        var head = unit.Parts[PartLocation.Head];
+
+        // Act
+        head.ApplyDamage(head.MaxArmor + head.MaxStructure, HitDirection.Front);
+
+        // Assert
+        unit.IsDestroyed.ShouldBeTrue();
+        unit.Status.ShouldBe(UnitStatus.Destroyed);
+    }
+
+    [Fact]
+    public void IsDestroyed_ShouldReturnTrue_AfterMarkDestroyed()
     {
         // Arrange
         var unit = CreateTestUnit();
 
-        // Test various combinations of status flags that include Destroyed
-        var statusCombinations = new[]
-        {
-            UnitStatus.Destroyed,
-            UnitStatus.Destroyed | UnitStatus.Active,
-            UnitStatus.Destroyed | UnitStatus.Shutdown,
-            UnitStatus.Destroyed | UnitStatus.Prone,
-            UnitStatus.Destroyed | UnitStatus.Immobile,
-            UnitStatus.Destroyed | UnitStatus.Active | UnitStatus.Prone,
-            UnitStatus.Destroyed | UnitStatus.Shutdown | UnitStatus.Immobile,
-            UnitStatus.Destroyed | UnitStatus.Active | UnitStatus.Shutdown | UnitStatus.Prone | UnitStatus.Immobile
-        };
+        // Act
+        unit.MarkDestroyed();
 
-        foreach (var statusCombination in statusCombinations)
-        {
-            // Act
-            unit.SetStatusForTesting(statusCombination);
-
-            // Assert
-            unit.IsDestroyed.ShouldBeTrue($"IsDestroyed should be true for status combination: {statusCombination}");
-        }
+        // Assert
+        unit.IsDestroyed.ShouldBeTrue();
+        unit.IsDestroyedOutright.ShouldBeTrue();
     }
 
     [Fact]
-    public void IsDestroyed_ShouldReturnFalse_WhenStatusDoesNotContainDestroyedFlag()
+    public void IsDestroyed_ShouldReturnFalse_WhenNoCriticalDamage()
     {
         // Arrange
         var unit = CreateTestUnit();
 
-        // Test various combinations of status flags that do NOT include Destroyed
-        var statusCombinations = new[]
-        {
-            UnitStatus.None,
-            UnitStatus.Active,
-            UnitStatus.Shutdown,
-            UnitStatus.Prone,
-            UnitStatus.Immobile,
-            UnitStatus.Active | UnitStatus.Prone,
-            UnitStatus.Shutdown | UnitStatus.Immobile,
-            UnitStatus.Active | UnitStatus.Shutdown | UnitStatus.Prone | UnitStatus.Immobile
-        };
-
-        foreach (var statusCombination in statusCombinations)
-        {
-            // Act
-            unit.SetStatusForTesting(statusCombination);
-
-            // Assert
-            unit.IsDestroyed.ShouldBeFalse($"IsDestroyed should be false for status combination: {statusCombination}");
-        }
+        // Act & Assert
+        unit.IsDestroyed.ShouldBeFalse();
     }
-    
+
     [Fact]
-    public void IsProne_ShouldReturnFalse_EvenWhenTheStatusContainsTheProneFlag()
+    public void IsProne_ShouldReturnFalse_ForBaseUnit()
     {
         // Arrange: only a Mech can be prone, so the base implementation never reports it.
         var unit = CreateTestUnit();
-        unit.SetStatusForTesting(UnitStatus.Prone);
 
         // Act + Assert
         unit.IsProne.ShouldBeFalse();
@@ -3062,7 +3032,6 @@ public class UnitTests
     public void IsStanding_ShouldBeTrue_WhenDeployedAndActive()
     {
         var unit = CreateTestUnit();
-        unit.SetStatusForTesting(UnitStatus.Active);
         unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
 
         unit.IsStanding.ShouldBeTrue();
@@ -3072,7 +3041,6 @@ public class UnitTests
     public void IsStanding_ShouldBeFalse_WhenShutdown()
     {
         var unit = CreateTestUnit();
-        unit.SetStatusForTesting(UnitStatus.Active);
         unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
         unit.Shutdown(new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 });
 
@@ -3083,9 +3051,8 @@ public class UnitTests
     public void IsStanding_ShouldBeFalse_WhenDestroyed()
     {
         var unit = CreateTestUnit();
-        unit.SetStatusForTesting(UnitStatus.Active);
         unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
-        unit.SetStatusForTesting(UnitStatus.Destroyed);
+        unit.MarkDestroyed();
 
         unit.IsStanding.ShouldBeFalse();
     }
@@ -3117,60 +3084,36 @@ public class UnitTests
     {
         // Arrange
         var unit = CreateTestUnit();
-
-        // Set the unit as destroyed
-        unit.SetStatusForTesting(UnitStatus.Destroyed);
+        unit.MarkDestroyed();
 
         // Act & Assert
         unit.IsOutOfCommission.ShouldBeTrue();
     }
 
     [Fact]
-    public void Status_ShouldBeImmutableAfterDestruction_WhenAttemptingToChangeStatus()
+    public void Status_ShouldRemainDestroyed_WhileDestroyedFactsHold()
     {
         // Arrange
         var unit = CreateTestUnit();
+        unit.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        unit.MarkDestroyed();
 
-        // Set the unit as destroyed
-        unit.SetStatusForTesting(UnitStatus.Destroyed);
-        unit.IsDestroyed.ShouldBeTrue("Unit should be destroyed initially");
+        // Act - combat state mutations do not override destruction
+        unit.Shutdown(new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 });
+        unit.Startup();
 
-        // Test various attempts to change status after destruction
-        var attemptedStatusChanges = new[]
-        {
-            UnitStatus.None,
-            UnitStatus.Active,
-            UnitStatus.Shutdown,
-            UnitStatus.Prone,
-            UnitStatus.Immobile,
-            UnitStatus.Active | UnitStatus.Prone,
-            UnitStatus.Shutdown | UnitStatus.Immobile,
-            UnitStatus.Active | UnitStatus.Shutdown | UnitStatus.Prone | UnitStatus.Immobile
-        };
-
-        foreach (var attemptedStatus in attemptedStatusChanges)
-        {
-            // Act - Attempt to change status
-            unit.SetStatusForTesting(attemptedStatus);
-
-            // Assert - Status should remain Destroyed and not change
-            unit.Status.ShouldBe(UnitStatus.Destroyed,
-                $"Status should remain Destroyed after attempting to set it to: {attemptedStatus}");
-            unit.IsDestroyed.ShouldBeTrue(
-                $"IsDestroyed should remain true after attempting to set status to: {attemptedStatus}");
-        }
+        // Assert
+        unit.Status.ShouldBe(UnitStatus.Destroyed);
+        unit.IsDestroyed.ShouldBeTrue();
     }
 
     [Fact]
-    public void IsImmobile_ShouldReturnFalse_ForBaseUnit_RegardlessOfStatusSet()
+    public void IsImmobile_ShouldReturnFalse_ForBaseUnit()
     {
         // Arrange
         var sut = CreateTestUnit();
 
-        // Act
-        sut.SetStatusForTesting(UnitStatus.Immobile);
-
-        // Assert
+        // Act & Assert
         sut.IsImmobile.ShouldBeFalse();
     }
     
@@ -4030,8 +3973,9 @@ public class UnitTests
         ct.ApplyDamage(ct.CurrentArmor + ct.CurrentStructure, HitDirection.Front);
         ct.IsDestroyed.ShouldBeTrue();
 
-        // Unit is NOT destroyed yet because UpdateDestroyedStatus hasn't been called
-        sut.IsDestroyed.ShouldBeFalse();
+        // Destruction is computed from the facts immediately, but the transition event is not emitted yet
+        sut.IsDestroyed.ShouldBeTrue();
+        sut.Events.Where(e => e.Type == UiEventType.UnitDestroyed).ShouldBeEmpty();
 
         var initialEventCount = sut.Events.Count;
 
@@ -4043,7 +3987,7 @@ public class UnitTests
             0);
         sut.ApplyHullBreach(breachData);
 
-        // ApplyHullBreach calls UpdateDestroyedStatus which detects the destroyed CT
+        // ApplyHullBreach resolves damage and emits the destruction transition once
         sut.IsDestroyed.ShouldBeTrue();
         sut.Events.Count.ShouldBe(initialEventCount + 1);
         sut.Events[^1].Type.ShouldBe(UiEventType.UnitDestroyed);

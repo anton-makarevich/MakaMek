@@ -138,12 +138,14 @@ public class MechWarrior : IPilot
         }
 
         AssignedTo?.AddEvent(new UiEvent(UiEventType.PilotDamage, FirstName, hits));
+        AssignedTo?.OnPilotStateChanged();
     }
 
     public void Kill()
     {
         Injuries = Health;
         AssignedTo?.AddEvent(new UiEvent(UiEventType.PilotDead, FirstName));
+        AssignedTo?.OnPilotStateChanged();
     }
 
     public PilotData ToData()

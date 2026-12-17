@@ -46,7 +46,6 @@ public class MmuxUnitPackageReader
             new EnumConverter<MakaMekComponent>(),
             new EnumConverter<PartLocation>(),
             new EnumConverter<MovementType>(),
-            new EnumConverter<UnitStatus>(),
             new EnumConverter<WeightClass>()
         }
     };

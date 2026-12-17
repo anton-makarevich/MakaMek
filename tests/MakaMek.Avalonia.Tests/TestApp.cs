@@ -29,6 +29,7 @@ public partial class TestApp : Application
         Resources["HubStatusTextConverter"] = new Sanet.MakaMek.Avalonia.Converters.HubStatusTextConverter(LocalizationService);
         Resources["ConnectionStatusBackgroundConverter"] = new Sanet.MakaMek.Avalonia.Converters.ConnectionStatusBackgroundConverter(ResourcesLocator);
         Resources["ConnectionStatusTextConverter"] = new Sanet.MakaMek.Avalonia.Converters.ConnectionStatusTextConverter(LocalizationService);
+        Resources["UnitStatusTextConverter"] = new Sanet.MakaMek.Avalonia.Converters.UnitStatusTextConverter(LocalizationService);
         Resources["ComponentStatusBackgroundConverter"] = new Sanet.MakaMek.Avalonia.Converters.ComponentStatusBackgroundConverter(ResourcesLocator);
         Resources["SelectedItemToBrushConverter"] = new Sanet.MakaMek.Avalonia.Converters.SelectedItemToBrushConverter(ResourcesLocator);
         Resources["EventTypeToBackgroundConverter"] = new Sanet.MakaMek.Avalonia.Converters.EventTypeToBackgroundConverter(ResourcesLocator);

@@ -115,8 +115,8 @@ is added.
 
 **Decisions and edge cases:**
 
-* **Prone attacker:** a failed jump-landing PSR (or another weapon-phase fall) sets
-  `UnitStatus.Prone` but does not cancel the pending DFA; it resolves as a miss in the Physical
+* **Prone attacker:** a failed jump-landing PSR (or another weapon-phase fall) marks the mech
+  prone (`Mech.IsProne`, projected as `UnitStatus.Prone`) but does not cancel the pending DFA; it resolves as a miss in the Physical
   Attack Phase and the attacker then falls. `Mech.Height` therefore keeps the **standing** height
   while `Position.AirborneLevel` is non-null, so the LOS level does not silently drop by one level.
 * **Damaged / immobile status:** an immobile attacker — a shutdown reactor, or a missing or

@@ -1,7 +1,9 @@
 ﻿using NSubstitute;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
+using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
@@ -13,6 +15,7 @@ namespace Sanet.MakaMek.Presentation.Tests.ViewModels.Wrappers;
 public class EndGameUnitViewModelTests
 {
     private readonly MechFactory _mechFactory;
+    private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
 
     public EndGameUnitViewModelTests()
     {
@@ -22,7 +25,7 @@ public class EndGameUnitViewModelTests
             Substitute.For<ILocalizationService>());
     }
 
-    private Unit CreateMech()
+    private Mech CreateMech()
     {
         var mechData = MechFactoryTests.CreateDummyMechData();
         return _mechFactory.Create(mechData);
@@ -33,9 +36,10 @@ public class EndGameUnitViewModelTests
     {
         // Arrange
         var mech = CreateMech();
+        _localizationService.GetString("UnitStatus_NotDeployed").Returns("Not Deployed");
 
         // Act
-        var sut = new EndGameUnitViewModel(mech);
+        var sut = new EndGameUnitViewModel(mech, _localizationService);
 
         // Assert
         sut.Name.ShouldBe(mech.Name);
@@ -43,8 +47,26 @@ public class EndGameUnitViewModelTests
         sut.Model.ShouldBe(mech.Model);
         sut.Tonnage.ShouldBe(mech.Tonnage);
         sut.WeightClass.ShouldBe(mech.Class.ToString());
-        sut.Status.ShouldBe(mech.Status.ToString());
+        sut.Status.ShouldBe("Not Deployed");
         sut.UnitData.Chassis.ShouldBe(mech.Chassis);
+    }
+
+    [Fact]
+    public void Status_ShouldBeLocalizedActiveProne_WhenDeployedAndProne()
+    {
+        // Arrange
+        var mech = CreateMech();
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        mech.AssignPilot(new MechWarrior("Test", "Pilot"));
+        mech.SetProne();
+        _localizationService.GetString("UnitStatus_Active").Returns("Active");
+        _localizationService.GetString("UnitStatus_Prone").Returns("Prone");
+
+        // Act
+        var sut = new EndGameUnitViewModel(mech, _localizationService);
+
+        // Assert
+        sut.Status.ShouldBe("Active, Prone");
     }
 
     [Fact]
@@ -52,15 +74,16 @@ public class EndGameUnitViewModelTests
     {
         // Arrange
         var mech = CreateMech();
-        // Destroy the mech by setting its status
-        typeof(Unit).GetProperty("Status")!.SetValue(mech, UnitStatus.Destroyed);
+        mech.MarkDestroyed();
+        _localizationService.GetString("UnitStatus_Destroyed").Returns("Destroyed");
 
         // Act
-        var sut = new EndGameUnitViewModel(mech);
+        var sut = new EndGameUnitViewModel(mech, _localizationService);
 
         // Assert
         sut.IsDestroyed.ShouldBeTrue();
         sut.IsAlive.ShouldBeFalse();
+        sut.Status.ShouldBe("Destroyed");
     }
 
     [Fact]

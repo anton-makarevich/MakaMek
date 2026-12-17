@@ -1,5 +1,6 @@
 ﻿using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Presentation.Models;
 using Sanet.Localization;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -10,10 +11,12 @@ namespace Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 public class EndGameUnitViewModel
 {
     private readonly IUnit _unit;
+    private readonly ILocalizationService? _localizationService;
 
     public EndGameUnitViewModel(IUnit unit, ILocalizationService? localizationService = null)
     {
         _unit = unit;
+        _localizationService = localizationService;
         UnitData = unit.ToData();
         PilotData = unit.Pilot?.ToData();
         CardViewModel = new UnitViewModel(UnitData, PilotData, localizationService);
@@ -59,7 +62,9 @@ public class EndGameUnitViewModel
     /// <summary>
     /// Gets the unit's status
     /// </summary>
-    public string Status => _unit.Status.ToString();
+    public string Status => _localizationService is null
+        ? _unit.Status.ToString()
+        : _unit.Status.ToLocalizedString(_localizationService);
 
     /// <summary>
     /// Gets whether the unit is destroyed

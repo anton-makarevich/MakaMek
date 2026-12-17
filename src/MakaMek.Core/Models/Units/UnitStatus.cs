@@ -8,5 +8,6 @@ public enum UnitStatus
     Shutdown = 2,
     Prone = 4,
     Immobile = 8,
+    NotDeployed = 16,
     Destroyed = 32
 }

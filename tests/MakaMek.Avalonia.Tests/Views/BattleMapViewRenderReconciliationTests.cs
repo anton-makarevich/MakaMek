@@ -207,7 +207,7 @@ public class BattleMapViewRenderReconciliationTests
 
         public void MarkSecondUnitDestroyed()
         {
-            _second.Status = UnitStatus.Destroyed;
+            _second.IsDestroyed = true;
             _aliveUnits.Remove(_second.Unit);
         }
 
@@ -244,12 +244,13 @@ public class BattleMapViewRenderReconciliationTests
             unit.Notifications.Returns(Array.Empty<UiEvent>());
             unit.DequeueNotification().Returns((UiEvent?)null);
             unit.Owner.Returns((IPlayer?)null);
-            unit.Status.Returns(_ => Status);
+            unit.IsDestroyed.Returns(_ => IsDestroyed);
+            unit.Status.Returns(_ => IsDestroyed ? UnitStatus.Destroyed : UnitStatus.Active);
             Unit = unit;
         }
 
         public Guid Id { get; }
-        public UnitStatus Status { get; set; } = UnitStatus.Active;
+        public bool IsDestroyed { get; set; }
         public IUnit Unit { get; }
     }
 

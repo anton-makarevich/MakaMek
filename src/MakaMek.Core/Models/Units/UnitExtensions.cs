@@ -12,10 +12,11 @@ public static class UnitExtensions
     extension(IUnit unit)
     {
         /// <summary>
-        /// Creates a deep copy of the unit by converting it to data and recreating it
+        /// Creates a deep copy of the unit's own facts by converting it to data and recreating it.
+        /// Position and pilot are not copied: consumers that need them must deploy or assign a pilot explicitly.
         /// </summary>
         /// <param name="mechFactory">The factory to use for creating the cloned unit</param>
-        /// <returns>A new unit instance with the same state as the original</returns>
+        /// <returns>A new unit instance with the same own facts as the original</returns>
         public Unit CloneUnit(IMechFactory mechFactory)
         {
             var data = unit.ToData();

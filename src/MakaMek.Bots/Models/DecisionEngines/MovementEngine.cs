@@ -67,7 +67,6 @@ public class MovementEngine : IBotDecisionEngine
             var enemyUnits = _clientGame.Players
                 .Where(p => p.Id != player.Id)
                 .SelectMany(p => p.AliveUnits)
-                .Where(u => !u.Status.HasFlag(UnitStatus.Destroyed))
                 .ToList();
 
             var friendlyPositions = player.AliveUnits
