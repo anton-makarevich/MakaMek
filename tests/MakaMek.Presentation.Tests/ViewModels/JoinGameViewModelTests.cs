@@ -535,6 +535,40 @@ public class JoinGameViewModelTests
         Should.NotThrow(() => joinAction.Invoke(remotePlayer));
         _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<IGameCommand>());
     }
+
+    [Fact]
+    public async Task HandleCommandInternal_JoinGameCommand_RemotePlayerSetReadyCallback_IsNoOpAndDoesNotThrow()
+    {
+        // Arrange - add a remote player via join command
+        var remotePlayerId = Guid.NewGuid();
+        var joinCommand = new JoinGameCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = remotePlayerId,
+            PlayerName = "Remote Player",
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#FFFFFF",
+            PilotAssignments = []
+        };
+        _sut.HandleServerCommand(joinCommand);
+
+        var remotePlayer = _sut.Players.First(p => p.Player.Id == remotePlayerId);
+        remotePlayer.IsLocalPlayer.ShouldBeFalse();
+
+        // The remote player is registered with a no-op ready callback (remote players don't publish ready).
+        // The callback is not reachable through CanSetReady (requires IsLocalPlayer), so invoke it directly.
+        var setReadyActionField = typeof(PlayerViewModel).GetField("_setReadyAction",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var setReadyAction = (Action<PlayerViewModel>?)setReadyActionField!.GetValue(remotePlayer);
+        setReadyAction.ShouldNotBeNull();
+
+        // Clear recorded calls so we only observe the callback's own behavior
+        _commandPublisher.ClearReceivedCalls();
+
+        // Act & Assert - the no-op callback is invoked without throwing and publishes no command
+        Should.NotThrow(() => setReadyAction.Invoke(remotePlayer));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<IGameCommand>());
+    }
     
     [Fact]
     public void HandleCommandInternal_JoinGameCommand_UpdatesExistingLocalPlayer()
