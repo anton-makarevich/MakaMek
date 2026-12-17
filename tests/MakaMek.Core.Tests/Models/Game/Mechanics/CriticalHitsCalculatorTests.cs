@@ -282,7 +282,7 @@ public class CriticalHitsCalculatorTests
     }
 
     [Fact]
-    public void CalculateCriticalHits_WhenPilotWouldDieOnSimulation_ShouldMarkUnitDestroyedAndLeaveOriginalPilotAlive()
+    public void CalculateCriticalHits_WhenPilotWouldDieOnSimulation_ShouldNotDestroyUnitAndLeaveOriginalPilotAlive()
     {
         // Arrange
         var testUnit = CreateTestMech();
@@ -300,7 +300,7 @@ public class CriticalHitsCalculatorTests
 
         // Assert
         result.ShouldNotBeNull();
-        result.UnitDestroyed.ShouldBeTrue("simulation must copy the pilot so cockpit critical-hit pilot death destroys the simulated unit");
+        result.UnitDestroyed.ShouldBeFalse("pilot loss makes the unit out of commission, not destroyed");
         result.DestroyedParts.ShouldBeNull("only the pilot died; no location was destroyed");
         pilot.IsDead.ShouldBeFalse("calculation must evaluate pilot death on a simulation copy, not the original unit");
         testUnit.IsDestroyed.ShouldBeFalse("critical-hit calculation must not mutate the authoritative unit");

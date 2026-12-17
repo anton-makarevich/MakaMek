@@ -592,7 +592,7 @@ public class MechTests
     }
 
     [Fact]
-    public void IsDestroyed_BecomesTrue_WhenPilotIsKilledOutsideDamageFlow()
+    public void IsOutOfCommission_BecomesTrue_WhenPilotIsKilledOutsideDamageFlow()
     {
         var mech = CreateDeployedMechWithPilot();
         var pilot = (MechWarrior)mech.Pilot!;
@@ -605,45 +605,53 @@ public class MechTests
 
         pilot.Kill();
 
-        mech.IsDestroyed.ShouldBeTrue();
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.Status.ShouldBe(UnitStatus.OutOfCommission);
         mech.HasDeclaredPhysicalAttack.ShouldBeFalse();
-        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(1);
-
-        pilot.Kill();
-        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(1);
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(0);
     }
 
     [Fact]
-    public void IsDestroyed_BecomesTrue_WhenPilotDiesFromLethalHitOutsideDamageFlow()
+    public void IsOutOfCommission_BecomesTrue_WhenPilotDiesFromLethalHitOutsideDamageFlow()
     {
         var mech = CreateDeployedMechWithPilot();
         var pilot = (MechWarrior)mech.Pilot!;
 
         pilot.Hit(MechWarrior.DefaultHealth);
 
-        mech.IsDestroyed.ShouldBeTrue();
-        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(1);
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.Status.ShouldBe(UnitStatus.OutOfCommission);
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(0);
     }
 
     [Fact]
-    public void IsDestroyed_RemainsTrue_WhenDeadPilotIsUnassignedOrReplaced()
+    public void AssignPilot_WithHealthyPilot_RestoresOperationalUnitAfterPilotLoss()
     {
         var mech = CreateDeployedMechWithPilot();
-        var deadPilot = (MechWarrior)mech.Pilot!;
-        deadPilot.Kill();
-        mech.IsDestroyed.ShouldBeTrue();
+        var pilot = (MechWarrior)mech.Pilot!;
+        pilot.Kill();
+        mech.IsOutOfCommission.ShouldBeTrue();
 
-        mech.UnassignPilot();
+        mech.AssignPilot(new MechWarrior("Jane", "Roe"));
+
+        mech.IsDestroyed.ShouldBeFalse();
+        mech.IsOutOfCommission.ShouldBeFalse();
+        mech.Status.ShouldBe(UnitStatus.Active);
+    }
+
+    [Fact]
+    public void AssignPilot_WithHealthyPilot_DoesNotReviveStructurallyDestroyedMech()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        mech.MarkDestroyed();
+
+        mech.AssignPilot(new MechWarrior("Jane", "Roe"));
 
         mech.IsDestroyed.ShouldBeTrue();
+        mech.IsOutOfCommission.ShouldBeTrue();
         mech.Status.ShouldBe(UnitStatus.Destroyed);
-
-        var replacementPilot = new MechWarrior("Jane", "Smith");
-        mech.AssignPilot(replacementPilot);
-
-        mech.IsDestroyed.ShouldBeTrue();
-        mech.Status.ShouldBe(UnitStatus.Destroyed);
-        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(1);
     }
 
     [Fact]
@@ -3822,7 +3830,7 @@ public class MechTests
     }
 
     [Fact]
-    public void PilotDeath_DestroysUnit_Immediately()
+    public void PilotDeath_PutsUnitOutOfCommission_Immediately()
     {
         var parts = CreateBasicPartsData();
         var mech = new Mech("Test", "TST-1A", 50, parts);
@@ -3831,7 +3839,8 @@ public class MechTests
 
         pilot.Kill();
 
-        mech.IsDestroyed.ShouldBeTrue();
+        mech.IsOutOfCommission.ShouldBeTrue();
+        mech.IsDestroyed.ShouldBeFalse();
     }
 
     [Theory]

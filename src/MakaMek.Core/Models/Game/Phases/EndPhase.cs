@@ -77,7 +77,7 @@ public class EndPhase(ServerGame game) : GamePhase(game)
 
         // Find the unit to shut down
         var unit = player?.Units.FirstOrDefault(u => u.Id == shutdownUnitCommand.UnitId);
-        if (unit == null || unit.IsDestroyed || unit.IsShutdown) return;
+        if (unit == null || unit.IsOutOfCommission || unit.IsShutdown) return;
 
         // Create a server shutdown command for voluntary shutdown
         var serverShutdownCommand = new UnitShutdownCommand
@@ -111,7 +111,7 @@ public class EndPhase(ServerGame game) : GamePhase(game)
 
         // Find the unit to start up
         var unit = player.Units.FirstOrDefault(u => u.Id == startupUnitCommand.UnitId);
-        if (unit == null || unit.IsDestroyed || !unit.IsShutdown) return;
+        if (unit == null || unit.IsOutOfCommission || !unit.IsShutdown) return;
 
         // Only mechs can be started up
         if (unit is not Mech mech) return;

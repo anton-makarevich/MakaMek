@@ -509,6 +509,7 @@
   <data name="UnitStatus_Immobile" xml:space="preserve"><value>Immobile</value></data>
   <data name="UnitStatus_NotDeployed" xml:space="preserve"><value>Not Deployed</value></data>
   <data name="UnitStatus_Destroyed" xml:space="preserve"><value>Destroyed</value></data>
+  <data name="UnitStatus_OutOfCommission" xml:space="preserve"><value>Out of Commission</value></data>
   <data name="UnitComponents_Component" xml:space="preserve"><value>Component</value></data>
   <data name="UnitComponents_Slots" xml:space="preserve"><value>Slots</value></data>
   <data name="UnitComponents_Hits" xml:space="preserve"><value>Hits</value></data>
