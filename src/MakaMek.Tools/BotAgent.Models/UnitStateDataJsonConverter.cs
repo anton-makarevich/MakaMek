@@ -156,7 +156,7 @@ public sealed class UnitStateDataJsonConverter : JsonConverter<UnitStateData>
         var flags = UnitStatus.None;
         if (value.ShutdownData.HasValue) flags |= UnitStatus.Shutdown;
         if (value.IsProne) flags |= UnitStatus.Prone;
-        if (value.IsDestroyedOutright) flags |= UnitStatus.Destroyed;
+        if (value.IsDestroyedOutright || IsDestroyedByPartState(value)) flags |= UnitStatus.Destroyed;
 
         writer.WritePropertyName(LegacyStatusFlagsProperty);
         if (flags == UnitStatus.None)
@@ -203,6 +203,27 @@ public sealed class UnitStateDataJsonConverter : JsonConverter<UnitStateData>
         }
 
         return flags;
+    }
+
+    /// <summary>
+    /// Infers destroyed state from serialized part damage for legacy consumers that only understand status flags.
+    /// This covers the common critical-damage cases (head/center-torso destroyed) without exposing new fields.
+    /// </summary>
+    private static bool IsDestroyedByPartState(UnitStateData value)
+    {
+        if (value.UnitPartStates is not { Count: > 0 } parts)
+            return false;
+
+        foreach (var part in parts)
+        {
+            if (part.CurrentStructure is not 0 && !part.IsBlownOff)
+                continue;
+
+            if (part.Location is PartLocation.Head or PartLocation.CenterTorso)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsProperty(string? propertyName, string expected) =>

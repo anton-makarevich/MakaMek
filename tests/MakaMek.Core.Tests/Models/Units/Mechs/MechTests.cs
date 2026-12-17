@@ -626,6 +626,27 @@ public class MechTests
     }
 
     [Fact]
+    public void IsDestroyed_RemainsTrue_WhenDeadPilotIsUnassignedOrReplaced()
+    {
+        var mech = CreateDeployedMechWithPilot();
+        var deadPilot = (MechWarrior)mech.Pilot!;
+        deadPilot.Kill();
+        mech.IsDestroyed.ShouldBeTrue();
+
+        mech.UnassignPilot();
+
+        mech.IsDestroyed.ShouldBeTrue();
+        mech.Status.ShouldBe(UnitStatus.Destroyed);
+
+        var replacementPilot = new MechWarrior("Jane", "Smith");
+        mech.AssignPilot(replacementPilot);
+
+        mech.IsDestroyed.ShouldBeTrue();
+        mech.Status.ShouldBe(UnitStatus.Destroyed);
+        mech.Events.Count(e => e.Type == UiEventType.UnitDestroyed).ShouldBe(1);
+    }
+
+    [Fact]
     public void IsDestroyed_BecomesFalse_WhenCriticalPartIsRestored()
     {
         var mech = CreateDeployedMechWithPilot();
