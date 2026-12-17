@@ -124,6 +124,7 @@ public class StartNewGameViewModelTests
 
         // Set up server game ID
         _gameManager.ServerGameId.Returns(_serverGameId);
+        _gameManager.TryUpdateServerConfig(Arg.Any<GameServerConfig>()).Returns(true);
         _gameManager.InitializeLocalLobby(Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
         // Desktop-like platform capable of LAN hosting, so the default host mode is LAN
         _gameManager.CanStartLanServer.Returns(true);
@@ -1065,7 +1066,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             PlayerName = "RemotePlayer",
             Units = [MechFactoryTests.CreateDummyMechData()],
             Tint = "#00FF00",
-            GameOriginId = Guid.NewGuid(),
+            GameOriginId = _serverGameId,
             PilotAssignments = []
         };
 
@@ -1294,7 +1295,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             PlayerName = "RemotePlayer",
             Units = [MechFactoryTests.CreateDummyMechData()],
             Tint = "#00FF00",
-            GameOriginId = Guid.NewGuid(),
+            GameOriginId = _serverGameId,
             PilotAssignments = []
         };
 
@@ -1631,7 +1632,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             PlayerName = playerName,
             Units = units,
             Tint = playerTint,
-            GameOriginId = Guid.NewGuid(),
+            GameOriginId = _serverGameId,
             PilotAssignments = []
         };
 
@@ -2960,5 +2961,64 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
         _sut.IsBattleValueLimitEnabled.ShouldBeTrue();
         _sut.BattleValueLimit.ShouldBe(4500);
         _sut.Players.First().BattleValueLimit.ShouldBe(4500);
+    }
+
+    [Fact]
+    public async Task HandleServerCommand_JoinGameCommand_NotFromServer_IgnoresRemoteJoin()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        var remoteId = Guid.NewGuid();
+
+        _sut.HandleServerCommand(new JoinGameCommand
+        {
+            PlayerId = remoteId,
+            PlayerName = "Rejected",
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#00FF00",
+            GameOriginId = Guid.NewGuid(),
+            PilotAssignments = []
+        });
+
+        _sut.Players.Any(p => p.Player.Id == remoteId).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task HandleServerCommand_GameServerConfigUpdated_NotFromServer_IsIgnored()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = new GameServerConfig { MaxBattleValuePerPlayer = 4500 }
+        });
+
+        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        _sut.BattleValueLimit.ShouldBe(5000);
+    }
+
+    [Fact]
+    public void RejectedBattleValueLimitUpdate_LeavesSessionConfigUnchanged()
+    {
+        _gameManager.TryUpdateServerConfig(Arg.Any<GameServerConfig>()).Returns(false);
+
+        _sut.IsBattleValueLimitEnabled = true;
+
+        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        _sut.Players.First().HasBattleValueLimit.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void BattleValueLimitUpdate_WhenNoServerGameIsRunning_AppliesToSession()
+    {
+        var gameManager = Substitute.For<IGameManager>();
+        gameManager.ServerGameId.Returns((Guid?)null);
+        gameManager.TryUpdateServerConfig(Arg.Any<GameServerConfig>()).Returns(false);
+        var sut = CreateSut(gameManager);
+
+        sut.IsBattleValueLimitEnabled = true;
+
+        sut.IsBattleValueLimitEnabled.ShouldBeTrue();
+        sut.BattleValueLimit.ShouldBe(5000);
     }
 }

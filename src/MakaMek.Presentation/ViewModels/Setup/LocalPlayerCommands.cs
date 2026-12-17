@@ -1,7 +1,10 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
@@ -13,10 +16,12 @@ namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 public sealed class LocalPlayerCommands
 {
     private readonly IBotManager _botManager;
+    private readonly ILogger<LocalPlayerCommands> _logger;
 
-    public LocalPlayerCommands(IBotManager botManager)
+    public LocalPlayerCommands(IBotManager botManager, ILogger<LocalPlayerCommands>? logger = null)
     {
         _botManager = botManager;
+        _logger = logger ?? NullLogger<LocalPlayerCommands>.Instance;
     }
 
     public async Task PublishJoin(ClientGame game, PlayerViewModel playerVm)
@@ -45,8 +50,9 @@ public sealed class LocalPlayerCommands
         {
             joined = await game.JoinGameWithUnits(playerVm.Player, unitsData, pilotAssignments);
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogErrorPublishingJoin(ex);
             joined = false;
         }
 

@@ -32,9 +32,14 @@ public sealed class LocalGameConnector
     /// </summary>
     public void SubscribeAndCreateLocalGame(Action<IGameCommand> handler)
     {
+        // The host server publishes through the local loopback transport, so scoping the
+        // handler to it keeps raw remote peer commands off the local setup screen.
+        var rxPublisher = _commandPublisher.Adapter.TransportPublishers
+            .FirstOrDefault(t => t is RxTransportPublisher);
+
         // Avoid double-subscribing if this flow runs more than once (e.g. when restarting hosting)
         _commandPublisher.Unsubscribe(handler);
-        _commandPublisher.Subscribe(handler);
+        _commandPublisher.Subscribe(handler, rxPublisher);
 
         // Reuse an existing local game only when it is still bound to the current
         // server game. Hosting initialization (local lobby → LAN/online) recreates
@@ -43,9 +48,6 @@ public sealed class LocalGameConnector
         // server, silently breaking join acks and SetReady validation.
         if (_session.LocalGame != null && _session.LocalGame.ServerGameId == _gameManager.ServerGameId)
             return;
-
-        var rxPublisher = _commandPublisher.Adapter.TransportPublishers
-            .FirstOrDefault(t => t is RxTransportPublisher);
         var localPublisher = rxPublisher != null && _commandPublisher is CommandPublisher shared
             ? new LocalCommandPublisher(shared, rxPublisher)
             : null;
