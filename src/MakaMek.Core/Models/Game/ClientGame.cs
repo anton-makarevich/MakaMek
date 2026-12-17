@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Logger;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
@@ -63,6 +64,14 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
     internal IBattleMapFactory MapFactory => _mapFactory;
     internal HashSet<Guid> PlayersEndedTurn => _playersEndedTurn;
     internal bool IsLocalPlayer(Guid playerId) => _localPlayers.ContainsKey(playerId);
+
+    internal void ApplyServerConfig(GameServerConfig config) => SetServerConfig(config);
+
+    /// <summary>
+    /// Applies the host's current configuration to its in-process local client before any
+    /// server broadcast is observed. Remote clients only apply server-originated snapshots.
+    /// </summary>
+    public void ApplyHostServerConfig(GameServerConfig config) => SetServerConfig(config);
 
     public IReadOnlyList<Guid> LocalPlayers => _localPlayers.Keys.ToList();
 

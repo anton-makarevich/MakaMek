@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
@@ -27,6 +28,7 @@ public sealed class HostingSetupController : SetupState, IDisposable
     private CancellationTokenSource? _initCts;
     private bool _isDisposed;
     private HostMode _hostMode = HostMode.Lan;
+    private int _battleValueLimit = GameServerConfig.DefaultBattleValueLimit;
 
     public HostingSetupController(
         SetupDependencies deps,
@@ -139,6 +141,68 @@ public sealed class HostingSetupController : SetupState, IDisposable
     /// would tear down the live transport.
     /// </summary>
     public bool CanChangeHostMode => !HasJoinedPlayers && !IsMultiplayerEnabled && !IsHosting;
+
+    public bool IsBattleValueLimitEnabled
+    {
+        get => _deps.Session.MaxBattleValuePerPlayer.HasValue;
+        set
+        {
+            if (value == IsBattleValueLimitEnabled) return;
+            if (!CanEditBattleValueLimit)
+            {
+                NotifyPropertyChanged(nameof(IsBattleValueLimitEnabled));
+                return;
+            }
+
+            ApplyBattleValueLimitConfig(value ? _battleValueLimit : null);
+        }
+    }
+
+    public int BattleValueLimit
+    {
+        get => _deps.Session.MaxBattleValuePerPlayer ?? _battleValueLimit;
+        set
+        {
+            if (!CanEditBattleValueLimit)
+            {
+                NotifyPropertyChanged(nameof(BattleValueLimit));
+                return;
+            }
+
+            var clamped = Math.Clamp(
+                value,
+                GameServerConfig.MinBattleValueLimit,
+                GameServerConfig.MaxBattleValueLimit);
+            var stepped = (int)(Math.Round(
+                (clamped - GameServerConfig.MinBattleValueLimit) / (double)GameServerConfig.BattleValueLimitStep,
+                MidpointRounding.AwayFromZero) * GameServerConfig.BattleValueLimitStep
+                + GameServerConfig.MinBattleValueLimit);
+            if (_battleValueLimit == stepped)
+            {
+                if (value != stepped) NotifyPropertyChanged(nameof(BattleValueLimit));
+                return;
+            }
+
+            _battleValueLimit = stepped;
+            NotifyPropertyChanged(nameof(BattleValueLimit));
+            if (!IsBattleValueLimitEnabled) return;
+
+            ApplyBattleValueLimitConfig(stepped);
+        }
+    }
+
+    public bool CanEditBattleValueLimit => !HasJoinedPlayers;
+
+    private void ApplyBattleValueLimitConfig(int? limit)
+    {
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = limit };
+        _deps.Session.ApplyHostServerConfig(config);
+        _deps.GameManager.TryUpdateServerConfig(config);
+        NotifyPropertyChanged(nameof(IsBattleValueLimitEnabled));
+        NotifyPropertyChanged(nameof(BattleValueLimit));
+        NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
+        NotifyPropertyChanged(nameof(NewGameViewModel.BattleValueSettingsSummary));
+    }
 
     /// <summary>
     /// Gets the relay hub backing the online lobby, including its reachability state.

@@ -37,13 +37,18 @@ public static class JoinCommandExtensions
                         var newRemotePlayer = new Player(joinCmd.PlayerId,
                             joinCmd.PlayerName,
                             PlayerControlType.Remote,
-                            joinCmd.Tint);
+                            joinCmd.Tint)
+                        {
+                            Status = PlayerStatus.Joined
+                        };
                         var remotePlayerViewModel = new PlayerViewModel(
                             newRemotePlayer,
                             isLocalPlayer: false,
                             _ => { }, // Remote players don't publish join
-                            _ => { }); // No callback for ready state
+                            _ => { }, // No callback for ready state
+                            calculateBattleValue: deps.Session.CalculateDesignBattleValue);
                         remotePlayerViewModel.AddUnits(joinCmd.Units, joinCmd.PilotAssignments); // Add units received from command
+                        remotePlayerViewModel.ApplyBattleValueLimit(deps.Session.MaxBattleValuePerPlayer);
                         deps.Session.Players.Add(remotePlayerViewModel);
                     }
                     else if (existingPlayerVm.IsLocalPlayer)
@@ -52,6 +57,16 @@ public static class JoinCommandExtensions
                         existingPlayerVm.Player.Status = PlayerStatus.Joined;
                         existingPlayerVm.RefreshStatus();
                     }
+                    break;
+
+                case GameServerConfigUpdatedCommand configCommand:
+                    deps.Session.ApplyServerConfigSnapshot(configCommand.Config);
+                    controller.NotifyExternal(nameof(NewGameViewModel.IsBattleValueLimitEnabled));
+                    controller.NotifyExternal(nameof(NewGameViewModel.BattleValueLimit));
+                    controller.NotifyExternal(nameof(NewGameViewModel.CanEditBattleValueLimit));
+                    controller.NotifyExternal(nameof(NewGameViewModel.BattleValueSettingsSummary));
+                    controller.NotifyExternal(nameof(NewGameViewModel.IsServerConfigSynchronized));
+                    controller.NotifyExternal(nameof(NewGameViewModel.IsConfigSynchronizing));
                     break;
 
                 case SetBattleMapCommand setBattleMapCommand:

@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Services.Logging.Factories;
@@ -65,6 +66,9 @@ internal sealed class ServerGameHost
     }
 
     public void SetBattleMap(BattleMap battleMap) => _serverGame?.SetBattleMap(battleMap);
+
+    public bool TryUpdateServerConfig(GameServerConfig config) =>
+        _serverGame?.TryUpdateServerConfig(config) ?? false;
 
     public void TryStartGame() => _serverGame?.TryStartGame();
 

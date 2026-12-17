@@ -36,6 +36,12 @@ internal sealed class ClientCommandApplier
             _game.CompletePendingCommand(clientCommand.IdempotencyKey.Value, true);
         }
 
+        if (command is GameServerConfigUpdatedCommand configCommand)
+        {
+            _game.ApplyServerConfig(configCommand.Config);
+            return;
+        }
+
         if (_stateApplier.TryApply(command)) return;
         if (_unitActionApplier.TryApply(command)) return;
         if (_combatApplier.TryApply(command)) return;

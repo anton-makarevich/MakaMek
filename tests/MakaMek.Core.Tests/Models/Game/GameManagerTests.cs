@@ -595,6 +595,21 @@ public class GameManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task TryUpdateServerConfig_DelegatesToLiveServerAndReturnsResult()
+    {
+        await _sut.InitializeLocalLobby();
+        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 3000 };
+        _commandPublisher.ClearReceivedCalls();
+
+        var updated = _sut.TryUpdateServerConfig(config);
+
+        updated.ShouldBeTrue();
+        _serverGame.ServerConfig.ShouldBe(config);
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<Sanet.MakaMek.Core.Data.Game.Commands.Server.GameServerConfigUpdatedCommand>(cmd =>
+            cmd.GameOriginId == _serverGame.Id && cmd.Config == config));
+    }
+
+    [Fact]
     public async Task InitializeLocalLobby_DoesNotStartLanHost()
     {
         // Act

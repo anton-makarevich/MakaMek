@@ -1,5 +1,6 @@
 using NSubstitute;
 using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Factories;
@@ -19,14 +20,17 @@ namespace Sanet.MakaMek.Presentation.Tests.ViewModels.Setup;
 public class GameSetupSessionTests
 {
     private readonly IFileCachingService _cachingService = Substitute.For<IFileCachingService>();
+    private readonly IUnitsLoader _unitsLoader = Substitute.For<IUnitsLoader>();
     private readonly GameSetupSession _sut;
 
     public GameSetupSessionTests()
     {
         _sut = new GameSetupSession(
-            Substitute.For<IUnitsLoader>(),
+            _unitsLoader,
             Substitute.For<IDispatcherService>(),
             Substitute.For<IGameFactory>(),
+            Substitute.For<IMechFactory>(),
+            Substitute.For<IBattleValueCalculator>(),
             Substitute.For<IBotManager>(),
             new DefaultPlayerStore(_cachingService),
             new GameSetupDialogService(
@@ -122,6 +126,100 @@ public class GameSetupSessionTests
 
         // Assert - the tint is published on join, so a late choice must not be applied
         playerVm.Player.Tint.ShouldBe("#112233");
+    }
+
+    [Fact]
+    public void InitializeJoinClientSession_StartsUnsynchronizedUntilSnapshotArrives()
+    {
+        _sut.InitializeJoinClientSession();
+
+        _sut.IsServerConfigSynchronized.ShouldBeFalse();
+        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
+
+        _sut.ApplyServerConfigSnapshot(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
+        {
+            MaxBattleValuePerPlayer = 4000
+        });
+
+        _sut.IsServerConfigSynchronized.ShouldBeTrue();
+        _sut.MaxBattleValuePerPlayer.ShouldBe(4000);
+    }
+
+    [Fact]
+    public void ApplyServerConfigSnapshot_UpdatesEveryPlayerBudgetAndCanJoinState()
+    {
+        var player = new Player(
+            PlayerData.CreateDefault(),
+            PlayerControlType.Human);
+        var playerVm = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            calculateBattleValue: _ => 600);
+        playerVm.AddUnits(
+            [MechFactoryTests.CreateDummyMechData()],
+            []);
+        _sut.Players.Add(playerVm);
+
+        _sut.ApplyServerConfigSnapshot(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
+        {
+            MaxBattleValuePerPlayer = 500
+        });
+
+        playerVm.BattleValueLimit.ShouldBe(500);
+        playerVm.HasBattleValueLimit.ShouldBeTrue();
+        playerVm.IsOverBattleValueBudget.ShouldBeTrue();
+        playerVm.CanJoin.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ApplyHostServerConfig_UpdatesConfigAndAllowsDisablingLimit()
+    {
+        var playerVm = CreateLocalPlayer();
+        _sut.Players.Add(playerVm);
+
+        _sut.ApplyHostServerConfig(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
+        {
+            MaxBattleValuePerPlayer = 5000
+        });
+        _sut.MaxBattleValuePerPlayer.ShouldBe(5000);
+        playerVm.BattleValueLimit.ShouldBe(5000);
+
+        _sut.ApplyHostServerConfig(Sanet.MakaMek.Core.Data.Game.GameServerConfig.Unlimited);
+        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
+        playerVm.HasBattleValueLimit.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ShowAvailableUnitsTable_DoesNotOpenUntilServerConfigIsSynchronized()
+    {
+        _unitsLoader.LoadUnits().Returns([]);
+        await _sut.LoadAvailableUnitsAsync();
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
+        _sut.Players.Add(playerVm);
+        _sut.InitializeJoinClientSession();
+        var navigationService = Substitute.For<INavigationService>();
+        navigationService
+            .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
+                Arg.Any<AvailableUnitsTableViewModel>())
+            .Returns(UnitSelectionResult.Cancelled());
+
+        await _sut.ShowAvailableUnitsTableAsync(navigationService, playerVm);
+
+        await navigationService.DidNotReceive()
+            .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
+                Arg.Any<AvailableUnitsTableViewModel>());
+
+        _sut.ApplyServerConfigSnapshot(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
+        {
+            MaxBattleValuePerPlayer = 5000
+        });
+
+        await _sut.ShowAvailableUnitsTableAsync(navigationService, playerVm);
+
+        await navigationService.Received(1)
+            .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
+                Arg.Is<AvailableUnitsTableViewModel>(vm => vm.RemainingBattleValue == 5000));
     }
 
     private static PlayerViewModel CreateLocalPlayer(string tint = "#112233")

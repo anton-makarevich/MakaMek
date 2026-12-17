@@ -57,6 +57,7 @@ public static class JoinLifecycleExtensions
 
                 deps.CommandPublisher.Subscribe(controller.CommandStreamHandler!);
                 controller.SubscribeToOnlineStatus(deps);
+                deps.Session.InitializeJoinClientSession();
                 deps.Session.CreateAndInitializeLocalGame(deps.CommandPublisher);
 
                 deps.Session.LocalGame!.Logger.LogAttemptedToConnectToServerIp(serverIp);
@@ -103,6 +104,7 @@ public static class JoinLifecycleExtensions
 
                 deps.CommandPublisher.Subscribe(controller.CommandStreamHandler!);
                 controller.SubscribeToOnlineStatus(deps);
+                deps.Session.InitializeJoinClientSession();
                 deps.Session.CreateAndInitializeLocalGame(deps.CommandPublisher, deps.GameConnector.ConnectedHostGameId);
 
                 deps.Session.LocalGame!.RequestLobbyStatus(new RequestGameLobbyStatusCommand
@@ -168,6 +170,7 @@ public static class JoinLifecycleExtensions
             }
             if (controller.CommandStreamHandler is { } handler) deps.CommandPublisher.Unsubscribe(handler);
             await deps.GameConnector.Disconnect();
+            deps.Session.InitializeJoinClientSession();
             controller.RaiseConnectionStateChanged();
         }
 
