@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Sanet.Localization;
+using Sanet.MakaMek.Bots.Data;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
@@ -104,6 +105,82 @@ public class LocalPlayerCommandsTests
         playerVm.Player.Status.ShouldBe(PlayerStatus.NotJoined);
         playerVm.CanAddUnit.ShouldBeTrue();
         playerVm.CanRemoveUnit.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task PublishJoin_WhenBotJoinRejected_RemovesRegisteredBot()
+    {
+        var rulesProvider = new TotalWarfareRulesProvider();
+        var mechFactory = new MechFactory(
+            rulesProvider,
+            new ClassicBattletechComponentProvider(),
+            Substitute.For<ILocalizationService>());
+        var battleValueCalculator = Substitute.For<IBattleValueCalculator>();
+        battleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(_ => Breakdown(500));
+        using var game = new ClientGame(
+            rulesProvider,
+            mechFactory,
+            Substitute.For<ICommandPublisher>(),
+            Substitute.For<IToHitCalculator>(),
+            Substitute.For<IPilotingSkillCalculator>(),
+            Substitute.For<IConsciousnessCalculator>(),
+            Substitute.For<IHeatEffectsCalculator>(),
+            battleValueCalculator,
+            new PhysicalAttackEligibility(),
+            Substitute.For<IPhysicalAttackCalculator>(),
+            Substitute.For<IMovementAttackValidator>(),
+            Substitute.For<IBattleMapFactory>(),
+            Substitute.For<IHashService>(),
+            Substitute.For<ILogger<ClientGame>>());
+        game.ApplyHostServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 100 });
+        var botManager = Substitute.For<IBotManager>();
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Bot);
+        var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
+        await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
+
+        await new LocalPlayerCommands(botManager).PublishJoin(game, playerVm);
+
+        botManager.Received(1).AddBot(player, Arg.Any<BotSettings>());
+        botManager.Received(1).RemoveBot(player.Id);
+        player.Status.ShouldBe(PlayerStatus.NotJoined);
+    }
+
+    [Fact]
+    public async Task PublishJoin_WhenBotJoinThrows_RemovesRegisteredBot()
+    {
+        var rulesProvider = new TotalWarfareRulesProvider();
+        var mechFactory = new MechFactory(
+            rulesProvider,
+            new ClassicBattletechComponentProvider(),
+            Substitute.For<ILocalizationService>());
+        var commandPublisher = Substitute.For<ICommandPublisher>();
+        commandPublisher.When(p => p.PublishCommand(Arg.Any<IGameCommand>()))
+            .Throw(new InvalidOperationException("transport unavailable"));
+        using var game = new ClientGame(
+            rulesProvider,
+            mechFactory,
+            commandPublisher,
+            Substitute.For<IToHitCalculator>(),
+            Substitute.For<IPilotingSkillCalculator>(),
+            Substitute.For<IConsciousnessCalculator>(),
+            Substitute.For<IHeatEffectsCalculator>(),
+            Substitute.For<IBattleValueCalculator>(),
+            new PhysicalAttackEligibility(),
+            Substitute.For<IPhysicalAttackCalculator>(),
+            Substitute.For<IMovementAttackValidator>(),
+            Substitute.For<IBattleMapFactory>(),
+            Substitute.For<IHashService>(),
+            Substitute.For<ILogger<ClientGame>>());
+        var botManager = Substitute.For<IBotManager>();
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Bot);
+        var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
+        await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
+
+        await new LocalPlayerCommands(botManager).PublishJoin(game, playerVm);
+
+        botManager.Received(1).RemoveBot(player.Id);
+        player.Status.ShouldBe(PlayerStatus.NotJoined);
     }
 
     private static BattleValueBreakdown Breakdown(int total) =>

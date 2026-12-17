@@ -35,7 +35,8 @@ public sealed class LocalPlayerCommands
             };
         }).ToList();
 
-        if (playerVm.Player.ControlType == PlayerControlType.Bot)
+        var isBot = playerVm.Player.ControlType == PlayerControlType.Bot;
+        if (isBot)
         {
             _botManager.AddBot(playerVm.Player, playerVm.GetBotSettings());
         }
@@ -48,6 +49,11 @@ public sealed class LocalPlayerCommands
         catch
         {
             joined = false;
+        }
+
+        if (!joined && isBot)
+        {
+            _botManager.RemoveBot(playerVm.Player.Id);
         }
 
         if (joined || playerVm.Player.Status != PlayerStatus.Joining) return;
