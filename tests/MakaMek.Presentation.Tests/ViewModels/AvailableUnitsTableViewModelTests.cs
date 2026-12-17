@@ -629,6 +629,48 @@ public class AvailableUnitsTableViewModelTests
     }
 
     [Fact]
+    public async Task SortByBattleValueCommand_ShouldToggleAscendingAndDescending()
+    {
+        var units = CreateTestUnits();
+        var factory = CreateRealMechFactory();
+        var calculator = Substitute.For<IBattleValueCalculator>();
+        var valueQueue = new Queue<int>([300, 100, 500]);
+        calculator.CalculateBattleValue(Arg.Any<Sanet.MakaMek.Core.Models.Units.IUnit>())
+            .Returns(_ => Breakdown(valueQueue.Dequeue()));
+        var sut = new AvailableUnitsTableViewModel(units.Take(3).ToList(), factory, calculator);
+
+        await (sut.SortByBattleValueCommand as IAsyncCommand)!.ExecuteAsync();
+
+        sut.BattleValueSortIndicator.ShouldBe("↓");
+        sut.NameSortIndicator.ShouldBe(string.Empty);
+        sut.TonnageSortIndicator.ShouldBe(string.Empty);
+        sut.FilteredAvailableUnits.Select(u => u.BattleValue).ShouldBe([100, 300, 500]);
+        sut.FilteredAvailableUnits.Select(u => u.Chassis).ShouldBe(["Commando", "Locust", "Centurion"]);
+
+        await (sut.SortByBattleValueCommand as IAsyncCommand)!.ExecuteAsync();
+
+        sut.BattleValueSortIndicator.ShouldBe("↑");
+        sut.FilteredAvailableUnits.Select(u => u.BattleValue).ShouldBe([500, 300, 100]);
+        sut.FilteredAvailableUnits.Select(u => u.Chassis).ShouldBe(["Centurion", "Locust", "Commando"]);
+    }
+
+    [Fact]
+    public async Task SortByBattleValue_WithEqualValues_ShouldSortByNameAsSecondary()
+    {
+        var units = CreateTestUnits();
+        var factory = CreateRealMechFactory();
+        var calculator = Substitute.For<IBattleValueCalculator>();
+        var valueQueue = new Queue<int>([200, 200, 100]);
+        calculator.CalculateBattleValue(Arg.Any<Sanet.MakaMek.Core.Models.Units.IUnit>())
+            .Returns(_ => Breakdown(valueQueue.Dequeue()));
+        var sut = new AvailableUnitsTableViewModel(units.Take(3).ToList(), factory, calculator);
+
+        await (sut.SortByBattleValueCommand as IAsyncCommand)!.ExecuteAsync();
+
+        sut.FilteredAvailableUnits.Select(u => u.Chassis).ShouldBe(["Centurion", "Commando", "Locust"]);
+    }
+
+    [Fact]
     public void FilteredAvailableUnits_WithUnlimitedBudget_ShowsAllUnits()
     {
         var units = CreateTestUnits();

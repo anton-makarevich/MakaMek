@@ -88,13 +88,26 @@
                                        FontWeight="Bold"
                                        VerticalAlignment="Center"
                                        Margin="10,0"/>
-                            <TextBlock Grid.Column="2"
-                                       Text="{extensions:Localize 'AvailableUnits_BattleValue'}"
-                                       Classes="label"
-                                       Foreground="{StaticResource HighlightLightBrush}"
-                                       FontWeight="Bold"
-                                       VerticalAlignment="Center"
-                                       Margin="10,0"/>
+                            <!-- Battle Value Column Header -->
+                            <Button Grid.Column="2"
+                                    Command="{Binding SortByBattleValueCommand}"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Left">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="{extensions:Localize 'AvailableUnits_BattleValue'}"
+                                               Classes="label"
+                                               Foreground="{StaticResource HighlightLightBrush}"
+                                               FontWeight="Bold"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding BattleValueSortIndicator}"
+                                               Classes="label"
+                                               Foreground="{StaticResource HighlightLightBrush}"
+                                               FontWeight="Bold"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <!-- Tonnage Column Header -->
                             <Button Grid.Column="3"
                                     Command="{Binding SortByTonnageCommand}"

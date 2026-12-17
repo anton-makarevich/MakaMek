@@ -28,6 +28,7 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     private enum SortColumn
     {
         Name,
+        BattleValue,
         Tonnage
     }
 
@@ -44,6 +45,7 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
 
         // Initialize commands
         SortByNameCommand = new AsyncCommand(SortByName);
+        SortByBattleValueCommand = new AsyncCommand(SortByBattleValue);
         SortByTonnageCommand = new AsyncCommand(SortByTonnage);
         AddUnitCommand = new AsyncCommand(AddUnit, _ => CanAddUnit);
         CancelCommand = new AsyncCommand(Cancel);
@@ -182,6 +184,11 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     public ICommand SortByNameCommand { get; }
 
     /// <summary>
+    /// Command to sort by Battle Value column
+    /// </summary>
+    public ICommand SortByBattleValueCommand { get; }
+
+    /// <summary>
     /// Command to sort by Tonnage column
     /// </summary>
     public ICommand SortByTonnageCommand { get; }
@@ -190,6 +197,13 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     /// Gets the sort indicator for the Name column (↓ for ascending, ↑ for descending, empty if not sorted)
     /// </summary>
     public string NameSortIndicator => _currentSortColumn == SortColumn.Name
+        ? (_isSortAscending ? "↓" : "↑")
+        : string.Empty;
+
+    /// <summary>
+    /// Gets the sort indicator for the Battle Value column (↓ for ascending, ↑ for descending, empty if not sorted)
+    /// </summary>
+    public string BattleValueSortIndicator => _currentSortColumn == SortColumn.BattleValue
         ? (_isSortAscending ? "↓" : "↑")
         : string.Empty;
 
@@ -211,6 +225,22 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
         {
             // Switch to Name column with ascending order
             _currentSortColumn = SortColumn.Name;
+            _isSortAscending = true;
+        }
+
+        RefreshSorting();
+        return Task.CompletedTask;
+    }
+
+    private Task SortByBattleValue()
+    {
+        if (_currentSortColumn == SortColumn.BattleValue)
+        {
+            _isSortAscending = !_isSortAscending;
+        }
+        else
+        {
+            _currentSortColumn = SortColumn.BattleValue;
             _isSortAscending = true;
         }
 
@@ -240,6 +270,7 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     {
         NotifyPropertyChanged(nameof(FilteredAvailableUnits));
         NotifyPropertyChanged(nameof(NameSortIndicator));
+        NotifyPropertyChanged(nameof(BattleValueSortIndicator));
         NotifyPropertyChanged(nameof(TonnageSortIndicator));
     }
 
@@ -251,6 +282,13 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
                 ? units.OrderBy(u => u.Chassis, StringComparer.InvariantCulture)
                     .ThenBy(u => u.Model, StringComparer.InvariantCulture)
                 : units.OrderByDescending(u => u.Chassis, StringComparer.InvariantCulture)
+                    .ThenByDescending(u => u.Model, StringComparer.InvariantCulture),
+            SortColumn.BattleValue => _isSortAscending
+                ? units.OrderBy(u => u.BattleValue)
+                    .ThenBy(u => u.Chassis, StringComparer.InvariantCulture)
+                    .ThenBy(u => u.Model, StringComparer.InvariantCulture)
+                : units.OrderByDescending(u => u.BattleValue)
+                    .ThenByDescending(u => u.Chassis, StringComparer.InvariantCulture)
                     .ThenByDescending(u => u.Model, StringComparer.InvariantCulture),
             SortColumn.Tonnage => _isSortAscending
                 ? units.OrderBy(u => u.Mass)
