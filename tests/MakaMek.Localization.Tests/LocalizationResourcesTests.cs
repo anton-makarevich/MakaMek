@@ -44,6 +44,7 @@ public class LocalizationResourcesTests
     [InlineData("Command_TurnIncremented", "Turn {0} has started")]
     [InlineData("Command_RequestGameLobbyStatus", "Client {0} requested game lobby status for game")]
     [InlineData("Command_SetBattleMap", "Battle map has been set")]
+    [InlineData("Command_GameServerConfigUpdated", "Server configuration updated")]
     [InlineData("Command_BridgeCollapsed", "{0} collapsed bridge at hex {1} (CF: {2}, Tonnage: {3})")]
     [InlineData("Command_HullBreach_Header", "{0} hull breached!")]
     [InlineData("Command_HullBreach_Automatic", "{0} automatic hull breach")]
@@ -545,6 +546,7 @@ public class LocalizationResourcesTests
     [InlineData("Command_Error_DuplicateCommand", "Duplicate command detected")]
     [InlineData("Command_Error_ValidationFailed", "Validation failed")]
     [InlineData("Command_Error_InvalidGameState", "Invalid game state")]
+    [InlineData("Command_Error_BattleValueLimitExceeded", "Force exceeds the per-player Battle Value limit")]
     [InlineData("Command_Error_UnknownError", "Unknown error")]
     public void GetString_ErrorCommands_ReturnsExpectedString(string key, string expected)
     {
@@ -1002,6 +1004,8 @@ public class LocalizationResourcesTests
     [InlineData("AvailableUnits_Chassis", "Chassis")]
     [InlineData("AvailableUnits_Model", "Model")]
     [InlineData("AvailableUnits_Mass", "Mass")]
+    [InlineData("AvailableUnits_BattleValue", "BV")]
+    [InlineData("AvailableUnits_RemainingBattleValue", "Remaining BV:")]
     [InlineData("AvailableUnits_AddUnit", "Add Unit")]
     public void GetString_AvailableUnits_ReturnsExpectedString(string key, string expected)
     {
@@ -1189,6 +1193,14 @@ public class LocalizationResourcesTests
     [InlineData("Players_JoinGame", "Join Game")]
     [InlineData("Players_SetReady", "Set Ready")]
     [InlineData("Players_Aggressiveness", "Aggressiveness")]
+    [InlineData("Players_BattleValueLimit_Enable", "Enable BV limit")]
+    [InlineData("Players_BattleValueLimit_Label", "Battle Value limit per player:")]
+    [InlineData("Players_BattleValue_Used", "Used:")]
+    [InlineData("Players_BattleValue_Remaining", "Remaining:")]
+    [InlineData("Players_BattleValue_OverBudget", "Over budget by:")]
+    [InlineData("Players_BattleValue_SummaryUnlimited", "BV limit: Unlimited")]
+    [InlineData("Players_BattleValue_SummaryLimited", "BV limit: {0} per player")]
+    [InlineData("Players_BattleValue_Synchronizing", "Synchronizing game settings...")]
     public void GetString_Players_ReturnsExpectedString(string key, string expected)
     {
         // Arrange

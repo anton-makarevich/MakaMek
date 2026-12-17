@@ -265,9 +265,12 @@ public static class HostingLifecycleExtensions
         internal void UnsubscribeFromOnlineStatus(SetupDependencies deps) =>
             controller.ConnectionStatus.Subscribe(null, deps.DispatcherService.Scheduler);
 
-        private void SubscribeAndCreateLocalGame(SetupDependencies deps) =>
+        private void SubscribeAndCreateLocalGame(SetupDependencies deps)
+        {
             new LocalGameConnector(deps.CommandPublisher, deps.GameManager, deps.Session)
                 .SubscribeAndCreateLocalGame(controller.CommandStreamHandler!);
+            deps.Session.SyncHostConfigToServer(deps.GameManager);
+        }
 
         private static HostingMapBroadcaster GetOrCreateBroadcaster(
             HostingSetupController target,

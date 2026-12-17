@@ -1,5 +1,6 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
+using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -36,6 +37,7 @@ public sealed class LobbyCommandHandler
                     playerWithStatusUpdate.RefreshStatus();
                     notify(nameof(HostingSetupController.CanStartGame));
                     notify(nameof(HostingSetupController.CanChangeHostMode));
+                    notify(nameof(HostingSetupController.CanEditBattleValueLimit));
                 }
                 break;
 
@@ -51,6 +53,7 @@ public sealed class LobbyCommandHandler
                         existingPlayerVm.RefreshStatus();
                         notify(nameof(HostingSetupController.CanStartGame));
                         notify(nameof(HostingSetupController.CanChangeHostMode));
+                        notify(nameof(HostingSetupController.CanEditBattleValueLimit));
                     }
                     // Else: Remote player sending join again? Ignore.
                 }
@@ -60,20 +63,36 @@ public sealed class LobbyCommandHandler
                     var remotePlayer = new Player(joinCmd.PlayerId,
                         joinCmd.PlayerName,
                         PlayerControlType.Remote,
-                        joinCmd.Tint);
+                        joinCmd.Tint)
+                    {
+                        Status = PlayerStatus.Joined
+                    };
                     var remotePlayerVm = new PlayerViewModel(
                         remotePlayer,
                         isLocalPlayer: false, // Mark as remote
                         _ => { }, // No join action needed for remote
                         _ => { }, // No set ready action needed for remote
                         _ => Task.CompletedTask, // No show units action needed for remote
-                        onUnitChanged: () => notify(nameof(HostingSetupController.CanStartGame)));
+                        onUnitChanged: () => notify(nameof(HostingSetupController.CanStartGame)),
+                        calculateBattleValue: _session.CalculateDesignBattleValue);
 
                     remotePlayerVm.AddUnits(joinCmd.Units, joinCmd.PilotAssignments); // Add units received from command
+                    remotePlayerVm.ApplyBattleValueLimit(_session.MaxBattleValuePerPlayer);
                     _session.Players.Add(remotePlayerVm);
                     notify(nameof(NewGameViewModel.CanAddPlayer));
                     notify(nameof(HostingSetupController.CanStartGame));
+                    notify(nameof(HostingSetupController.CanEditBattleValueLimit));
                 }
+                break;
+
+            case GameServerConfigUpdatedCommand configCommand:
+                _session.ApplyServerConfigSnapshot(configCommand.Config);
+                notify(nameof(NewGameViewModel.IsBattleValueLimitEnabled));
+                notify(nameof(NewGameViewModel.BattleValueLimit));
+                notify(nameof(NewGameViewModel.CanEditBattleValueLimit));
+                notify(nameof(NewGameViewModel.BattleValueSettingsSummary));
+                notify(nameof(NewGameViewModel.IsServerConfigSynchronized));
+                notify(nameof(NewGameViewModel.IsConfigSynchronizing));
                 break;
         }
 

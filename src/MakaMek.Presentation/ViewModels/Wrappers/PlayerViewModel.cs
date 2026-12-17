@@ -22,6 +22,8 @@ public class PlayerViewModel : BindableBase
     private readonly Func<Player, Task>? _onPlayerTintChanged;
     private readonly Func<PlayerViewModel, Task>? _showColorPicker;
     private readonly Func<bool> _isConnectionAvailable;
+    private readonly Func<UnitData, int>? _calculateBattleValue;
+    private int? _battleValueLimit;
     private float _aggressivenessIndex;
 
     public Player Player
@@ -101,7 +103,8 @@ public class PlayerViewModel : BindableBase
         bool isDefaultPlayer = false,
         Func<bool>? isConnectionAvailable = null,
         Func<PlayerViewModel, Task>? showColorPicker = null,
-        Func<Player, Task>? onPlayerTintChanged = null)
+        Func<Player, Task>? onPlayerTintChanged = null,
+        Func<UnitData, int>? calculateBattleValue = null)
     {
         Player = player;
         _editableName = player.Name;
@@ -116,6 +119,7 @@ public class PlayerViewModel : BindableBase
         _onPlayerNameChanged = onPlayerNameChanged;
         _onPlayerTintChanged = onPlayerTintChanged;
         _showColorPicker = showColorPicker;
+        _calculateBattleValue = calculateBattleValue;
 
         Units = [];
         //AddUnitCommand = new AsyncCommand();
@@ -127,10 +131,11 @@ public class PlayerViewModel : BindableBase
         RemoveUnitCommand = new AsyncCommand<Guid>(ExecuteRemoveUnit);
     }
     
-    public bool CanJoin => IsLocalPlayer && Units.Count > 0 && Status == PlayerStatus.NotJoined && _isConnectionAvailable();
+    public bool CanJoin => IsLocalPlayer && Units.Count > 0 && Status == PlayerStatus.NotJoined
+                           && _isConnectionAvailable() && !IsOverBattleValueBudget;
     public bool CanSetReady => IsLocalPlayer && Status == PlayerStatus.Joined;
 
-    public bool CanAddUnit => IsLocalPlayer && Status == PlayerStatus.NotJoined;
+    public bool CanAddUnit => IsLocalPlayer && Status == PlayerStatus.NotJoined && _isConnectionAvailable();
 
     public bool CanRemoveUnit => IsLocalPlayer && Status == PlayerStatus.NotJoined;
 
@@ -145,6 +150,37 @@ public class PlayerViewModel : BindableBase
     public bool CanEditTint => IsLocalPlayer && Status == PlayerStatus.NotJoined;
 
     public bool CanEditAggressiveness => IsBot && Status == PlayerStatus.NotJoined;
+
+    public int UsedBattleValue => Units.Sum(u => u.BattleValue);
+
+    public int? BattleValueLimit => _battleValueLimit;
+
+    public bool HasBattleValueLimit => _battleValueLimit.HasValue;
+
+    public int? RemainingBattleValue => _battleValueLimit - UsedBattleValue;
+
+    public bool IsOverBattleValueBudget =>
+        _battleValueLimit is { } limit && UsedBattleValue > limit;
+
+    public int OverBattleValueBudget =>
+        _battleValueLimit is { } limit && UsedBattleValue > limit ? UsedBattleValue - limit : 0;
+
+    public void ApplyBattleValueLimit(int? maxBattleValuePerPlayer)
+    {
+        _battleValueLimit = maxBattleValuePerPlayer;
+        NotifyBattleValueProperties();
+    }
+
+    private void NotifyBattleValueProperties()
+    {
+        NotifyPropertyChanged(nameof(UsedBattleValue));
+        NotifyPropertyChanged(nameof(BattleValueLimit));
+        NotifyPropertyChanged(nameof(HasBattleValueLimit));
+        NotifyPropertyChanged(nameof(RemainingBattleValue));
+        NotifyPropertyChanged(nameof(IsOverBattleValueBudget));
+        NotifyPropertyChanged(nameof(OverBattleValueBudget));
+        NotifyPropertyChanged(nameof(CanJoin));
+    }
 
     private Task ExecuteJoinGame()
     {
@@ -231,8 +267,8 @@ public class PlayerViewModel : BindableBase
         // Remove pilot data for this unit
         _unitPilots.Remove(unitId);
         
-        NotifyPropertyChanged(nameof(CanJoin));
         NotifyPropertyChanged(nameof(CanSetReady));
+        NotifyBattleValueProperties();
         _onUnitChanged?.Invoke();
 
         return Task.CompletedTask;
@@ -245,11 +281,12 @@ public class PlayerViewModel : BindableBase
             unit = unit with { Id = Guid.NewGuid() };
         }
         var resolvedPilot = pilotData ?? PilotData.CreateDefaultPilot("MechWarrior","");
-        Units.Add(new UnitViewModel(unit, resolvedPilot));
+        var battleValue = _calculateBattleValue?.Invoke(unit) ?? 0;
+        Units.Add(new UnitViewModel(unit, resolvedPilot, battleValue: battleValue));
 
         _unitPilots[unit.Id!.Value] = resolvedPilot;
 
-        NotifyPropertyChanged(nameof(CanJoin));
+        NotifyBattleValueProperties();
         _onUnitChanged?.Invoke();
         
         return Task.CompletedTask;
@@ -293,6 +330,7 @@ public class PlayerViewModel : BindableBase
     {
         Units.Clear();
         _unitPilots.Clear();
+        NotifyBattleValueProperties();
         foreach(var unit in unitsToAdd)
         {
             var pilotAssignment = pilotAssignments.FirstOrDefault(pa => pa.UnitId == unit.Id);

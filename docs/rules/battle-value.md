@@ -27,6 +27,28 @@ table.
 
 Neither value is cached or persisted. Both are recalculated on demand.
 
+## Per-player force budgets
+
+The host may optionally configure an independent per-player Battle Value
+budget for a lobby (100–10,000 in steps of 100; unlimited by default). The
+budget is server-owned in `GameServerConfig` and synchronized to every
+connected client through `GameServerConfigUpdatedCommand`, including clients
+that have not joined yet. The setting is mutable only while the server lobby
+has no joined players.
+
+- Budgets use **design BV** (`CalculateBattleValue`), not current-state or
+  pilot-adjusted BV, and every player receives the full budget independently.
+- The client picker hides units whose design BV exceeds the current player's
+  remaining budget (an exact fit is allowed) and caches the calculated value
+  only on short-lived lobby row view models.
+- The authoritative `ServerGame` validates the complete `JoinGameCommand` by
+  creating every unit through `IMechFactory` and summing its design BV. A force
+  above the limit is rejected with `ErrorCode.BattleValueLimitExceeded` before
+  the player or any unit is added; equality is valid.
+- Lowering a limit below an already-staged force keeps those units editable
+  and removable, shows the over-budget state, and blocks joining until the
+  force fits or the limit is raised/disabled.
+
 ## Calculation
 
 Fractions are retained through the calculation. Final values and the speed

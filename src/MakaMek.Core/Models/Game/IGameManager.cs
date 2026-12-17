@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Models;
 using Sanet.Transport.SignalR.Client.Relay;
@@ -33,6 +34,11 @@ public interface IGameManager : IDisposable, IAsyncDisposable
     /// </summary>
     /// <param name="battleMap">The battle map to use</param>
     void SetBattleMap(BattleMap battleMap);
+
+    /// <summary>
+    /// Updates the hosted game's server configuration while no player has joined.
+    /// </summary>
+    bool TryUpdateServerConfig(GameServerConfig config);
 
     /// <summary>
     /// Attempts to transition the server game out of the Start phase. This is the

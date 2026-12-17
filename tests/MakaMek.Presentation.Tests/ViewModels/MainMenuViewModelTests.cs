@@ -94,6 +94,8 @@ public class MainMenuViewModelTests
                 unitsLoader,
                 dispatcherService,
                 gameFactory,
+                Substitute.For<IMechFactory>(),
+                Substitute.For<IBattleValueCalculator>(),
                 botManager,
                 new DefaultPlayerStore(Substitute.For<IFileCachingService>()),
                 new GameSetupDialogService(
@@ -135,6 +137,8 @@ public class MainMenuViewModelTests
                 Substitute.For<IUnitsLoader>(),
                 Substitute.For<IDispatcherService>(),
                 Substitute.For<IGameFactory>(),
+                Substitute.For<IMechFactory>(),
+                Substitute.For<IBattleValueCalculator>(),
                 botManager,
                 new DefaultPlayerStore(Substitute.For<IFileCachingService>()),
                 new GameSetupDialogService(

@@ -6,11 +6,13 @@ using NSubstitute.ExceptionExtensions;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Bots.Services;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Core.Data.Game.Players;
+using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
@@ -74,6 +76,11 @@ public class JoinGameViewModelTests
     public JoinGameViewModelTests()
     {
         _unitsLoader.LoadUnits().Returns([MechFactoryTests.CreateDummyMechData()]);
+        var realMechFactory = new MechFactory(
+            _rulesProvider,
+            new ClassicBattletechComponentProvider(),
+            _localizationService);
+        _mechFactory.Create(Arg.Any<UnitData>()).Returns(ci => realMechFactory.Create(ci.Arg<UnitData>()));
         _clientGame = new ClientGame(_rulesProvider,
             _mechFactory,
             _commandPublisher, 
@@ -113,6 +120,8 @@ public class JoinGameViewModelTests
         _localizationService.GetString("Join_ConfigurationError").Returns("Configuration error");
         _localizationService.GetString("Join_RoomJoinedInfo").Returns("Room: {0}");
         _localizationService.GetString("Join_ServerConnectedInfo").Returns("Server: {0}");
+        _localizationService.GetString("Players_BattleValue_SummaryUnlimited").Returns("BV limit: Unlimited");
+        _localizationService.GetString("Players_BattleValue_SummaryLimited").Returns("BV limit: {0} per player");
 
         _clipboardService.GetText().Returns(Task.FromResult<string?>(null));
 
@@ -137,6 +146,8 @@ public class JoinGameViewModelTests
                 _unitsLoader,
                 _dispatcherService,
                 _gameFactory,
+                _mechFactory,
+                new MechBattleValueCalculator(_rulesProvider),
                 _botManager,
                 new DefaultPlayerStore(cachingService ?? _cachingService),
                 new GameSetupDialogService(
@@ -186,6 +197,11 @@ public class JoinGameViewModelTests
         _sut.ConnectCommand.Execute(null);
         var lobbyCommand = (RequestGameLobbyStatusCommand)_commandPublisher.ReceivedCalls().Last().GetArguments()[0]!;
         _clientGame.HandleCommand(lobbyCommand with { GameOriginId = Guid.NewGuid() });
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            Config = GameServerConfig.Unlimited,
+            GameOriginId = Guid.NewGuid()
+        });
     }
 
     private void VerifyLogged(LogLevel level, Func<object, bool> statePredicate, Exception? expectedException)
@@ -1959,5 +1975,60 @@ public class JoinGameViewModelTests
         _sut.IsConnected.ShouldBeFalse();
         _sut.IsConnectionBannerVisible.ShouldBeFalse();
         _sut.CanPublishCommands.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RemoteClient_BeforeConfigSnapshot_DisablesStagingAndJoinUntilFirstSnapshot()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        EnableLanConnect();
+        _sut.ConnectCommand.Execute(null);
+
+        _sut.IsConnected.ShouldBeTrue();
+        _sut.IsServerConfigSynchronized.ShouldBeFalse();
+        _sut.IsConfigSynchronizing.ShouldBeTrue();
+        var player = _sut.Players.First();
+        player.CanAddUnit.ShouldBeFalse();
+        await player.AddUnit(MechFactoryTests.CreateDummyMechData());
+        player.CanJoin.ShouldBeFalse();
+
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = new GameServerConfig()
+        });
+
+        _sut.IsServerConfigSynchronized.ShouldBeTrue();
+        _sut.IsConfigSynchronizing.ShouldBeFalse();
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Unlimited");
+        player.CanAddUnit.ShouldBeTrue();
+        player.CanJoin.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task LateLimitedConfig_UpdatesSummaryAndPlayerBudget()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+        var player = _sut.Players.First();
+        await player.AddUnit(MechFactoryTests.CreateDummyMechData());
+        var raisedEvents = new List<string?>();
+        _sut.PropertyChanged += (_, e) => raisedEvents.Add(e.PropertyName);
+
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = new GameServerConfig { MaxBattleValuePerPlayer = 100 }
+        });
+
+        _sut.IsServerConfigSynchronized.ShouldBeTrue();
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: 100 per player");
+        player.BattleValueLimit.ShouldBe(100);
+        player.HasBattleValueLimit.ShouldBeTrue();
+        player.UsedBattleValue.ShouldBeGreaterThan(100);
+        player.IsOverBattleValueBudget.ShouldBeTrue();
+        player.CanJoin.ShouldBeFalse();
+        raisedEvents.ShouldContain(nameof(NewGameViewModel.BattleValueSettingsSummary));
+        raisedEvents.ShouldContain(nameof(NewGameViewModel.IsConfigSynchronizing));
     }
 }

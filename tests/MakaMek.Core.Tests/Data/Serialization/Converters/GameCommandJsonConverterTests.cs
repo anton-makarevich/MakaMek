@@ -711,6 +711,7 @@ public class GameCommandJsonConverterTests
     [InlineData("DiceRolledCommand")]
     [InlineData("ErrorCommand")]
     [InlineData("GameEndedCommand")]
+    [InlineData("GameServerConfigUpdatedCommand")]
     [InlineData("HeatUpdatedCommand")]
     [InlineData("HullBreachCommand")]
     [InlineData("JoinGameCommand")]
@@ -744,6 +745,24 @@ public class GameCommandJsonConverterTests
         // Assert
         type.ShouldNotBeNull();
         type.Name.ShouldBe(commandTypeName);
+    }
+
+    [Fact]
+    public void GameServerConfigUpdatedCommand_RoundTripsConfig()
+    {
+        IGameCommand original = new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Timestamp = DateTime.UtcNow,
+            Config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 5000 }
+        };
+
+        var json = JsonSerializer.Serialize(original, _options);
+        var deserialized = JsonSerializer.Deserialize<IGameCommand>(json, _options);
+
+        var result = deserialized.ShouldBeOfType<GameServerConfigUpdatedCommand>();
+        result.GameOriginId.ShouldBe(original.GameOriginId);
+        result.Config.MaxBattleValuePerPlayer.ShouldBe(5000);
     }
 
     [Fact]

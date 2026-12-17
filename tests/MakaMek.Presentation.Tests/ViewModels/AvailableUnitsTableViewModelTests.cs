@@ -1,5 +1,6 @@
 using AsyncAwaitBestPractices.MVVM;
 using NSubstitute;
+using Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Rules;
@@ -19,6 +20,16 @@ public class AvailableUnitsTableViewModelTests
     private readonly IMechFactory _mechFactory = Substitute.For<IMechFactory>();
     private readonly IBattleValueCalculator _battleValueCalculator =
         new MechBattleValueCalculator(new TotalWarfareRulesProvider());
+
+    public AvailableUnitsTableViewModelTests()
+    {
+        var realMechFactory = new MechFactory(
+            new TotalWarfareRulesProvider(),
+            new ClassicBattletechComponentProvider(),
+            Substitute.For<ILocalizationService>());
+        _mechFactory.Create(Arg.Any<UnitData>()).Returns(ci => realMechFactory.Create(ci.Arg<UnitData>()));
+    }
+
     [Fact]
     public void Constructor_ShouldInitializeWithAllUnitsSortedByName_WhenShowAllClassesIsTrue()
     {
@@ -597,6 +608,107 @@ public class AvailableUnitsTableViewModelTests
 
         await navigationService.DidNotReceive().ShowViewModelForResultAsync<UnitInfoViewModel, PilotEditResult?>(Arg.Any<UnitInfoViewModel>());
     }
+
+    [Fact]
+    public void FilteredAvailableUnits_ShowsBattleValueAndIncludesExactFitExcludesOneOverBudget()
+    {
+        var units = CreateTestUnits();
+        var factory = CreateRealMechFactory();
+        var calculator = Substitute.For<IBattleValueCalculator>();
+        var valueQueue = new Queue<int>([450, 500, 501]);
+        calculator.CalculateBattleValue(Arg.Any<Sanet.MakaMek.Core.Models.Units.IUnit>())
+            .Returns(_ => Breakdown(valueQueue.Dequeue()));
+
+        var sut = new AvailableUnitsTableViewModel(units.Take(3).ToList(), factory, calculator, remainingBattleValue: 500);
+
+        var filtered = sut.FilteredAvailableUnits.ToList();
+        filtered.Select(row => row.Chassis).ShouldBe(["Commando", "Locust"]);
+        filtered.Select(row => row.BattleValue).ShouldBe([500, 450]);
+        sut.RemainingBattleValue.ShouldBe(500);
+        sut.HasBattleValueBudget.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FilteredAvailableUnits_WithUnlimitedBudget_ShowsAllUnits()
+    {
+        var units = CreateTestUnits();
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
+
+        sut.FilteredAvailableUnits.Count().ShouldBe(units.Count);
+        sut.HasBattleValueBudget.ShouldBeFalse();
+        sut.RemainingBattleValue.ShouldBeNull();
+    }
+
+    [Fact]
+    public void FilteredAvailableUnits_CombinesWeightClassAndBudgetPredicates()
+    {
+        var units = CreateTestUnits();
+        var factory = CreateRealMechFactory();
+        var calculator = Substitute.For<IBattleValueCalculator>();
+        var valueQueue = new Queue<int>([200, 400, 900, 300, 500]);
+        calculator.CalculateBattleValue(Arg.Any<Sanet.MakaMek.Core.Models.Units.IUnit>())
+            .Returns(_ => Breakdown(valueQueue.Dequeue()));
+
+        var sut = new AvailableUnitsTableViewModel(units, factory, calculator, remainingBattleValue: 350)
+        {
+            SelectedWeightClassFilterString = nameof(WeightClass.Light)
+        };
+
+        var filtered = sut.FilteredAvailableUnits.ToList();
+        filtered.Select(row => row.Chassis).ShouldBe(["Locust"]);
+        filtered[0].BattleValue.ShouldBe(200);
+    }
+
+    private static MechFactory CreateRealMechFactory() =>
+        new(
+            new TotalWarfareRulesProvider(),
+            new ClassicBattletechComponentProvider(),
+            Substitute.For<Sanet.Localization.ILocalizationService>());
+
+    [Fact]
+    public void AddUnitCommand_ReturnsOriginalUnitDataFromSelectedRow()
+    {
+        var units = CreateTestUnits();
+        var unit = units.First();
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
+        sut.SelectedUnit = unit;
+
+        var resultTask = sut.GetResultAsync();
+        sut.AddUnitCommand.Execute(null);
+
+        resultTask.Result.SelectedUnit.ShouldBe(unit);
+    }
+
+    private static BattleValueBreakdown Breakdown(int total) =>
+        new()
+        {
+            ArmorPoints = 0,
+            StructurePoints = 0,
+            ArmorBattleValue = 0,
+            StructureBattleValue = 0,
+            GyroBattleValue = 0,
+            DefensiveEquipmentBattleValue = 0,
+            ExplosiveAmmoPenalty = 0,
+            DefensiveSubtotal = 0,
+            TargetMovementModifier = 0,
+            DefensiveFactor = 0,
+            DefensiveBattleRating = 0,
+            HeatSinkCapacity = 0,
+            MovementHeat = 0,
+            HeatEfficiency = 0,
+            TotalWeaponHeat = 0,
+            Weapons = [],
+            AmmoBattleValue = 0,
+            EquipmentBattleValue = 0,
+            TonnageBattleValue = 0,
+            WeaponBattleRating = 0,
+            BattleValueMovementPoints = 0,
+            SpeedFactor = 0,
+            OffensiveBattleRating = 0,
+            PilotSkillMultiplier = 1,
+            UnskilledBattleValue = total,
+            Total = total
+        };
 
     private static List<UnitData> CreateTestUnits()
     {

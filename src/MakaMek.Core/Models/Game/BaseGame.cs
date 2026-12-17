@@ -67,6 +67,8 @@ public abstract class BaseGame : IGame, IDisposable
     public IReadOnlyList<IGameCommand> CommandLog => _commandLog;
     public IObservable<IGameCommand> Commands => _commandSubject.AsObservable();
     public IBattleMap? BattleMap { get; protected set; }
+    public GameServerConfig ServerConfig { get; private set; } = GameServerConfig.Unlimited;
+    public int? MaxBattleValuePerPlayer => ServerConfig.MaxBattleValuePerPlayer;
     public IToHitCalculator ToHitCalculator { get; }
     public IBattleValueCalculator BattleValueCalculator { get; }
     public IPilotingSkillCalculator PilotingSkillCalculator { get; }
@@ -200,6 +202,8 @@ public abstract class BaseGame : IGame, IDisposable
     }
 
     public IReadOnlyList<IPlayer> Players => _players;
+
+    protected internal void SetServerConfig(GameServerConfig config) => ServerConfig = config;
     
     public virtual void SetBattleMap(IBattleMap map)
     {
@@ -653,6 +657,7 @@ public abstract class BaseGame : IGame, IDisposable
             DeployUnitCommand deployUnitCommand => ValidateDeployCommand(deployUnitCommand),
             TurnIncrementedCommand turnIncrementedCommand => ValidateTurnIncrementedCommand(turnIncrementedCommand),
             SetBattleMapCommand => CommandValidationResult.Valid(),
+            GameServerConfigUpdatedCommand => CommandValidationResult.Valid(),
             MoveUnitCommand => CommandValidationResult.Valid(),
             WeaponConfigurationCommand => CommandValidationResult.Valid(),
             WeaponAttackDeclarationCommand attackCommand => ValidateWeaponAttackDeclarationCommand(attackCommand),
@@ -699,9 +704,25 @@ public abstract class BaseGame : IGame, IDisposable
     private CommandValidationResult ValidateJoinCommand(JoinGameCommand joinCommand)
     {
         var existingPlayer = _players.FirstOrDefault(p => p.Id == joinCommand.PlayerId);
-        if (existingPlayer == null) return CommandValidationResult.Valid();
-        Logger.LogPlayerAlreadyJoinedGame(joinCommand.PlayerName);
-        return CommandValidationResult.Invalid(ErrorCode.ValidationFailed);
+        if (existingPlayer != null)
+        {
+            Logger.LogPlayerAlreadyJoinedGame(joinCommand.PlayerName);
+            return CommandValidationResult.Invalid(ErrorCode.ValidationFailed);
+        }
+
+        if (MaxBattleValuePerPlayer is not { } maxBattleValue)
+            return CommandValidationResult.Valid();
+
+        var totalBattleValue = 0;
+        foreach (var unitData in joinCommand.Units)
+        {
+            var unit = _mechFactory.Create(unitData);
+            totalBattleValue += BattleValueCalculator.CalculateBattleValue(unit).Total;
+        }
+
+        return totalBattleValue > maxBattleValue
+            ? CommandValidationResult.Invalid(ErrorCode.BattleValueLimitExceeded)
+            : CommandValidationResult.Valid();
     }
 
     private CommandValidationResult ValidateDeployCommand(DeployUnitCommand deployUnitCommand)

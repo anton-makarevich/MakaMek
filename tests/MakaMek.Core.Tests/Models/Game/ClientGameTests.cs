@@ -4341,6 +4341,40 @@ public class ClientGameTests
     }
 
     [Fact]
+    public void HandleCommand_GameServerConfigUpdated_AppliesConfigBeforeJoin()
+    {
+        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 2500 };
+
+        _sut.HandleCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Timestamp = DateTime.UtcNow,
+            Config = config
+        });
+
+        _sut.ServerConfig.ShouldBe(config);
+        _sut.MaxBattleValuePerPlayer.ShouldBe(2500);
+    }
+
+    [Fact]
+    public void HandleCommand_GameServerConfigUpdated_WithNullLimitReturnsToUnlimited()
+    {
+        _sut.HandleCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 2500 }
+        });
+
+        _sut.HandleCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig()
+        });
+
+        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
+    }
+
+    [Fact]
     public void ServerGameId_ShouldReturnConstructorValue()
     {
         var serverGameId = Guid.NewGuid();

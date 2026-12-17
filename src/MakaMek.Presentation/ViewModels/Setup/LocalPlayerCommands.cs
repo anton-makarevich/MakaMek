@@ -19,7 +19,7 @@ public sealed class LocalPlayerCommands
         _botManager = botManager;
     }
 
-    public void PublishJoin(ClientGame game, PlayerViewModel playerVm)
+    public async Task PublishJoin(ClientGame game, PlayerViewModel playerVm)
     {
         // Project UnitViewModel wrappers back to UnitData for the join command
         var unitsData = playerVm.GetUnitsData();
@@ -40,6 +40,19 @@ public sealed class LocalPlayerCommands
             _botManager.AddBot(playerVm.Player, playerVm.GetBotSettings());
         }
 
-        game.JoinGameWithUnits(playerVm.Player, unitsData, pilotAssignments);
+        bool joined;
+        try
+        {
+            joined = await game.JoinGameWithUnits(playerVm.Player, unitsData, pilotAssignments);
+        }
+        catch
+        {
+            joined = false;
+        }
+
+        if (joined || playerVm.Player.Status != PlayerStatus.Joining) return;
+
+        playerVm.Player.Status = PlayerStatus.NotJoined;
+        playerVm.RefreshStatus();
     }
 }

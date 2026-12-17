@@ -42,6 +42,9 @@ public class StartPhase(ServerGame game) : GamePhase(game)
 
     private void SendLobbyStatusToClients()
     {
+        // Publish the current server config first so clients can validate/filter before staging
+        Game.CommandPublisher.PublishCommand(Game.CreateGameServerConfigUpdatedCommand(Game.ServerConfig));
+
         // For each player in the game, send a JoinGameCommand to the requesting client
         foreach (var player in Game.Players)
         {

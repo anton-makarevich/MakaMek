@@ -29,6 +29,7 @@ public class JoinGameViewModel : NewGameViewModel, ISetupNotificationSink, IAsyn
         : base(session, imageService, logger)
     {
         _localizationService = localizationService;
+        session.InitializeJoinClientSession();
         var deps = setupDependencies.Create(session, logger);
         _controller = new JoinSetupController(deps, this);
         _controller.NavigationServiceAccessor = () => NavigationService;
@@ -45,6 +46,19 @@ public class JoinGameViewModel : NewGameViewModel, ISetupNotificationSink, IAsyn
         // A connection transition also refreshes the commands and the player statuses.
         if (propertyName == nameof(IsConnected)) RefreshConnectionState();
         NotifyPropertyChanged(propertyName);
+    }
+
+    public override string BattleValueSettingsSummary
+    {
+        get
+        {
+            if (!IsServerConfigSynchronized) return string.Empty;
+
+            return Session.MaxBattleValuePerPlayer is { } limit
+                ? string.Format(CultureInfo.InvariantCulture,
+                    _localizationService.GetString("Players_BattleValue_SummaryLimited"), limit)
+                : _localizationService.GetString("Players_BattleValue_SummaryUnlimited");
+        }
     }
 
     public override void AttachHandlers()
@@ -233,6 +247,9 @@ public class JoinGameViewModel : NewGameViewModel, ISetupNotificationSink, IAsyn
         NotifyPropertyChanged(nameof(CanPublishCommands));
         NotifyPropertyChanged(nameof(IsConnectionBannerVisible));
         NotifyPropertyChanged(nameof(CanRetryConnection));
+        NotifyPropertyChanged(nameof(IsServerConfigSynchronized));
+        NotifyPropertyChanged(nameof(IsConfigSynchronizing));
+        NotifyPropertyChanged(nameof(BattleValueSettingsSummary));
     }
 
     public Task Disconnect() => _controller.DisconnectAsync();
