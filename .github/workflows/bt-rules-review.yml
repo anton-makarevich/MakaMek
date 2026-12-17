@@ -8,6 +8,7 @@ name: BT Rules Review
 #                    token stays read-only, and the reviewer credentials are
 #                    exposed to that job only.
 #   issue_comment  - maintainer `/rules-review` command, used for fork PRs. The
+#                    command must be the first word of the comment. The
 #                    workflow file comes from the default branch, so a fork
 #                    cannot alter the job that reviews it.
 #
@@ -55,10 +56,33 @@ jobs:
       head_sha: ${{ steps.resolve_pr.outputs.head_sha }}
       agent_outcome: ${{ steps.agent_run.outcome }}
     steps:
+      - name: Verify command
+        id: command
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" != "issue_comment" ]; then
+            echo "is_command=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The command must be the first word of the comment, so prose that
+          # merely mentions /rules-review cannot start a review.
+          first_line="${COMMENT_BODY%%$'\n'*}"
+          first_line="${first_line#"${first_line%%[![:space:]]*}"}"
+          if [[ ! "${first_line}" =~ ^/rules-review([[:space:]]|$) ]]; then
+            echo "Not a /rules-review command; nothing to do."
+            echo "is_command=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "is_command=true" >> "$GITHUB_OUTPUT"
+
       # Fail before doing any work if the maintainers have not configured the
       # credentials. A rules gate that passes on a broken configuration is worse
       # than no gate at all.
       - name: Guard secrets
+        if: steps.command.outputs.is_command == 'true'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           COGNEE_URL: ${{ secrets.COGNEE_URL }}
@@ -74,6 +98,7 @@ jobs:
           fi
 
       - name: Resolve PR details
+        if: steps.command.outputs.is_command == 'true'
         id: resolve_pr
         env:
           GH_TOKEN: ${{ github.token }}
@@ -98,6 +123,7 @@ jobs:
       # The base SHA is always a commit on the base branch, so it is trusted for
       # both entry points. Everything installed below comes from this tree.
       - name: Checkout base revision for tooling
+        if: steps.command.outputs.is_command == 'true'
         uses: actions/checkout@v7
         with:
           ref: ${{ steps.resolve_pr.outputs.base_sha }}
@@ -109,6 +135,7 @@ jobs:
       # a fork cannot supply its own reviewer. On the PR that first adds this
       # file it is therefore absent, and the check stops here on purpose.
       - name: Verify the reviewer agent is in the base revision
+        if: steps.command.outputs.is_command == 'true'
         run: |
           if [ ! -f .opencode/agents/bt-rules-reviewer.md ]; then
             echo "::error::.opencode/agents/bt-rules-reviewer.md is missing from the base revision. The reviewer becomes available once it is merged to the base branch."
@@ -116,9 +143,11 @@ jobs:
           fi
 
       - name: Install mise tools (base revision only)
+        if: steps.command.outputs.is_command == 'true'
         uses: jdx/mise-action@v5
 
       - name: Install OpenCode CLI
+        if: steps.command.outputs.is_command == 'true'
         run: |
           if grep -q '^\[tasks\.install-opencode\]' mise.toml; then
             mise run install-opencode
@@ -130,11 +159,13 @@ jobs:
           fi
 
       - name: Install Cognee MCP
+        if: steps.command.outputs.is_command == 'true'
         run: |
           mise run install-cognee
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Verify cognee-mcp supports the required flags
+        if: steps.command.outputs.is_command == 'true'
         run: |
           help="$(cognee-mcp --help 2>&1 || true)"
           missing=""
@@ -152,6 +183,7 @@ jobs:
       # `permission` and silently drops anything else, so a wrong major version
       # would run the reviewer unrestricted.
       - name: Verify OpenCode CLI is V2
+        if: steps.command.outputs.is_command == 'true'
         run: |
           if ! command -v opencode > /dev/null 2>&1; then
             echo "::error::The OpenCode CLI is missing. It is installed by the install-opencode task in mise.toml, but tooling here comes from the base revision, so the pin only takes effect once this change is merged."
@@ -174,6 +206,7 @@ jobs:
       # agent's `cognee_*` permission rules apply directly instead of being
       # reachable through a Code Mode `execute` action.
       - name: Generate opencode.json with the Cognee MCP server
+        if: steps.command.outputs.is_command == 'true'
         run: |
           cat > opencode.json << 'EOF'
           {
@@ -210,6 +243,7 @@ jobs:
       # `opencode mcp list` reports OpenCode's own service state and said "No MCP
       # servers configured" on a clean runner even with the server configured.
       - name: Verify the Cognee MCP server answers a recall
+        if: steps.command.outputs.is_command == 'true'
         env:
           COGNEE_URL: ${{ secrets.COGNEE_URL }}
           COGNEE_API_KEY: ${{ secrets.COGNEE_API_KEY }}
@@ -280,7 +314,7 @@ jobs:
       # written. If the PR head moved after that, the approval no longer covers
       # the code that would be fetched, so stop instead of reviewing unseen code.
       - name: Verify the command is newer than the reviewed commit
-        if: github.event_name == 'issue_comment'
+        if: steps.command.outputs.is_command == 'true' && github.event_name == 'issue_comment'
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT_AT: ${{ github.event.comment.created_at }}
@@ -301,6 +335,7 @@ jobs:
       # cannot swap the reviewed code - into a subdirectory, and treated strictly
       # as data: nothing under .rules-review/head is ever executed.
       - name: Fetch PR head as read-only data
+        if: steps.command.outputs.is_command == 'true'
         env:
           HEAD_SHA: ${{ steps.resolve_pr.outputs.head_sha }}
         run: |
@@ -311,6 +346,7 @@ jobs:
           test "$(git -C .rules-review/head rev-parse HEAD)" = "${HEAD_SHA}"
 
       - name: Prepare review context
+        if: steps.command.outputs.is_command == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -334,6 +370,7 @@ jobs:
           echo "Changed files: $(wc -l < .rules-review/changed-files.txt)"
 
       - name: Run BT rules reviewer
+        if: steps.command.outputs.is_command == 'true'
         id: agent_run
         continue-on-error: true
         env:
@@ -403,6 +440,7 @@ jobs:
           exit 1
 
       - name: Reject modifications to tracked files
+        if: steps.command.outputs.is_command == 'true'
         run: |
           changed="$(git status --porcelain | grep -v '^??' || true)"
           if [ -n "${changed}" ]; then
@@ -412,6 +450,7 @@ jobs:
           fi
 
       - name: Upload result artifact
+        if: steps.command.outputs.is_command == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: bt-rules-review
@@ -426,7 +465,7 @@ jobs:
     # only overwrites a good review with "could not complete". `!cancelled()`
     # replaces `always()`, which would keep this job alive after the run was
     # cancelled and let it publish a superseded HEAD_SHA.
-    if: ${{ !cancelled() && (needs.review.result == 'success' || needs.review.result == 'failure') }}
+    if: ${{ !cancelled() && needs.review.outputs.pr_number != '' && (needs.review.result == 'success' || needs.review.result == 'failure') }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -649,12 +688,29 @@ jobs:
                 ;;
             esac
             echo
+          } > comment.main.md
+          {
             echo "**Reviewed:** \`${HEAD_SHA}\`"
             echo "**Run:** [workflow run](${RUN_URL})"
-          } > comment.full.md
+          } > comment.suffix.md
+          python3 - comment.main.md comment.suffix.md comment.md <<'PY'
+          import pathlib
+          import sys
 
-          head -c 60000 comment.full.md > comment.md
-          rm -f comment.full.md
+          main_path, suffix_path, output_path = sys.argv[1:4]
+          main = pathlib.Path(main_path).read_text(encoding="utf-8")
+          suffix = pathlib.Path(suffix_path).read_text(encoding="utf-8")
+          limit = 60000
+          max_main = limit - len(suffix)
+          if len(main) > max_main:
+              marker = "\n_(comment truncated to fit the comment limit)_\n"
+              if max_main > len(marker):
+                  main = main[: max_main - len(marker)].rstrip() + marker
+              else:
+                  main = main[: max(0, max_main)]
+          pathlib.Path(output_path).write_text(main + suffix, encoding="utf-8")
+          PY
+          rm -f comment.main.md comment.suffix.md
 
       - name: Post sticky comment
         uses: marocchino/sticky-pull-request-comment@v4
