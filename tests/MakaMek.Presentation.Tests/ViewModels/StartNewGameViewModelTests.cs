@@ -2856,6 +2856,22 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
     }
 
     [Fact]
+    public void BattleValueLimit_SteppingBackToCurrentValue_NotifiesWithoutRebroadcastingConfig()
+    {
+        _sut.IsBattleValueLimitEnabled = true;
+        _gameManager.ClearReceivedCalls();
+        var changedProperties = new List<string?>();
+        _sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        // 5040 rounds down to the current 5000 limit, so the backing value stays the same.
+        _sut.BattleValueLimit = 5040;
+
+        changedProperties.ShouldContain(nameof(StartNewGameViewModel.BattleValueLimit));
+        _sut.BattleValueLimit.ShouldBe(5000);
+        _gameManager.DidNotReceive().TryUpdateServerConfig(Arg.Any<GameServerConfig>());
+    }
+
+    [Fact]
     public async Task LoweringBattleValueLimitBelowStagedForce_BlocksJoinButKeepsUnits()
     {
         await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);

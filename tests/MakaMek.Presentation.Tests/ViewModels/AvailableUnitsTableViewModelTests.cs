@@ -150,6 +150,20 @@ public class AvailableUnitsTableViewModelTests
     }
 
     [Fact]
+    public void SelectedAvailableUnit_ShouldReflectTheChosenRowAndAllowAdding()
+    {
+        var units = CreateTestUnits();
+        var sut = new AvailableUnitsTableViewModel(units, _mechFactory, _battleValueCalculator);
+        var row = sut.FilteredAvailableUnits.First(u => u.Chassis == "Centurion");
+
+        sut.SelectedAvailableUnit = row;
+
+        sut.SelectedAvailableUnit.ShouldBeSameAs(row);
+        sut.SelectedUnit.ShouldBe(row.UnitData);
+        sut.CanAddUnit.ShouldBeTrue();
+    }
+
+    [Fact]
     public void SelectedUnit_ShouldUpdateCanAddUnitToFalse_WhenSetToNull()
     {
         // Arrange

@@ -4375,6 +4375,19 @@ public class ClientGameTests
     }
 
     [Fact]
+    public void ApplyHostServerConfig_AppliesConfigLocallyWithoutPublishingACommand()
+    {
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 3200 };
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.ApplyHostServerConfig(config);
+
+        _sut.ServerConfig.ShouldBeSameAs(config);
+        _sut.MaxBattleValuePerPlayer.ShouldBe(3200);
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<IGameCommand>());
+    }
+
+    [Fact]
     public void ServerGameId_ShouldReturnConstructorValue()
     {
         var serverGameId = Guid.NewGuid();
