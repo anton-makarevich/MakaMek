@@ -1,8 +1,11 @@
 using NSubstitute;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units;
 using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Phases;
@@ -44,6 +47,45 @@ public class StartPhaseTests : GamePhaseTestsBase
         Game.Players[0].Units.Count.ShouldBe(1);
         CommandPublisher.Received(1).PublishCommand(Arg.Is<JoinGameCommand>(command =>
             command.PlayerId == playerId && command.GameOriginId == Game.Id));
+    }
+
+    [Fact]
+    public void HandleCommand_WhenJoinContainsBattleState_ShouldStripStateBeforeAddingAndBroadcasting()
+    {
+        // Arrange
+        var playerId = Guid.NewGuid();
+        var joinCommand = CreateJoinCommand(playerId, "Player 1");
+        var joinWithBattleState = joinCommand with
+        {
+            Units =
+            [
+                joinCommand.Units[0] with
+                {
+                    State = new UnitStateData
+                    {
+                        CurrentHeat = 9,
+                        IsProne = true,
+                        ShutdownData = new ShutdownData { Reason = ShutdownReason.Heat, Turn = 1 },
+                        IsDestroyedOutright = true
+                    }
+                }
+            ]
+        };
+
+        // Act
+        _sut.HandleCommand(joinWithBattleState);
+
+        // Assert
+        var unit = Game.Players.ShouldHaveSingleItem().Units.ShouldHaveSingleItem();
+        unit.CurrentHeat.ShouldBe(0);
+        unit.IsProne.ShouldBeFalse();
+        unit.IsShutdown.ShouldBeFalse();
+        unit.IsDestroyedOutright.ShouldBeFalse();
+        unit.Status.ShouldBe(UnitStatus.NotDeployed);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<JoinGameCommand>(command =>
+            command.PlayerId == playerId &&
+            command.Units.Count == 1 &&
+            command.Units[0].State == null));
     }
 
     [Fact]
