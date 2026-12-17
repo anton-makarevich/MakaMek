@@ -99,11 +99,18 @@ public class LocalPlayerCommandsTests
         var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
         await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
 
-        await new LocalPlayerCommands(Substitute.For<IBotManager>()).PublishJoin(game, playerVm);
+        var logger = Substitute.For<ILogger<LocalPlayerCommands>>();
+        await new LocalPlayerCommands(Substitute.For<IBotManager>(), logger).PublishJoin(game, playerVm);
 
         playerVm.Player.Status.ShouldBe(PlayerStatus.NotJoined);
         playerVm.CanAddUnit.ShouldBeTrue();
         playerVm.CanRemoveUnit.ShouldBeTrue();
+        logger.Received(1).Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            Arg.Is<Exception>(ex => ex.Message == "transport unavailable"),
+            Arg.Any<Func<object, Exception?, string>>());
     }
 
     private static BattleValueBreakdown Breakdown(int total) =>

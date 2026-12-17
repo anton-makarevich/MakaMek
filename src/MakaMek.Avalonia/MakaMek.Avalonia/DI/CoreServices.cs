@@ -306,7 +306,9 @@ public static class CoreServices
                 sp.GetRequiredService<IMechFactory>(),
                 sp.GetRequiredService<IBattleValueCalculator>(),
                 tint => new ColorPickerViewModel(tint)));
-        services.AddTransient<LocalPlayerCommands>();
+        services.AddTransient<LocalPlayerCommands>(sp => new LocalPlayerCommands(
+            sp.GetRequiredService<IBotManager>(),
+            sp.GetRequiredService<ILogger<LocalPlayerCommands>>()));
         services.AddTransient<HostingHubProbe>();
         services.AddTransient<RoomCodeClipboardReader>();
         services.AddTransient<LobbyMapPreview>();
