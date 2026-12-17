@@ -17,7 +17,7 @@ using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Core.Models.Game;
 
-public sealed class ServerGame : BaseGame, IDisposable
+public sealed class ServerGame : BaseGame
 {
     private IReadOnlyList<IPlayer> _initiativeOrder = BaseGame.NoPlayers;
     private readonly ServerCommandProcessor _commandProcessor;
@@ -122,6 +122,8 @@ public sealed class ServerGame : BaseGame, IDisposable
     // Bridge used by the extracted collaborators, which are not derived from BaseGame.
     internal void DispatchToPhase(IGameCommand command) => _phaseCoordinator.Dispatch(command);
     internal void HandlePlayerLeft(PlayerLeftCommand command) => OnPlayerLeft(command);
+    internal void RejectCommand(IGameCommand command, ErrorCode errorCode) =>
+        _commandProcessor.RejectDuringDispatch(command, errorCode);
 
     protected override PlayerControlType? GetLocalPlayerControlType(Guid playerId)
     {

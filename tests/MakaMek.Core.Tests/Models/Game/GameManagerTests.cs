@@ -610,6 +610,18 @@ public class GameManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task TryUpdateServerConfig_BeforeLobbyInitialization_IsInstalledOnTheCreatedServerGame()
+    {
+        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 3000 };
+
+        var staged = _sut.TryUpdateServerConfig(config);
+        await _sut.InitializeLocalLobby();
+
+        staged.ShouldBeTrue();
+        _serverGame.ServerConfig.ShouldBe(config);
+    }
+
+    [Fact]
     public async Task InitializeLocalLobby_DoesNotStartLanHost()
     {
         // Act

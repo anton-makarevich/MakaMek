@@ -70,6 +70,7 @@ public static class HostingLifecycleExtensions
             SetupDependencies deps,
             CancellationToken cancellationToken)
         {
+            HostingSetupController.StageHostServerConfig(deps);
             await deps.GameManager.InitializeLobby(cancellationToken);
             if (cancellationToken.IsCancellationRequested || controller.IsDisposed)
             {
@@ -93,6 +94,7 @@ public static class HostingLifecycleExtensions
             controller.ResolveActiveHubAndProbe(deps, cancellationToken).SafeFireAndForget(
                 ex => deps.Logger.LogErrorProbingActiveHub(ex));
 
+            StageHostServerConfig(deps);
             await deps.GameManager.InitializeLobbyOnline(cancellationToken);
             if (cancellationToken.IsCancellationRequested || controller.IsDisposed)
                 return;
@@ -215,10 +217,10 @@ public static class HostingLifecycleExtensions
                 return deps.LocalizationService.GetString("Hosting_Starting");
             if (controller.HostingError != null)
                 return controller.HostingError;
-            if (controller.IsMultiplayerEnabled && controller.RoomCode != null)
+            if (controller is { IsMultiplayerEnabled: true, RoomCode: not null })
                 return string.Format(CultureInfo.InvariantCulture,
                     deps.LocalizationService.GetString("Hosting_RoomReady"), controller.RoomCode);
-            if (controller.IsMultiplayerEnabled && controller.IsLanMode && deps.GameManager.IsLanServerRunning)
+            if (controller is { IsMultiplayerEnabled: true, IsLanMode: true } && deps.GameManager.IsLanServerRunning)
                 return deps.LocalizationService.GetString("Hosting_LanEnabled");
             if (controller.IsMultiplayerEnabled)
                 return deps.LocalizationService.GetString("Hosting_Starting");
@@ -243,6 +245,7 @@ public static class HostingLifecycleExtensions
             // The local game must only be created once the manager has finished
             // resetting and created the new server game, so it binds to the correct
             // server game id.
+            StageHostServerConfig(deps);
             var initialized = await deps.GameManager.InitializeLocalLobby(cancellationToken);
             if (!initialized || cancellationToken.IsCancellationRequested || controller.IsDisposed)
                 return;
@@ -265,12 +268,16 @@ public static class HostingLifecycleExtensions
         internal void UnsubscribeFromOnlineStatus(SetupDependencies deps) =>
             controller.ConnectionStatus.Subscribe(null, deps.DispatcherService.Scheduler);
 
-        private void SubscribeAndCreateLocalGame(SetupDependencies deps)
-        {
+        private void SubscribeAndCreateLocalGame(SetupDependencies deps) =>
             new LocalGameConnector(deps.CommandPublisher, deps.GameManager, deps.Session)
                 .SubscribeAndCreateLocalGame(controller.CommandStreamHandler!);
-            deps.Session.SyncHostConfigToServer(deps.GameManager);
-        }
+
+        /// <summary>
+        /// Records the host's selected configuration before the lobby creates its server game, so
+        /// the game is created with it instead of being updated after joins may already be accepted.
+        /// </summary>
+        private static void StageHostServerConfig(SetupDependencies deps) =>
+            deps.GameManager.TryUpdateServerConfig(deps.Session.ServerConfig);
 
         private static HostingMapBroadcaster GetOrCreateBroadcaster(
             HostingSetupController target,

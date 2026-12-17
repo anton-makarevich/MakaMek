@@ -19,6 +19,7 @@ internal sealed class ServerGameHost
     private readonly IGameFactory _gameFactory;
     private readonly CommandLoggingSession _logging;
     private ServerGame? _serverGame;
+    private GameServerConfig _hostConfig = GameServerConfig.Unlimited;
 
     public ServerGameHost(
         ICommandPublisher commandPublisher,
@@ -59,6 +60,9 @@ internal sealed class ServerGameHost
     {
         // Create the game server instance
         _serverGame = _gameFactory.CreateServerGame(_commandPublisher);
+        // Install the host's configuration before the game is handed out, so no join can be
+        // admitted under a default configuration the host did not choose.
+        _serverGame?.SetServerConfig(_hostConfig);
         // Start server listening loop in background
         _ = Task.Run(() => _serverGame?.Start());
 
@@ -67,8 +71,16 @@ internal sealed class ServerGameHost
 
     public void SetBattleMap(BattleMap battleMap) => _serverGame?.SetBattleMap(battleMap);
 
-    public bool TryUpdateServerConfig(GameServerConfig config) =>
-        _serverGame?.TryUpdateServerConfig(config) ?? false;
+    /// <summary>
+    /// Records the host's configuration for every server game created from now on and applies it
+    /// to the current one while its lobby is empty.
+    /// </summary>
+    /// <returns><see langword="false"/> when the current server game refused the update.</returns>
+    public bool TryUpdateServerConfig(GameServerConfig config)
+    {
+        _hostConfig = config;
+        return _serverGame?.TryUpdateServerConfig(config) ?? true;
+    }
 
     public void TryStartGame() => _serverGame?.TryStartGame();
 
