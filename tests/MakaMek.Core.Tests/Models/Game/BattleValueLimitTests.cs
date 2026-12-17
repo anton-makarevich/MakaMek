@@ -57,30 +57,55 @@ public class BattleValueLimitTests
     }
 
     [Fact]
-    public void OnPlayerJoined_WhenForceMatchesLimitExactly_AddsPlayerAndUnits()
+    public void AdmitPlayer_WhenForceMatchesLimitExactly_AddsPlayerAndUnits()
     {
         _sut.ApplyConfig(Limit(500));
         var unitData = CreateUnitData(500);
         var command = CreateJoinCommand(Guid.NewGuid(), [unitData]);
 
-        var joined = _sut.OnPlayerJoinedForTest(command);
+        var result = _sut.AdmitPlayerForTest(command);
 
-        joined.ShouldBeTrue();
+        result.IsValid.ShouldBeTrue();
         var player = _sut.Players.ShouldHaveSingleItem();
         player.Units.ShouldHaveSingleItem();
     }
 
     [Fact]
-    public void OnPlayerJoined_WhenForceExceedsLimitByOne_RejectsWithoutAddingPlayerOrUnits()
+    public void AdmitPlayer_WhenForceExceedsLimitByOne_RejectsWithReasonWithoutAddingPlayerOrUnits()
     {
         _sut.ApplyConfig(Limit(499));
         var unitData = CreateUnitData(500);
         var command = CreateJoinCommand(Guid.NewGuid(), [unitData]);
 
+        var result = _sut.AdmitPlayerForTest(command);
+
+        result.IsValid.ShouldBeFalse();
+        result.ErrorCode.ShouldBe(ErrorCode.BattleValueLimitExceeded);
+        _sut.Players.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void OnPlayerJoined_AppliesServerAcceptedJoinEvenWhenLocalLimitIsStricter()
+    {
+        _sut.ApplyConfig(Limit(100));
+        var command = CreateJoinCommand(Guid.NewGuid(), [CreateUnitData(500)]);
+
         var joined = _sut.OnPlayerJoinedForTest(command);
 
-        joined.ShouldBeFalse();
-        _sut.Players.ShouldBeEmpty();
+        joined.ShouldBeTrue();
+        _sut.Players.ShouldHaveSingleItem().Units.ShouldHaveSingleItem();
+        _battleValueCalculator.DidNotReceive().CalculateBattleValue(Arg.Any<IUnit>());
+    }
+
+    [Fact]
+    public void OnPlayerJoined_StillRejectsDuplicatePlayers()
+    {
+        var command = CreateJoinCommand(Guid.NewGuid(), [CreateUnitData(500)]);
+        _sut.OnPlayerJoinedForTest(command).ShouldBeTrue();
+
+        _sut.OnPlayerJoinedForTest(command).ShouldBeFalse();
+
+        _sut.Players.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -99,15 +124,15 @@ public class BattleValueLimitTests
     }
 
     [Fact]
-    public void OnPlayerJoined_EachPlayerReceivesAFullIndependentBudget()
+    public void AdmitPlayer_EachPlayerReceivesAFullIndependentBudget()
     {
         _sut.ApplyConfig(Limit(500));
 
-        var player1 = _sut.OnPlayerJoinedForTest(CreateJoinCommand(Guid.NewGuid(), [CreateUnitData(500)]));
-        var player2 = _sut.OnPlayerJoinedForTest(CreateJoinCommand(Guid.NewGuid(), [CreateUnitData(500)]));
+        var player1 = _sut.AdmitPlayerForTest(CreateJoinCommand(Guid.NewGuid(), [CreateUnitData(500)]));
+        var player2 = _sut.AdmitPlayerForTest(CreateJoinCommand(Guid.NewGuid(), [CreateUnitData(500)]));
 
-        player1.ShouldBeTrue();
-        player2.ShouldBeTrue();
+        player1.IsValid.ShouldBeTrue();
+        player2.IsValid.ShouldBeTrue();
         _sut.Players.Count.ShouldBe(2);
     }
 
@@ -156,7 +181,7 @@ public class BattleValueLimitTests
     private static GameServerConfig Limit(int maxBattleValue) =>
         new() { MaxBattleValuePerPlayer = maxBattleValue };
 
-    private static BattleValueBreakdown CreateBreakdown(int total) =>
+    internal static BattleValueBreakdown CreateBreakdown(int total) =>
         new()
         {
             ArmorPoints = 0,
@@ -209,6 +234,8 @@ public class BattleValueLimitTests
         public void ApplyConfig(GameServerConfig config) => SetServerConfig(config);
 
         public CommandValidationResult Validate(IGameCommand command) => ValidateCommand(command);
+
+        public CommandValidationResult AdmitPlayerForTest(JoinGameCommand command) => AdmitPlayer(command);
 
         public bool OnPlayerJoinedForTest(JoinGameCommand command) => OnPlayerJoined(command);
 

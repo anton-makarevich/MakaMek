@@ -6,6 +6,7 @@ using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
@@ -961,6 +962,76 @@ public class ServerGameTests
         _sut.ServerConfig.ShouldBe(Sanet.MakaMek.Core.Data.Game.GameServerConfig.Unlimited);
         _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<GameServerConfigUpdatedCommand>());
     }
+
+    [Fact]
+    public void HandleCommand_WhenJoinIsRejectedForBattleValue_ReleasesKeySoCorrectedRetryIsProcessed()
+    {
+        var playerId = Guid.NewGuid();
+        var idempotencyKey = Guid.NewGuid();
+        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(BattleValueLimitTests.CreateBreakdown(600));
+        _sut.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, [LoadLocust()]));
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, []));
+
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.BattleValueLimitExceeded));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.ErrorCode == ErrorCode.DuplicateCommand));
+        _sut.Players.ShouldHaveSingleItem().Id.ShouldBe(playerId);
+        _sut.CommandLog.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void HandleCommand_WhenLockedAdmissionRejectsJoin_PublishesKeyedErrorAndDoesNotRecordIt()
+    {
+        var playerId = Guid.NewGuid();
+        var idempotencyKey = Guid.NewGuid();
+        // The preliminary validation sees an affordable force; the locked admission does not,
+        // as when a stricter limit commits between the two checks.
+        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(BattleValueLimitTests.CreateBreakdown(400), BattleValueLimitTests.CreateBreakdown(600));
+        _sut.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, [LoadLocust()]));
+
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.GameOriginId == _sut.Id &&
+            cmd.IdempotencyKey == idempotencyKey &&
+            cmd.ErrorCode == ErrorCode.BattleValueLimitExceeded));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<JoinGameCommand>());
+        _sut.Players.ShouldBeEmpty();
+        _sut.CommandLog.ShouldBeEmpty();
+
+        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(BattleValueLimitTests.CreateBreakdown(400));
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, [LoadLocust()]));
+
+        _sut.Players.ShouldHaveSingleItem().Id.ShouldBe(playerId);
+        _sut.CommandLog.ShouldHaveSingleItem();
+    }
+
+    private UnitData LoadLocust()
+    {
+        var unitData = _mtfDataProvider.LoadMechFromTextData(File.ReadAllLines("Resources/LCT-1V.mtf"));
+        unitData.Id = Guid.NewGuid();
+        return unitData;
+    }
+
+    private static JoinGameCommand CreateKeyedJoinCommand(Guid playerId, Guid idempotencyKey, List<UnitData> units) =>
+        new()
+        {
+            PlayerId = playerId,
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = units,
+            Tint = "#FF0000",
+            PilotAssignments = [],
+            IdempotencyKey = idempotencyKey
+        };
 
     [Fact]
     public void SetActivePlayer_ShouldSetPhaseStepToNull_WhenPlayerIsNull()
