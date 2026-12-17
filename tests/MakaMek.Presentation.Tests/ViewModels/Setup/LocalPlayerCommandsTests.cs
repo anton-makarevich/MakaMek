@@ -3,6 +3,7 @@ using NSubstitute;
 using Sanet.Localization;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Core.Data.Game;
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Data.Units;
@@ -54,6 +55,46 @@ public class LocalPlayerCommandsTests
             Substitute.For<IHashService>(),
             Substitute.For<ILogger<ClientGame>>());
         game.ApplyHostServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 100 });
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
+        await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
+
+        await new LocalPlayerCommands(Substitute.For<IBotManager>()).PublishJoin(game, playerVm);
+
+        playerVm.Player.Status.ShouldBe(PlayerStatus.NotJoined);
+        playerVm.CanAddUnit.ShouldBeTrue();
+        playerVm.CanRemoveUnit.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task PublishJoin_WhenJoiningThrows_RestoresLocalPlayerEditableState()
+    {
+        var rulesProvider = new TotalWarfareRulesProvider();
+        var mechFactory = new MechFactory(
+            rulesProvider,
+            new ClassicBattletechComponentProvider(),
+            Substitute.For<ILocalizationService>());
+        var battleValueCalculator = Substitute.For<IBattleValueCalculator>();
+        battleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(_ => Breakdown(500));
+        var commandPublisher = Substitute.For<ICommandPublisher>();
+        commandPublisher.When(p => p.PublishCommand(Arg.Any<IGameCommand>()))
+            .Throw(new InvalidOperationException("transport unavailable"));
+        using var game = new ClientGame(
+            rulesProvider,
+            mechFactory,
+            commandPublisher,
+            Substitute.For<IToHitCalculator>(),
+            Substitute.For<IPilotingSkillCalculator>(),
+            Substitute.For<IConsciousnessCalculator>(),
+            Substitute.For<IHeatEffectsCalculator>(),
+            battleValueCalculator,
+            new PhysicalAttackEligibility(),
+            Substitute.For<IPhysicalAttackCalculator>(),
+            Substitute.For<IMovementAttackValidator>(),
+            Substitute.For<IBattleMapFactory>(),
+            Substitute.For<IHashService>(),
+            Substitute.For<ILogger<ClientGame>>());
         var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
         var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
         await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
