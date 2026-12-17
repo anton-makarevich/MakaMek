@@ -823,6 +823,21 @@ jobs:
             elif ! jq -e '.permissions.push == true' <<<"${body}" >/dev/null 2>&1; then
               echo "::error::PUSH_TOKEN lacks Contents write access to ${GITHUB_REPOSITORY}. Configure OPENCODE_BOT_TOKEN (or RELEASE_TOKEN) with Contents write and Pull requests write."
               exit 1
+            else
+              # GitHub does not expose fine-grained token permissions for
+              # introspection, so probe an idempotent PR metadata update to
+              # verify Pull requests write before pushing the agent branch.
+              local source_title probe_err
+              source_title="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.title // empty')"
+              probe_err="$(mktemp)"
+              if ! GH_TOKEN="${PUSH_TOKEN}" gh api \
+                  "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
+                  --method PATCH -f title="${source_title}" >/dev/null 2>"${probe_err}"; then
+                rm -f "${probe_err}"
+                echo "::error::PUSH_TOKEN lacks Pull requests write access to ${GITHUB_REPOSITORY}; it could not update a pull request before pushing the agent branch. Configure OPENCODE_BOT_TOKEN (or RELEASE_TOKEN) with Contents write and Pull requests write."
+                exit 1
+              fi
+              rm -f "${probe_err}"
             fi
           }
 
@@ -1003,12 +1018,12 @@ jobs:
           rm -f "${pr_body_raw}"
           pr_title="$(cat "${pr_title_file}")"
 
-          verify_push_token
-
           if check_source_pr; then
             skip_publish "${SOURCE_SKIP_REASON}"
             exit 0
           fi
+
+          verify_push_token
 
           # actions/checkout persists its token through an `includeIf` file, so
           # clear the accumulated headers before adding the push token.
