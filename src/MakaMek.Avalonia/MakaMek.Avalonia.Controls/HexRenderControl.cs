@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reactive.Concurrency;
 using Avalonia;
@@ -22,17 +23,19 @@ public class HexRenderControl : Control
     private readonly ILocalizationService? _localizationService;
     private readonly DecodedBitmapCache _bitmapCache;
     private readonly HexTerrainScene _scene;
+    private readonly ConcurrentDictionary<string, IReadOnlyList<int>> _assetVariants = new();
+    private readonly ConcurrentDictionary<string, int> _selectedVariants = new();
     private HexRenderConfiguration _configuration = HexRenderConfiguration.Default;
     private IReadOnlyDictionary<HexCoordinates, HighlightBoundaryOutline> _boundaryOutlines =
         new Dictionary<HexCoordinates, HighlightBoundaryOutline>();
 
     private bool _invalidateQueued;
     private readonly Lock _syncLock = new();
-    private readonly Dictionary<HexCoordinates, HashSet<string>> _edgeBitmapKeys = new();
-    private readonly Dictionary<HexCoordinates, FormattedText> _coordLabelCache = new();
-    private readonly Dictionary<HexCoordinates, FormattedText?> _terrainLabelCache = new();
-    private readonly Dictionary<HexCoordinates, List<IHexHighlightType>> _sortedHighlightsCache = new();
-    private readonly Dictionary<(Type HighlightType, double Thickness), Pen> _boundaryPenCache = new();
+    private readonly Dictionary<HexCoordinates, HashSet<string>> _edgeBitmapKeys = [];
+    private readonly Dictionary<HexCoordinates, FormattedText> _coordLabelCache = [];
+    private readonly Dictionary<HexCoordinates, FormattedText?> _terrainLabelCache = [];
+    private readonly Dictionary<HexCoordinates, List<IHexHighlightType>> _sortedHighlightsCache = [];
+    private readonly Dictionary<(Type HighlightType, double Thickness), Pen> _boundaryPenCache = [];
     private Task? _prefetchTask;
 
     private readonly Pen _whiteOutlinePen;
@@ -79,7 +82,7 @@ public class HexRenderControl : Control
         _losBlockingHighlight = (new Pen(losStroke), losFill);
 
         var corners = HexagonGeometry.GetCorners();
-        _cornerPoints = corners.Select(c => new Point(c.X, c.Y)).ToArray();
+        _cornerPoints = [.. corners.Select(c => new Point(c.X, c.Y))];
 
         var sg = new StreamGeometry();
         using (var ctx = sg.Open())
@@ -192,8 +195,8 @@ public class HexRenderControl : Control
         {
             var biome = hex.Biome;
 
-            if (enqueuedKeys.Add(DecodedBitmapCache.BaseKey(biome)))
-                tasks.Add(PrefetchBaseAsync(assetService, biome));
+            if (enqueuedKeys.Add(GetAssetVariantsKey(biome, TerrainAssetType.Base, "base")))
+                tasks.Add(EnsureBaseVariantsLoadedAsync(assetService, biome));
 
             tasks.Add(PrefetchEdgesAsync(assetService, biome, readOnlyList, hex.Coordinates));
 
@@ -216,25 +219,114 @@ public class HexRenderControl : Control
             foreach (var terrain in hex.GetTerrains())
             {
                 if (terrain.Id == MakaMekTerrains.Clear) continue;
-                var key = DecodedBitmapCache.OverlayKey(biome,
-                    terrain.Id.ToString().ToLowerInvariant());
+                var terrainType = terrain.Id.ToString().ToLowerInvariant();
+                var key = GetAssetVariantsKey(biome, TerrainAssetType.Overlay, terrainType);
                 if (enqueuedKeys.Add(key))
-                    tasks.Add(PrefetchOverlayAsync(assetService, biome, terrain.Id));
+                    tasks.Add(EnsureOverlayVariantsLoadedAsync(assetService, biome, terrainType));
             }
         }
         await Task.WhenAll(tasks);
     }
 
-    private async Task PrefetchBaseAsync(ITerrainAssetService assetService, string biome)
+    private Task EnsureBaseVariantsLoadedAsync(ITerrainAssetService assetService, string biome)
     {
-        var key = DecodedBitmapCache.BaseKey(biome);
-        if (_bitmapCache.IsCached(key)) return;
-        var bytes = await assetService.GetBaseBiomeImage(biome);
-        if (bytes != null)
+        var assetKey = GetAssetVariantsKey(biome, TerrainAssetType.Base, "base");
+        if (_assetVariants.TryGetValue(assetKey, out var loaded) &&
+            loaded.All(variant => _bitmapCache.IsCached(DecodedBitmapCache.BaseKey(biome, variant))))
+            return Task.CompletedTask;
+
+        return _bitmapCache.Schedule(assetKey, async () =>
         {
-            using var stream = new MemoryStream(bytes);
-            _bitmapCache.SetCached(key, new Bitmap(stream));
+            var variants = await assetService.GetAvailableVariants(biome, TerrainAssetType.Base, "base");
+            await CacheVariantsAsync(
+                variants,
+                variant => DecodedBitmapCache.BaseKey(biome, variant),
+                variant => assetService.GetBaseBiomeImage(biome, variant));
+            _assetVariants[assetKey] = variants;
+        });
+    }
+
+    private Task EnsureOverlayVariantsLoadedAsync(ITerrainAssetService assetService, string biome,
+        string terrainType)
+    {
+        var assetKey = GetAssetVariantsKey(biome, TerrainAssetType.Overlay, terrainType);
+        if (_assetVariants.TryGetValue(assetKey, out var loaded) &&
+            loaded.All(variant => _bitmapCache.IsCached(DecodedBitmapCache.OverlayKey(biome, terrainType, variant))))
+            return Task.CompletedTask;
+
+        return _bitmapCache.Schedule(assetKey, async () =>
+        {
+            var variants = await assetService.GetAvailableVariants(biome, TerrainAssetType.Overlay, terrainType);
+            await CacheVariantsAsync(
+                variants,
+                variant => DecodedBitmapCache.OverlayKey(biome, terrainType, variant),
+                variant => assetService.GetTerrainOverlayImage(biome, terrainType, variant));
+            _assetVariants[assetKey] = variants;
+        });
+    }
+
+    private async Task CacheVariantsAsync(
+        IReadOnlyList<int> variants,
+        Func<int, string> cacheKeyForVariant,
+        Func<int, Task<byte[]?>> fetchVariant)
+    {
+        foreach (var variant in variants)
+        {
+            var cacheKey = cacheKeyForVariant(variant);
+            if (_bitmapCache.IsCached(cacheKey)) continue;
+
+            var bytes = await fetchVariant(variant);
+            Bitmap? bitmap = null;
+            if (bytes != null)
+            {
+                using var stream = new MemoryStream(bytes);
+                bitmap = new Bitmap(stream);
+            }
+            _bitmapCache.SetCached(cacheKey, bitmap);
         }
+    }
+
+    private static string GetAssetVariantsKey(string biomeId, TerrainAssetType assetType, string assetName) =>
+        $"variants:{biomeId}:{assetType}:{assetName}";
+
+    private Bitmap? GetOrScheduleBaseBitmap(string biome, HexCoordinates coordinates)
+    {
+        var assetKey = GetAssetVariantsKey(biome, TerrainAssetType.Base, "base");
+        if (!_assetVariants.TryGetValue(assetKey, out var variants))
+        {
+            _ = EnsureBaseVariantsLoadedAsync(_bitmapCache.AssetService, biome);
+            return null;
+        }
+        if (variants.Count == 0) return null;
+
+        var variant = GetSelectedVariant(biome, TerrainAssetType.Base, "base", variants, coordinates);
+        var key = DecodedBitmapCache.BaseKey(biome, variant);
+        return _bitmapCache.GetOrSchedule(key,
+            () => _bitmapCache.AssetService.GetBaseBiomeImage(biome, variant));
+    }
+
+    private Bitmap? GetOrScheduleOverlayBitmap(string biome, string terrainType, HexCoordinates coordinates)
+    {
+        var assetKey = GetAssetVariantsKey(biome, TerrainAssetType.Overlay, terrainType);
+        if (!_assetVariants.TryGetValue(assetKey, out var variants))
+        {
+            _ = EnsureOverlayVariantsLoadedAsync(_bitmapCache.AssetService, biome, terrainType);
+            return null;
+        }
+        if (variants.Count == 0) return null;
+
+        var variant = GetSelectedVariant(biome, TerrainAssetType.Overlay, terrainType, variants, coordinates);
+        var key = DecodedBitmapCache.OverlayKey(biome, terrainType, variant);
+        return _bitmapCache.GetOrSchedule(key,
+            () => _bitmapCache.AssetService.GetTerrainOverlayImage(biome, terrainType, variant));
+    }
+
+    private int GetSelectedVariant(string biome, TerrainAssetType assetType, string assetName,
+        IReadOnlyList<int> variants, HexCoordinates coordinates)
+    {
+        var selectionKey = $"selection:{biome}:{assetType}:{assetName}:{coordinates.Q}:{coordinates.R}";
+        return _selectedVariants.GetOrAdd(selectionKey,
+            _ => TerrainVariantSelector.SelectVariant(variants, biome, assetName, coordinates));
     }
 
     private async Task PrefetchEdgesAsync(ITerrainAssetService assetService, string biome,
@@ -276,20 +368,6 @@ public class HexRenderControl : Control
         var key = DecodedBitmapCache.RoadKey(biome, road.CanonicalMask, road.RotationSteps);
         if (_bitmapCache.IsCached(key)) return;
         var bytes = await assetService.GetRoadTextureImage(biome, road);
-        if (bytes != null)
-        {
-            using var stream = new MemoryStream(bytes);
-            _bitmapCache.SetCached(key, new Bitmap(stream));
-        }
-    }
-
-    private async Task PrefetchOverlayAsync(ITerrainAssetService assetService, string biome,
-        MakaMekTerrains terrainId)
-    {
-        var terrainType = terrainId.ToString().ToLowerInvariant();
-        var key = DecodedBitmapCache.OverlayKey(biome, terrainType);
-        if (_bitmapCache.IsCached(key)) return;
-        var bytes = await assetService.GetTerrainOverlayImage(biome, terrainType);
         if (bytes != null)
         {
             using var stream = new MemoryStream(bytes);
@@ -410,9 +488,7 @@ public class HexRenderControl : Control
             using (context.PushTransform(Matrix.CreateTranslation(ox, oy)))
             {
                 // 1. Base biome
-                var baseKey = DecodedBitmapCache.BaseKey(hex.Biome);
-                var baseBitmap = _bitmapCache.GetOrSchedule(baseKey,
-                    () => _bitmapCache.AssetService.GetBaseBiomeImage(hex.Biome));
+                var baseBitmap = GetOrScheduleBaseBitmap(hex.Biome, coords);
                 if (baseBitmap != null)
                     context.DrawImage(baseBitmap, new Rect(0, 0, hexW, hexH));
 
@@ -448,9 +524,7 @@ public class HexRenderControl : Control
                 {
                     if (terrain.Id == MakaMekTerrains.Clear) continue;
                     var terrainType = terrain.Id.ToString().ToLowerInvariant();
-                    var overlayKey = DecodedBitmapCache.OverlayKey(hex.Biome, terrainType);
-                    var overlayBitmap = _bitmapCache.GetOrSchedule(overlayKey,
-                        () => _bitmapCache.AssetService.GetTerrainOverlayImage(hex.Biome, terrainType));
+                    var overlayBitmap = GetOrScheduleOverlayBitmap(hex.Biome, terrainType, coords);
                     if (overlayBitmap != null)
                         context.DrawImage(overlayBitmap, new Rect(0, 0, hexW, hexH));
                 }
@@ -474,7 +548,7 @@ public class HexRenderControl : Control
                 // 7. Highlight fills/strokes ordered by RenderOrder
                 if (!_sortedHighlightsCache.TryGetValue(coords, out var highlights))
                 {
-                    highlights = hex.Highlights.OrderBy(h => h.RenderOrder).ToList();
+                    highlights = [.. hex.Highlights.OrderBy(h => h.RenderOrder)];
                     _sortedHighlightsCache[coords] = highlights;
                 }
                 foreach (var highlight in highlights)

@@ -12,7 +12,7 @@ public sealed class TerrainImageResolver : ITerrainImageResolver
 {
     private const string BaseAssetName = "base";
     private const int BitmaskNameLength = 6;
-    private const int EdgeVariantSeedRowFactor = 31;
+    private const int EdgeVariantSeedRowFactor = TerrainVariantSelector.SelectionSeedRowFactor;
 
     /// <inheritdoc />
     public TerrainImageRequest ResolveBase(int? variant = null) =>
