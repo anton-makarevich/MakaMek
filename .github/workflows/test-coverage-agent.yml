@@ -27,11 +27,13 @@ name: Test Coverage Agent
 #     captured PR head and runs the affected test projects; publish only runs
 #     when this validation succeeds.
 #   - publish holds the PAT and runs on a fresh runner. It re-reads the PR and
-#     refuses to push if it is no longer open or its base changed. The patch is
-#     validated again (tests/**/*.cs only, no deletes/renames, regular files
-#     only) and applied as data with hooks disabled. The push uses an explicit
-#     lease against the captured head. The PAT is needed so the pushed commit
-#     triggers CI and refreshes the Cocodif report.
+#     refuses to push if it is no longer open; if its head or base moved during
+#     validation it skips publishing and leaves the new head to a fresh run.
+#     The patch is validated again (tests/**/*.cs only, no deletes/renames,
+#     regular files only) and applied as data with hooks disabled. The commit
+#     is pushed to a deterministic agent-owned branch and published as a
+#     stacked PR targeting the source PR's head branch, never main. The PAT is
+#     needed so the stacked PR triggers CI and its report.
 #   - report runs without checkout, consumes the summary artifact and updates a
 #     single sticky comment so repeated runs do not stack comments.
 #
@@ -732,9 +734,14 @@ jobs:
     permissions:
       actions: read
       contents: write
-      pull-requests: read
+      pull-requests: write
     outputs:
       sha: ${{ steps.publish.outputs.sha }}
+      pr_url: ${{ steps.publish.outputs.pr_url }}
+      pr_number: ${{ steps.publish.outputs.pr_number }}
+      agent_branch: ${{ steps.publish.outputs.agent_branch }}
+      skipped: ${{ steps.publish.outputs.skipped }}
+      skip_reason: ${{ steps.publish.outputs.skip_reason }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -760,6 +767,7 @@ jobs:
           HEAD_BEFORE: ${{ needs.triage.outputs.head_sha }}
           BASE_SHA: ${{ needs.triage.outputs.base_sha }}
           SOURCE_URL: ${{ needs.triage.outputs.source_url }}
+          VALIDATE_RESULT: ${{ needs.validate.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -871,29 +879,95 @@ jobs:
             exit 1
           fi
           pr_state="$(jq -r '.state // empty' <<<"${pr_json}")"
+          live_head_sha="$(jq -r '.head.sha // empty' <<<"${pr_json}")"
           live_base_sha="$(jq -r '.base.sha // empty' <<<"${pr_json}")"
           if [ "${pr_state}" != "open" ]; then
             echo "::error::Pull request #${PR_NUMBER} is not open (${pr_state:-unknown}); refusing to publish."
             exit 1
           fi
-          if [ "${live_base_sha}" != "${BASE_SHA}" ]; then
-            echo "::error::Pull request #${PR_NUMBER} base changed from ${BASE_SHA} to ${live_base_sha} during validation; refusing to publish."
-            exit 1
+          if [ "${live_head_sha}" != "${HEAD_BEFORE}" ] || [ "${live_base_sha}" != "${BASE_SHA}" ]; then
+            skip_reason="Publishing was skipped because the source pull request head or base moved during validation; a fresh run will handle the new head."
+            echo "${skip_reason}"
+            {
+              echo "skipped=true"
+              echo "skip_reason=${skip_reason}"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+
+          agent_branch="agent/pr-${PR_NUMBER}-coverage-${HEAD_BEFORE:0:7}"
+          pr_title="${subject} (PR #${PR_NUMBER})"
+          pr_body_file="${RUNNER_TEMP}/test-coverage-agent-pr-body.md"
+          summary_file="${result}/summary.md"
+          {
+            echo "Stacked PR for the Cocodif coverage report on #${PR_NUMBER}: ${SOURCE_URL}"
+            echo
+            echo "- Source pull request: #${PR_NUMBER}"
+            echo "- Target branch: \`${HEAD_REF}\`"
+            echo "- Agent: \`test-coverage-agent\`"
+            echo "- Validation: \`validate\` ${VALIDATE_RESULT}"
+            echo "- Workflow run: ${RUN_URL}"
+            echo
+            echo "---"
+            echo
+            if [ -s "${summary_file}" ]; then
+              cat "${summary_file}"
+            else
+              echo "The agent did not write a summary."
+            fi
+          } > "${pr_body_file}"
 
           # actions/checkout persists its token through an `includeIf` file, so
           # clear the accumulated headers before adding the push token.
           git config --local --replace-all http.https://github.com/.extraheader ""
           git config --local --add http.https://github.com/.extraheader \
             "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${PUSH_TOKEN}" | base64 -w0)"
+
+          existing_branch_sha="$(git ls-remote --heads origin "refs/heads/${agent_branch}" | awk '{ print $1 }')"
           push_err="${RUNNER_TEMP}/push.err"
-          if ! git -c core.hooksPath=/nonexistent push \
-            --force-with-lease="refs/heads/${HEAD_REF}:${HEAD_BEFORE}" \
-            origin "${commit}:refs/heads/${HEAD_REF}" 2>"${push_err}"; then
-            cat "${push_err}" >&2
-            exit 1
+          if [ -n "${existing_branch_sha}" ]; then
+            if ! git -c core.hooksPath=/nonexistent push \
+              --force-with-lease="refs/heads/${agent_branch}:${existing_branch_sha}" \
+              origin "${commit}:refs/heads/${agent_branch}" 2>"${push_err}"; then
+              cat "${push_err}" >&2
+              exit 1
+            fi
+          else
+            if ! git -c core.hooksPath=/nonexistent push \
+              origin "${commit}:refs/heads/${agent_branch}" 2>"${push_err}"; then
+              cat "${push_err}" >&2
+              exit 1
+            fi
           fi
-          echo "sha=${commit}" >> "$GITHUB_OUTPUT"
+
+          repo_owner="${GITHUB_REPOSITORY%%/*}"
+          existing_pr_json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls" --method GET \
+            -f state=open -f "head=${repo_owner}:${agent_branch}" -f "base=${HEAD_REF}" \
+            --jq '.[0] // {}')"
+          existing_pr_number="$(jq -r '.number // empty' <<<"${existing_pr_json}")"
+          if [ -n "${existing_pr_number}" ]; then
+            pr_url="$(jq -r '.html_url // empty' <<<"${existing_pr_json}")"
+            pr_number="${existing_pr_number}"
+            GH_TOKEN="${PUSH_TOKEN}" gh pr edit "${pr_number}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "${pr_title}" \
+              --body-file "${pr_body_file}"
+          else
+            pr_url="$(GH_TOKEN="${PUSH_TOKEN}" gh pr create \
+              --repo "${GITHUB_REPOSITORY}" \
+              --base "${HEAD_REF}" \
+              --head "${agent_branch}" \
+              --title "${pr_title}" \
+              --body-file "${pr_body_file}")"
+            pr_number="${pr_url##*/}"
+          fi
+
+          {
+            echo "sha=${commit}"
+            echo "pr_url=${pr_url}"
+            echo "pr_number=${pr_number}"
+            echo "agent_branch=${agent_branch}"
+          } >> "$GITHUB_OUTPUT"
 
   report:
     needs: [triage, write_tests, validate, publish]
@@ -922,7 +996,12 @@ jobs:
           VALIDATE_RESULT: ${{ needs.validate.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           HAS_CHANGES: ${{ needs.write_tests.outputs.has_changes }}
-          PUSHED_SHA: ${{ needs.publish.outputs.sha }}
+          PR_URL: ${{ needs.publish.outputs.pr_url }}
+          STACKED_PR_NUMBER: ${{ needs.publish.outputs.pr_number }}
+          AGENT_BRANCH: ${{ needs.publish.outputs.agent_branch }}
+          PUBLISH_SKIPPED: ${{ needs.publish.outputs.skipped }}
+          PUBLISH_SKIP_REASON: ${{ needs.publish.outputs.skip_reason }}
+          SOURCE_HEAD_REF: ${{ needs.triage.outputs.head_ref }}
           AGENT_MODEL: ${{ needs.write_tests.outputs.agent_model }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -971,8 +1050,11 @@ jobs:
                   echo "**Publishing did not complete** (${PUBLISH_RESULT}). The validated tests were not pushed. See the [workflow run](${RUN_URL}) for details."
                   ;;
               esac
+            elif [ "${PUBLISH_SKIPPED:-}" = "true" ]; then
+              echo "**Publishing skipped:** ${PUBLISH_SKIP_REASON:-Publishing was skipped because the source branch moved; a fresh run will handle the new head.}"
+              include_summary=true
             else
-              echo "**Pushed:** \`${PUSHED_SHA}\`"
+              echo "**Stacked PR:** [PR #${STACKED_PR_NUMBER}: \`${AGENT_BRANCH}\` -> \`${SOURCE_HEAD_REF}\`](${PR_URL})"
               include_summary=true
             fi
           } > "${prefix}"

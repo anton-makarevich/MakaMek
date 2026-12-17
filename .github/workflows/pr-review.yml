@@ -25,7 +25,8 @@ name: PR Review
 # workflow, which runs automatic and `/remediate-review` remediation from the
 # default branch so PAT secrets never sit in this PR-head-controlled workflow.
 # A command without a URL uses the latest valid review result for the current
-# head.
+# head. Stacked agent branches (`agent/...`) are skipped for automatic reviews;
+# a maintainer can still request one manually with `/code-review`.
 
 on:
   pull_request:
@@ -52,7 +53,8 @@ jobs:
     if: |
       (github.event_name == 'pull_request' &&
        github.event.pull_request.draft == false &&
-       github.event.pull_request.head.repo.full_name == github.repository) ||
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       !startsWith(github.event.pull_request.head.ref, 'agent/')) ||
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request != null &&
        contains(github.event.comment.body, '/code-review') &&
