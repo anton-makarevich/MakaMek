@@ -71,41 +71,41 @@ public abstract class Unit : IUnit
     /// </summary>
     public UnitWeaponAttackState WeaponAttackState { get; }
 
-    private UnitStatus _status;
+    private bool _isDestroyedOutright;
+    private bool _wasDestroyed;
 
+    /// <summary>
+    /// Gets the unit's status as a projection of its underlying facts.
+    /// Destroyed takes precedence over NotDeployed, which takes precedence over the combat flags.
+    /// </summary>
     public UnitStatus Status
     {
         get
         {
-            if ((_status & UnitStatus.Destroyed) == UnitStatus.Destroyed)
-            {
-                return UnitStatus.Destroyed;
-            }
-            if (IsImmobile) return _status | UnitStatus.Immobile;
-            return _status;
-        }
-        protected set
-        {
-            // Once destroyed, prevent any further status changes
-            if (IsDestroyed)
-                return;
+            if (IsDestroyed) return UnitStatus.Destroyed;
+            if (!IsDeployed) return UnitStatus.NotDeployed;
 
-            _status = value;
-
-            // A movement-origin declaration is voided without resolution when its attacker is
-            // destroyed. Other declarations stay for the resolution phase to skip.
-            if (IsDestroyed && HasPendingMovementAttack)
-            {
-                DeclaredPhysicalAttack = null;
-                ClearAirborneLevel();
-            }
+            var status = IsShutdown ? UnitStatus.Shutdown : UnitStatus.Active;
+            if (IsProne) status |= UnitStatus.Prone;
+            if (IsImmobile) status |= UnitStatus.Immobile;
+            return status;
         }
     }
 
     /// <summary>
-    /// Gets whether the unit is destroyed. Returns true if the Destroyed flag is set, regardless of other flags.
+    /// Gets whether the unit was destroyed outright without a damage path.
     /// </summary>
-    public bool IsDestroyed => (_status & UnitStatus.Destroyed) == UnitStatus.Destroyed;
+    public bool IsDestroyedOutright => _isDestroyedOutright;
+
+    /// <summary>
+    /// Gets whether the unit's type-specific facts (critical structure or pilot state) destroy it.
+    /// </summary>
+    protected virtual bool IsDestroyedByCriticalDamage => false;
+
+    /// <summary>
+    /// Gets whether the unit is destroyed, derived from its underlying facts.
+    /// </summary>
+    public bool IsDestroyed => _isDestroyedOutright || IsDestroyedByCriticalDamage;
 
     /// <summary>
     /// Gets whether the unit is prone. Keep the default
@@ -117,11 +117,6 @@ public abstract class Unit : IUnit
     /// Gets whether the unit is standing: on the board, not destroyed, not shut down and not prone.
     /// </summary>
     public bool IsStanding => !IsDestroyed && !IsShutdown && !IsProne && Position is not null;
-
-    /// <summary>
-    /// Gets whether the unit is active. Returns true if the Active flag is set, regardless of other flags.
-    /// </summary>
-    public bool IsActive => (_status & UnitStatus.Active) == UnitStatus.Active;
 
     /// <summary>
     /// Data about the current shutdown state, if any
@@ -456,6 +451,7 @@ public abstract class Unit : IUnit
 
         // Set the bidirectional relationship
         Pilot.AssignedTo = this;
+        OnPilotStateChanged();
     }
 
     /// <summary>
@@ -465,6 +461,7 @@ public abstract class Unit : IUnit
     {
         if (Pilot?.AssignedTo != null) Pilot.AssignedTo = null;
         Pilot = null;
+        OnPilotStateChanged();
     }
 
     // Armor and Structure totals
@@ -662,8 +659,9 @@ public abstract class Unit : IUnit
     /// </summary>
     public void MarkDestroyed()
     {
-        if (IsDestroyed) return;
-        Status = UnitStatus.Destroyed;
+        if (_isDestroyedOutright) return;
+        _isDestroyedOutright = true;
+        UpdateDestructionTransition();
     }
 
     // Methods
@@ -672,8 +670,6 @@ public abstract class Unit : IUnit
     {
         if (!IsShutdown) return;
         CurrentShutdownData = null;
-        _status &= ~UnitStatus.Shutdown;
-        _status |= UnitStatus.Active;
     }
 
     /// <summary>
@@ -689,10 +685,8 @@ public abstract class Unit : IUnit
     /// <param name="shutdownData">Information about the shutdown event</param>
     public virtual void Shutdown(ShutdownData shutdownData)
     {
-        if (!IsActive) return;
+        if (IsDestroyed || IsShutdown) return;
         CurrentShutdownData = shutdownData;
-        _status &= ~UnitStatus.Active;
-        _status |= UnitStatus.Shutdown;
     }
 
     /// <summary>
@@ -723,10 +717,68 @@ public abstract class Unit : IUnit
     }
 
     /// <summary>
-    /// Recomputes this unit's destroyed/immobile status from its parts and pilot state.
+    /// Applies the structural consequences of part destruction (for example blowing off an arm
+    /// when a side torso is destroyed) and refreshes the destruction transition.
     /// Call after mutating parts/components outside normal damage flows.
     /// </summary>
-    public abstract void UpdateDestroyedStatus();
+    public void UpdateDestroyedStatus()
+    {
+        ApplyStructuralConsequences();
+        UpdateDestructionTransition();
+    }
+
+    /// <summary>
+    /// Applies type-specific structural consequences of destroyed parts.
+    /// </summary>
+    protected abstract void ApplyStructuralConsequences();
+
+    /// <summary>
+    /// Runs destruction side effects once when <see cref="IsDestroyed"/> flips from false to true.
+    /// </summary>
+    private void UpdateDestructionTransition()
+    {
+        var destroyed = IsDestroyed;
+        if (destroyed == _wasDestroyed) return;
+        _wasDestroyed = destroyed;
+        if (!destroyed) return;
+
+        // A movement-origin declaration is voided without resolution when its attacker is
+        // destroyed. Other declarations stay for the resolution phase to skip.
+        if (HasPendingMovementAttack)
+        {
+            DeclaredPhysicalAttack = null;
+            ClearAirborneLevel();
+        }
+
+        AddEvent(new UiEvent(UiEventType.UnitDestroyed, Name));
+    }
+
+    /// <summary>
+    /// Notifies the unit that its pilot's state changed (for example, the pilot died outside a damage flow).
+    /// </summary>
+    internal void OnPilotStateChanged()
+    {
+        UpdateDestructionTransition();
+    }
+
+    /// <summary>
+    /// Restores the unit's serialized facts. Position and pilot are deliberately not restored.
+    /// </summary>
+    internal void RestoreFacts(UnitStateData? state)
+    {
+        CurrentHeat = state?.CurrentHeat ?? 0;
+        CurrentShutdownData = state?.ShutdownData;
+        _isDestroyedOutright = state?.IsDestroyedOutright ?? false;
+    }
+
+    /// <summary>
+    /// Finishes restoring the unit without emitting transition events for the restored facts.
+    /// </summary>
+    internal void CompleteRestoreState()
+    {
+        ApplyStructuralConsequences();
+        _wasDestroyed = IsDestroyed;
+    }
 
     /// <summary>
     /// Applies a hull breach to a specific location, flooding its components and applying consequences.
@@ -815,15 +867,12 @@ public abstract class Unit : IUnit
     /// </summary>
     private void OnDamageResolved()
     {
-        UpdateDestroyedStatus();
+        ApplyStructuralConsequences();
 
         // Invalidate cache since damage may have destroyed or disabled weapons
         InvalidateAvailableWeaponsCache();
 
-        if (IsDestroyed)
-        {
-            AddEvent(new UiEvent(UiEventType.UnitDestroyed, Name));
-        }
+        UpdateDestructionTransition();
     }
     
     // Different unit types will have different damage transfer patterns

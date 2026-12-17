@@ -29,11 +29,17 @@ public interface IUnit : IUnitHeatPenalties
     /// </summary>
     UnitWeaponAttackState WeaponAttackState { get; }
 
+    /// <summary>
+    /// Gets the unit's status as a read-only projection of its underlying facts. Use it for display,
+    /// logging and change detection only; rules, bots and UI logic must read the <c>Is*</c> facts.
+    /// Destroyed is exclusive and takes precedence over NotDeployed, which takes precedence over the
+    /// combat flags (Active/Shutdown, Prone, Immobile).
+    /// </summary>
     UnitStatus Status { get; }
 
     /// <summary>
     /// Gets whether the unit is prone. Rules code must read this property rather than testing
-    /// <see cref="Status"/> for the prone flag, so the meaning of the flag stays owned by the unit.
+    /// <see cref="Status"/> for the prone flag, so the meaning of every flag stays owned by the unit.
     /// </summary>
     bool IsProne { get; }
 
@@ -44,14 +50,15 @@ public interface IUnit : IUnitHeatPenalties
     bool IsStanding { get; }
 
     /// <summary>
-    /// Gets whether the unit is destroyed. Returns true if the Destroyed flag is set, regardless of other flags.
+    /// Gets whether the unit is destroyed, derived from its underlying facts rather than from
+    /// <see cref="Status"/>.
     /// </summary>
     bool IsDestroyed { get; }
 
     /// <summary>
-    /// Gets whether the unit is active. Returns true if the Active flag is set, regardless of other flags.
+    /// Gets whether the unit was destroyed outright without a damage path.
     /// </summary>
-    bool IsActive { get; }
+    bool IsDestroyedOutright { get; }
 
     /// <summary>
     /// Data about the current shutdown state, if any
@@ -272,7 +279,7 @@ public interface IUnit : IUnitHeatPenalties
     void ApplyDamage(List<LocationHitData> hitLocations, HitDirection hitDirection);
 
     /// <summary>
-    /// Recomputes this unit's destroyed/immobile status from its parts and pilot state.
+    /// Applies the structural consequences of part destruction and refreshes the destruction transition.
     /// Call after mutating parts/components outside normal damage flows.
     /// </summary>
     void UpdateDestroyedStatus();

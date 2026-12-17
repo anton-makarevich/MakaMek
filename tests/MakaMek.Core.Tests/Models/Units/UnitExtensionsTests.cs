@@ -1,3 +1,4 @@
+using System.Text.Json;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Units;
@@ -83,7 +84,7 @@ public class UnitExtensionsTests
     }
 
     [Fact]
-    public void ToData_WithProneStatus_SerializesProneFlag()
+    public void ToData_WithProneFact_SerializesIsProne()
     {
         // Arrange
         var mech = _mechFactory.Create(_originalUnitData);
@@ -93,66 +94,88 @@ public class UnitExtensionsTests
         var convertedUnitData = mech.ToData();
 
         // Assert
-        convertedUnitData.State?.StatusFlags.ShouldNotBeNull();
-        convertedUnitData.State?.StatusFlags?.ShouldContain(UnitStatus.Prone);
-        convertedUnitData.State?.StatusFlags?.ShouldNotContain(UnitStatus.None);
-        convertedUnitData.State?.StatusFlags?.ShouldNotContain(UnitStatus.Active);
+        convertedUnitData.State?.IsProne.ShouldBeTrue();
     }
 
     [Fact]
-    public void ToData_WithImmobileStatus_SerializesImmobileFlag()
+    public void ToData_WithShutdown_SerializesShutdownData()
     {
         // Arrange
         var mech = _mechFactory.Create(_originalUnitData);
-        var pilot = new MechWarrior("John", "Doe");
-        mech.AssignPilot(pilot);
-        pilot.KnockUnconscious(1);
+        var shutdownData = new ShutdownData { Reason = ShutdownReason.Heat, Turn = 3 };
+        mech.Shutdown(shutdownData);
 
         // Act
         var convertedUnitData = mech.ToData();
 
         // Assert
-        convertedUnitData.State?.StatusFlags.ShouldNotBeNull();
-        convertedUnitData.State?.StatusFlags?.ShouldContain(UnitStatus.Immobile);
-        convertedUnitData.State?.StatusFlags?.ShouldNotContain(UnitStatus.None);
-        convertedUnitData.State?.StatusFlags?.ShouldNotContain(UnitStatus.Active);
+        convertedUnitData.State?.ShutdownData.ShouldBe(shutdownData);
     }
 
     [Fact]
-    public void ToData_WithMultipleStatusFlags_SerializesAllFlagsSeparately()
+    public void ToData_WithDestroyedOutright_SerializesDestroyedOutright()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.MarkDestroyed();
+
+        // Act
+        var convertedUnitData = mech.ToData();
+
+        // Assert
+        convertedUnitData.State?.IsDestroyedOutright.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ToData_SerializesCurrentHeat()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.ApplyHeat(new HeatData
+        {
+            MovementHeatSources = [],
+            WeaponHeatSources = [new WeaponHeatData { WeaponName = "Test", HeatPoints = 7 }],
+            ExternalHeatSources = [],
+            DissipationData = default
+        });
+
+        // Act
+        var convertedUnitData = mech.ToData();
+
+        // Assert
+        convertedUnitData.State?.CurrentHeat.ShouldBe(7);
+    }
+
+    [Fact]
+    public void ToData_WithNoSpecialFacts_LeavesFactFieldsClear()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+
+        // Act
+        var convertedUnitData = mech.ToData();
+
+        // Assert
+        convertedUnitData.State?.IsProne.ShouldBeFalse();
+        convertedUnitData.State?.ShutdownData.ShouldBeNull();
+        convertedUnitData.State?.IsDestroyedOutright.ShouldBeFalse();
+        convertedUnitData.State?.CurrentHeat.ShouldBe(0);
+    }
+
+    [Fact]
+    public void ToData_DoesNotSerializeStatus()
     {
         // Arrange
         var mech = _mechFactory.Create(_originalUnitData);
         mech.SetProne();
-        var pilot = new MechWarrior("John", "Doe");
-        mech.AssignPilot(pilot);
-        pilot.KnockUnconscious(1);
 
         // Act
         var convertedUnitData = mech.ToData();
+        var json = JsonSerializer.Serialize(convertedUnitData);
 
         // Assert
-        convertedUnitData.State?.StatusFlags.ShouldNotBeNull();
-        convertedUnitData.State?.StatusFlags?.ShouldContain(UnitStatus.Prone);
-        convertedUnitData.State?.StatusFlags?.ShouldContain(UnitStatus.Immobile);
-        convertedUnitData.State?.StatusFlags?.ShouldNotContain(UnitStatus.None);
-        convertedUnitData.State?.StatusFlags?.ShouldNotContain(UnitStatus.Active);
-    }
-
-    [Fact]
-    public void ToData_WithNoSpecialStatusFlags_SetsStatusFlagsToNull()
-    {
-        // Arrange
-        var mech = _mechFactory.Create(_originalUnitData);
-        var pilot = Substitute.For<IPilot>();
-        pilot.IsConscious.Returns(true);
-        mech.AssignPilot(pilot);
-
-        // Act
-        var convertedUnitData = mech.ToData();
-
-        // Assert
-        convertedUnitData.State?.StatusFlags.ShouldBeNull();
+        typeof(UnitStateData).GetProperty("StatusFlags").ShouldBeNull();
+        json.ShouldNotContain("StatusFlags");
     }
     
     [Fact]
@@ -593,6 +616,91 @@ public class UnitExtensionsTests
         // Assert
         serializedData.State?.DeclaredWeaponTargets.ShouldNotBeNull();
         serializedData.State?.DeclaredWeaponTargets?.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Create_RoundTripsProneShutdownAndCurrentHeat()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.SetProne();
+        var shutdownData = new ShutdownData { Reason = ShutdownReason.Heat, Turn = 3 };
+        mech.Shutdown(shutdownData);
+        mech.ApplyHeat(new HeatData
+        {
+            MovementHeatSources = [],
+            WeaponHeatSources = [new WeaponHeatData { WeaponName = "Test", HeatPoints = 7 }],
+            ExternalHeatSources = [],
+            DissipationData = default
+        });
+
+        // Act
+        var restored = _mechFactory.Create(mech.ToData());
+
+        // Assert
+        restored.IsProne.ShouldBeTrue();
+        restored.IsShutdown.ShouldBeTrue();
+        restored.CurrentShutdownData.ShouldBe(shutdownData);
+        restored.CurrentHeat.ShouldBe(7);
+    }
+
+    [Fact]
+    public void Create_RoundTripsDestroyedOutright()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.MarkDestroyed();
+
+        // Act
+        var restored = _mechFactory.Create(mech.ToData());
+
+        // Assert
+        restored.IsDestroyedOutright.ShouldBeTrue();
+        restored.IsDestroyed.ShouldBeTrue();
+        restored.Status.ShouldBe(UnitStatus.Destroyed);
+    }
+
+    [Fact]
+    public void Create_DoesNotRestorePositionOrPilot()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        mech.AssignPilot(new MechWarrior("John", "Doe"));
+        var data = mech.ToData();
+        data.State?.Position.ShouldNotBeNull();
+
+        // Act
+        var restored = _mechFactory.Create(data);
+
+        // Assert
+        restored.Position.ShouldBeNull();
+        restored.IsDeployed.ShouldBeFalse();
+        restored.Pilot.ShouldBeNull();
+        restored.Status.ShouldBe(UnitStatus.NotDeployed);
+    }
+
+    [Fact]
+    public void CloneUnit_ThenDeployAndAssignPilot_HasSameStatusAsOriginal()
+    {
+        // Arrange
+        var original = _mechFactory.Create(_originalUnitData);
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        original.Deploy(position, null);
+        original.AssignPilot(new MechWarrior("John", "Doe"));
+        original.SetProne();
+        original.Shutdown(new ShutdownData { Reason = ShutdownReason.Heat, Turn = 2 });
+
+        // Act
+        var clone = original.CloneUnit(_mechFactory);
+        clone.Status.ShouldBe(UnitStatus.NotDeployed);
+        clone.Deploy(position, null);
+        clone.AssignPilot(new MechWarrior("Jane", "Roe"));
+
+        // Assert
+        clone.Status.ShouldBe(original.Status);
+        clone.IsProne.ShouldBeTrue();
+        clone.IsShutdown.ShouldBeTrue();
     }
 
     [Fact]

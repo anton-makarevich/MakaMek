@@ -42,8 +42,12 @@ public class MechFactory : IMechFactory
         // Restore part states if present
         RestorePartStates(mech, unitData);
 
-        mech.UpdateDestroyedStatus();
-        
+        // Restore only the unit's own facts; position and pilot are re-applied by consumers.
+        var state = unitData.State;
+        mech.RestoreFacts(state);
+        mech.RestoreProne(state?.IsProne == true);
+        mech.CompleteRestoreState();
+
         return mech;
     }
 
@@ -70,7 +74,7 @@ public class MechFactory : IMechFactory
 
     private void AddEquipmentToParts(Mech mech, UnitData unitData)
     {
-        if (!unitData.Equipment.Any())
+        if (unitData.Equipment.Count == 0)
             return;
 
         AddEquipmentFromComponentData(mech, unitData);

@@ -2,6 +2,7 @@ using Sanet.Localization;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Core.Models.Game.Phases;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.TestHelpers;
 using Shouldly;
 
@@ -752,6 +753,36 @@ public class LocalizationResourcesTests
 
         // Assert
         result.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("UnitStatus_None", "None")]
+    [InlineData("UnitStatus_Active", "Active")]
+    [InlineData("UnitStatus_Shutdown", "Shutdown")]
+    [InlineData("UnitStatus_Prone", "Prone")]
+    [InlineData("UnitStatus_Immobile", "Immobile")]
+    [InlineData("UnitStatus_NotDeployed", "Not Deployed")]
+    [InlineData("UnitStatus_Destroyed", "Destroyed")]
+    public void GetString_UnitStatuses_ReturnsExpectedString(string key, string expected)
+    {
+        var localizationService = TestLocalizationService.Create();
+
+        localizationService.GetString(key).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void GetString_AllUnitStatuses_HaveLocalizedString()
+    {
+        var localizationService = TestLocalizationService.Create();
+
+        foreach (var status in Enum.GetValues<UnitStatus>())
+        {
+            var key = $"UnitStatus_{status}";
+            var result = localizationService.GetString(key);
+
+            result.ShouldNotBeNullOrWhiteSpace();
+            result.ShouldNotBe(key);
+        }
     }
 
     [Theory]

@@ -150,6 +150,7 @@ public static class CoreServices
         services.AddSingleton<Converters.MovementBreakdownConverter>();
         services.AddSingleton<Converters.HubStatusTextConverter>();
         services.AddSingleton<Converters.ConnectionStatusTextConverter>();
+        services.AddSingleton<Converters.UnitStatusTextConverter>();
 
         // Converters that consume IAvaloniaResourcesLocator
         services.AddSingleton<Converters.ComponentStatusBackgroundConverter>();

@@ -87,7 +87,6 @@ public class Program
                 new EnumConverter<MakaMekComponent>(),
                 new EnumConverter<PartLocation>(),
                 new EnumConverter<MovementType>(),
-                new EnumConverter<UnitStatus>(),
                 new EnumConverter<WeightClass>()
             }
         };

@@ -739,7 +739,7 @@ public class UnitPartTests
 
         public override bool CanMoveBackward(MovementType type) => true;
 
-        public override void UpdateDestroyedStatus()
+        protected override void ApplyStructuralConsequences()
         {
             // Do nothing for tests
         }

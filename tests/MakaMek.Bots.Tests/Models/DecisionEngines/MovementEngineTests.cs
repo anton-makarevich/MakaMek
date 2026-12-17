@@ -393,6 +393,38 @@ public class MovementEngineTests
     }
     
     [Fact]
+    public async Task MakeDecision_WhenEnemyHasOnlyDestroyedUnits_IgnoresDestroyedEnemies()
+    {
+        // Arrange - real player so AliveUnits filters destroyed units by IsDestroyed
+        var enemyPlayer = new Player(Guid.NewGuid(), "Enemy", PlayerControlType.Human);
+        var destroyedEnemy = CreateTestMech();
+        destroyedEnemy.MarkDestroyed();
+        enemyPlayer.AddUnit(destroyedEnemy);
+
+        var brawler = CreateMockUnit(hasMoved: false, id: Guid.NewGuid());
+        ConfigureBrawler(brawler); // Base priority 30 + 30 bonus = 60 when no enemies remain
+
+        var scout = CreateMockUnit(hasMoved: false, id: Guid.NewGuid());
+        ConfigureScout(scout); // Base priority 20 + 30 bonus = 50
+
+        _player.AliveUnits.Returns([scout, brawler]);
+        _clientGame.Players.Returns([_player, enemyPlayer]);
+
+        SetupValidMovement();
+
+        MoveUnitCommand capturedCommand = default;
+        var commandCaptured = false;
+        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+
+        // Act
+        await _sut.MakeDecision(_player, _turnState);
+
+        // Assert - the destroyed enemy does not count as remaining, so brawler gets the bonus
+        commandCaptured.ShouldBeTrue();
+        capturedCommand.UnitId.ShouldBe(brawler.Id);
+    }
+
+    [Fact]
     public async Task ExecuteMoveForUnit_WhenMultipleMovementTypes_ShouldEvaluateAll()
     {
         // Arrange
@@ -868,9 +900,8 @@ public class MovementEngineTests
         unit.GetMovementPoints(MovementType.Jump).Returns(0);
         unit.GetAvailableComponents<Weapon>().Returns([]);
         
-        // Mock status
-        unit.Status.Returns(isImmobile ? UnitStatus.Immobile : UnitStatus.Active);
-        
+        unit.IsDestroyed.Returns(false);
+
         if (isDeployed)
         {
             var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);

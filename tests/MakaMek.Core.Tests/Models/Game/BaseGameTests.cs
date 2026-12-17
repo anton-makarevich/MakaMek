@@ -1943,7 +1943,7 @@ public sealed class BaseGameTests : BaseGame
 
         OnPlayerJoined(joinCommand);
         var unit = Players.SelectMany(p => p.Units).First(u => u.Id == unitId);
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
 
         var command = new UnitShutdownCommand
         {
@@ -1958,7 +1958,6 @@ public sealed class BaseGameTests : BaseGame
         OnUnitShutdown(command);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
 
@@ -2003,7 +2002,6 @@ public sealed class BaseGameTests : BaseGame
         OnUnitShutdown(command);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
 
@@ -2048,7 +2046,7 @@ public sealed class BaseGameTests : BaseGame
         OnUnitShutdown(command);
 
         // Assert
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
         unit.IsShutdown.ShouldBeFalse();
     }
 
@@ -2114,7 +2112,7 @@ public sealed class BaseGameTests : BaseGame
         OnMechRestart(command);
 
         // Assert
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
         unit.IsShutdown.ShouldBeFalse();
     }
     
@@ -2157,7 +2155,7 @@ public sealed class BaseGameTests : BaseGame
         OnMechRestart(command);
 
         // Assert
-        unit.IsActive.ShouldBeTrue();
+        unit.IsShutdown.ShouldBeFalse();
         unit.IsShutdown.ShouldBeFalse();
     }
 
@@ -2194,7 +2192,6 @@ public sealed class BaseGameTests : BaseGame
         OnMechRestart(command);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
 
@@ -2243,7 +2240,6 @@ public sealed class BaseGameTests : BaseGame
         OnMechRestart(command);
 
         // Assert
-        unit.IsActive.ShouldBeFalse();
         unit.IsShutdown.ShouldBeTrue();
     }
     

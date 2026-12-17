@@ -36,9 +36,7 @@ internal sealed class PhysicalAttackResolutionQueueBuilder
     public List<ResolutionQueueItem> Build()
     {
         var queue = new List<ResolutionQueueItem>();
-        if (!_game.InitiativeOrder
-                .SelectMany(player => player.Units)
-                .Any(unit => unit.DeclaredPhysicalAttack != null))
+        if (_game.InitiativeOrder.SelectMany(player => player.Units).All(unit => unit.DeclaredPhysicalAttack == null))
             return queue;
 
         // The phase only starts on a configured map; this is an entry invariant, not a
@@ -140,7 +138,7 @@ internal sealed class PhysicalAttackResolutionQueueBuilder
     /// Snapshots a DFA's movement origin, approach hex and declared target hex at queue-build time.
     /// A declaration whose movement path is gone has nothing left to place, so it is the only
     /// build-time skip. A destroyed attacker never reaches this point with a DFA declaration:
-    /// <see cref="Unit.Status"/> clears it when the unit is destroyed.
+    /// the destruction transition clears it when the unit becomes destroyed.
     /// </summary>
     private static DfaQueueItem? CreateDfaQueueItem(
         IPlayer player,
