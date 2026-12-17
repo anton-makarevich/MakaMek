@@ -222,6 +222,46 @@ public class GameSetupSessionTests
                 Arg.Is<AvailableUnitsTableViewModel>(vm => vm.RemainingBattleValue == 5000));
     }
 
+    [Fact]
+    public void SyncHostConfigToServer_WithLimitedHostConfig_PublishesTheConfig()
+    {
+        var gameManager = Substitute.For<Sanet.MakaMek.Core.Models.Game.IGameManager>();
+        _sut.InitializeHostSession();
+        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 4000 };
+        _sut.ApplyHostServerConfig(config);
+
+        _sut.SyncHostConfigToServer(gameManager);
+
+        gameManager.Received(1).TryUpdateServerConfig(config);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SyncHostConfigToServer_WithoutALimitedHostConfig_DoesNotPublish(bool hostSession)
+    {
+        var gameManager = Substitute.For<Sanet.MakaMek.Core.Models.Game.IGameManager>();
+        var limitedConfig = new Sanet.MakaMek.Core.Data.Game.GameServerConfig
+        {
+            MaxBattleValuePerPlayer = 4000
+        };
+        if (hostSession)
+        {
+            _sut.InitializeHostSession();
+            _sut.ApplyHostServerConfig(Sanet.MakaMek.Core.Data.Game.GameServerConfig.Unlimited);
+        }
+        else
+        {
+            _sut.InitializeJoinClientSession();
+            _sut.ApplyServerConfigSnapshot(limitedConfig);
+        }
+
+        _sut.SyncHostConfigToServer(gameManager);
+
+        gameManager.DidNotReceive().TryUpdateServerConfig(
+            Arg.Any<Sanet.MakaMek.Core.Data.Game.GameServerConfig>());
+    }
+
     private static PlayerViewModel CreateLocalPlayer(string tint = "#112233")
     {
         var player = new Player(

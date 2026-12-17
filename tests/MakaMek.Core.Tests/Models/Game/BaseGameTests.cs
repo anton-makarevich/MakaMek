@@ -2526,6 +2526,20 @@ public sealed class BaseGameTests : BaseGame
     }
 
     [Fact]
+    public void ValidateCommand_ShouldAutoValidateGameServerConfigUpdatedCommand()
+    {
+        var command = new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = new GameServerConfig { MaxBattleValuePerPlayer = 4000 }
+        };
+
+        var result = ValidateCommand(command);
+
+        result.IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
     public void ValidateCommand_ShouldAutoValidateWeaponAttackResolutionCommand()
     {
         // Arrange
