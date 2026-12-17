@@ -2904,6 +2904,26 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void SelectedUnitSetter_DoesNotSelectUnit_WhenPilotIsDead()
+    {
+        // Arrange - a structurally intact unit with a dead pilot is out of commission
+        BindViewModelCurrentStateTo(_sut, _battleMapViewModel);
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        mech!.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        var pilot = Substitute.For<IPilot>();
+        pilot.IsDead.Returns(true);
+        mech.AssignPilot(pilot);
+
+        // Act
+        _battleMapViewModel.SelectedUnit = mech;
+
+        // Assert
+        _battleMapViewModel.SelectedUnit.ShouldBeNull();
+    }
+
+    [Fact]
     public void StandupWithZeroRemainingMp_CompletesMovement_WithCompletedCommand()
     {
         SetPhase(PhaseNames.Movement);

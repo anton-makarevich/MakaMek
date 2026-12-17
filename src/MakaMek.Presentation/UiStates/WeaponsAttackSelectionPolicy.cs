@@ -44,7 +44,7 @@ internal static class WeaponsAttackSelectionExtensions
             Guid? activePlayerId,
             IEnumerable<HashSet<HexCoordinates>> weaponRanges)
         {
-            if (!canAct || candidate is not { } unit || unit.IsDestroyed)
+            if (!canAct || candidate is not { } unit || unit.IsOutOfCommission)
                 return WeaponsAttackSelectionOutcome.Ignore;
 
             if (step is WeaponsAttackStep.SelectingUnit or WeaponsAttackStep.ActionSelection)
