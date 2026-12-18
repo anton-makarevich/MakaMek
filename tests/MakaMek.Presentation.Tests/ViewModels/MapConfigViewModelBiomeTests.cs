@@ -385,6 +385,83 @@ public class MapConfigViewModelBiomeTests
         exported.HexData.Single().Coordinates.ShouldBe(new HexCoordinateData(1, 1));
     }
 
+    [Fact]
+    public async Task Regeneration_WithUnchangedBiomeOptions_DoesNotRebuildOptions()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        var selected = sut.SelectedBiome;
+        var collectionChanges = 0;
+        sut.BiomeOptions.CollectionChanged += (_, _) => collectionChanges++;
+
+        sut.MapHeight = 20;
+        await Task.Delay(450);
+        await WaitForGeneratingToFinish(sut);
+
+        collectionChanges.ShouldBe(0);
+        sut.SelectedBiome.ShouldBeSameAs(selected);
+    }
+
+    [Fact]
+    public async Task QueuedRegenerationRefresh_CannotOverwriteNewerTabAndMapSelection()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands), ("Map2", Grasslands));
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        sut.Map!.Biome.ShouldBe(Snow);
+
+        dispatcher.Defer = true;
+        sut.MapHeight = 20;
+        await Task.Delay(450);
+        await WaitForGeneratingToFinish(sut);
+        dispatcher.ActionCount.ShouldBeGreaterThan(0);
+
+        dispatcher.Defer = false;
+        var maps = sut.AvailableMaps.OfType<MapPreviewItem>().ToList();
+        sut.SelectedTabIndex = 0;
+        sut.SelectMap(maps[1]);
+        dispatcher.Drain();
+
+        sut.IsBiomeOverrideEnabled.ShouldBeFalse();
+        sut.SelectedBiome!.Id.ShouldBe(Grasslands);
+        sut.Map.ShouldBeSameAs(maps[1].Map);
+        sut.Map!.Biome.ShouldBe(Grasslands);
+    }
+
+    [Fact]
+    public async Task QueuedEffectiveMapUpdate_UsesCurrentSelectionWhenDispatched()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands), ("Map2", Grasslands));
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+
+        dispatcher.Defer = true;
+        sut.IsBiomeOverrideEnabled = true;
+        dispatcher.ActionCount.ShouldBe(1);
+
+        dispatcher.Defer = false;
+        var maps = sut.AvailableMaps.OfType<MapPreviewItem>().ToList();
+        sut.SelectMap(maps[1]);
+        dispatcher.Drain();
+
+        sut.IsBiomeOverrideEnabled.ShouldBeFalse();
+        sut.Map.ShouldBeSameAs(maps[1].Map);
+        sut.Map!.Biome.ShouldBe(Grasslands);
+    }
+
     private static async Task WaitForGeneratingToFinish(MapConfigViewModel sut)
     {
         for (var attempt = 0; attempt < 100; attempt++)
@@ -394,6 +471,40 @@ public class MapConfigViewModelBiomeTests
         }
 
         sut.IsGenerating.ShouldBeFalse("map generation did not finish in time");
+    }
+
+    private sealed class ToggleDispatcher : IDispatcherService
+    {
+        private readonly Queue<Action> _actions = new();
+
+        public bool Defer { get; set; }
+        public int ActionCount => _actions.Count;
+        public IScheduler Scheduler => System.Reactive.Concurrency.Scheduler.CurrentThread;
+
+        public void RunOnUIThread(Action action)
+        {
+            if (Defer)
+            {
+                _actions.Enqueue(action);
+                return;
+            }
+
+            action();
+        }
+
+        public Task InvokeOnUIThread(Action action)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+
+        public void RunOnUIThread<TResult>(Func<TResult> callback) => callback();
+
+        public void Drain()
+        {
+            while (_actions.Count > 0)
+                _actions.Dequeue()();
+        }
     }
 
     private sealed class QueuedDispatcher : IDispatcherService

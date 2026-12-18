@@ -47,6 +47,7 @@ public class HexRenderControl : Control
     private IBrush _labelBrush;
     private Pen _labelOutlinePen;
     private int _biomeLabelsRequestId;
+    private Color? _appliedLabelColor;
     private readonly (Pen Pen, IBrush Fill) _movementHighlight;
     private readonly (Pen Pen, IBrush Fill) _attackHighlight;
     private readonly (Pen Pen, IBrush Fill) _losBlockingHighlight;
@@ -484,6 +485,9 @@ public class HexRenderControl : Control
 
     private void ApplyBiomeLabelColor(Color? labelsColor)
     {
+        if (_appliedLabelColor == labelsColor) return;
+
+        _appliedLabelColor = labelsColor;
         if (labelsColor is { } color)
         {
             var brush = new SolidColorBrush(color);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reactive.Concurrency;
 using Avalonia.Headless;
 using Avalonia.Media;
@@ -155,6 +156,43 @@ public class HexRenderControlBiomeLabelTests
 
         sut.LabelBrushForTest.ShouldBeOfType<SolidColorBrush>().Color.ShouldBe(Colors.Black);
     });
+
+    [Fact]
+    public Task SetHexData_WhenLabelsColorUnchanged_PreservesCachedLabels_AndClearsWhenItChanges() => Dispatch(() =>
+    {
+        var service = Substitute.For<ITerrainAssetService>();
+        service.GetBiomeManifest(DefaultBiome).Returns(Task.FromResult<BiomeManifest?>(
+            new BiomeManifest { Id = DefaultBiome, LabelsColor = "#FF0000" }));
+        var sut = CreateSut(service);
+        var data = new[] { Data(DefaultBiome) };
+
+        sut.SetHexData(data, HexRenderConfiguration.Default);
+        var coordCache = CacheField(sut, "_coordLabelCache");
+        var terrainCache = CacheField(sut, "_terrainLabelCache");
+        var key = new HexCoordinates(1, 1);
+        var cachedLabel = new FormattedText("cached", CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, Typeface.Default, 12, _whiteBrush);
+        coordCache[key] = cachedLabel;
+        terrainCache[key] = cachedLabel;
+
+        sut.SetHexData(data, HexRenderConfiguration.Default);
+
+        coordCache.Count.ShouldBe(1);
+        terrainCache.Count.ShouldBe(1);
+
+        service.GetBiomeManifest(DefaultBiome).Returns(Task.FromResult<BiomeManifest?>(
+            new BiomeManifest { Id = DefaultBiome, LabelsColor = null }));
+        sut.SetHexData(data, HexRenderConfiguration.Default);
+
+        coordCache.Count.ShouldBe(0);
+        terrainCache.Count.ShouldBe(0);
+    });
+
+    private static System.Collections.IDictionary CacheField(HexRenderControl control, string name) =>
+        (System.Collections.IDictionary)typeof(HexRenderControl)
+            .GetField(name, System.Reflection.BindingFlags.Instance |
+                            System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(control)!;
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
