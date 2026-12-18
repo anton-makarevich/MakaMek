@@ -39,7 +39,8 @@ theme.mmtx
   "version": "1.0.0",
   "requiredMakaMekVersion": "0.53.6",
   "description": "Grasslands biome",
-  "author": "MakaMek"
+  "author": "MakaMek",
+  "provenance": "Short statement of asset origin and licensing"
 }
 ```
 
@@ -49,6 +50,8 @@ theme.mmtx
 - **name**: Human-readable display name
 - **version**: Semantic version (major.minor.patch)
 - **requiredMakaMekVersion**: Minimum MakaMek version compatibility
+- **provenance**: Non-empty short statement of asset origin/licensing. The terrain-generator
+  validator rejects a manifest where this field is missing or empty.
 
 ### Optional Fields
 
@@ -66,6 +69,8 @@ base-{variant}.png
 ```
 
 - Located in root directory
+- **Dimensions**: The terrain generator emits generated base tiles at **100×87** px RGBA (legacy
+  Grasslands assets remain at 84×72).
 - **variant**: Optional numeric suffix (1-indexed)
   - `base-1.png` → variant 1
   - `base-2.png` → variant 2
@@ -92,6 +97,10 @@ Examples:
 - `terrains/heavywoods-2.png` - Heavy woods overlay, variant 2
 - `terrains/rough.png` - Rough terrain overlay, variant 0
 
+Generated overlays are 100×87 px RGBA. Overlays imported from MegaMek-derived packages keep their
+native 84×72 art, either copied verbatim or centred on a larger transparent canvas with the same
+aspect ratio (e.g. 112×96 for an import `scale` of 0.75); the engine scales every tile into the hex rect.
+
 ### Bitmask Road Textures
 
 Water and road (also represents bridges) terrain types use a 6-bit neighbor bitmask system (same mechanism as water) for seamless road-network rendering. Bitmask textures are placed in the `terrains/road/` subdirectory:
@@ -103,7 +112,7 @@ terrains/road/{bitmask}.png
 - **bitmask**: 6-character binary string representing which neighboring hexes contain road or bridge terrain
   - Each character position corresponds to a hex direction (0–5)
   - `1` = connected, `0` = not connected
-  - Canonical bitmask after rotation normalization (13 canonical patterns)
+  - Canonical bitmask after rotation normalization (14 canonical patterns, including `000000`)
 
 Examples:
 - `terrains/road/000001.png` - Road connects to neighbor in direction 0 only
