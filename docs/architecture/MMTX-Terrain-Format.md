@@ -50,12 +50,13 @@ theme.mmtx
 - **name**: Human-readable display name
 - **version**: Semantic version (major.minor.patch)
 - **requiredMakaMekVersion**: Minimum MakaMek version compatibility
+- **provenance**: Non-empty short statement of asset origin/licensing. The terrain-generator
+  validator rejects a manifest where this field is missing or empty.
 
 ### Optional Fields
 
 - **description**: Theme description
 - **author**: Creator attribution
-- **provenance**: Optional short statement of asset origin/licensing (preserved by generated packages; older readers ignore unknown fields)
 
 ## Asset Naming Conventions
 
