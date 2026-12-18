@@ -1,0 +1,284 @@
+{
+  "name": "snow",
+  "packageFile": "snow.mmtx",
+  "spriteLibrary": "snow",
+  "manifest": {
+    "id": "makamek.biomes.snow",
+    "name": "Snow",
+    "version": "1.0.0",
+    "requiredMakaMekVersion": "0.69.7",
+    "description": "Snow-covered terrain biome with seamless snowfields, top-down snow-dusted pines, liquid water tiles, snowy tracks with rounded turns and snow-capped cliff edges; rough and rubble reuse the grasslands art.",
+    "author": "MakaMek",
+    "provenance": "Generated assets. Base, woods, water, road and edge tiles are produced deterministically by tools/terrain-generator from this committed style configuration and the MakaMek-authored snow sprite library. Exception: the rough and rubble overlays (terrains/rough*.png, terrains/rubble*.png) are imported unmodified from data/hexes/biomes/grasslands.mmtx (rough byte-for-byte; rubble pixels unchanged, centred on a larger transparent canvas so it renders at 75%); that art comes from the MegaMek Data Repository and is licensed CC BY-NC-SA 4.0."
+  },
+  "seeds": {
+    "base": 1992,
+    "lightwoods": 101,
+    "heavywoods": 202,
+    "rough": 303,
+    "rubble": 404,
+    "water": 4201,
+    "road": 6317,
+    "edges": 8402
+  },
+  "palette": {
+    "base": {
+      "snow": "#e6eff4",
+      "snowLight": "#f3f8fb",
+      "snowShade": "#d4e2ea",
+      "snowDeep": "#c2d5e1",
+      "sparkle": "#ffffff"
+    },
+    "water": {
+      "deep": "#2b5f7d",
+      "mid": "#3c7f9f",
+      "shallow": "#62a6c2",
+      "seam": "#3c7f9f",
+      "bank": "#1f4459"
+    },
+    "road": {
+      "packed": "#b7cad5",
+      "packedLight": "#d3e0e8",
+      "rut": "#718c9f",
+      "rutDark": "#526e82",
+      "edge": "#eef6f9"
+    },
+    "cliff": {
+      "rockDark": "#31495a",
+      "rockMid": "#4a6679",
+      "rockLight": "#6a8597",
+      "snowCap": "#f5fafc",
+      "snowShade": "#c5d9e4",
+      "shadow": "#233542"
+    },
+    "spriteSets": {
+      "pine": {
+        "ramp": [
+          "#102629",
+          "#1c403d",
+          "#2f6155",
+          "#5a8674",
+          "#e8f3f1"
+        ]
+      },
+      "rock": {
+        "ramp": [
+          "#243541",
+          "#405665",
+          "#667e8d",
+          "#a2b8c3",
+          "#eef6f8"
+        ]
+      },
+      "ice": {
+        "ramp": [
+          "#2b5d74",
+          "#47879f",
+          "#7abcd0",
+          "#c2e8f2",
+          "#f4fdff"
+        ]
+      },
+      "drift": {
+        "ramp": [
+          "#a9c3d1",
+          "#c6dae4",
+          "#dfecf2",
+          "#f3fafc",
+          "#ffffff"
+        ]
+      },
+      "debris": {
+        "ramp": [
+          "#26333c",
+          "#42525d",
+          "#667680",
+          "#96a6ae",
+          "#e8f0f3"
+        ]
+      }
+    }
+  },
+  "tiles": {
+    "bleed": 2.0,
+    "base": {
+      "variants": 4,
+      "sparkleCount": [
+        10,
+        20
+      ],
+      "windAngle": 18.0,
+      "streakStretch": 2.6,
+      "coarseScale": 9.0,
+      "fineScale": 3.2,
+      "jitter": 0.18,
+      "deepBelow": 0.17,
+      "shadeBelow": 0.3,
+      "lightAbove": 0.72
+    },
+    "overlays": {
+      "lightwoods": {
+        "variants": 4,
+        "layout": "forest",
+        "sprites": [
+          {
+            "set": "pine",
+            "file": "pines/pine_medium.png",
+            "weight": 2
+          },
+          {
+            "set": "pine",
+            "file": "pines/pine_small.png",
+            "weight": 3
+          },
+          {
+            "set": "pine",
+            "file": "pines/pine_frosted.png",
+            "weight": 1
+          }
+        ],
+        "coverage": 0.22,
+        "maxOverlap": 0.05,
+        "edgeMargin": 0.5,
+        "maxTrees": 5,
+        "shadowOffset": [
+          2,
+          3
+        ],
+        "shadowAlpha": 90,
+        "floorAlpha": 0,
+        "centreBias": 0.1
+      },
+      "heavywoods": {
+        "variants": 4,
+        "layout": "forest",
+        "sprites": [
+          {
+            "set": "pine",
+            "file": "pines/pine_large.png",
+            "weight": 3
+          },
+          {
+            "set": "pine",
+            "file": "pines/pine_frosted.png",
+            "weight": 2
+          },
+          {
+            "set": "pine",
+            "file": "pines/pine_medium.png",
+            "weight": 2
+          },
+          {
+            "set": "pine",
+            "file": "pines/pine_small.png",
+            "weight": 1
+          }
+        ],
+        "coverage": 0.48,
+        "maxOverlap": 0.3,
+        "edgeMargin": 0.5,
+        "maxTrees": 10,
+        "shadowOffset": [
+          2,
+          3
+        ],
+        "shadowAlpha": 90,
+        "floorAlpha": 60,
+        "centreBias": 0.25
+      },
+      "rough": {
+        "variants": 4,
+        "layout": "import",
+        "source": "data/hexes/biomes/grasslands.mmtx"
+      },
+      "rubble": {
+        "variants": 3,
+        "layout": "import",
+        "source": "data/hexes/biomes/grasslands.mmtx",
+        "scale": 0.75
+      }
+    },
+    "water": {
+      "shoreInset": 6.5,
+      "seamWidth": 3.0,
+      "shoreAmplitude": 1.9,
+      "shoreTaper": 12.0,
+      "cornerSoftness": 0.35,
+      "minimumShore": 4.5,
+      "cornerBump": 3.5,
+      "channelHalfWidth": 16.0,
+      "channelLength": 30.0,
+      "riverHalfWidth": 16.0,
+      "riverMeander": 0.1,
+      "riverWobble": 1.6,
+      "riverEndFade": 14.0,
+      "bankProfile": [
+        [
+          -4.0,
+          "base.snowLight",
+          0
+        ],
+        [
+          -3.0,
+          "base.snowLight"
+        ],
+        [
+          -1.8,
+          "base.snowShade"
+        ],
+        [
+          -0.7,
+          "base.snowDeep"
+        ],
+        [
+          0.0,
+          "water.bank"
+        ],
+        [
+          1.3,
+          "water.deep"
+        ],
+        [
+          3.0,
+          "water.shallow"
+        ],
+        [
+          7.5,
+          "water.mid"
+        ]
+      ]
+    },
+    "road": {
+      "halfWidth": 12.5,
+      "shoulder": 2.4,
+      "interiorClearance": 9.0,
+      "turnpadRadius": 15.0,
+      "ruts": [
+        [
+          2.6,
+          5.0
+        ],
+        [
+          7.0,
+          9.4
+        ]
+      ],
+      "rutDarkHalf": 0.5,
+      "centreLight": 1.0
+    },
+    "edges": {
+      "topVertexDepth": 7.5,
+      "topAmplitude": 5.0,
+      "bottomVertexDepth": 7.5,
+      "bottomAmplitude": 5.0,
+      "lipWidth": 1.5,
+      "shadowFraction": 0.45,
+      "shadowAlpha": 150,
+      "endFade": 10.0,
+      "overdraw": 2.0,
+      "sideOverdraw": 0.75,
+      "stripeScale": 2.6,
+      "supersample": 4
+    }
+  }
+}
