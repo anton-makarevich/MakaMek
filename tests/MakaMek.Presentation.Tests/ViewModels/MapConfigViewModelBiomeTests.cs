@@ -255,6 +255,68 @@ public class MapConfigViewModelBiomeTests
     }
 
     [Fact]
+    public async Task GenerateTab_Override_UsesEffectiveMapForPreview_AndUpdatesOnChange()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        BattleMap? previewedMap = null;
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                previewedMap = ci.Arg<BattleMap>();
+                return Task.FromResult<object?>(new object());
+            });
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+        await WaitForGeneratingToFinish(sut);
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        await WaitUntilAsync(() => previewedMap?.Biome == Snow);
+
+        previewedMap.ShouldNotBeNull();
+        previewedMap.Biome.ShouldBe(Snow);
+        sut.Map.ShouldNotBeNull().Biome.ShouldBe(Snow);
+
+        sut.IsBiomeOverrideEnabled = false;
+        await WaitUntilAsync(() => previewedMap?.Biome == Grasslands);
+        previewedMap!.Biome.ShouldBe(Grasslands);
+    }
+
+    [Fact]
+    public async Task GenerateTab_Override_RendersPreviewFromEffectiveMap()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        BattleMap? previewedMap = null;
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                previewedMap = ci.Arg<BattleMap>();
+                return Task.FromResult<object?>(new object());
+            });
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+        await WaitForGeneratingToFinish(sut);
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        await WaitUntilAsync(() => previewedMap?.Biome == Snow);
+
+        previewedMap.ShouldNotBeNull();
+        previewedMap.Biome.ShouldBe(Snow);
+        sut.Map.ShouldNotBeNull().Biome.ShouldBe(Snow);
+
+        sut.IsBiomeOverrideEnabled = false;
+        await WaitUntilAsync(() => previewedMap?.Biome == Grasslands);
+        previewedMap!.Biome.ShouldBe(Grasslands);
+    }
+
+    [Fact]
     public async Task Override_RetainedWhenGeneratedMapRegenerates_AndResetOnTabSwitch()
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
