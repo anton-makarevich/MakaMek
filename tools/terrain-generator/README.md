@@ -55,7 +55,8 @@ uv run --script tools/terrain-generator/validate.py \
 `generate.py` runs the same validator automatically and exits non-zero on any finding. Add `--json`
 to `validate.py` for the full machine-readable report. The validator checks:
 
-- manifest fields (id, name, semver version, description, author, provenance)
+- manifest fields (id, name, semver version, description, author, provenance), plus optional
+  opaque `#RRGGBB` `labelsColor` when present
 - PNG validity, 8-bit RGBA colour type, 100×87 dimensions
 - canonical filenames and no unexpected entries
 - base variants, at least 3 variants of each woods/rough/rubble overlay

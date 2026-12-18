@@ -42,4 +42,11 @@ public class BiomeManifest
     /// </summary>
     [JsonPropertyName("author")]
     public string? Author { get; set; }
+
+    /// <summary>
+    /// Optional opaque #RRGGBB color for map labels and ordinary hex outlines.
+    /// Absent, null or malformed values fall back to the themed white default.
+    /// </summary>
+    [JsonPropertyName("labelsColor")]
+    public string? LabelsColor { get; set; }
 }

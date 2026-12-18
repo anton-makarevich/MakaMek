@@ -18,4 +18,10 @@ public interface IBattleMapFactory
     /// Create a battle map from existing map data (including biome)
     /// </summary>
     BattleMap CreateFromData(BattleMapData mapData);
+
+    /// <summary>
+    /// Creates a separate copy of <paramref name="source"/> using <paramref name="biome"/> for the
+    /// map and its hexes while preserving dimensions, coordinates, levels and terrain.
+    /// </summary>
+    BattleMap CreateWithBiome(BattleMap source, string biome);
 }

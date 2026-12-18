@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
@@ -32,11 +33,14 @@ public sealed class MapGenerationService
 {
     private readonly IBattleMapFactory _mapFactory;
     private readonly IMapPreviewRenderer _previewRenderer;
+    private readonly ITerrainAssetService? _terrainAssetService;
 
-    public MapGenerationService(IBattleMapFactory mapFactory, IMapPreviewRenderer previewRenderer)
+    public MapGenerationService(IBattleMapFactory mapFactory, IMapPreviewRenderer previewRenderer,
+        ITerrainAssetService? terrainAssetService = null)
     {
         _mapFactory = mapFactory;
         _previewRenderer = previewRenderer;
+        _terrainAssetService = terrainAssetService;
     }
 
     /// <summary>
@@ -75,4 +79,39 @@ public sealed class MapGenerationService
     /// </summary>
     public Task<object?> RenderPreviewAsync(BattleMap map, CancellationToken cancellationToken = default) =>
         _previewRenderer.GeneratePreview(map, cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// Creates a separate map copy with <paramref name="biome"/> while preserving the source
+    /// dimensions, coordinates, levels and terrain.
+    /// </summary>
+    public BattleMap CreateWithBiome(BattleMap source, string biome) =>
+        _mapFactory.CreateWithBiome(source, biome);
+
+    /// <summary>
+    /// Loads the available biome IDs and display names from the terrain asset service.
+    /// </summary>
+    /// <param name="terrainAssetService">
+    /// Optional service override; falls back to the service injected into this instance.
+    /// </param>
+    public async Task<IReadOnlyList<BiomeOption>> LoadBiomesAsync(
+        ITerrainAssetService? terrainAssetService = null)
+    {
+        var service = terrainAssetService ?? _terrainAssetService;
+        if (service == null) return [];
+
+        var ids = await service.GetLoadedBiomes();
+        if (ids == null) return [];
+
+        var options = new List<BiomeOption>();
+        foreach (var id in ids.Distinct(StringComparer.Ordinal))
+        {
+            if (string.IsNullOrWhiteSpace(id)) continue;
+
+            var manifest = await service.GetBiomeManifest(id);
+            var name = string.IsNullOrWhiteSpace(manifest?.Name) ? id : manifest.Name;
+            options.Add(new BiomeOption(id, name));
+        }
+
+        return options;
+    }
 }
