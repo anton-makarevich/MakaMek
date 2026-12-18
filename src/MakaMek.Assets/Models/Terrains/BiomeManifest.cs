@@ -48,5 +48,6 @@ public class BiomeManifest
     /// Absent, null or malformed values fall back to the themed white default.
     /// </summary>
     [JsonPropertyName("labelsColor")]
+    [JsonConverter(typeof(LabelsColorJsonConverter))]
     public string? LabelsColor { get; set; }
 }

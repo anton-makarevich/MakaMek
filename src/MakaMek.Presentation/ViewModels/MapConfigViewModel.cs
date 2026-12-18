@@ -489,7 +489,6 @@ public class MapConfigViewModel : BindableBase, IDisposable
                 item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
             }
 
-            RefreshGeneratedMapBiomeName();
             RefreshBiomeSelection(resetOverride: false);
         }
         catch (Exception ex)
@@ -504,19 +503,17 @@ public class MapConfigViewModel : BindableBase, IDisposable
         return _availableBiomes.FirstOrDefault(biome => biome.Id == biomeId)?.Name ?? biomeId;
     }
 
-    private void RefreshGeneratedMapBiomeName()
-    {
-        GeneratedMapBiomeName = GeneratedMap == null
-            ? string.Empty
-            : ResolveBiomeName(GeneratedMap.Biome);
-    }
-
     private void ResetBiomeOverride()
     {
         RefreshBiomeSelection(resetOverride: true);
     }
 
     private void RefreshBiomeSelection(bool resetOverride)
+    {
+        _dispatcherService.RunOnUIThread(() => ApplyBiomeSelection(resetOverride));
+    }
+
+    private void ApplyBiomeSelection(bool resetOverride)
     {
         var originalMap = ActiveOriginalMap;
         var defaultBiome = originalMap?.Biome;
@@ -530,40 +527,58 @@ public class MapConfigViewModel : BindableBase, IDisposable
         var isBiomeOverrideEnabled = resetOverride ? false : _isBiomeOverrideEnabled;
         var effectiveMap = CalculateEffectiveMap(originalMap, isBiomeOverrideEnabled, desired);
 
-        void Apply()
+        IsBiomeOverrideVisible = isBiomeOverrideVisible;
+
+        if (_isBiomeOverrideEnabled != isBiomeOverrideEnabled)
         {
-            IsBiomeOverrideVisible = isBiomeOverrideVisible;
-
-            if (_isBiomeOverrideEnabled != isBiomeOverrideEnabled)
-            {
-                _isBiomeOverrideEnabled = isBiomeOverrideEnabled;
-                NotifyPropertyChanged(nameof(IsBiomeOverrideEnabled));
-            }
-
-            _isRefreshingBiomeOptions = true;
-            try
-            {
-                BiomeOptions.Clear();
-                foreach (var option in options)
-                {
-                    BiomeOptions.Add(option);
-                }
-            }
-            finally
-            {
-                _isRefreshingBiomeOptions = false;
-            }
-
-            if (!ReferenceEquals(_selectedBiome, desired))
-            {
-                _selectedBiome = desired;
-                NotifyPropertyChanged(nameof(SelectedBiome));
-            }
-
-            SetEffectiveMap(effectiveMap);
+            _isBiomeOverrideEnabled = isBiomeOverrideEnabled;
+            NotifyPropertyChanged(nameof(IsBiomeOverrideEnabled));
         }
 
-        _dispatcherService.RunOnUIThread(Apply);
+        var optionsChanged = BiomeOptionsChanged(options);
+        if (optionsChanged)
+        {
+            RefreshBiomeOptions(options);
+        }
+
+        if (!ReferenceEquals(_selectedBiome, desired) || optionsChanged)
+        {
+            _selectedBiome = desired;
+            NotifyPropertyChanged(nameof(SelectedBiome));
+        }
+
+        GeneratedMapBiomeName = GeneratedMap == null
+            ? string.Empty
+            : ResolveBiomeName(GeneratedMap.Biome);
+
+        SetEffectiveMap(effectiveMap);
+    }
+
+    private bool BiomeOptionsChanged(List<BiomeOption> options)
+    {
+        if (BiomeOptions.Count != options.Count) return true;
+        for (var index = 0; index < options.Count; index++)
+        {
+            if (!ReferenceEquals(BiomeOptions[index], options[index])) return true;
+        }
+        return false;
+    }
+
+    private void RefreshBiomeOptions(List<BiomeOption> options)
+    {
+        _isRefreshingBiomeOptions = true;
+        try
+        {
+            BiomeOptions.Clear();
+            foreach (var option in options)
+            {
+                BiomeOptions.Add(option);
+            }
+        }
+        finally
+        {
+            _isRefreshingBiomeOptions = false;
+        }
     }
 
     private List<BiomeOption> BuildBiomeOptions(string? defaultBiome)
@@ -581,8 +596,11 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
     private void UpdateEffectiveMap()
     {
-        var effective = CalculateEffectiveMap(ActiveOriginalMap, _isBiomeOverrideEnabled, _selectedBiome);
-        _dispatcherService.RunOnUIThread(() => SetEffectiveMap(effective));
+        _dispatcherService.RunOnUIThread(() =>
+        {
+            var effective = CalculateEffectiveMap(ActiveOriginalMap, _isBiomeOverrideEnabled, _selectedBiome);
+            SetEffectiveMap(effective);
+        });
     }
 
     private BattleMap? CalculateEffectiveMap(BattleMap? original, bool isBiomeOverrideEnabled, BiomeOption? selectedBiome)
@@ -619,12 +637,10 @@ public class MapConfigViewModel : BindableBase, IDisposable
         try
         {
             GeneratedMap = _mapGeneration.Generate(CreateGenerationSettings());
-            RefreshGeneratedMapBiomeName();
             if (SelectedTabIndex == 1)
             {
                 RefreshBiomeSelection(resetOverride: false);
             }
-            NotifyPropertyChanged(nameof(Map));
 
             // Update preview image based on the generated map
             var oldPreview = _previewImage as IDisposable;

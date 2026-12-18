@@ -72,6 +72,23 @@ public class TerrainCachingServiceTests
         manifest.LabelsColor.ShouldBe("#000000");
     }
 
+    [Theory]
+    [InlineData(42)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoadTerrainFromMmtxStream_ShouldIgnoreNonStringLabelsColor(object labelsColor)
+    {
+        // Arrange
+        using var mmtxStream = CreateMmtxPackage(labelsColor: labelsColor);
+
+        // Act
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        // Assert
+        manifest.ShouldNotBeNull();
+        manifest.LabelsColor.ShouldBeNull();
+    }
+
     [Fact]
     public async Task LoadTerrainFromMmtxStream_ShouldReturnNull_WhenMissingManifest()
     {
@@ -1140,7 +1157,7 @@ public class TerrainCachingServiceTests
         string name = "Test Biome",
         string version = "1.0.0",
         MmtxPackageBuilder? builder = null,
-        string? labelsColor = null,
+        object? labelsColor = null,
         string labelsColorPropertyName = "labelsColor")
     {
         var stream = new MemoryStream();

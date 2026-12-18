@@ -166,11 +166,11 @@
                         <ProgressBar
                             IsVisible="{Binding IsGenerating}"
                             IsIndeterminate="True"/>
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <TextBlock Text="{extensions:Localize 'MapConfig_Biome'}" Classes="label"/>
-                            <TextBlock Text="{Binding GeneratedMapBiomeName}" Classes="bodySmall"/>
-                        </StackPanel>
                     </Panel>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="{extensions:Localize 'MapConfig_Biome'}" Classes="label"/>
+                        <TextBlock Text="{Binding GeneratedMapBiomeName}" Classes="bodySmall"/>
+                    </StackPanel>
                     <Button Classes="primary" Command="{Binding ExportMapCommand}"
                             Content="{extensions:Localize 'MapConfig_ExportMap'}"/>
                 </StackPanel>

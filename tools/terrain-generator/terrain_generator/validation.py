@@ -172,11 +172,12 @@ def _validate_manifest(files: dict[str, bytes], report: ValidationReport) -> Non
     identifier = manifest.get("id")
     if isinstance(identifier, str) and not ID_RE.match(identifier):
         report.error(f"manifest.json id {identifier!r} has invalid characters")
-    if "labelsColor" in manifest:
-        labels_color = manifest.get("labelsColor")
+    for key, labels_color in manifest.items():
+        if not isinstance(key, str) or key.lower() != "labelscolor":
+            continue
         if not isinstance(labels_color, str) or not LABELS_COLOR_RE.match(labels_color):
             report.error(
-                f"manifest.json labelsColor {labels_color!r} must be an opaque #RRGGBB string"
+                f"manifest.json {key} {labels_color!r} must be an opaque #RRGGBB string"
             )
     report.checks["manifest"] = manifest
 
