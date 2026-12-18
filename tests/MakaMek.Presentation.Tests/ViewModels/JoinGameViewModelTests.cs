@@ -1108,7 +1108,7 @@ public class JoinGameViewModelTests
     }
 
     [Fact]
-    public void ConnectToServer_DisposesPreviousGame_WhenReconnectingAfterFailedAttempt()
+    public void ConnectToServer_CleansUpPartialGame_WhenInitializationFails()
     {
         // Arrange
         _sut.ServerIp = "127.0.0.1";
@@ -1126,18 +1126,34 @@ public class JoinGameViewModelTests
         EnableLanConnect();
         _sut.ConnectCommand.Execute(null);
 
-        // First attempt left the local game set but not disposed and IsConnected=false
-        _clientGame.IsDisposed.ShouldBeFalse();
+        // Failed attempt cleans up the partial game instead of leaking it
+        _clientGame.IsDisposed.ShouldBeTrue();
+        _sut.LocalGame.ShouldBeNull();
         _sut.IsConnected.ShouldBeFalse();
 
         _gameFactory.ClearReceivedCalls();
 
-        // Act - second call disposes old, creates new
+        // Act - second call creates a new game
         _sut.ConnectCommand.Execute(null);
 
-        // Assert
-        _clientGame.IsDisposed.ShouldBeTrue(); // disposed by CreateAndInitializeLocalGame
         _gameFactory.Received(1).CreateClientGame(_commandPublisher);
+    }
+
+    [Fact]
+    public void ConnectToServer_WhenInitializationFails_UnsubscribesOnlineStatus()
+    {
+        _dispatcherService.Scheduler.Returns(Scheduler.Immediate);
+        var statusSubject = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Connected);
+        _gameConnector.OnlineConnectionStatus.Returns(statusSubject);
+        _sut.ServerIp = "127.0.0.1";
+        _botManager.When(b => b.Initialize(Arg.Any<ClientGame>(), Arg.Any<DecisionEngineProvider>()))
+            .Do(_ => throw new Exception("Simulated initialization failure"));
+
+        EnableLanConnect();
+        _sut.ConnectCommand.Execute(null);
+
+        statusSubject.OnNext(ConnectionStatus.Reconnecting);
+        _sut.ConnectionStatus.IsConnectionDegraded.ShouldBeFalse();
     }
 
     [Fact]
@@ -1297,6 +1313,8 @@ public class JoinGameViewModelTests
         // Assert - the connector is torn down, the subscription is removed and a generic failure is shown
         _commandPublisher.Received(1).Unsubscribe(_sut.HandleServerCommand);
         await _gameConnector.Received(1).Disconnect(Arg.Any<CancellationToken>());
+        _clientGame.IsDisposed.ShouldBeTrue();
+        _sut.LocalGame.ShouldBeNull();
         _sut.IsConnected.ShouldBeFalse();
         _sut.JoinError.ShouldBe(_localizationService.GetString("Join_Failed"));
         VerifyLogged(
@@ -1454,9 +1472,9 @@ public class JoinGameViewModelTests
     }
 
     [Fact]
-    public async Task JoinRoom_DisposesPreviousGame_WhenGameAlreadyExists()
+    public async Task JoinRoom_AfterFailedLanConnect_CreatesFreshGame()
     {
-        // Arrange - create a game via a failed LAN connect, leaving IsConnected=false
+        // Arrange - a failed LAN connect leaves no partial session state behind
         _sut.ServerIp = "127.0.0.1";
 
         var initializeCallCount = 0;
@@ -1471,7 +1489,8 @@ public class JoinGameViewModelTests
         EnableLanConnect();
         _sut.ConnectCommand.Execute(null);
 
-        _clientGame.IsDisposed.ShouldBeFalse();
+        _clientGame.IsDisposed.ShouldBeTrue();
+        _sut.LocalGame.ShouldBeNull();
         _sut.IsConnected.ShouldBeFalse();
 
         _gameFactory.ClearReceivedCalls();
@@ -1486,7 +1505,6 @@ public class JoinGameViewModelTests
         await ((AsyncCommand)_sut.JoinRoomCommand).ExecuteAsync();
 
         // Assert
-        _clientGame.IsDisposed.ShouldBeTrue();
         _gameFactory.Received(1).CreateClientGame(_commandPublisher);
         _sut.IsConnected.ShouldBeTrue();
         _sut.JoinError.ShouldBeNull();

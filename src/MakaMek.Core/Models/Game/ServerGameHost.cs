@@ -76,8 +76,13 @@ internal sealed class ServerGameHost
     /// <returns><see langword="false"/> when the current server game refused the update.</returns>
     public bool TryUpdateServerConfig(GameServerConfig config)
     {
+        if (_serverGame is not null)
+        {
+            if (!_serverGame.TryUpdateServerConfig(config)) return false;
+        }
+
         _hostConfig = config;
-        return _serverGame?.TryUpdateServerConfig(config) ?? true;
+        return true;
     }
 
     public void TryStartGame() => _serverGame?.TryStartGame();

@@ -68,9 +68,8 @@ public static class JoinLifecycleExtensions
             }
             catch (Exception ex)
             {
-                if (controller.CommandStreamHandler is { } handler) deps.CommandPublisher.Unsubscribe(handler);
                 deps.Session.LocalGame?.Logger.LogErrorConnectingToServer(ex.Message, ex);
-                await deps.GameConnector.Disconnect();
+                await controller.Disconnect(deps);
             }
         }
 
@@ -118,9 +117,8 @@ public static class JoinLifecycleExtensions
             }
             catch (Exception ex)
             {
-                if (controller.CommandStreamHandler is { } handler) deps.CommandPublisher.Unsubscribe(handler);
                 deps.Logger.LogErrorJoiningOnlineGame(ex);
-                await deps.GameConnector.Disconnect();
+                await controller.Disconnect(deps);
                 controller.JoinError = GetJoinErrorText(deps, deps.GameConnector.OnlineError);
             }
             finally

@@ -624,6 +624,33 @@ public class GameManagerTests : IDisposable
     }
 
     [Fact]
+    public void TryUpdateServerConfig_WhenLiveGameRejectsUpdate_KeepsPreviousHostConfig()
+    {
+        var host = new ServerGameHost(_commandPublisher, _gameFactory, _localizationService, _commandLoggerFactory);
+        host.Create();
+        var acceptedConfig = new GameServerConfig { MaxBattleValuePerPlayer = 3000 };
+        host.TryUpdateServerConfig(acceptedConfig).ShouldBeTrue();
+        _serverGame.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = [],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        });
+
+        var updated = host.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 5000 });
+
+        updated.ShouldBeFalse();
+        host.DisposeGame();
+        _gameFactory.ClearReceivedCalls();
+        host.Create();
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher,
+            Arg.Is<GameServerConfig?>(passed => passed != null && passed.MaxBattleValuePerPlayer == 3000));
+    }
+
+    [Fact]
     public async Task InitializeLocalLobby_DoesNotStartLanHost()
     {
         // Act
