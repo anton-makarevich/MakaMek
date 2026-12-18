@@ -481,8 +481,8 @@ jobs:
   report:
     needs: review
     # A cancelled review was superseded (newer commit, or a newer run in the same
-    # group) and that run reports its own result. Commenting and failing here
-    # only overwrites a good review with "could not complete". `!cancelled()`
+    # group) and that run reports its own result. Posting a result here after
+    # cancellation would publish a stale "could not complete". `!cancelled()`
     # replaces `always()`, which would keep this job alive after the run was
     # cancelled and let it publish a superseded HEAD_SHA.
     if: ${{ !cancelled() && needs.review.outputs.pr_number != '' && (needs.review.result == 'success' || needs.review.result == 'failure') }}
@@ -525,8 +525,11 @@ jobs:
           # Never post a result against a PR that no longer matches this review:
           # an automatic review must still target main, and a command-driven
           # review may target any branch but must still use the reviewed base.
+          # Inline review anchors are specific to the reviewed head, so also
+          # skip when the live head moved.
           post_comment=true
           live_repo=""
+          live_head_sha=""
           live_json="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" 2>/dev/null || true)"
           if ! jq -e 'type == "object" and (.number != null)' <<<"${live_json}" > /dev/null 2>&1; then
             post_comment=false
@@ -535,6 +538,7 @@ jobs:
             live_state="$(jq -r '.state // empty' <<<"${live_json}")"
             live_base_ref="$(jq -r '.base.ref // empty' <<<"${live_json}")"
             live_base_sha="$(jq -r '.base.sha // empty' <<<"${live_json}")"
+            live_head_sha="$(jq -r '.head.sha // empty' <<<"${live_json}")"
             live_repo="$(jq -r '.head.repo.full_name // empty' <<<"${live_json}")"
             if [ "${live_state}" != "open" ]; then
               post_comment=false
@@ -542,6 +546,9 @@ jobs:
             elif [ "${live_base_sha}" != "${BASE_SHA}" ]; then
               post_comment=false
               reason="pull request #${PR_NUMBER} now targets a different base commit"
+            elif [ "${live_head_sha}" != "${HEAD_SHA}" ]; then
+              post_comment=false
+              reason="pull request #${PR_NUMBER} head moved; skipping stale result for ${HEAD_SHA}"
             elif [ "${EVENT_NAME}" = "pull_request" ] && [ "${live_base_ref}" != "main" ]; then
               post_comment=false
               reason="pull request #${PR_NUMBER} no longer targets main"
@@ -678,167 +685,499 @@ jobs:
             echo "findings_count=${findings_count}"
             echo "has_findings=${has_findings}"
             echo "post_comment=${post_comment}"
+            echo "live_repo=${live_repo}"
           } >> "$GITHUB_OUTPUT"
 
-          # Agent-authored text is untrusted: neutralize @-mentions so a PR cannot
-          # ping people or teams through the review comment, and flatten newlines
-          # so a description cannot inject Markdown structure.
-          scrub='def scrub: gsub("@"; "@\u200b") | gsub("\n"; " ") | gsub("\r"; " ");'
-          cell='def cell: scrub | gsub("\\|"; "\\|");'
-
-          # A failed verdict must not hide the review itself: when the artifact is
-          # at least parseable, surface what the reviewer produced.
-          detail_summary=""
-          detail_counts=""
-          if [ -f "${result}" ] && jq -e . "${result}" > /dev/null 2>&1; then
-            detail_summary="$(jq -r "${scrub}
-              (.summary // empty) | if type == \"string\" then scrub else empty end" \
-              "${result}" 2>/dev/null)"
-            detail_counts="$(jq -r '
-              def arr: if type == "array" then . else [] end;
-              [ (.changes | arr | length),
-                (.findings | arr | length),
-                (.findings | arr | map(select(type == "object" and (.priority == "P0" or .priority == "P1"))) | length) ]
-              | "\(.[0]) change(s) reviewed, \(.[1]) finding(s), \(.[2]) blocking"' \
-              "${result}" 2>/dev/null)"
-          fi
-
-          {
-            echo "### Code Review"
-            echo
-            case "${status}" in
-              clean)
-                echo "**Status:** No blocking or advisory findings"
-                echo
-                echo "$(jq -r "${scrub} .summary | scrub" "${result}")"
-                echo
-                changes="$(jq -r "${scrub} .changes[] | \"- \`\(.file | scrub)\` — \(.description | scrub)\"" "${result}")"
-                if [ -n "${changes}" ]; then
-                  echo "**Changes reviewed:**"
-                  echo
-                  echo "${changes}"
-                fi
-                ;;
-              advisory)
-                echo "**Status:** No blocking findings (${reason})"
-                echo
-                echo "$(jq -r "${scrub} .summary | scrub" "${result}")"
-                echo
-                nonblocking="$(jq -r "${scrub}${cell}
-                  .findings[] | select(.priority != \"P0\" and .priority != \"P1\")
-                  | \"- \`\(.file | cell)\`\(if .line then \":\" + (.line | tostring) else \"\" end) — \(.priority) \(.category): \(.problem | cell) → \(.recommendation | cell)\"" "${result}")"
-                if [ -n "${nonblocking}" ]; then
-                  echo "**Advisory findings (non-blocking):**"
-                  echo
-                  echo "${nonblocking}"
-                fi
-                ;;
-              blocking)
-                echo "**Status:** ⚠️ Blocking issues found"
-                echo
-                echo "$(jq -r "${scrub} .summary | scrub" "${result}")"
-                echo
-                echo "| Priority | File | Line | Problem | Impact | Recommendation |"
-                echo "| --- | --- | --- | --- | --- | --- |"
-                jq -r "${scrub}${cell}
-                  .findings[] | select(.priority == \"P0\" or .priority == \"P1\")
-                  | \"| \(.priority) | \`\(.file | cell)\` | \(.line // \"-\") | \(.problem | cell) | \(.impact | cell) | \(.recommendation | cell) |\"" "${result}"
-                echo
-                nonblocking="$(jq -r "${scrub}${cell}
-                  .findings[] | select(.priority != \"P0\" and .priority != \"P1\")
-                  | \"- \`\(.file | cell)\`\(if .line then \":\" + (.line | tostring) else \"\" end) — \(.priority) \(.category): \(.problem | cell) → \(.recommendation | cell)\"" "${result}")"
-                if [ -n "${nonblocking}" ]; then
-                  echo "**Advisory findings (non-blocking):**"
-                  echo
-                  echo "${nonblocking}"
-                fi
-                ;;
-              *)
-                echo "**Status:** Code review could not complete"
-                echo
-                echo "**Reason:** ${reason}"
-                if [ -n "${detail_summary}" ] || [ -n "${detail_counts}" ]; then
-                  echo
-                  echo "**What the reviewer produced (not applied):**"
-                  echo
-                  if [ -n "${detail_summary}" ]; then
-                    echo "> ${detail_summary}"
-                    echo
-                  fi
-                  if [ -n "${detail_counts}" ]; then
-                    echo "${detail_counts}"
-                  fi
-                fi
-                ;;
-            esac
-            if [ "${status}" != "error" ] && jq -e '(.residual_risks | type) == "array" and (.residual_risks | length) > 0' \
-                "${result}" > /dev/null 2>&1; then
-              echo
-              echo "**Residual risks:**"
-              echo
-              jq -r "${scrub} .residual_risks[] | \"- \(. | scrub)\"" "${result}"
-            fi
-            echo
-          } > comment.main.md
-          {
-            echo "**Reviewed:** \`${HEAD_SHA}\`"
-            echo "**Run:** [workflow run](${RUN_URL})"
-            # Remediation stays opt-in and only works for same-repository PRs.
-            # Keep this in the suffix: the main body can be truncated, the
-            # exact command and its link can never be.
-            if [ "${post_comment}" = "true" ] && [ "${has_findings}" = "true" ] \
-                && [ "${live_repo}" = "${REPO}" ]; then
-              echo
-              echo "Remediation is opt-in: comment \`/remediate-review ${RUN_URL}\` on [the PR](https://github.com/${REPO}/pull/${PR_NUMBER}) to apply these findings. If the result has expired or the PR has changed, run \`/code-review\` again first."
-            fi
-          } > comment.suffix.md
-          python3 - comment.main.md comment.suffix.md comment.md <<'PY'
-          import pathlib
+      - name: Post PR review
+        if: steps.verdict.outputs.post_comment == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.review.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.review.outputs.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUS: ${{ steps.verdict.outputs.status }}
+          REASON: ${{ steps.verdict.outputs.reason }}
+          HAS_FINDINGS: ${{ steps.verdict.outputs.has_findings }}
+          LIVE_REPO: ${{ steps.verdict.outputs.live_repo }}
+        run: |
+          set -uo pipefail
+          result="./artifact/result.json"
+          python3 - "${result}" <<'PYTHON'
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
           import sys
+          import tempfile
+          import time
 
-          main_path, suffix_path, output_path = sys.argv[1:4]
-          main = pathlib.Path(main_path).read_text(encoding="utf-8")
-          suffix = pathlib.Path(suffix_path).read_text(encoding="utf-8")
+          result_path = sys.argv[1]
+          repo = os.environ["REPO"]
+          pr_number = os.environ["PR_NUMBER"]
+          head_sha = os.environ["HEAD_SHA"]
+          run_url = os.environ["RUN_URL"]
+          status = os.environ.get("STATUS", "") or "reviewed"
+          reason = os.environ.get("REASON", "")
+          has_findings = os.environ.get("HAS_FINDINGS", "") == "true"
+          live_repo = os.environ.get("LIVE_REPO", "")
+
+          summary_marker = f"<!-- pr-review-inline:{head_sha} -->"
+          batch_marker = f"<!-- pr-review-inline-batch:{head_sha} -->"
+          finding_marker_re = re.compile(
+              re.escape(f"<!-- pr-review-finding:{head_sha}:") + r"([0-9a-f]+) -->"
+          )
+
+          def gh(*args, input_text=None, check=True):
+              proc = subprocess.run(
+                  ["gh", *args],
+                  input=input_text,
+                  text=True,
+                  capture_output=True,
+              )
+              if check and proc.returncode != 0:
+                  raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"gh {' '.join(args)} failed")
+              return proc
+
+          def decode_paginated(raw):
+              # `gh api --paginate` emits one JSON array per page concatenated.
+              items = []
+              decoder = json.JSONDecoder()
+              s = (raw or "").strip()
+              idx = 0
+              while idx < len(s):
+                  while idx < len(s) and s[idx].isspace():
+                      idx += 1
+                  if idx >= len(s):
+                      break
+                  obj, idx = decoder.raw_decode(s, idx)
+                  if isinstance(obj, list):
+                      items.extend(obj)
+                  elif isinstance(obj, dict):
+                      items.append(obj)
+              return items
+
+          def write_payload(payload):
+              fd, path = tempfile.mkstemp(prefix="pr-review-", suffix=".json")
+              with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                  json.dump(payload, fh, ensure_ascii=False)
+              return path
+
+          def post_review(body_text, comments):
+              payload = {
+                  "commit_id": head_sha,
+                  "event": "COMMENT",
+                  "body": body_text,
+                  "comments": comments,
+              }
+              payload_path = write_payload(payload)
+              try:
+                  proc = gh(
+                      "api", "-X", "POST",
+                      f"repos/{repo}/pulls/{pr_number}/reviews",
+                      "--input", payload_path,
+                      check=False,
+                  )
+              finally:
+                  os.unlink(payload_path)
+              if proc.returncode != 0:
+                  msg = (proc.stderr or proc.stdout or "").strip()
+                  print(f"::warning::Failed to post PR review: {msg}")
+                  return False, None
+              review_id = None
+              try:
+                  review_id = (json.loads(proc.stdout or "{}") or {}).get("id")
+              except Exception:
+                  pass
+              return True, review_id
+
+          def update_review(review_id, body_text):
+              payload_path = write_payload({"body": body_text})
+              try:
+                  proc = gh(
+                      "api", "-X", "PUT",
+                      f"repos/{repo}/pulls/{pr_number}/reviews/{review_id}",
+                      "--input", payload_path,
+                      check=False,
+                  )
+              finally:
+                  os.unlink(payload_path)
+              if proc.returncode != 0:
+                  msg = (proc.stderr or proc.stdout or "").strip()
+                  print(f"::warning::Failed to update PR review {review_id}: {msg}")
+                  return False
+              return True
+
+          def scrub(value, limit):
+              if not isinstance(value, str):
+                  value = "" if value is None else str(value)
+              value = value.replace("@", "@\u200b").replace("\r", " ").replace("\n", " ")
+              if len(value) > limit:
+                  value = value[: max(0, limit - 1)].rstrip() + "…"
+              return value
+
+          data = None
+          try:
+              with open(result_path, "r", encoding="utf-8") as fh:
+                  loaded = json.load(fh)
+              if isinstance(loaded, dict):
+                  data = loaded
+          except Exception:
+              data = None
+
+          try:
+              reviews = decode_paginated(
+                  gh("api", "--paginate", f"repos/{repo}/pulls/{pr_number}/reviews").stdout
+              )
+              review_comments = decode_paginated(
+                  gh("api", "--paginate", f"repos/{repo}/pulls/{pr_number}/comments?per_page=100").stdout
+              )
+          except Exception as exc:
+              print(f"::warning::Could not list existing PR reviews/comments; skipping review publication: {exc}")
+              sys.exit(0)
+
+          summary_review = None
+          for review in reviews:
+              if not isinstance(review, dict):
+                  continue
+              user = review.get("user") or {}
+              body = review.get("body") or ""
+              if user.get("login") == "github-actions[bot]" \
+                  and summary_marker in body and "### Code Review" in body:
+                  summary_review = review
+
+          existing_posted_ids = set()
+          legacy_comments = []
+          for comment in review_comments:
+              if not isinstance(comment, dict):
+                  continue
+              user = comment.get("user") or {}
+              if user.get("login") != "github-actions[bot]":
+                  continue
+              body = comment.get("body") or ""
+              if not isinstance(body, str):
+                  continue
+              match = finding_marker_re.search(body)
+              if match:
+                  existing_posted_ids.add(match.group(1))
+              elif summary_marker in body:
+                  legacy_comments.append(comment)
+
+          valid_lines = {}
+          try:
+              pr_files = decode_paginated(
+                  gh("api", "--paginate", f"repos/{repo}/pulls/{pr_number}/files?per_page=100").stdout
+              )
+          except Exception as exc:
+              print(f"::warning::Could not fetch PR diff for inline anchoring: {exc}")
+              pr_files = []
+
+          hunk_re = re.compile(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+          for item in pr_files:
+              if not isinstance(item, dict):
+                  continue
+              filename = item.get("filename")
+              patch = item.get("patch")
+              if not isinstance(filename, str) or not isinstance(patch, str):
+                  continue
+              lines = set()
+              new_line = None
+              for raw in patch.split("\n"):
+                  if raw.startswith("@@"):
+                      m = hunk_re.match(raw)
+                      if not m:
+                          new_line = None
+                          continue
+                      new_line = int(m.group(1))
+                      continue
+                  if new_line is None:
+                      continue
+                  if raw.startswith("+") or raw.startswith(" "):
+                      lines.add(new_line)
+                      new_line += 1
+                  elif raw.startswith("-"):
+                      continue
+                  elif raw.startswith("\\"):
+                      continue
+                  else:
+                      lines.add(new_line)
+                      new_line += 1
+              valid_lines[filename] = lines
+
+          def format_inline_body(finding, finding_id):
+              priority = scrub(finding.get("priority"), 10) or "P?"
+              category = scrub(finding.get("category"), 40) or "general"
+              problem = scrub(finding.get("problem"), 500)
+              impact = scrub(finding.get("impact"), 500)
+              recommendation = scrub(finding.get("recommendation"), 500)
+              evidence = finding.get("evidence")
+              evidence_text = scrub(evidence, 300) if isinstance(evidence, str) and evidence.strip() else ""
+              parts = [
+                  f"<!-- pr-review-finding:{head_sha}:{finding_id} -->",
+                  f"**{priority} · {category} · {'blocking' if priority in ('P0', 'P1') else 'advisory'}**",
+                  "",
+                  f"**Problem:** {problem}",
+                  "",
+                  f"**Impact:** {impact}",
+                  "",
+                  f"**Recommendation:** {recommendation}",
+              ]
+              if evidence_text:
+                  parts.extend(["", f"**Evidence:** {evidence_text}"])
+              return "\n".join(parts)
+
+          findings = []
+          if status in ("blocking", "advisory") and data is not None:
+              raw_findings = data.get("findings")
+              if isinstance(raw_findings, list):
+                  findings = raw_findings
+
+          comments_to_post = []
+          off_diff_findings = []
+          candidate_ids = []
+          seen = set()
+          legacy_ids = set()
+          for finding in findings:
+              if not isinstance(finding, dict):
+                  continue
+              path = finding.get("file")
+              line = finding.get("line")
+              if not isinstance(path, str) or not path:
+                  off_diff_findings.append(finding)
+                  continue
+              if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+                  off_diff_findings.append(finding)
+                  continue
+              allowed = valid_lines.get(path)
+              if not allowed or line not in allowed:
+                  off_diff_findings.append(finding)
+                  continue
+              key = (path, line, scrub(finding.get("problem"), 500), scrub(finding.get("recommendation"), 500))
+              if key in seen:
+                  continue
+              seen.add(key)
+              raw_key = json.dumps(
+                  [path, line, finding.get("problem"), finding.get("recommendation")],
+                  ensure_ascii=False,
+                  separators=(",", ":"),
+              )
+              finding_id = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()[:16]
+              candidate_ids.append(finding_id)
+              if finding_id in existing_posted_ids:
+                  continue
+              legacy_match = False
+              problem_line = f"**Problem:** {scrub(finding.get('problem'), 500)}"
+              for comment in legacy_comments:
+                  comment_line = comment.get("line")
+                  if comment_line is None:
+                      comment_line = comment.get("original_line")
+                  if (
+                      comment.get("path") == path
+                      and comment_line == line
+                      and problem_line in (comment.get("body") or "")
+                  ):
+                      legacy_match = True
+                      break
+              if legacy_match:
+                  legacy_ids.add(finding_id)
+                  continue
+              comments_to_post.append({
+                  "id": finding_id,
+                  "finding": finding,
+                  "payload": {
+                      "path": path,
+                      "line": line,
+                      "side": "RIGHT",
+                      "body": format_inline_body(finding, finding_id),
+                  },
+              })
+
+          posted_ids = {
+              finding_id for finding_id in candidate_ids
+              if finding_id in existing_posted_ids or finding_id in legacy_ids
+          }
+          failed_findings = []
+          first_review_id = None
+          chunk_size = 20
+          for start in range(0, len(comments_to_post), chunk_size):
+              batch_items = comments_to_post[start:start + chunk_size]
+              batch_payloads = [item["payload"] for item in batch_items]
+              ok, review_id = post_review(batch_marker, batch_payloads)
+              if ok:
+                  if first_review_id is None and review_id is not None:
+                      first_review_id = review_id
+                  posted_ids.update(item["id"] for item in batch_items)
+              else:
+                  # The review API is atomic: retry each comment so valid findings
+                  # still post. Failures stay visible in the review summary body.
+                  for item in batch_items:
+                      ok_one, review_id_one = post_review(batch_marker, [item["payload"]])
+                      if ok_one:
+                          if first_review_id is None and review_id_one is not None:
+                              first_review_id = review_id_one
+                          posted_ids.add(item["id"])
+                      else:
+                          print(f"::warning::Skipping unpostable inline comment: {item['payload'].get('path')}:{item['payload'].get('line')}")
+                          failed_findings.append(item["finding"])
+              if start + chunk_size < len(comments_to_post):
+                  time.sleep(1)
+
+          body_off_diff = off_diff_findings + failed_findings
+          posted_count = len(posted_ids)
+
+          def render_off_diff_finding(finding):
+              priority = scrub(finding.get("priority"), 10) or "P?"
+              category = scrub(finding.get("category"), 40) or "general"
+              blocking = "blocking" if priority in ("P0", "P1") else "advisory"
+              file_name = scrub(finding.get("file"), 300) or "(missing file)"
+              line = finding.get("line")
+              location = f"`{file_name}`"
+              if isinstance(line, int) and not isinstance(line, bool) and line >= 1:
+                  location += f":{line}"
+              problem = scrub(finding.get("problem"), 500)
+              impact = scrub(finding.get("impact"), 500)
+              recommendation = scrub(finding.get("recommendation"), 500)
+              evidence = finding.get("evidence")
+              evidence_text = scrub(evidence, 300) if isinstance(evidence, str) and evidence.strip() else ""
+              rendered = [
+                  f"- {location} — **{priority} · {category} · {blocking}**",
+                  f"  - **Problem:** {problem}",
+                  f"  - **Impact:** {impact}",
+                  f"  - **Recommendation:** {recommendation}",
+              ]
+              if evidence_text:
+                  rendered.append(f"  - **Evidence:** {evidence_text}")
+              return rendered
+
+          header = [summary_marker, "### Code Review", ""]
+          if status == "error":
+              header.append("**Status:** Code review could not complete")
+          elif status == "clean":
+              header.append("**Status:** clean (no blocking or advisory findings)")
+          elif status == "advisory":
+              header.append("**Status:** advisory" + (f" ({scrub(reason, 300)})" if reason else ""))
+          elif status == "blocking":
+              header.append("**Status:** blocking" + (f" ({scrub(reason, 300)})" if reason else ""))
+          else:
+              header.append(f"**Status:** {scrub(status, 50)}")
+          header.append(f"**Reviewed:** `{head_sha}`")
+          header.append(f"**Run:** [workflow run]({run_url})")
+          header.append("")
+
+          content = []
+          if status == "error":
+              if reason:
+                  content.append(f"**Reason:** {scrub(reason, 2000)}")
+                  content.append("")
+              if data is not None:
+                  detail_summary = scrub(data.get("summary"), 300) if isinstance(data.get("summary"), str) else ""
+                  detail_changes = data.get("changes") if isinstance(data.get("changes"), list) else []
+                  detail_findings = data.get("findings") if isinstance(data.get("findings"), list) else []
+                  detail_blocking = sum(
+                      1 for item in detail_findings
+                      if isinstance(item, dict) and item.get("priority") in ("P0", "P1")
+                  )
+                  content.append("**What the reviewer produced (not applied):**")
+                  content.append("")
+                  if detail_summary:
+                      content.append(f"> {detail_summary}")
+                      content.append("")
+                  content.append(
+                      f"{len(detail_changes)} change(s) reviewed, {len(detail_findings)} finding(s), {detail_blocking} blocking"
+                  )
+                  content.append("")
+          else:
+              summary = scrub(data.get("summary"), 300) if data is not None and isinstance(data.get("summary"), str) else ""
+              if summary:
+                  content.append(summary)
+                  content.append("")
+              if status == "clean":
+                  changes = data.get("changes") if data is not None and isinstance(data.get("changes"), list) else []
+                  change_lines = []
+                  for change in changes:
+                      if isinstance(change, dict):
+                          change_lines.append(
+                              f"- `{scrub(change.get('file'), 300)}` — {scrub(change.get('description'), 300)}"
+                          )
+                  if change_lines:
+                      content.append("**Changes reviewed:**")
+                      content.append("")
+                      content.extend(change_lines)
+                      content.append("")
+              else:
+                  if body_off_diff:
+                      content.append(
+                          f"Posted {posted_count} inline comment(s); {len(body_off_diff)} finding(s) could not be posted inline (listed below)."
+                      )
+                  else:
+                      content.append(f"Posted {posted_count} inline comment(s).")
+                  content.append("")
+                  if body_off_diff:
+                      content.append("**Findings not posted inline:**")
+                      content.append("")
+                      for finding in body_off_diff:
+                          content.extend(render_off_diff_finding(finding))
+                      content.append("")
+
+          if status != "error" and data is not None:
+              risks = data.get("residual_risks")
+              if isinstance(risks, list):
+                  risk_lines = [f"- {scrub(risk, 300)}" for risk in risks]
+                  if risk_lines:
+                      content.append("**Residual risks:**")
+                      content.append("")
+                      content.extend(risk_lines)
+                      content.append("")
+
+          suffix = []
+          if has_findings and live_repo == repo and status in ("blocking", "advisory"):
+              suffix.append(
+                  f"Remediation is opt-in: comment `/remediate-review {run_url}` on [the PR](https://github.com/{repo}/pull/{pr_number}) to apply these findings. If the result has expired or the PR has changed, run `/code-review` again first."
+              )
+
+          main = "\n".join(header + content).rstrip()
+          suffix_text = ("\n\n" + "\n".join(suffix)) if suffix else ""
           limit = 60000
-          max_main = limit - len(suffix)
+          max_main = limit - len(suffix_text)
           if len(main) > max_main:
-              marker = "\n_(comment truncated to fit the comment limit)_\n"
-              if max_main > len(marker):
-                  main = main[: max_main - len(marker)].rstrip() + marker
+              note = "\n_(review body truncated to fit the comment limit)_\n"
+              if max_main > len(note):
+                  main = main[: max_main - len(note)].rstrip() + note
               else:
                   main = main[: max(0, max_main)]
-          pathlib.Path(output_path).write_text(main + suffix, encoding="utf-8")
-          PY
-          rm -f comment.main.md comment.suffix.md
+          body_text = main + suffix_text + "\n"
 
-      - name: Post sticky comment
-        if: steps.verdict.outputs.post_comment == 'true'
-        uses: marocchino/sticky-pull-request-comment@v4
-        with:
-          number: ${{ needs.review.outputs.pr_number }}
-          header: pr-review
-          path: ./comment.md
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if summary_review is not None:
+              summary_review_id = summary_review.get("id")
+              old_body = summary_review.get("body") or ""
+              if summary_review_id is not None and body_text != old_body:
+                  if not update_review(summary_review_id, body_text):
+                      print("::warning::Could not update the existing PR review summary; posting a fresh summary review.")
+                      post_review(body_text, [])
+          elif first_review_id is not None:
+              if not update_review(first_review_id, body_text):
+                  print("::warning::Could not attach the summary to the inline review; posting a separate summary review.")
+                  post_review(body_text, [])
+          else:
+              post_review(body_text, [])
+
+          print(
+              f"Inline review comments present: {posted_count}/{len(candidate_ids)}; "
+              f"{len(body_off_diff)} finding(s) listed in the review body."
+          )
+          PYTHON
 
       - name: Acknowledge the triggering command
         if: steps.verdict.outputs.post_comment == 'true' && github.event_name == 'issue_comment'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ needs.review.outputs.pr_number }}
-          STATUS: ${{ steps.verdict.outputs.status }}
-          REASON: ${{ steps.verdict.outputs.reason }}
         run: |
+          # The PR review body carries every outcome; only acknowledge the command.
           gh api "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" \
             -f content="+1" > /dev/null 2>&1 || true
-          # Only add a comment when the result needs a human look; the sticky
-          # comment already carries every other outcome.
-          if [ "${STATUS}" = "blocking" ] || [ "${STATUS}" = "error" ]; then
-            gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
-              -f body="**Code review:** ${STATUS} — ${REASON}" \
-              > /dev/null 2>&1 || true
-          fi
 
       - name: Set check conclusion
         env:

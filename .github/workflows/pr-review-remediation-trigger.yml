@@ -227,6 +227,19 @@ jobs:
               fail_command "${check_error}"
             fi
           else
+            # Reviews are the single publication path; issue-comment search stays
+            # for results posted before that migration.
+            review_runs="$(gh api --paginate --slurp "repos/${REPO}/pulls/${PR_NUMBER}/reviews" | jq -r --arg head "${head_sha}" '
+              (add // [])
+              | map(select(.user.login == "github-actions[bot]"
+                  and ((.body // "") | contains("### Code Review"))
+                  and ((.body // "") | contains("**Reviewed:** `" + $head + "`"))))
+              | sort_by(.submitted_at // "")
+              | reverse
+              | map((.body // "") | (try capture("\\*\\*Run:\\*\\* \\[workflow run\\]\\(https://github\\.com/[^/]+/[^/]+/actions/runs/(?<run>[0-9]+)\\)").run catch ""))
+              | map(select(length > 0))
+              | .[]
+            ')"
             comment_runs="$(gh api --paginate --slurp "repos/${REPO}/issues/${PR_NUMBER}/comments" | jq -r --arg head "${head_sha}" '
               (add // [])
               | map(select(.user.login == "github-actions[bot]"
@@ -246,7 +259,7 @@ jobs:
               | map(.workflow_run.id | tostring)
               | .[]
             ')"
-            raw_candidates="$(printf '%s\n%s\n' "${comment_runs}" "${artifact_runs}" | awk 'NF && !seen[$0]++')"
+            raw_candidates="$(printf '%s\n%s\n%s\n' "${review_runs}" "${comment_runs}" "${artifact_runs}" | awk 'NF && !seen[$0]++')"
             candidates_with_dates=""
             for candidate in ${raw_candidates}; do
               created_at="$(gh api "repos/${REPO}/actions/runs/${candidate}" --jq '.created_at // empty' 2>/dev/null || true)"
