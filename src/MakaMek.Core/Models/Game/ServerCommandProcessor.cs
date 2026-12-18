@@ -100,8 +100,20 @@ internal sealed class ServerCommandProcessor
         var totalBattleValue = 0;
         foreach (var unitData in joinCommand.Units)
         {
-            var unit = _mechFactory.Create(unitData);
-            totalBattleValue += _game.BattleValueCalculator.CalculateBattleValue(unit).Total;
+            try
+            {
+                var unit = _mechFactory.Create(unitData);
+                totalBattleValue += _game.BattleValueCalculator.CalculateBattleValue(unit).Total;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
+            {
+                _game.Logger.LogCommandValidationException(
+                    nameof(JoinGameCommand),
+                    joinCommand.IdempotencyKey?.ToString() ?? "none",
+                    ex.Message,
+                    ex);
+                return CommandValidationResult.Invalid(ErrorCode.ValidationFailed);
+            }
         }
 
         return totalBattleValue > maxBattleValue
