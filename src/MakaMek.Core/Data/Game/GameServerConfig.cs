@@ -1,7 +1,7 @@
 namespace Sanet.MakaMek.Core.Data.Game;
 
 /// <summary>
-/// Small server-owned lobby/game configuration synchronized with every connected client.
+/// Small host-owned lobby/game configuration enforced by the server game.
 /// </summary>
 public sealed record GameServerConfig
 {
@@ -16,6 +16,4 @@ public sealed record GameServerConfig
     /// The default server configuration: no per-player Battle Value limit.
     /// </summary>
     public static GameServerConfig Unlimited { get; } = new();
-
-    public static GameServerConfig Default => Unlimited;
 }

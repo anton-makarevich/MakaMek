@@ -4,6 +4,8 @@ using Sanet.Localization;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Data.Game.Commands.Client;
+using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Data.Units;
@@ -29,7 +31,7 @@ namespace Sanet.MakaMek.Presentation.Tests.ViewModels.Setup;
 public class LocalPlayerCommandsTests
 {
     [Fact]
-    public async Task PublishJoin_WhenJoinFails_RestoresLocalPlayerEditableState()
+    public async Task PublishJoin_WhenServerRejectsJoin_RestoresEditableStateAndShowsReason()
     {
         var rulesProvider = new TotalWarfareRulesProvider();
         var mechFactory = new MechFactory(
@@ -37,12 +39,19 @@ public class LocalPlayerCommandsTests
             new ClassicBattletechComponentProvider(),
             Substitute.For<ILocalizationService>());
         var battleValueCalculator = Substitute.For<IBattleValueCalculator>();
-        battleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
-            .Returns(_ => Breakdown(500));
+        var commandPublisher = Substitute.For<ICommandPublisher>();
+        ClientGame? clientGame = null;
+        commandPublisher.When(p => p.PublishCommand(Arg.Any<JoinGameCommand>()))
+            .Do(call => clientGame!.HandleCommand(new ErrorCommand
+            {
+                GameOriginId = Guid.NewGuid(),
+                IdempotencyKey = call.Arg<JoinGameCommand>().IdempotencyKey,
+                ErrorCode = ErrorCode.BattleValueLimitExceeded
+            }));
         using var game = new ClientGame(
             rulesProvider,
             mechFactory,
-            Substitute.For<ICommandPublisher>(),
+            commandPublisher,
             Substitute.For<IToHitCalculator>(),
             Substitute.For<IPilotingSkillCalculator>(),
             Substitute.For<IConsciousnessCalculator>(),
@@ -54,7 +63,7 @@ public class LocalPlayerCommandsTests
             Substitute.For<IBattleMapFactory>(),
             Substitute.For<IHashService>(),
             Substitute.For<ILogger<ClientGame>>());
-        game.ApplyHostServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 100 });
+        clientGame = game;
         var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
         var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
         await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
@@ -119,7 +128,7 @@ public class LocalPlayerCommandsTests
     }
 
     [Fact]
-    public async Task PublishJoin_WhenBotJoinFails_RemovesBotFromBotManager()
+    public async Task PublishJoin_WhenBotJoinFails_KeepsBotRegisteredForALateAcceptance()
     {
         var rulesProvider = new TotalWarfareRulesProvider();
         var mechFactory = new MechFactory(
@@ -155,7 +164,7 @@ public class LocalPlayerCommandsTests
         await new LocalPlayerCommands(botManager).PublishJoin(game, playerVm);
 
         botManager.Received(1).AddBot(playerVm.Player);
-        botManager.Received(1).RemoveBot(playerVm.Player.Id);
+        botManager.DidNotReceive().RemoveBot(Arg.Any<Guid>());
         playerVm.Player.Status.ShouldBe(PlayerStatus.NotJoined);
     }
 

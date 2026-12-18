@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.Transport.SignalR.Client.Relay;
@@ -57,7 +58,6 @@ public static class JoinLifecycleExtensions
 
                 deps.CommandPublisher.Subscribe(controller.CommandStreamHandler!);
                 controller.SubscribeToOnlineStatus(deps);
-                deps.Session.InitializeJoinClientSession();
                 deps.Session.CreateAndInitializeLocalGame(deps.CommandPublisher);
 
                 deps.Session.LocalGame!.Logger.LogAttemptedToConnectToServerIp(serverIp);
@@ -68,8 +68,9 @@ public static class JoinLifecycleExtensions
             }
             catch (Exception ex)
             {
+                if (controller.CommandStreamHandler is { } handler) deps.CommandPublisher.Unsubscribe(handler);
                 deps.Session.LocalGame?.Logger.LogErrorConnectingToServer(ex.Message, ex);
-                await controller.Disconnect(deps);
+                await deps.GameConnector.Disconnect();
             }
         }
 
@@ -103,7 +104,6 @@ public static class JoinLifecycleExtensions
 
                 deps.CommandPublisher.Subscribe(controller.CommandStreamHandler!);
                 controller.SubscribeToOnlineStatus(deps);
-                deps.Session.InitializeJoinClientSession();
                 deps.Session.CreateAndInitializeLocalGame(deps.CommandPublisher, deps.GameConnector.ConnectedHostGameId);
 
                 deps.Session.LocalGame!.RequestLobbyStatus(new RequestGameLobbyStatusCommand
@@ -117,8 +117,9 @@ public static class JoinLifecycleExtensions
             }
             catch (Exception ex)
             {
+                if (controller.CommandStreamHandler is { } handler) deps.CommandPublisher.Unsubscribe(handler);
                 deps.Logger.LogErrorJoiningOnlineGame(ex);
-                await controller.Disconnect(deps);
+                await deps.GameConnector.Disconnect();
                 controller.JoinError = GetJoinErrorText(deps, deps.GameConnector.OnlineError);
             }
             finally
@@ -168,7 +169,7 @@ public static class JoinLifecycleExtensions
             }
             if (controller.CommandStreamHandler is { } handler) deps.CommandPublisher.Unsubscribe(handler);
             await deps.GameConnector.Disconnect();
-            deps.Session.InitializeJoinClientSession();
+            deps.Session.ApplyServerConfig(GameServerConfig.Unlimited);
             controller.RaiseConnectionStateChanged();
         }
 

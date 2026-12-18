@@ -141,7 +141,7 @@ public class PlayerViewModel : BindableBase
                            && _isConnectionAvailable() && !IsOverBattleValueBudget;
     public bool CanSetReady => IsLocalPlayer && Status == PlayerStatus.Joined;
 
-    public bool CanAddUnit => IsLocalPlayer && Status == PlayerStatus.NotJoined && _isConnectionAvailable();
+    public bool CanAddUnit => IsLocalPlayer && Status == PlayerStatus.NotJoined;
 
     public bool CanRemoveUnit => IsLocalPlayer && Status == PlayerStatus.NotJoined;
 

@@ -22,14 +22,9 @@ public class StartPhase(ServerGame game) : GamePhase(game)
                     Units = [.. joinGameCommand.Units.Select(unit => unit with { State = null })]
                 };
                 var broadcastJoinCommand = acceptedJoinCommand with { GameOriginId = Game.Id };
-                var admission = Game.AdmitPlayer(acceptedJoinCommand);
-                if (admission.IsValid)
+                if (Game.OnPlayerJoined(acceptedJoinCommand))
                 {
                     Game.CommandPublisher.PublishCommand(broadcastJoinCommand);
-                }
-                else
-                {
-                    Game.RejectCommand(joinGameCommand, admission.ErrorCode ?? ErrorCode.UnknownError);
                 }
                 break;
             case UpdatePlayerStatusCommand playerStatusCommand:
@@ -47,17 +42,38 @@ public class StartPhase(ServerGame game) : GamePhase(game)
 
     private void SendLobbyStatusToClients()
     {
-        // Snapshot the config and roster under the roster lock so the snapshot cannot be
-        // published after (and overwrite) a newer config update on the clients.
-        lock (Game.PlayerRosterLock)
-        {
-            // Publish the current server config first so clients can validate/filter before staging
-            Game.CommandPublisher.PublishCommand(Game.CreateGameServerConfigUpdatedCommand(Game.ServerConfig));
+        Game.CommandPublisher.PublishCommand(Game.CreateGameServerConfigUpdatedCommand(Game.ServerConfig));
 
-            foreach (var player in Game.Players)
+        // For each player in the game, send a JoinGameCommand to the requesting client
+        foreach (var player in Game.Players)
+        {
+            // Create units data from player's units
+            var unitDataList = new List<UnitData>();
+            var pilotAssignments = new List<PilotAssignmentData>();
+            foreach (var unit in player.Units)
             {
-                Game.CommandPublisher.PublishCommand(CreateJoinCommand(player));
+                unitDataList.Add(unit.ToData());
+                pilotAssignments.Add(new PilotAssignmentData
+                {
+                    UnitId = unit.Id,
+                    PilotData = unit.Pilot!.ToData()
+                });
             }
+            
+            // Create and send a JoinGameCommand for this player
+            var joinCommand = new JoinGameCommand
+            {
+                PlayerId = player.Id,
+                PlayerName = player.Name,
+                Tint = player.Tint,
+                Units = unitDataList,
+                GameOriginId = Game.Id,
+                Timestamp = DateTime.UtcNow,
+                PilotAssignments = pilotAssignments
+            };
+            
+            // Send it to the requesting client
+            Game.CommandPublisher.PublishCommand(joinCommand);
         }
 
         // Send the current battle map to the requesting client so late joiners see the lobby map
@@ -70,32 +86,6 @@ public class StartPhase(ServerGame game) : GamePhase(game)
             };
             Game.CommandPublisher.PublishCommand(mapCommand);
         }
-    }
-
-    private JoinGameCommand CreateJoinCommand(IPlayer player)
-    {
-        var unitDataList = new List<UnitData>();
-        var pilotAssignments = new List<PilotAssignmentData>();
-        foreach (var unit in player.Units)
-        {
-            unitDataList.Add(unit.ToData());
-            pilotAssignments.Add(new PilotAssignmentData
-            {
-                UnitId = unit.Id,
-                PilotData = unit.Pilot!.ToData()
-            });
-        }
-
-        return new JoinGameCommand
-        {
-            PlayerId = player.Id,
-            PlayerName = player.Name,
-            Tint = player.Tint,
-            Units = unitDataList,
-            GameOriginId = Game.Id,
-            Timestamp = DateTime.UtcNow,
-            PilotAssignments = pilotAssignments
-        };
     }
 
     private bool AllPlayersReady()

@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -30,48 +29,20 @@ public sealed class GameSetupDialogService
     /// Shows the available-units dialog and returns the picked unit, or <c>null</c> when cancelled.
     /// </summary>
     /// <param name="remainingBattleValue">Current remaining BV budget; null means unlimited.</param>
-    /// <param name="remainingBattleValueProvider">Supplies the live remaining BV budget while the dialog is open.</param>
-    /// <param name="budgetSource">Notifies when the remaining BV budget changes so the picker refreshes.</param>
     public async Task<UnitData?> ShowAvailableUnitsAsync(
         INavigationService navigationService,
         IList<UnitData> availableUnits,
         bool canAddUnit,
-        int? remainingBattleValue = null,
-        Func<int?>? remainingBattleValueProvider = null,
-        INotifyPropertyChanged? budgetSource = null)
+        int? remainingBattleValue = null)
     {
         if (!canAddUnit) return null;
 
         var tableViewModel = new AvailableUnitsTableViewModel(
-            availableUnits, _mechFactory, _battleValueCalculator, remainingBattleValue, remainingBattleValueProvider);
+            availableUnits, _mechFactory, _battleValueCalculator, remainingBattleValue);
         tableViewModel.SetNavigationService(navigationService);
 
-        PropertyChangedEventHandler? budgetChangedHandler = null;
-        if (budgetSource != null)
-        {
-            budgetChangedHandler = (_, args) =>
-            {
-                if (string.IsNullOrEmpty(args.PropertyName) ||
-                    args.PropertyName == nameof(PlayerViewModel.RemainingBattleValue))
-                {
-                    tableViewModel.RefreshBattleValueBudget();
-                }
-            };
-            budgetSource.PropertyChanged += budgetChangedHandler;
-        }
-
-        try
-        {
-            var result = await navigationService.ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(tableViewModel);
-            return result.SelectedUnit;
-        }
-        finally
-        {
-            if (budgetChangedHandler != null)
-            {
-                budgetSource!.PropertyChanged -= budgetChangedHandler;
-            }
-        }
+        var result = await navigationService.ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(tableViewModel);
+        return result.SelectedUnit;
     }
 
     /// <summary>

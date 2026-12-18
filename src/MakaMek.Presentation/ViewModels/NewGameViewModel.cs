@@ -141,10 +141,6 @@ public abstract class NewGameViewModel : BaseViewModel
 
     public virtual string BattleValueSettingsSummary => string.Empty;
 
-    public bool IsServerConfigSynchronized => _session.IsServerConfigSynchronized;
-
-    public bool IsConfigSynchronizing => IsConnectedReady && !_session.IsServerConfigSynchronized;
-
     // Common player creation logic with a template method pattern
     protected virtual Task AddPlayer(PlayerData? playerData = null, PlayerControlType controlType = PlayerControlType.Human)
     {
@@ -175,7 +171,7 @@ public abstract class NewGameViewModel : BaseViewModel
                 ? OnDefaultPlayerNameChanged
                 : null,
             isDefaultPlayer,
-            () => IsConnectedReady && _session.IsServerConfigSynchronized,
+            () => IsConnectedReady,
             showColorPicker: ShowColorPicker,
             onPlayerTintChanged: isDefaultPlayer
                 ? OnDefaultPlayerTintChanged

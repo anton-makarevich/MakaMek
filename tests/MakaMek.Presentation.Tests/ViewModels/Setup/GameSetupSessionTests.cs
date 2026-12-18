@@ -2,6 +2,7 @@ using NSubstitute;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Bots.Models;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Players;
@@ -129,54 +130,7 @@ public class GameSetupSessionTests
     }
 
     [Fact]
-    public void InitializeJoinClientSession_StartsUnsynchronizedUntilSnapshotArrives()
-    {
-        _sut.InitializeJoinClientSession();
-
-        _sut.IsServerConfigSynchronized.ShouldBeFalse();
-        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
-
-        _sut.ApplyServerConfigSnapshot(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
-        {
-            MaxBattleValuePerPlayer = 4000
-        });
-
-        _sut.IsServerConfigSynchronized.ShouldBeTrue();
-        _sut.MaxBattleValuePerPlayer.ShouldBe(4000);
-    }
-
-    [Fact]
-    public void InitializeHostSession_AfterJoinSession_ShouldSwitchToHostAndResetConfig()
-    {
-        _sut.InitializeJoinClientSession();
-        _sut.IsHostSession.ShouldBeFalse();
-
-        _sut.InitializeHostSession();
-
-        _sut.IsHostSession.ShouldBeTrue();
-        _sut.IsServerConfigSynchronized.ShouldBeTrue();
-        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
-    }
-
-    [Fact]
-    public void ApplyHostServerConfig_WhenInJoinSession_ShouldNotChangeConfig()
-    {
-        _sut.InitializeJoinClientSession();
-        _sut.ApplyServerConfigSnapshot(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
-        {
-            MaxBattleValuePerPlayer = 4000
-        });
-
-        _sut.ApplyHostServerConfig(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
-        {
-            MaxBattleValuePerPlayer = 1000
-        });
-
-        _sut.MaxBattleValuePerPlayer.ShouldBe(4000);
-    }
-
-    [Fact]
-    public void ApplyServerConfigSnapshot_UpdatesEveryPlayerBudgetAndCanJoinState()
+    public void ApplyServerConfig_UpdatesEveryPlayerBudgetAndKeepsOverBudgetUnits()
     {
         var player = new Player(
             PlayerData.CreateDefault(),
@@ -190,60 +144,53 @@ public class GameSetupSessionTests
             []);
         _sut.Players.Add(playerVm);
 
-        _sut.ApplyServerConfigSnapshot(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
-        {
-            MaxBattleValuePerPlayer = 500
-        });
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
 
+        _sut.MaxBattleValuePerPlayer.ShouldBe(500);
         playerVm.BattleValueLimit.ShouldBe(500);
-        playerVm.HasBattleValueLimit.ShouldBeTrue();
         playerVm.IsOverBattleValueBudget.ShouldBeTrue();
+        playerVm.Units.ShouldHaveSingleItem();
         playerVm.CanJoin.ShouldBeFalse();
     }
 
     [Fact]
-    public void ApplyHostServerConfig_UpdatesConfigAndAllowsDisablingLimit()
+    public void ApplyServerConfig_WithUnlimitedConfig_RemovesEveryPlayerBudget()
     {
         var playerVm = CreateLocalPlayer();
         _sut.Players.Add(playerVm);
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 5000 });
 
-        _sut.ApplyHostServerConfig(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
-        {
-            MaxBattleValuePerPlayer = 5000
-        });
-        _sut.MaxBattleValuePerPlayer.ShouldBe(5000);
-        playerVm.BattleValueLimit.ShouldBe(5000);
+        _sut.ApplyServerConfig(GameServerConfig.Unlimited);
 
-        _sut.ApplyHostServerConfig(Sanet.MakaMek.Core.Data.Game.GameServerConfig.Unlimited);
         _sut.MaxBattleValuePerPlayer.ShouldBeNull();
         playerVm.HasBattleValueLimit.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task ShowAvailableUnitsTable_DoesNotOpenUntilServerConfigIsSynchronized()
+    public async Task AddPlayerAsync_AppliesTheCurrentLimitToTheNewPlayer()
+    {
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 5000 });
+
+        await _sut.AddPlayerAsync(null, PlayerControlType.Human,
+            (player, _) => new PlayerViewModel(player, isLocalPlayer: true), canAddPlayer: true);
+
+        _sut.Players.ShouldHaveSingleItem().BattleValueLimit.ShouldBe(5000);
+    }
+
+    [Fact]
+    public async Task ShowAvailableUnitsTable_OpensPickerWithThePlayersRemainingBudget()
     {
         _unitsLoader.LoadUnits().Returns([]);
         await _sut.LoadAvailableUnitsAsync();
         var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
         var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
         _sut.Players.Add(playerVm);
-        _sut.InitializeJoinClientSession();
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 5000 });
         var navigationService = Substitute.For<INavigationService>();
         navigationService
             .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
                 Arg.Any<AvailableUnitsTableViewModel>())
             .Returns(UnitSelectionResult.Cancelled());
-
-        await _sut.ShowAvailableUnitsTableAsync(navigationService, playerVm);
-
-        await navigationService.DidNotReceive()
-            .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
-                Arg.Any<AvailableUnitsTableViewModel>());
-
-        _sut.ApplyServerConfigSnapshot(new Sanet.MakaMek.Core.Data.Game.GameServerConfig
-        {
-            MaxBattleValuePerPlayer = 5000
-        });
 
         await _sut.ShowAvailableUnitsTableAsync(navigationService, playerVm);
 

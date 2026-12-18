@@ -927,22 +927,18 @@ public class ServerGameTests
     }
     
     [Fact]
-    public void TryUpdateServerConfig_WithNoPlayers_UpdatesConfigAndBroadcasts()
+    public void TryUpdateServerConfig_WithNoPlayers_UpdatesConfig()
     {
-        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 5000 };
-        _commandPublisher.ClearReceivedCalls();
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 5000 };
 
         var updated = _sut.TryUpdateServerConfig(config);
 
         updated.ShouldBeTrue();
         _sut.ServerConfig.ShouldBe(config);
-        _sut.MaxBattleValuePerPlayer.ShouldBe(5000);
-        _commandPublisher.Received(1).PublishCommand(Arg.Is<GameServerConfigUpdatedCommand>(cmd =>
-            cmd.GameOriginId == _sut.Id && cmd.Config == config));
     }
 
     [Fact]
-    public void TryUpdateServerConfig_AfterFirstJoin_RejectsWithoutChangingOrBroadcasting()
+    public void TryUpdateServerConfig_AfterFirstJoin_RejectsWithoutChanging()
     {
         _sut.HandleCommand(new JoinGameCommand
         {
@@ -954,13 +950,12 @@ public class ServerGameTests
             PilotAssignments = []
         });
         _commandPublisher.ClearReceivedCalls();
-        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 5000 };
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 5000 };
 
         var updated = _sut.TryUpdateServerConfig(config);
 
         updated.ShouldBeFalse();
-        _sut.ServerConfig.ShouldBe(Sanet.MakaMek.Core.Data.Game.GameServerConfig.Unlimited);
-        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<GameServerConfigUpdatedCommand>());
+        _sut.ServerConfig.ShouldBe(GameServerConfig.Unlimited);
     }
 
     [Fact]
@@ -985,41 +980,11 @@ public class ServerGameTests
     }
 
     [Fact]
-    public void HandleCommand_WhenLockedAdmissionRejectsJoin_PublishesKeyedErrorAndDoesNotRecordIt()
-    {
-        var playerId = Guid.NewGuid();
-        var idempotencyKey = Guid.NewGuid();
-        // The preliminary validation sees an affordable force; the locked admission does not,
-        // as when a stricter limit commits between the two checks.
-        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
-            .Returns(BattleValueLimitTests.CreateBreakdown(400), BattleValueLimitTests.CreateBreakdown(600));
-        _sut.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
-        _commandPublisher.ClearReceivedCalls();
-
-        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, [LoadLocust()]));
-
-        _commandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
-            cmd.GameOriginId == _sut.Id &&
-            cmd.IdempotencyKey == idempotencyKey &&
-            cmd.ErrorCode == ErrorCode.BattleValueLimitExceeded));
-        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<JoinGameCommand>());
-        _sut.Players.ShouldBeEmpty();
-        _sut.CommandLog.ShouldBeEmpty();
-
-        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
-            .Returns(BattleValueLimitTests.CreateBreakdown(400));
-        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, [LoadLocust()]));
-
-        _sut.Players.ShouldHaveSingleItem().Id.ShouldBe(playerId);
-        _sut.CommandLog.ShouldHaveSingleItem();
-    }
-
-    [Fact]
-    public void HandleCommand_WhenLockedAdmissionRejectsKeylessJoin_PublishesErrorAndDoesNotRecordIt()
+    public void HandleCommand_WhenKeylessJoinIsRejectedForBattleValue_PublishesErrorAndDoesNotRecordIt()
     {
         var playerId = Guid.NewGuid();
         _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
-            .Returns(BattleValueLimitTests.CreateBreakdown(400), BattleValueLimitTests.CreateBreakdown(600));
+            .Returns(BattleValueLimitTests.CreateBreakdown(600));
         _sut.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
         _commandPublisher.ClearReceivedCalls();
 

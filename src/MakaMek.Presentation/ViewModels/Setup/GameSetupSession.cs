@@ -35,8 +35,6 @@ public sealed class GameSetupSession
     private readonly LocalPlayerCommands _localPlayerCommands;
     private List<UnitData> _availableUnits = [];
     private GameServerConfig _serverConfig = GameServerConfig.Unlimited;
-    private bool _isServerConfigSynchronized = true;
-    private bool _isHostSession = true;
 
     public GameSetupSession(
         IUnitsLoader unitsLoader,
@@ -76,13 +74,7 @@ public sealed class GameSetupSession
     /// </summary>
     public IReadOnlyList<UnitData> AvailableUnits => _availableUnits;
 
-    public GameServerConfig ServerConfig => _serverConfig;
-
     public int? MaxBattleValuePerPlayer => _serverConfig.MaxBattleValuePerPlayer;
-
-    public bool IsServerConfigSynchronized => _isServerConfigSynchronized;
-
-    public bool IsHostSession => _isHostSession;
 
     /// <summary>
     /// Calculates the design Battle Value for a unit data entry through the real factory and calculator.
@@ -93,54 +85,20 @@ public sealed class GameSetupSession
         return _battleValueCalculator.CalculateBattleValue(unit).Total;
     }
 
-    public void InitializeHostSession()
+    /// <summary>
+    /// Applies the server configuration shown on this screen and refreshes every player's budget.
+    /// Staged units are kept even when they no longer fit; joining stays blocked until they do.
+    /// </summary>
+    public void ApplyServerConfig(GameServerConfig config)
     {
-        _isHostSession = true;
-        _serverConfig = GameServerConfig.Unlimited;
-        _isServerConfigSynchronized = true;
-        RefreshPlayerBattleValueBudgets(notifyStatus: false);
-        LocalGame?.ApplyHostServerConfig(_serverConfig);
-    }
-
-    public void InitializeJoinClientSession()
-    {
-        _isHostSession = false;
-        _serverConfig = GameServerConfig.Unlimited;
-        _isServerConfigSynchronized = false;
-        RefreshPlayerBattleValueBudgets(notifyStatus: true);
-    }
-
-    public void ApplyHostServerConfig(GameServerConfig config)
-    {
-        if (!_isHostSession) return;
-
         _serverConfig = config;
-        _isServerConfigSynchronized = true;
-        RefreshPlayerBattleValueBudgets(notifyStatus: false);
-        LocalGame?.ApplyHostServerConfig(config);
-    }
-
-    public void ApplyServerConfigSnapshot(GameServerConfig config)
-    {
-        var becameSynchronized = !_isServerConfigSynchronized;
-        _serverConfig = config;
-        _isServerConfigSynchronized = true;
-        RefreshPlayerBattleValueBudgets(notifyStatus: becameSynchronized);
+        foreach (var player in Players)
+        {
+            player.ApplyBattleValueLimit(config.MaxBattleValuePerPlayer);
+        }
     }
 
     internal GameSetupDialogService Dialogs => _dialogs;
-
-    private void RefreshPlayerBattleValueBudgets(bool notifyStatus)
-    {
-        foreach (var player in Players)
-        {
-            player.ApplyBattleValueLimit(_serverConfig.MaxBattleValuePerPlayer);
-            if (notifyStatus)
-            {
-                player.RefreshStatus();
-            }
-        }
-    }
 
     /// <summary>
     /// Whether a player has joined or is ready. Such a lobby must not be re-created.
@@ -252,14 +210,9 @@ public sealed class GameSetupSession
             LocalGame = null;
         }
 
-        var localGame = _gameFactory.CreateClientGame(publisher, serverGameId);
-        LocalGame = localGame;
-        if (_isHostSession)
-        {
-            localGame?.ApplyHostServerConfig(_serverConfig);
-        }
-        _botManager.Initialize(localGame, new DecisionEngineProvider(localGame));
-        return localGame;
+        LocalGame = _gameFactory.CreateClientGame(publisher, serverGameId);
+        _botManager.Initialize(LocalGame, new DecisionEngineProvider(LocalGame));
+        return LocalGame;
     }
 
 }
