@@ -1,20 +1,17 @@
 name: PR Review Remediation Trigger
 
-# Trusted entry points for remediation. Both `workflow_run` and
-# `issue_comment` run this workflow from the default branch, so the workflow
-# definition and the reusable remediation workflow never come from the pull
-# request head and the PAT secrets stay out of PR-controlled workflows.
+# Remediation is strictly opt-in: a maintainer submits `/remediate-review` on a
+# pull request. There is no `workflow_run` trigger, so completing a review never
+# starts remediation. The `issue_comment` event runs this workflow from the
+# default branch, so the workflow definition and the reusable remediation
+# workflow never come from the pull request head and the PAT secrets stay out
+# of PR-controlled workflows.
 #
-# Automatic remediation listens for completed PR Review runs. It only proceeds
-# when the run uploaded a valid `pr-review` result artifact with findings, and
-# cross-checks the reviewed head and PR against the workflow_run event.
+# The command resolves a review run URL (or the latest valid review result for
+# the current PR head), checks its artifact, and cross-checks the reviewed head
+# and base against the live PR before calling the reusable workflow.
 
 on:
-  workflow_run:
-    workflows:
-      - PR Review
-    types:
-      - completed
   issue_comment:
     types:
       - created
@@ -23,105 +20,6 @@ permissions:
   contents: read
 
 jobs:
-  resolve_workflow_run:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    if: |
-      github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion != 'skipped' &&
-      github.event.workflow_run.conclusion != 'cancelled' &&
-      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'issue_comment')
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
-    outputs:
-      runnable: ${{ steps.resolve.outputs.runnable }}
-      pr_number: ${{ steps.resolve.outputs.pr_number }}
-      head_sha: ${{ steps.resolve.outputs.head_sha }}
-    steps:
-      - name: Resolve review result
-        id: resolve
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          EVENT: ${{ github.event.workflow_run.event }}
-          EVENT_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          EVENT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          ARTIFACT_DIR: ${{ runner.temp }}/review-artifact
-        run: |
-          set -euo pipefail
-          runnable=false
-          pr_number=""
-          head_sha=""
-
-          write_outputs() {
-            {
-              echo "runnable=${runnable}"
-              echo "pr_number=${pr_number}"
-              echo "head_sha=${head_sha}"
-            } >> "$GITHUB_OUTPUT"
-          }
-
-          if ! gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "pr-review" --dir "${ARTIFACT_DIR}" >/dev/null 2>&1; then
-            echo "PR Review run ${RUN_ID} has no pr-review artifact; skipping automatic remediation."
-            write_outputs
-            exit 0
-          fi
-          meta="$(find "${ARTIFACT_DIR}" -type f -name artifact-meta.json -print -quit)"
-          result="$(find "${ARTIFACT_DIR}" -type f -name result.json -print -quit)"
-          if [ -z "${meta}" ] || [ -z "${result}" ] || [ ! -s "${meta}" ] || [ ! -s "${result}" ]; then
-            echo "PR Review run ${RUN_ID} has no reusable review result; skipping automatic remediation."
-            write_outputs
-            exit 0
-          fi
-          findings="$(jq -r 'if type == "object" and (.findings | type) == "array" then (.findings | length) else empty end' "${result}" 2>/dev/null || true)"
-          if ! [[ "${findings}" =~ ^[0-9]+$ ]] || [ "${findings}" -eq 0 ]; then
-            echo "PR Review run ${RUN_ID} has no findings; skipping automatic remediation."
-            write_outputs
-            exit 0
-          fi
-          meta_pr="$(jq -r '.pr_number // empty' "${meta}")"
-          meta_head="$(jq -r '.head_sha // empty' "${meta}")"
-          if ! [[ "${meta_pr}" =~ ^[0-9]+$ ]] || ! [[ "${meta_head}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Review result metadata for run ${RUN_ID} is invalid."
-            exit 1
-          fi
-          pr_number="${meta_pr}"
-          head_sha="${meta_head}"
-          if [ "${EVENT}" = "pull_request" ]; then
-            if [ -n "${EVENT_HEAD_SHA}" ] && [ "${EVENT_HEAD_SHA}" != "${head_sha}" ]; then
-              echo "::error::Review result head ${head_sha} does not match PR Review run head ${EVENT_HEAD_SHA}."
-              exit 1
-            fi
-            if [ -n "${EVENT_PR_NUMBER}" ] && [ "${EVENT_PR_NUMBER}" != "${pr_number}" ]; then
-              echo "::error::Review result PR #${pr_number} does not match PR Review run PR #${EVENT_PR_NUMBER}."
-              exit 1
-            fi
-          fi
-          runnable=true
-          write_outputs
-          echo "PR Review run ${RUN_ID} reported ${findings} finding(s) for PR #${pr_number} at ${head_sha}."
-
-  remediate_findings:
-    needs: resolve_workflow_run
-    if: ${{ !cancelled() && needs.resolve_workflow_run.outputs.runnable == 'true' }}
-    uses: ./.github/workflows/pr-review-remediation.yml
-    permissions:
-      actions: read
-      contents: write
-      pull-requests: write
-    secrets:
-      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-      OPENCODE_BOT_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN }}
-      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-    with:
-      pr_number: ${{ needs.resolve_workflow_run.outputs.pr_number }}
-      head_sha: ${{ needs.resolve_workflow_run.outputs.head_sha }}
-      review_run_id: ${{ github.event.workflow_run.id }}
-      review_artifact: pr-review
-      automatic: true
-
   # Maintainer `/remediate-review` command. Resolves the review result before
   # calling the reusable workflow: either the supplied review workflow run URL,
   # or the latest valid review result for the current PR head. The command must
