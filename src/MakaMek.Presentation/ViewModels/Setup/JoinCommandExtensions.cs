@@ -26,6 +26,8 @@ public static class JoinCommandExtensions
                     if (playerWithStatusUpdate != null) // Simplified check for join view
                     {
                         playerWithStatusUpdate.Player.Status = statusCmd.PlayerStatus;
+                        if (statusCmd.PlayerStatus is PlayerStatus.Joined or PlayerStatus.Ready)
+                            playerWithStatusUpdate.JoinErrorMessage = null;
                         playerWithStatusUpdate.RefreshStatus();
                     }
                     break;
@@ -55,6 +57,7 @@ public static class JoinCommandExtensions
                     {
                         // Handle join confirmation for local player
                         existingPlayerVm.Player.Status = PlayerStatus.Joined;
+                        existingPlayerVm.JoinErrorMessage = null;
                         existingPlayerVm.RefreshStatus();
                     }
                     break;

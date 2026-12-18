@@ -34,6 +34,8 @@ public sealed class LobbyCommandHandler
                 {
                     // Update player status
                     playerWithStatusUpdate.Player.Status = statusCmd.PlayerStatus;
+                    if (statusCmd.PlayerStatus is PlayerStatus.Joined or PlayerStatus.Ready)
+                        playerWithStatusUpdate.JoinErrorMessage = null;
                     playerWithStatusUpdate.RefreshStatus();
                     notify(nameof(HostingSetupController.CanStartGame));
                     notify(nameof(HostingSetupController.CanChangeHostMode));
@@ -50,6 +52,7 @@ public sealed class LobbyCommandHandler
                     {
                         // Server accepted the join request
                         existingPlayerVm.Player.Status = PlayerStatus.Joined;
+                        existingPlayerVm.JoinErrorMessage = null;
                         existingPlayerVm.RefreshStatus();
                         notify(nameof(HostingSetupController.CanStartGame));
                         notify(nameof(HostingSetupController.CanChangeHostMode));
