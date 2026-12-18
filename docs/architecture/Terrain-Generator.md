@@ -69,9 +69,18 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
   - `base`: variant count, wind angle and streak stretch shared by all variants, coarse/fine noise
     wavelengths, per-pixel jitter, tone thresholds (`deepBelow`, `shadeBelow`, `lightAbove`) and
     sparkle count range.
-  - `overlays.<category>`: variant count, weighted sprite descriptors (`set`, `file`, `weight`),
-    count range, spread, optional shadow. Categories are the canonical terrain names
-    (`lightwoods`, `heavywoods`, `rough`, `rubble`).
+  - `overlays.<category>`: variant count, weighted sprite descriptors (`set`, `file`, `weight`) and
+    a `layout`. Categories are the canonical terrain names (`lightwoods`, `heavywoods`, `rough`,
+    `rubble`).
+    - `scatter` (default): count range, spread around the centre, optional ellipse shadow.
+    - `forest`: coverage-driven woods. Trees are added where they overlap existing canopy least
+      until `coverage` (share of the hex under canopy) is reached, rejecting placements above
+      `maxOverlap` and pulling spots towards the hex centre by `centreBias` (pure overlap
+      minimisation pushes trees to the rim and leaves an empty middle), keeping canopies `edgeMargin` px inside the hex (negative values let them be
+      cut by the hex edge) and capping at `maxTrees`; the smallest sprite fills gaps when larger
+      ones no longer fit. Sprites are varied by lossless 90° rotations/flips, shadows follow each
+      silhouette offset by `shadowOffset` with `shadowAlpha`, and `floorAlpha` tints the ground under
+      the canopy.
   - `water`: shoreline inset/amplitude/taper, corner bump, minimum shore inset, corner softness,
     connection channel half-width/length, river half-width plus meander width variation, lateral
     wobble and fade-in length (`riverHalfWidth`, `riverMeander`, `riverWobble`, `riverEndFade`),
