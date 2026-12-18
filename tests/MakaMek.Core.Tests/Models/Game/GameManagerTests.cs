@@ -604,6 +604,8 @@ public class GameManagerTests : IDisposable
         _sut.SetServerConfig(config);
 
         _serverGame.ServerConfig.ShouldBe(config);
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<Sanet.MakaMek.Core.Data.Game.Commands.Server.GameServerConfigUpdatedCommand>(cmd =>
+            cmd.Config == config && cmd.GameOriginId == _serverGame.Id));
     }
 
     [Fact]

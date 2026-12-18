@@ -716,6 +716,7 @@
   <data name="Players_BattleValue_OverBudget" xml:space="preserve"><value>Over budget by:</value></data>
   <data name="Players_BattleValue_SummaryUnlimited" xml:space="preserve"><value>BV limit: Unlimited</value></data>
   <data name="Players_BattleValue_SummaryLimited" xml:space="preserve"><value>BV limit: {0} per player</value></data>
+  <data name="Players_BattleValue_Syncing" xml:space="preserve"><value>BV limit: Synchronizing...</value></data>
   <data name="Window_Title" xml:space="preserve"><value>MakaMek</value></data>
   <data name="BattleMap_Notification_Turn" xml:space="preserve"><value>turn {0}</value></data>
   <data name="BattleMap_Notification_Phase" xml:space="preserve"><value>{0} phase</value></data>

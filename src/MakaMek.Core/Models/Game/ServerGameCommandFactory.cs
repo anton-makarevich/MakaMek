@@ -29,6 +29,9 @@ internal static class ServerGameCommandFactory
                 Timestamp = DateTime.UtcNow
             };
 
+        public void PublishGameServerConfigUpdated(GameServerConfig config) =>
+            game.CommandPublisher.PublishCommand(game.CreateGameServerConfigUpdatedCommand(config));
+
         public GameEndedCommand CreateGameEndedCommand(GameEndReason reason, Guid? playerId) =>
             new()
             {

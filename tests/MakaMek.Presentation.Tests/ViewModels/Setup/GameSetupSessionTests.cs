@@ -146,6 +146,7 @@ public class GameSetupSessionTests
 
         _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
 
+        _sut.IsServerConfigSynchronized.ShouldBeTrue();
         _sut.MaxBattleValuePerPlayer.ShouldBe(500);
         playerVm.BattleValueLimit.ShouldBe(500);
         playerVm.IsOverBattleValueBudget.ShouldBeTrue();
@@ -197,6 +198,27 @@ public class GameSetupSessionTests
         await navigationService.Received(1)
             .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
                 Arg.Is<AvailableUnitsTableViewModel>(vm => vm.RemainingBattleValue == 5000));
+    }
+
+    [Fact]
+    public void Constructor_LeavesServerConfigUnknown()
+    {
+        _sut.IsServerConfigSynchronized.ShouldBeFalse();
+        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ResetServerConfig_ReturnsEveryPlayerToUnknownLimit()
+    {
+        var playerVm = CreateLocalPlayer();
+        _sut.Players.Add(playerVm);
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
+
+        _sut.ResetServerConfig();
+
+        _sut.IsServerConfigSynchronized.ShouldBeFalse();
+        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
+        playerVm.HasBattleValueLimit.ShouldBeFalse();
     }
 
     private static PlayerViewModel CreateLocalPlayer(string tint = "#112233")

@@ -123,6 +123,11 @@ public abstract class NewGameViewModel : BaseViewModel
     /// </summary>
     protected virtual bool IsConnectedReady => true;
 
+    /// <summary>
+    /// Whether the local player may stage units or join the game.
+    /// </summary>
+    protected virtual bool CanStageUnits => IsConnectedReady;
+
     public virtual bool IsHost => false;
 
     public virtual bool IsBattleValueLimitEnabled
@@ -171,7 +176,7 @@ public abstract class NewGameViewModel : BaseViewModel
                 ? OnDefaultPlayerNameChanged
                 : null,
             isDefaultPlayer,
-            () => IsConnectedReady,
+            () => CanStageUnits,
             showColorPicker: ShowColorPicker,
             onPlayerTintChanged: isDefaultPlayer
                 ? OnDefaultPlayerTintChanged

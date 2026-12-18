@@ -35,6 +35,7 @@ public sealed class GameSetupSession
     private readonly LocalPlayerCommands _localPlayerCommands;
     private List<UnitData> _availableUnits = [];
     private GameServerConfig _serverConfig = GameServerConfig.Unlimited;
+    private bool _isServerConfigSynchronized;
 
     public GameSetupSession(
         IUnitsLoader unitsLoader,
@@ -74,7 +75,10 @@ public sealed class GameSetupSession
     /// </summary>
     public IReadOnlyList<UnitData> AvailableUnits => _availableUnits;
 
-    public int? MaxBattleValuePerPlayer => _serverConfig.MaxBattleValuePerPlayer;
+    public bool IsServerConfigSynchronized => _isServerConfigSynchronized;
+
+    public int? MaxBattleValuePerPlayer =>
+        _isServerConfigSynchronized ? _serverConfig.MaxBattleValuePerPlayer : null;
 
     /// <summary>
     /// Calculates the design Battle Value for a unit data entry through the real factory and calculator.
@@ -92,9 +96,25 @@ public sealed class GameSetupSession
     public void ApplyServerConfig(GameServerConfig config)
     {
         _serverConfig = config;
+        _isServerConfigSynchronized = true;
         foreach (var player in Players)
         {
             player.ApplyBattleValueLimit(config.MaxBattleValuePerPlayer);
+            player.RefreshStatus();
+        }
+    }
+
+    /// <summary>
+    /// Returns the lobby to the pre-snapshot state, where the effective limit is still unknown.
+    /// </summary>
+    public void ResetServerConfig()
+    {
+        _serverConfig = GameServerConfig.Unlimited;
+        _isServerConfigSynchronized = false;
+        foreach (var player in Players)
+        {
+            player.ApplyBattleValueLimit(null);
+            player.RefreshStatus();
         }
     }
 

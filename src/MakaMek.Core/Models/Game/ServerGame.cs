@@ -65,8 +65,6 @@ public sealed class ServerGame : BaseGame
     
     public bool IsDisposed { get; private set; }
 
-    public GameServerConfig ServerConfig { get; private set; }
-
     /// <summary>
     /// Serializes lobby admission with configuration updates, so a join is always validated
     /// against the configuration that is in force when the player is added.
@@ -144,6 +142,7 @@ public sealed class ServerGame : BaseGame
         {
             if (Players.Count > 0) return false;
             ServerConfig = config;
+            this.PublishGameServerConfigUpdated(config);
             return true;
         }
     }

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
@@ -24,6 +25,11 @@ public interface IGame
     void SetBattleMap(IBattleMap map);
 
     Guid Id { get; }
+
+    /// <summary>
+    /// The effective server configuration, or null until a client has received a snapshot.
+    /// </summary>
+    GameServerConfig? ServerConfig { get; }
 
     IToHitCalculator ToHitCalculator { get; }
     IBattleValueCalculator BattleValueCalculator { get; }

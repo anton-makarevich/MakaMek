@@ -122,6 +122,7 @@ public class JoinGameViewModelTests
         _localizationService.GetString("Join_ServerConnectedInfo").Returns("Server: {0}");
         _localizationService.GetString("Players_BattleValue_SummaryUnlimited").Returns("BV limit: Unlimited");
         _localizationService.GetString("Players_BattleValue_SummaryLimited").Returns("BV limit: {0} per player");
+        _localizationService.GetString("Players_BattleValue_Syncing").Returns("BV limit: Synchronizing...");
 
         _clipboardService.GetText().Returns(Task.FromResult<string?>(null));
 
@@ -195,6 +196,11 @@ public class JoinGameViewModelTests
     {
         EnableLanConnect();
         _sut.ConnectCommand.Execute(null);
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = GameServerConfig.Unlimited
+        });
         var lobbyCommand = (RequestGameLobbyStatusCommand)_commandPublisher.ReceivedCalls().Last().GetArguments()[0]!;
         _clientGame.HandleCommand(lobbyCommand with { GameOriginId = Guid.NewGuid() });
     }
@@ -2052,15 +2058,26 @@ public class JoinGameViewModelTests
     }
 
     [Fact]
-    public async Task RemoteClient_BeforeConfigSnapshot_TreatsTheLimitAsUnlimited()
+    public async Task RemoteClient_BeforeConfigSnapshot_GatesUnitSelectionAndJoin()
     {
         _sut.ServerIp = "http://localhost:5000";
         EnableLanConnect();
         _sut.ConnectCommand.Execute(null);
 
         _sut.IsConnected.ShouldBeTrue();
-        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Unlimited");
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Synchronizing...");
         var player = _sut.Players.First();
+        player.CanAddUnit.ShouldBeFalse();
+        player.CanSelectUnit.ShouldBeFalse();
+        player.CanJoin.ShouldBeFalse();
+
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = GameServerConfig.Unlimited
+        });
+
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Unlimited");
         player.CanAddUnit.ShouldBeTrue();
         await player.AddUnit(MechFactoryTests.CreateDummyMechData());
         player.HasBattleValueLimit.ShouldBeFalse();
@@ -2068,7 +2085,7 @@ public class JoinGameViewModelTests
     }
 
     [Fact]
-    public async Task Disconnect_ResetsTheReceivedLimitToUnlimited()
+    public async Task Disconnect_ReturnsTheLimitToUnknownState()
     {
         _sut.ServerIp = "http://localhost:5000";
         ConnectAndAckLobby();
@@ -2083,6 +2100,15 @@ public class JoinGameViewModelTests
         await _sut.Disconnect();
 
         player.HasBattleValueLimit.ShouldBeFalse();
+        player.CanAddUnit.ShouldBeFalse();
+        player.CanJoin.ShouldBeFalse();
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Synchronizing...");
+
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = GameServerConfig.Unlimited
+        });
         _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Unlimited");
     }
 

@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.Transport.SignalR.Client.Relay;
@@ -169,7 +168,7 @@ public static class JoinLifecycleExtensions
             }
             if (controller.CommandStreamHandler is { } handler) deps.CommandPublisher.Unsubscribe(handler);
             await deps.GameConnector.Disconnect();
-            deps.Session.ApplyServerConfig(GameServerConfig.Unlimited);
+            deps.Session.ResetServerConfig();
             controller.RaiseConnectionStateChanged();
         }
 

@@ -29,6 +29,9 @@ internal sealed class ClientGameStateApplier
     {
         switch (command)
         {
+            case GameServerConfigUpdatedCommand configCommand:
+                _game.ServerConfig = configCommand.Config;
+                return true;
             case SetBattleMapCommand setBattleMapCommand:
                 // Create a new BattleMap from the received data
                 _game.SetBattleMap(_mapFactory.CreateFromData(setBattleMapCommand.MapData));

@@ -94,7 +94,7 @@ internal sealed class ServerCommandProcessor
 
     private CommandValidationResult ValidateForceBattleValue(JoinGameCommand joinCommand)
     {
-        if (_game.ServerConfig.MaxBattleValuePerPlayer is not { } maxBattleValue)
+        if (_game.ServerConfig?.MaxBattleValuePerPlayer is not { } maxBattleValue)
             return CommandValidationResult.Valid();
 
         var totalBattleValue = 0;

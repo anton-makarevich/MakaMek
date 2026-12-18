@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Windows.Input;
 using Microsoft.Extensions.Logging;
 using Sanet.Localization;
-using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.ViewModels.Setup;
@@ -30,7 +29,6 @@ public class JoinGameViewModel : NewGameViewModel, ISetupNotificationSink, IAsyn
         : base(session, imageService, logger)
     {
         _localizationService = localizationService;
-        session.ApplyServerConfig(GameServerConfig.Unlimited);
         var deps = setupDependencies.Create(session, logger);
         _controller = new JoinSetupController(deps, this);
         _controller.NavigationServiceAccessor = () => NavigationService;
@@ -51,10 +49,15 @@ public class JoinGameViewModel : NewGameViewModel, ISetupNotificationSink, IAsyn
 
     public override string BattleValueSettingsSummary
     {
-        get => Session.MaxBattleValuePerPlayer is { } limit
-            ? string.Format(CultureInfo.InvariantCulture,
-                _localizationService.GetString("Players_BattleValue_SummaryLimited"), limit)
-            : _localizationService.GetString("Players_BattleValue_SummaryUnlimited");
+        get
+        {
+            if (!Session.IsServerConfigSynchronized)
+                return _localizationService.GetString("Players_BattleValue_Syncing");
+            return Session.MaxBattleValuePerPlayer is { } limit
+                ? string.Format(CultureInfo.InvariantCulture,
+                    _localizationService.GetString("Players_BattleValue_SummaryLimited"), limit)
+                : _localizationService.GetString("Players_BattleValue_SummaryUnlimited");
+        }
     }
 
     public override void AttachHandlers()
@@ -256,6 +259,8 @@ public class JoinGameViewModel : NewGameViewModel, ISetupNotificationSink, IAsyn
 
     // Allow adding the default player before connection, but require connection for additional players
     protected override bool IsConnectedReady => IsConnected;
+
+    protected override bool CanStageUnits => IsConnected && Session.IsServerConfigSynchronized;
 
     // Implementation of abstract property from base class
     public override bool CanPublishCommands => IsConnected && !ConnectionStatus.IsConnectionDegraded;

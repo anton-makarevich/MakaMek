@@ -64,6 +64,7 @@ public static class JoinCommandExtensions
 
                 case GameServerConfigUpdatedCommand configCommand:
                     deps.Session.ApplyServerConfig(configCommand.Config);
+                    controller.RefreshCommands();
                     controller.NotifyExternal(nameof(NewGameViewModel.BattleValueSettingsSummary));
                     break;
 

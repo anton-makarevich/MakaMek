@@ -61,6 +61,12 @@ public abstract class BaseGame : IGame, IDisposable
 
     public Guid Id { get; }
 
+    /// <summary>
+    /// The effective server configuration. Null before a client receives its first snapshot.
+    /// </summary>
+    public GameServerConfig? ServerConfig { get; internal set; }
+
+
     public IObservable<int> TurnChanges => _turnSubject.AsObservable();
     public IObservable<PhaseNames> PhaseChanges => _phaseSubject.AsObservable();
     public IObservable<PhaseStepState?> PhaseStepChanges => _phaseStepStateSubject.AsObservable();

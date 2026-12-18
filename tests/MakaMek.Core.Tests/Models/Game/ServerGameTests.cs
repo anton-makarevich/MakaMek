@@ -935,6 +935,8 @@ public class ServerGameTests
 
         updated.ShouldBeTrue();
         _sut.ServerConfig.ShouldBe(config);
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<GameServerConfigUpdatedCommand>(cmd =>
+            cmd.GameOriginId == _sut.Id && cmd.Config == config));
     }
 
     [Fact]
@@ -956,6 +958,7 @@ public class ServerGameTests
 
         updated.ShouldBeFalse();
         _sut.ServerConfig.ShouldBe(GameServerConfig.Unlimited);
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<GameServerConfigUpdatedCommand>());
     }
 
     [Fact]

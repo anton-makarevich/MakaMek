@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Models.Logger;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
@@ -42,7 +43,8 @@ public class StartPhase(ServerGame game) : GamePhase(game)
 
     private void SendLobbyStatusToClients()
     {
-        Game.CommandPublisher.PublishCommand(Game.CreateGameServerConfigUpdatedCommand(Game.ServerConfig));
+        Game.CommandPublisher.PublishCommand(
+            Game.CreateGameServerConfigUpdatedCommand(Game.ServerConfig ?? GameServerConfig.Unlimited));
 
         // For each player in the game, send a JoinGameCommand to the requesting client
         foreach (var player in Game.Players)

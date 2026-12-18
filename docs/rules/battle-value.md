@@ -31,8 +31,8 @@ Neither value is cached or persisted. Both are recalculated on demand.
 
 The host may optionally configure an independent per-player Battle Value
 budget for a lobby (100–10,000 in steps of 100; unlimited by default). The
-budget is owned by the host and stored in the `ServerGame`'s
-`GameServerConfig`; the server is the only side that enforces it.
+budget is owned by the host and stored in `GameServerConfig` on the game's
+`ServerConfig` property; the server is the only side that enforces it.
 
 - The limit follows the host-mode rule: it can only be changed while the lobby
   is local (multiplayer not enabled) and no player has joined or is joining.
@@ -51,8 +51,10 @@ budget is owned by the host and stored in the `ServerGame`'s
   rejected join's idempotency key is released so a corrected force can be
   resubmitted.
 - Joining clients receive the limit through `GameServerConfigUpdatedCommand`
-  in the lobby-status snapshot. Until it arrives they treat the lobby as
-  unlimited; the server still rejects an over-budget force with its reason.
+  in the lobby-status snapshot and in live updates while the lobby is empty.
+  Until the first snapshot arrives they treat the limit as unknown: unit
+  selection and Join are disabled with a synchronizing indication. After a
+  snapshot, an unlimited value explicitly means no restriction.
 - The client picker hides units whose design BV exceeds the current player's
   remaining budget (an exact fit is allowed) and caches the calculated value
   only on short-lived lobby row view models.

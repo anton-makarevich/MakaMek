@@ -134,6 +134,12 @@ public class ClientGameTests
     }
 
     [Fact]
+    public void ServerConfig_IsUnknownUntilTheFirstSnapshot()
+    {
+        _sut.ServerConfig.ShouldBeNull();
+    }
+
+    [Fact]
     public void Constructor_ShouldSubscribeToCommandPublisherExactlyOnce()
     {
         _commandPublisher.Received(1).Subscribe(Arg.Any<Action<IGameCommand>>());
@@ -244,6 +250,20 @@ public class ClientGameTests
         updatedPlayer.Status.ShouldBe(PlayerStatus.Ready);
     }
     
+    [Fact]
+    public void HandleCommand_ShouldStoreServerConfig_WhenConfigUpdateIsReceived()
+    {
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 2500 };
+
+        _sut.HandleCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = config
+        });
+
+        _sut.ServerConfig.ShouldBe(config);
+    }
+
     [Fact]
     public void SetPlayerReady_ShouldNotPublishPlayerStatusCommand_WhenCalled_ButPlayerIsNotInGame()
     {
