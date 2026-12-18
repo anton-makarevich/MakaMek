@@ -167,8 +167,17 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
             accumulator.Distance,
             totalDistance);
 
-        // Only terrain whose ceiling reaches the LOS line contributes an intervening factor.
-        var contribution = hex.GetCeiling() >= interpolatedLosHeight ? hex.GetInterveningFactor() : 0;
+        var isAdjacentToAttacker = coordinates.DistanceTo(from) == 1;
+        var isAdjacentToTarget = coordinates.DistanceTo(to) == 1;
+
+        // Total Warfare p.100 (unit-vs-unit): terrain intervenes when its level is at/above both
+        // units, or adjacent to the attacker and at/above the attacker's level, or adjacent to the
+        // target and at/above the target's level. Heightless endpoints (LOS level 0) use the
+        // interpolated LOS line instead, preserving legacy hex-query behavior.
+        var ceilingIntervenes = Intervenes(
+            hex.GetCeiling(), attacker.LosLevel, target.LosLevel,
+            isAdjacentToAttacker, isAdjacentToTarget, interpolatedLosHeight);
+        var contribution = ceilingIntervenes ? hex.GetInterveningFactor() : 0;
 
         accumulator.HexPath.Add(new LineOfSightHexInfo
         {
@@ -177,8 +186,10 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
             InterveningFactor = contribution
         });
 
-        // Elevation check: the hex base level blocks the LOS line entirely.
-        if (hex.GetBottomLevel() >= interpolatedLosHeight)
+        // Intervening hills block LOS entirely (Total Warfare p.100).
+        var baseLevel = hex.GetBottomLevel();
+        if (Intervenes(baseLevel, attacker.LosLevel, target.LosLevel,
+                isAdjacentToAttacker, isAdjacentToTarget, interpolatedLosHeight))
         {
             return CreateBlockedResult(
                 from, to, attacker, target, accumulator,
@@ -199,6 +210,29 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
 
         accumulator.Distance++;
         return null;
+    }
+
+    private static bool Intervenes(
+        int level,
+        int attackerLosLevel,
+        int targetLosLevel,
+        bool isAdjacentToAttacker,
+        bool isAdjacentToTarget,
+        double interpolatedLosHeight)
+    {
+        // Heightless endpoints (LOS level 0) are used by legacy hex/terrain queries where unit
+        // adjacency does not apply. Keep the interpolation-based behavior for that case.
+        if (attackerLosLevel <= 0 || targetLosLevel <= 0)
+            return level >= interpolatedLosHeight;
+
+        // Total Warfare p.100: intervening terrain is terrain at/above both units' levels,
+        // or adjacent to attacker/target and at/above that endpoint's level.
+        var adjacentToAttackerBlocks = isAdjacentToAttacker && level >= attackerLosLevel;
+        var adjacentToTargetBlocks = isAdjacentToTarget && level >= targetLosLevel;
+
+        return (level >= attackerLosLevel && level >= targetLosLevel)
+            || adjacentToAttackerBlocks
+            || adjacentToTargetBlocks;
     }
 
     private static LineOfSightResult CreateBlockedResult(
