@@ -59,7 +59,8 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
   `road`, `edges`).
 - `palette`:
   - `base` (`snow`, `snowLight`, `snowShade`, `snowDeep`, `sparkle`)
-  - `water` (`deep`, `mid`, `shallow`, `seam`) for liquid water
+  - `water` (`deep`, `mid`, `shallow`, `seam`, optional `bank` wet-edge colour, derived from
+    `deep` when absent) for liquid water
   - `road` (`packed`, `packedLight`, `rut`, `rutDark`, `edge`)
   - `cliff` (`rockDark`, `rockMid`, `rockLight`, `snowCap`, `snowShade`, `shadow`)
   - `spriteSets.<set>.ramp`: ordered dark→light colours used to recolour grayscale sprite
@@ -73,6 +74,16 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
     a `layout`. Categories are the canonical terrain names (`lightwoods`, `heavywoods`, `rough`,
     `rubble`).
     - `scatter` (default): count range, spread around the centre, optional ellipse shadow.
+    - `import`: copies `variants` tiles byte-for-byte from another package (`source`, a
+      repo-relative `.mmtx`; `sourceName` defaults to the category). Used for rough and rubble,
+      which reuse the grasslands boulders and rubble in every biome. Imported bytes are never
+      decoded, resampled or re-encoded, so MegaMek-derived art (CC BY-NC-SA 4.0) stays "as-is"
+      per AGENTS.md; it keeps its native 84×72 size and the engine scales it into the hex rect.
+      Optional `scale` (0–1, default 1) shrinks the feature without touching its pixels: the
+      source is centred on a transparent canvas `1/scale` larger with the same aspect ratio (e.g.
+      84×72 → 112×96 at 0.75), so the engine's stretch into the hex rect draws it smaller. The
+      snow biome uses `scale: 0.75` for rubble. A biome that imports such art must say so in its
+      manifest `provenance`.
     - `forest`: coverage-driven woods. Trees are added where they overlap existing canopy least
       until `coverage` (share of the hex under canopy) is reached, rejecting placements above
       `maxOverlap` and pulling spots towards the hex centre by `centreBias` (pure overlap
@@ -84,7 +95,13 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
   - `water`: shoreline inset/amplitude/taper, corner bump, minimum shore inset, corner softness,
     connection channel half-width/length, river half-width plus meander width variation, lateral
     wobble and fade-in length (`riverHalfWidth`, `riverMeander`, `riverWobble`, `riverEndFade`),
-    seam strip width, shore-rim width, snowy bank width.
+    seam strip width and `bankProfile`: colour stops `[distance, colour, alpha?]` along the signed
+    shore distance (negative = land). A colour is `group.name` from the palette (`base.snowLight`,
+    `water.bank`, …) or a `#hex`; alpha defaults to 255 and stops are smoothstep-interpolated. The
+    first stop is where the land-side bank starts (alpha 0 fades it into the base), the last is
+    where open water (`mid` with grain) begins. `minimumShore` must leave room for the land-side
+    part (≥ |first stop|), and `channelLength` must reach well into the lake body; otherwise the
+    channel's rounded end draws a phantom shore band across the water.
   - `road`: half width (12.5, i.e. a 25 px track comparable to the reference grassland roads),
     snow-berm shoulder width, rut bands (`ruts`: pairs of inner/outer centreline offsets) with a
     dark centre line (`rutDarkHalf`), packed centre stripe (`centreLight`), interior clearance for
@@ -128,9 +145,16 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
   **river/canal** segments and have no lake body: a channel of the river width runs between the two
   edge midpoints (straight, or a quadratic Bezier around the centre), meeting both edges
   perpendicularly with the nominal width, with gentle meander and width variation fading in only
-  away from the edges. A snowy bank is drawn on the land side and a shallow rim inside the water.
-  Pixels along active seams use a single uniform seam colour so any canonical tile rotated by the
-  engine (`-rotationSteps * 60°`) still matches an adjacent active edge exactly.
+  away from the edges. Banks give the shore depth without any light direction (tiles are rotated
+  by the engine, so a directional shadow would point a different way in every hex): the colour is
+  a function of the signed shore distance only (`bankProfile`): a light snow lip fading into the
+  base, a shaded slope, a dark wet edge at the waterline, a dark band under the bank, bright
+  shallows and a smooth blend into open water. Because the shore field near an active edge
+  depends only on the edge's adjacency key, the bands continue across seams. The land-side lip
+  fades out within ~2 px of inactive edges so it never reaches a land neighbour. Open water along
+  active seams uses the single seam colour (equal to `mid`) with the grain faded out, so any
+  canonical tile rotated by the engine (`-rotationSteps * 60°`) still matches an adjacent active
+  edge.
 - **Road (14 canonical masks):** each active bit draws a symmetric packed-snow road to that edge
   midpoint, 25 px wide with snow-berm shoulders, two pairs of wheel ruts and a packed centre
   stripe. Single arms have rounded dead-end caps, two-arm turns follow a quadratic Bezier around the
@@ -182,7 +206,10 @@ uv run --script tools/terrain-generator/validate.py \
 It accepts either a `.mmtx` archive or an unpacked directory and fails on any error. Covered checks:
 
 - **Archive/format:** ZIP opens, entries have canonical names, PNG IHDR is 8-bit RGBA colour type 6,
-  Pillow verifies/decodes every image, dimensions are exactly 100×87.
+  Pillow verifies/decodes every image, dimensions are exactly 100×87. Imported overlays are the
+  exception: they are at least the native MegaMek 84×72 with that aspect ratio (padded when
+  scaled down), may be palette PNGs (colour type 3), are listed under `checks.importedOverlays`
+  and may touch the hex outline by 1 px.
 - **Manifest:** required id/name/version(required MakaMek version/description/author/provenance),
   valid semver and id characters.
 - **Completeness:** `base.png` + at least one `base-N.png`; `lightwoods`, `heavywoods`, `rough`,
@@ -194,7 +221,9 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
 - **Bitmasks:** active mask bits reach the shared boundary, inactive bits do not; every active
   water edge is opaque at its midpoint in one identical seam colour; the water coverage profile
   along an active edge is the same for every edge with the same adjacent-edge pattern and mirrors
-  across the shared edge (so lake, river and inlet seams match from both sides); road cross-sections
+  across the shared edge (so lake, river and inlet seams match from both sides); the colours just
+  inside each active edge (shore bands included, bilinear premultiplied) match within the same key
+  and mirrored (max channel diff ≤ 48, mean ≤ 6; report `waterShoreColorWorst`); road cross-sections
   sampled along every active edge match within tolerance and nothing spills outside the track.
 - **Cliffs:** every band hugs its hex edge; `top-D` and `bottom-(D+3)` are sampled at the same map
   points along the shared edge (bilinear, premultiplied) and must match; bands sampled along the

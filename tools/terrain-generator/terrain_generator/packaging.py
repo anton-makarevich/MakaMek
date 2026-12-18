@@ -37,7 +37,7 @@ def _manifest_bytes(config: BiomeConfig) -> bytes:
 
 def write_unpacked_tree(
     config: BiomeConfig,
-    assets: list[tuple[str, Image.Image]],
+    assets: list[tuple[str, Image.Image | bytes]],
     output_dir: Path,
 ) -> dict[str, bytes]:
     if output_dir.exists():
@@ -46,7 +46,8 @@ def write_unpacked_tree(
 
     files: dict[str, bytes] = {"manifest.json": _manifest_bytes(config)}
     for arcname, image in assets:
-        files[arcname] = _png_bytes(image)
+        # Raw bytes are imported assets that must be packaged verbatim.
+        files[arcname] = image if isinstance(image, bytes) else _png_bytes(image)
 
     for arcname in sorted(files):
         path = output_dir / arcname

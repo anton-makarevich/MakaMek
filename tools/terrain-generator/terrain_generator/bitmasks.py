@@ -21,7 +21,7 @@ from .geometry import (
     mask_name,
     pixel_center,
 )
-from .palette import palette_group
+from .palette import palette_group, parse_hex
 from .util import hash2, rng_for
 
 
@@ -237,6 +237,50 @@ def _river_field(cx: float, cy: float, path: list[tuple[float, float, float]]) -
     return best
 
 
+# Signed shore distance (negative = land side) -> colour stops. Land: a light snow lip that
+# fades into the base, a shaded slope and a dark wet edge at the waterline; water: a dark band
+# under the bank, bright shallows, then a smooth blend into open water.
+_DEFAULT_BANK_PROFILE = [
+    [-4.0, "base.snowLight", 0],
+    [-3.0, "base.snowLight"],
+    [-1.8, "base.snowShade"],
+    [-0.7, "base.snowDeep"],
+    [0.0, "water.bank"],
+    [1.3, "water.deep"],
+    [3.0, "water.shallow"],
+    [7.5, "water.mid"],
+]
+
+
+def _bank_profile(recipe: dict, colors: dict, base_colors: dict) -> list[tuple[float, tuple[int, int, int], int]]:
+    groups = {"water": dict(colors), "base": base_colors}
+    # Older palettes have no wet-edge colour: derive one by darkening deep water.
+    groups["water"].setdefault("bank", _mix(colors["deep"], (0, 0, 0), 0.3))
+    stops = []
+    for stop in recipe.get("bankProfile", _DEFAULT_BANK_PROFILE):
+        distance, reference = float(stop[0]), str(stop[1])
+        alpha = int(stop[2]) if len(stop) > 2 else 255
+        if reference.startswith("#"):
+            color = parse_hex(reference)
+        else:
+            group, _, name = reference.partition(".")
+            color = groups[group][name]
+        stops.append((distance, color, alpha))
+    stops.sort(key=lambda item: item[0])
+    if stops[-1][0] <= 0.0 or stops[0][0] >= 0.0:
+        raise ValueError("water.bankProfile must span the shoreline (negative and positive distances)")
+    return stops
+
+
+def _sample_bank_profile(stops, field: float) -> tuple[tuple[int, int, int], int]:
+    for (d0, c0, a0), (d1, c1, a1) in zip(stops, stops[1:]):
+        if field <= d1:
+            t = (field - d0) / (d1 - d0)
+            t = t * t * (3.0 - 2.0 * t)
+            return _mix(c0, c1, t), int(round(a0 + (a1 - a0) * t))
+    return stops[-1][1], stops[-1][2]
+
+
 def _generate_water_tile(
     mask: int,
     recipe: dict,
@@ -249,11 +293,13 @@ def _generate_water_tile(
     active = set(active_directions(mask))
     rivers = river_edges(mask)
     open_edges = active - rivers
+    inactive = [direction for direction in range(6) if direction not in active]
     river_tile = is_river_mask(mask)
     seam_width = float(recipe.get("seamWidth", 3.0))
-    rim_width = float(recipe.get("rimWidth", 1.4))
-    bank_width = float(recipe.get("bankWidth", 1.4))
     seam_color = colors["seam"]
+    bank_stops = _bank_profile(recipe, colors, base_colors)
+    bank_start = bank_stops[0][0]
+    bank_end = bank_stops[-1][0]
     image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     pixels = image.load()
 
@@ -279,23 +325,23 @@ def _generate_water_tile(
                     half_width = shape.river_half_width if direction in rivers else shape.channel_half_width
                     field = max(field, _channel_field(cx, cy, distances[direction], direction, half_width, shape.channel_length))
 
-            if field < 0.0:
-                bank_distance = -field
-                if bank_distance <= bank_width:
-                    bank_color = (
-                        base_colors["snowLight"]
-                        if bank_distance <= bank_width * 0.62
-                        else base_colors["snowShade"]
-                    )
-                    pixels[x, y] = (*bank_color, 255)
+            if field < bank_end:
+                # Bank and shoreline: colour depends only on the signed shore distance, so it is
+                # isotropic (rotation-safe) and continues unchanged across seams where the shore
+                # field matches from both sides.
+                if field >= bank_start:
+                    color, alpha = _sample_bank_profile(bank_stops, field)
+                    if field < 0.0 and inactive:
+                        # Keep the land-side lip off edges shared with land neighbours.
+                        clearance = min(distances[direction] for direction in inactive)
+                        alpha = int(round(alpha * max(0.0, min(1.0, (clearance - 0.75) / 1.5))))
+                    if alpha:
+                        pixels[x, y] = (*color, alpha)
                 continue
 
             active_edge_distance = min((distances[direction] for direction in active), default=_OPEN_MARGIN)
             if active and active_edge_distance <= seam_width:
                 pixels[x, y] = (*seam_color, 255)
-                continue
-            if field <= rim_width:
-                pixels[x, y] = (*colors["shallow"], 255)
                 continue
 
             # Flat, rotation-safe water with only a very subtle fine grain, matching the

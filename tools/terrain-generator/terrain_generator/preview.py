@@ -70,7 +70,11 @@ def build_contact_sheet(
         origin_x = padding + col * cell_width
         origin_y = padding + row * cell_height
         _draw_checkerboard(draw, origin_x, origin_y, WIDTH, HEIGHT)
-        sheet.alpha_composite(images[name], (origin_x, origin_y))
+        image = images[name]
+        if image.size != (WIDTH, HEIGHT):
+            # Imported tiles keep their own size; show them as the engine does, stretched to the hex.
+            image = image.convert("RGBa").resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR).convert("RGBA")
+        sheet.alpha_composite(image, (origin_x, origin_y))
         label = name.rsplit("/", 1)[-1]
         draw.text((origin_x + 2, origin_y + HEIGHT + 3), label, fill=(226, 236, 242, 255), font=font)
     output_path.parent.mkdir(parents=True, exist_ok=True)
