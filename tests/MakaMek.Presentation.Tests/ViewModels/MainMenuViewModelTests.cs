@@ -167,8 +167,19 @@ public class MainMenuViewModelTests
             Substitute.For<ILogger<JoinGameViewModel>>());
     }
 
-    private static MapConfigViewModel CreateMapConfig() =>
-        new(
+    private static MapConfigViewModel CreateMapConfig()
+    {
+        var dispatcher = Substitute.For<IDispatcherService>();
+        dispatcher.RunOnUIThread(Arg.InvokeDelegate<Action>());
+        dispatcher.RunOnUIThread(Arg.InvokeDelegate<Func<Task>>());
+        dispatcher.InvokeOnUIThread(Arg.Any<Action>())
+            .Returns(ci =>
+            {
+                ci.Arg<Action>()();
+                return Task.CompletedTask;
+            });
+
+        return new MapConfigViewModel(
             new MapGenerationService(
                 Substitute.For<IBattleMapFactory>(),
                 Substitute.For<IMapPreviewRenderer>()),
@@ -177,11 +188,12 @@ public class MainMenuViewModelTests
                 Substitute.For<IBattleMapFactory>(),
                 Substitute.For<IMapPreviewRenderer>(),
                 Substitute.For<IFileService>(),
-                Substitute.For<IDispatcherService>(),
+                dispatcher,
                 Substitute.For<ILogger<AvailableMapsService>>()),
-            Substitute.For<IDispatcherService>(),
+            dispatcher,
             Substitute.For<ILogger<MapConfigViewModel>>(),
             Substitute.For<ILocalizationService>());
+    }
 
     [Fact]
     public void Constructor_InitializesCommands()
