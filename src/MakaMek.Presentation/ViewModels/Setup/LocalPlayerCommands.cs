@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Sanet.Localization;
 using Sanet.MakaMek.Bots.Models;
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
@@ -17,11 +19,16 @@ public sealed class LocalPlayerCommands
 {
     private readonly IBotManager _botManager;
     private readonly ILogger<LocalPlayerCommands> _logger;
+    private readonly ILocalizationService? _localizationService;
 
-    public LocalPlayerCommands(IBotManager botManager, ILogger<LocalPlayerCommands>? logger = null)
+    public LocalPlayerCommands(
+        IBotManager botManager,
+        ILogger<LocalPlayerCommands>? logger = null,
+        ILocalizationService? localizationService = null)
     {
         _botManager = botManager;
         _logger = logger ?? NullLogger<LocalPlayerCommands>.Instance;
+        _localizationService = localizationService;
     }
 
     public async Task PublishJoin(ClientGame game, PlayerViewModel playerVm)
@@ -45,10 +52,13 @@ public sealed class LocalPlayerCommands
             _botManager.AddBot(playerVm.Player, playerVm.GetBotSettings());
         }
 
+        playerVm.JoinErrorMessage = null;
         bool joined;
+        ErrorCode? joinError = null;
         try
         {
-            joined = await game.JoinGameWithUnits(playerVm.Player, unitsData, pilotAssignments);
+            joinError = await game.JoinGameWithUnitsWithError(playerVm.Player, unitsData, pilotAssignments);
+            joined = joinError is null;
         }
         catch (Exception ex)
         {
@@ -60,5 +70,10 @@ public sealed class LocalPlayerCommands
 
         playerVm.Player.Status = PlayerStatus.NotJoined;
         playerVm.RefreshStatus();
+        if (joinError is { } errorCode)
+        {
+            playerVm.JoinErrorMessage = _localizationService?.GetString($"Command_Error_{errorCode}")
+                ?? errorCode.ToString();
+        }
     }
 }

@@ -4341,6 +4341,32 @@ public class ClientGameTests
     }
 
     [Fact]
+    public async Task JoinGameWithUnitsWithError_ReturnsTypedServerRejectionReason()
+    {
+        var serverGameId = Guid.NewGuid();
+        using var sut = CreateClientGameWithServerGameId(serverGameId);
+        JoinGameCommand? publishedCommand = null;
+        _commandPublisher
+            .PublishCommand(Arg.Do<IGameCommand>(c => publishedCommand = c is JoinGameCommand joinCmd ? joinCmd : null));
+
+        var joinTask = sut.JoinGameWithUnitsWithError(
+            new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human),
+            [],
+            []);
+
+        publishedCommand.ShouldNotBeNull();
+        sut.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = serverGameId,
+            IdempotencyKey = publishedCommand.Value.IdempotencyKey,
+            ErrorCode = ErrorCode.BattleValueLimitExceeded
+        });
+
+        var error = await joinTask;
+        error.ShouldBe(ErrorCode.BattleValueLimitExceeded);
+    }
+
+    [Fact]
     public void HandleCommand_GameServerConfigUpdated_AppliesConfigBeforeJoin()
     {
         var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 2500 };

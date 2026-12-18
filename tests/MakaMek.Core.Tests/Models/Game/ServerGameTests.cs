@@ -1014,6 +1014,26 @@ public class ServerGameTests
         _sut.CommandLog.ShouldHaveSingleItem();
     }
 
+    [Fact]
+    public void HandleCommand_WhenLockedAdmissionRejectsKeylessJoin_PublishesErrorAndDoesNotRecordIt()
+    {
+        var playerId = Guid.NewGuid();
+        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(BattleValueLimitTests.CreateBreakdown(400), BattleValueLimitTests.CreateBreakdown(600));
+        _sut.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, null, [LoadLocust()]));
+
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.GameOriginId == _sut.Id &&
+            cmd.IdempotencyKey == null &&
+            cmd.ErrorCode == ErrorCode.BattleValueLimitExceeded));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<JoinGameCommand>());
+        _sut.Players.ShouldBeEmpty();
+        _sut.CommandLog.ShouldBeEmpty();
+    }
+
     private UnitData LoadLocust()
     {
         var unitData = _mtfDataProvider.LoadMechFromTextData(File.ReadAllLines("Resources/LCT-1V.mtf"));
@@ -1021,7 +1041,7 @@ public class ServerGameTests
         return unitData;
     }
 
-    private static JoinGameCommand CreateKeyedJoinCommand(Guid playerId, Guid idempotencyKey, List<UnitData> units) =>
+    private static JoinGameCommand CreateKeyedJoinCommand(Guid playerId, Guid? idempotencyKey, List<UnitData> units) =>
         new()
         {
             PlayerId = playerId,

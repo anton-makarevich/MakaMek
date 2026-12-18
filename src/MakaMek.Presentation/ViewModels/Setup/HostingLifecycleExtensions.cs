@@ -57,13 +57,21 @@ public static class HostingLifecycleExtensions
 
         public async Task InitializeLobbyAndSubscribe(SetupDependencies deps, CancellationToken cancellationToken)
         {
-            if (controller.IsOnlineMode)
+            controller.BeginLobbyInitialization();
+            try
             {
-                await InitializeOnlineLobbyAndSubscribe(controller, deps, cancellationToken);
-                return;
-            }
+                if (controller.IsOnlineMode)
+                {
+                    await InitializeOnlineLobbyAndSubscribe(controller, deps, cancellationToken);
+                    return;
+                }
 
-            await InitializeLanLobbyAndSubscribe(controller, deps, cancellationToken);
+                await InitializeLanLobbyAndSubscribe(controller, deps, cancellationToken);
+            }
+            finally
+            {
+                controller.EndLobbyInitialization();
+            }
         }
 
         private async Task InitializeLanLobbyAndSubscribe(
@@ -244,13 +252,22 @@ public static class HostingLifecycleExtensions
         {
             // The local game must only be created once the manager has finished
             // resetting and created the new server game, so it binds to the correct
-            // server game id.
-            StageHostServerConfig(deps);
-            var initialized = await deps.GameManager.InitializeLocalLobby(cancellationToken);
-            if (!initialized || cancellationToken.IsCancellationRequested || controller.IsDisposed)
-                return;
+            // server game id. Configuration edits are locked while the previous server is
+            // resetting so the screen and the replacement server cannot disagree.
+            controller.BeginLobbyInitialization();
+            try
+            {
+                StageHostServerConfig(deps);
+                var initialized = await deps.GameManager.InitializeLocalLobby(cancellationToken);
+                if (!initialized || cancellationToken.IsCancellationRequested || controller.IsDisposed)
+                    return;
 
-            controller.SubscribeAndCreateLocalGame(deps);
+                controller.SubscribeAndCreateLocalGame(deps);
+            }
+            finally
+            {
+                controller.EndLobbyInitialization();
+            }
         }
 
         private void CancelPendingInitialization()

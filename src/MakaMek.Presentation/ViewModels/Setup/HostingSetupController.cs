@@ -27,6 +27,7 @@ public sealed class HostingSetupController : SetupState, IDisposable
     private readonly MapConfigViewModel _mapConfig;
     private CancellationTokenSource? _initCts;
     private bool _isDisposed;
+    private int _activeLobbyInitializations;
     private HostMode _hostMode = HostMode.Lan;
     private int _battleValueLimit = GameServerConfig.DefaultBattleValueLimit;
 
@@ -191,7 +192,7 @@ public sealed class HostingSetupController : SetupState, IDisposable
         }
     }
 
-    public bool CanEditBattleValueLimit => !HasJoinedPlayers;
+    public bool CanEditBattleValueLimit => !HasJoinedPlayers && _activeLobbyInitializations == 0;
 
     private void ApplyBattleValueLimitConfig(int? limit)
     {
@@ -293,6 +294,18 @@ public sealed class HostingSetupController : SetupState, IDisposable
     {
         get => IsHosting;
         set => IsHosting = value;
+    }
+
+    internal void BeginLobbyInitialization()
+    {
+        if (Interlocked.Increment(ref _activeLobbyInitializations) == 1)
+            NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
+    }
+
+    internal void EndLobbyInitialization()
+    {
+        if (Interlocked.Decrement(ref _activeLobbyInitializations) == 0)
+            NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
     }
 
     internal void ApplyHostMode(HostMode mode) => SetHostMode(mode);

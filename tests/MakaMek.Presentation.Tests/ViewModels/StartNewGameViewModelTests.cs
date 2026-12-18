@@ -3040,6 +3040,35 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
     }
 
     [Fact]
+    public async Task AttachHandlers_BlocksBattleValueLimitEditsWhileInitializationIsPending()
+    {
+        var gameManager = Substitute.For<IGameManager>();
+        var commandPublisher = Substitute.For<ICommandPublisher>();
+        _gameFactory.CreateClientGame(commandPublisher, Arg.Any<Guid?>()).Returns(_clientGame);
+        var initTcs = new TaskCompletionSource<bool>();
+        gameManager.InitializeLocalLobby(Arg.Any<CancellationToken>()).Returns(initTcs.Task);
+        gameManager.ServerGameId.Returns(Guid.NewGuid());
+        var sut = CreateSut(gameManager, commandPublisher);
+
+        sut.AttachHandlers();
+
+        sut.CanEditBattleValueLimit.ShouldBeFalse();
+        gameManager.ClearReceivedCalls();
+
+        sut.IsBattleValueLimitEnabled = true;
+        sut.BattleValueLimit = 3000;
+
+        gameManager.DidNotReceive().TryUpdateServerConfig(Arg.Any<GameServerConfig>());
+        sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        sut.BattleValueLimit.ShouldBe(5000);
+
+        initTcs.SetResult(true);
+        await WaitFor(() => commandPublisher.ReceivedCalls().Any());
+
+        sut.CanEditBattleValueLimit.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task AttachHandlers_StagesHostConfigBeforeCreatingTheLocalServer()
     {
         var gameManager = Substitute.For<IGameManager>();

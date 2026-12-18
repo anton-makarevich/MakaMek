@@ -58,11 +58,9 @@ internal sealed class ServerGameHost
     /// </summary>
     public void Create()
     {
-        // Create the game server instance
-        _serverGame = _gameFactory.CreateServerGame(_commandPublisher);
-        // Install the host's configuration before the game is handed out, so no join can be
-        // admitted under a default configuration the host did not choose.
-        _serverGame?.SetServerConfig(_hostConfig);
+        // Create the game server instance with the host configuration installed before it
+        // subscribes to commands, so no join can be admitted under a default configuration.
+        _serverGame = _gameFactory.CreateServerGame(_commandPublisher, _hostConfig);
         // Start server listening loop in background
         _ = Task.Run(() => _serverGame?.Start());
 

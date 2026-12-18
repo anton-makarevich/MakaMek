@@ -40,6 +40,12 @@ public class PlayerViewModel : BindableBase
 
     public PlayerStatus Status => Player.Status;
 
+    public string? JoinErrorMessage
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
     public ObservableCollection<UnitViewModel> Units { get; }
 
     public bool IsBot => Player.ControlType == PlayerControlType.Bot;
