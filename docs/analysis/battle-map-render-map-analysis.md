@@ -161,9 +161,9 @@ Rules that follow from the current code:
 
 ---
 
-## 8. `HexRenderControl` is one render pass — the hard part of level ordering
+## 8. `HexRenderControl` renders terrain layer by layer — the hard part of level ordering
 
-`HexRenderControl` overrides `Control.Render(DrawingContext)` and draws every terrain layer for every hex in a single pass (`HexRenderControl.cs:349-523`): base biome, elevation edges, water, overlays, road/bridge, hex outline, highlights, labels. Its internal order is fixed by a per-hex loop in (V, H) order (`:357-361`), followed by a second pass for boundary outlines.
+`HexRenderControl` overrides `Control.Render(DrawingContext)` and draws the terrain layer by layer across all hexes. The canonical order is declared by `HexTerrainLayer`: `Ground` (base biome), `WaterSurface` (rotated water), `ElevationEdges` (cliff top/bottom, over water), `Overlays` (terrain overlays), `RoadSurface` (road/bridge combined asset), `BridgeDeck` (reserved), `OutlineAndHighlights` (per-hex outline and highlight fills/strokes), `Labels` (coordinate, terrain info and highlight labels), then `BoundaryOutlines` as the last pass. Within each layer hexes are visited in (V, H) order.
 
 Consequences for level-based ordering:
 
@@ -176,7 +176,7 @@ Consequences for level-based ordering:
 ### Options
 
 **1. Scene + render passes (general baseline).**
-Extract data, caches and subscriptions into a `HexTerrainScene`; make `HexRenderControl` a pass that draws a *subset* of the scene (`HexLayerMask` / `HexPass`): `Ground`, `WaterSurface`, `BridgeDeck`, `Canopy`, `OutlineAndHighlights`, `Labels`. The board host creates one pass per non-empty (level, layer) and orders passes, units and effects with the same key.
+Extract data, caches and subscriptions into a `HexTerrainScene`; make `HexRenderControl` a pass that draws a *subset* of the scene (`HexLayerMask` / `HexPass`) using the canonical `HexTerrainLayer` names: `Ground`, `WaterSurface`, `ElevationEdges`, `Overlays`, `RoadSurface`, `BridgeDeck`, `OutlineAndHighlights`, `Labels`, `BoundaryOutlines`. The board host creates one pass per non-empty (level, layer) and orders passes, units and effects with the same key.
 Pros: keeps the current drawing code and asset pipeline; no per-hex controls; grows to arbitrary features.
 Cons: N passes over the board (needs per-level filtering/indexing to stay cheap); labels/highlights need an owner and an explicit level; invalidation fans out to passes.
 
