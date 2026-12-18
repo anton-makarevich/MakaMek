@@ -8,6 +8,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
+using Sanet.MakaMek.Services;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 
@@ -20,15 +21,18 @@ public sealed class LocalPlayerCommands
     private readonly IBotManager _botManager;
     private readonly ILogger<LocalPlayerCommands> _logger;
     private readonly ILocalizationService? _localizationService;
+    private readonly IDispatcherService? _dispatcherService;
 
     public LocalPlayerCommands(
         IBotManager botManager,
         ILogger<LocalPlayerCommands>? logger = null,
-        ILocalizationService? localizationService = null)
+        ILocalizationService? localizationService = null,
+        IDispatcherService? dispatcherService = null)
     {
         _botManager = botManager;
         _logger = logger ?? NullLogger<LocalPlayerCommands>.Instance;
         _localizationService = localizationService;
+        _dispatcherService = dispatcherService;
     }
 
     public async Task PublishJoin(ClientGame game, PlayerViewModel playerVm)
@@ -68,12 +72,23 @@ public sealed class LocalPlayerCommands
 
         if (joined || playerVm.Player.Status != PlayerStatus.Joining) return;
 
-        playerVm.Player.Status = PlayerStatus.NotJoined;
-        playerVm.RefreshStatus();
-        if (joinError is { } errorCode)
+        void ApplyFailure()
         {
-            playerVm.JoinErrorMessage = _localizationService?.GetString($"Command_Error_{errorCode}")
-                ?? errorCode.ToString();
+            playerVm.Player.Status = PlayerStatus.NotJoined;
+            playerVm.RefreshStatus();
+            if (joinError is { } errorCode)
+            {
+                playerVm.JoinErrorMessage = _localizationService?.GetString($"Command_Error_{errorCode}")
+                    ?? errorCode.ToString();
+            }
         }
+
+        if (_dispatcherService != null)
+        {
+            _dispatcherService.RunOnUIThread(ApplyFailure);
+            return;
+        }
+
+        ApplyFailure();
     }
 }

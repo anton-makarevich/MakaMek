@@ -309,7 +309,8 @@ public static class CoreServices
         services.AddTransient<LocalPlayerCommands>(sp => new LocalPlayerCommands(
             sp.GetRequiredService<IBotManager>(),
             sp.GetRequiredService<ILogger<LocalPlayerCommands>>(),
-            sp.GetRequiredService<ILocalizationService>()));
+            sp.GetRequiredService<ILocalizationService>(),
+            sp.GetRequiredService<IDispatcherService>()));
         services.AddTransient<HostingHubProbe>();
         services.AddTransient<RoomCodeClipboardReader>();
         services.AddTransient<LobbyMapPreview>();
