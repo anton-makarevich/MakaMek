@@ -1,7 +1,7 @@
 # Terrain generator
 
 Style-driven, deterministic generator for MMTX terrain biome packages. The shipped style is the
-complete **snow** biome: seamless snowfield bases, top-down snow-dusted woods/rough/rubble overlays,
+complete **snow** biome: seamless snowfield bases, top-down snow-dusted woods, grasslands rough/rubble overlays,
 all 14 canonical liquid-water masks (with narrow rivers/canals), all 14 wide snowy road masks with
 rounded turns and 12 seamless rock
 cliff edges at 100×87 RGBA.
@@ -63,8 +63,8 @@ to `validate.py` for the full machine-readable report. The validator checks:
 - base variants, at least 3 variants of each woods/rough/rubble overlay
 - all 14 canonical water and road masks, all 12 cliff edges
 - transparent pixels outside the shared hex mask; transparent overlay backgrounds
-- active/inactive bitmask edge behaviour; water seam profiles that match and mirror across shared
-  edges (lakes, rivers, inlets); road cross-sections that match across every connected edge
+- active/inactive bitmask edge behaviour; water seam profiles and shore-bank colours that match and
+  mirror across shared edges (lakes, rivers, inlets); road cross-sections that match across every connected edge
 - cliff seams: `top-D` (high hex) and `bottom-(D+3)` (low neighbour) paint identical colours across
   the shared edge, and every band agrees with the others around shared vertices; bands hug their edge
 
@@ -108,7 +108,7 @@ tools/terrain-generator/
     ├── geometry.py             # shared 100×87 hex mask, edge frames, canonical bitmasks
     ├── palette.py, sprites.py  # palette ramps and sprite recolouring
     ├── base.py                 # seamless snowfield variants
-    ├── overlays.py             # sprite-composited woods/rough/rubble variants
+    ├── overlays.py             # sprite-composited woods, imported rough/rubble variants
     ├── bitmasks.py             # 14 water + 14 road mask tiles
     ├── edges.py                # 6 top + 6 bottom cliff edges from one shared cross-section profile
     ├── packaging.py            # deterministic unpacked tree and ZIP writer
@@ -125,5 +125,7 @@ biome" guide.
 
 All sprites under `sprites/snow/` are original MakaMek pixel art authored for this tool and stored as
 grayscale luminance+alpha so a biome can recolour them through its palette ramps. All other tiles
-are procedural, palette-driven output of the generator. No third-party or external source pixels
-are used; the generated snow manifest records this provenance.
+are procedural, palette-driven output of the generator, with one exception: the rough and rubble
+overlays are copied byte-for-byte from `data/hexes/biomes/grasslands.mmtx` (MegaMek Data Repository
+art, CC BY-NC-SA 4.0) through the `import` overlay layout, never modified. The generated manifests
+record this provenance.

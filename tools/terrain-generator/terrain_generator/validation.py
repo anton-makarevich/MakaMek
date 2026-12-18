@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import zipfile
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 from .geometry import (
     CANONICAL_MASKS,
@@ -33,6 +33,10 @@ TILE_BLEED_PIXELS = 2
 WATER_PROFILE_SAMPLES = 50
 WATER_PROFILE_INSET = 1.0
 WATER_PROFILE_TOLERANCE = 1
+# Shore bands crossing a seam: a sub-pixel shift of the steep wet-edge gradient on slanted edges
+# is tolerated, a visibly different band is not.
+WATER_COLOR_MAX_DIFF = 48.0
+WATER_COLOR_MEAN_DIFF = 6.0
 ROAD_SPILL_OFFSET = 21.0
 ROAD_PROFILE_INSET = 1.4
 ROAD_PROFILE_STEP = 0.5
@@ -41,6 +45,10 @@ ROAD_PROFILE_MEAN_DIFF = 12.0
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 BASE_RE = re.compile(r"^base(?:-([1-9]\d*))?\.png$")
+# Native MegaMek hex art size; overlays at this size are imported verbatim from existing packages.
+IMPORTED_OVERLAY_SIZE = (84, 72)
+IMPORTED_OVERLAY_TOLERANCE = 1
+IMPORTED_OVERLAY_ASPECT_TOLERANCE = 0.02
 OVERLAY_RE = re.compile(r"^terrains/([a-z0-9]+)(?:-([1-9]\d*))?\.png$")
 BITMASK_RE = re.compile(r"^terrains/(water|road)/([01]{6})\.png$")
 EDGE_RE = re.compile(r"^edges/(top|bottom)-([0-5])(?:-([1-9]\d*))?\.png$")
@@ -198,6 +206,25 @@ def _classify_entries(files: dict[str, bytes], report: ValidationReport) -> dict
     return categories
 
 
+def _png_size(data: bytes) -> tuple[int, int]:
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def _is_imported_overlay(name: str, data: bytes) -> bool:
+    """Overlay tiles imported from MegaMek-derived packages keep the native 84x72 art, either
+    verbatim (original size and PNG colour type) or centred on a larger transparent canvas with the
+    same aspect ratio (``scale`` < 1); the engine scales every tile into the hex rect."""
+    if not OVERLAY_RE.match(name) or len(data) < 24:
+        return False
+    width, height = _png_size(data)
+    if (width, height) == (WIDTH, HEIGHT):
+        return False
+    native_width, native_height = IMPORTED_OVERLAY_SIZE
+    if width < native_width or height < native_height:
+        return False
+    return abs(width / height - native_width / native_height) <= IMPORTED_OVERLAY_ASPECT_TOLERANCE
+
+
 def _parse_png_header(name: str, data: bytes, report: ValidationReport) -> Image.Image | None:
     if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
         report.error(f"{name}: not a PNG file")
@@ -210,9 +237,14 @@ def _parse_png_header(name: str, data: bytes, report: ValidationReport) -> Image
     height = int.from_bytes(data[20:24], "big")
     bit_depth = data[24]
     color_type = data[25]
-    if (width, height) != (WIDTH, HEIGHT):
+    imported = _is_imported_overlay(name, data)
+    expected_size = _png_size(data) if imported else (WIDTH, HEIGHT)
+    if (width, height) != expected_size:
         report.error(f"{name}: expected {WIDTH}x{HEIGHT}, got {width}x{height}")
-    if bit_depth != 8 or color_type != 6:
+    if imported:
+        if bit_depth != 8 or color_type not in (3, 6):
+            report.error(f"{name}: imported overlay must be an 8-bit RGBA or palette PNG")
+    elif bit_depth != 8 or color_type != 6:
         report.error(f"{name}: expected 8-bit RGBA PNG (bit depth {bit_depth}, colour type {color_type})")
     try:
         with Image.open(io.BytesIO(data)) as probe:
@@ -222,9 +254,9 @@ def _parse_png_header(name: str, data: bytes, report: ValidationReport) -> Image
     except Exception as exc:  # noqa: BLE001
         report.error(f"{name}: invalid PNG data: {exc}")
         return None
-    if image.mode != "RGBA":
+    if image.mode != "RGBA" and not imported:
         report.error(f"{name}: expected RGBA mode, got {image.mode}")
-    if image.size != (WIDTH, HEIGHT):
+    if image.size != expected_size:
         report.error(f"{name}: decoded size mismatch {image.size}")
     return image.convert("RGBA")
 
@@ -238,6 +270,19 @@ def _load_and_validate_pngs(files: dict[str, bytes], report: ValidationReport) -
         if not name.endswith(".png"):
             continue
         image = _parse_png_header(name, data, report)
+        if image is not None and _is_imported_overlay(name, data):
+            # Hand-drawn source art is allowed to touch the hex outline by up to one pixel.
+            imported_mask = (
+                Image.frombytes("L", image.size, _hex_mask_bytes_for(image.size))
+                .filter(ImageFilter.MaxFilter(IMPORTED_OVERLAY_TOLERANCE * 2 + 1))
+                .tobytes()
+            )
+            alpha = image.getchannel("A").tobytes()
+            if any(alpha[i] != 0 and imported_mask[i] == 0 for i in range(len(alpha))):
+                report.error(f"{name}: non-transparent pixels outside the canonical hex mask")
+            images[name] = image
+            report.checks.setdefault("importedOverlays", []).append(name)
+            continue
         if image is None or image.size != (WIDTH, HEIGHT):
             continue
         rgba = image.tobytes()
@@ -258,10 +303,20 @@ def _load_and_validate_pngs(files: dict[str, bytes], report: ValidationReport) -
     return images
 
 
+def _hex_mask_bytes_for(size: tuple[int, int]) -> bytes:
+    if size == (WIDTH, HEIGHT):
+        return hex_mask_bytes()
+    width, height = size
+    mask = Image.new("L", size, 0)
+    corners = [(0, height / 2), (width / 4, height), (width * 3 / 4, height), (width, height / 2), (width * 3 / 4, 0), (width / 4, 0)]
+    ImageDraw.Draw(mask).polygon(corners, fill=255)
+    return mask.tobytes()
+
+
 def _inside_alpha(image: Image.Image) -> list[int]:
     alpha = image.getchannel("A").tobytes()
-    mask = hex_mask_bytes()
-    return [alpha[i] for i in range(WIDTH * HEIGHT) if mask[i]]
+    mask = _hex_mask_bytes_for(image.size)
+    return [alpha[i] for i in range(len(alpha)) if mask[i]]
 
 
 def _validate_base_and_overlays(
@@ -329,12 +384,31 @@ def _water_edge_profile(image: Image.Image, direction: int, seam_color) -> str:
     return "".join(profile)
 
 
+def _water_edge_colors(image: Image.Image, direction: int) -> list[tuple[float, float, float, float]]:
+    """Premultiplied colour along an active edge, sampled just inside it (shore bands included)."""
+    start, end = edge_endpoints(direction)
+    _, _, inward, _ = edge_frame(direction)
+    samples = []
+    for index in range(WATER_PROFILE_SAMPLES):
+        t = (index + 0.5) / WATER_PROFILE_SAMPLES
+        x = start[0] + (end[0] - start[0]) * t + inward[0] * WATER_PROFILE_INSET
+        y = start[1] + (end[1] - start[1]) * t + inward[1] * WATER_PROFILE_INSET
+        samples.append(_sample_bilinear(image, x, y))
+    return samples
+
+
+def _color_profile_difference(first, second) -> tuple[float, float]:
+    """(max, mean) of the per-sample largest channel difference."""
+    diffs = [max(abs(a - b) for a, b in zip(u, v)) for u, v in zip(first, second)]
+    return max(diffs), sum(diffs) / len(diffs)
+
+
 def _profile_difference(first: str, second: str) -> int:
     return sum(1 for a, b in zip(first, second) if a != b)
 
 
 def _validate_water_profiles(
-    profiles: dict[tuple[bool, bool], list[tuple[str, str]]],
+    profiles: dict[tuple[bool, bool], list[tuple[str, str, list]]],
     report: ValidationReport,
 ) -> None:
     """Water must cross a shared edge identically from both sides.
@@ -344,21 +418,38 @@ def _validate_water_profiles(
     profile for (prev, next) must be the reverse of the one for (next, prev).
     """
     distinct = {}
+    worst_max = 0.0
+    worst_mean = 0.0
+
+    def compare_colors(name: str, other_name: str, first, second, relation: str) -> None:
+        nonlocal worst_max, worst_mean
+        largest, mean = _color_profile_difference(first, second)
+        worst_max = max(worst_max, largest)
+        worst_mean = max(worst_mean, mean)
+        if largest > WATER_COLOR_MAX_DIFF or mean > WATER_COLOR_MEAN_DIFF:
+            report.error(
+                f"{name} and {other_name}: shore colours {relation} differ "
+                f"(max {largest:.1f}, mean {mean:.1f})"
+            )
+
     for key, entries in sorted(profiles.items()):
-        reference_name, reference = entries[0]
+        reference_name, reference, reference_colors = entries[0]
         distinct[f"{int(key[0])}{int(key[1])}"] = reference
-        for name, profile in entries[1:]:
+        for name, profile, colors in entries[1:]:
             if _profile_difference(profile, reference) > WATER_PROFILE_TOLERANCE:
                 report.error(f"{name}: water seam profile differs from {reference_name} for the same neighbours")
+            compare_colors(name, reference_name, colors, reference_colors, "for the same neighbours")
     for (prev, nxt), entries in profiles.items():
         mirrored = profiles.get((nxt, prev))
         if not mirrored:
             continue
-        name, profile = entries[0]
-        other_name, other = mirrored[0]
+        name, profile, colors = entries[0]
+        other_name, other, other_colors = mirrored[0]
         if _profile_difference(profile, other[::-1]) > WATER_PROFILE_TOLERANCE:
             report.error(f"{name} and {other_name}: water seam profiles do not mirror across the shared edge")
+        compare_colors(name, other_name, colors, other_colors[::-1], "across the shared edge")
     report.checks["waterSeamProfiles"] = distinct
+    report.checks["waterShoreColorWorst"] = {"max": round(worst_max, 2), "mean": round(worst_mean, 2)}
 
 
 def _validate_bitmask_tiles(
@@ -367,7 +458,7 @@ def _validate_bitmask_tiles(
     report: ValidationReport,
 ) -> None:
     water_seam_colors: set[tuple[int, int, int, int]] = set()
-    water_profiles: dict[tuple[bool, bool], list[tuple[str, str]]] = {}
+    water_profiles: dict[tuple[bool, bool], list[tuple[str, str, list]]] = {}
     road_edge_profiles: list[tuple[str, list[float]]] = []
     for kind in ("water", "road"):
         for mask_text, name in sorted(bitmasks[kind].items()):
@@ -404,7 +495,11 @@ def _validate_bitmask_tiles(
                         water_seam_colors.add(sample)
                         key = (bool(mask & (1 << ((direction - 1) % 6))), bool(mask & (1 << ((direction + 1) % 6))))
                         water_profiles.setdefault(key, []).append(
-                            (f"{name}@{direction}", _water_edge_profile(image, direction, sample))
+                            (
+                                f"{name}@{direction}",
+                                _water_edge_profile(image, direction, sample),
+                                _water_edge_colors(image, direction),
+                            )
                         )
                 else:
                     center = _sample_pixel(image, mid[0] + inward[0] * 1.4, mid[1] + inward[1] * 1.4)

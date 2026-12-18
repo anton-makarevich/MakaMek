@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import math
+import zipfile
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from .config import BiomeConfig
+from .config import REPO_ROOT, BiomeConfig
 from .geometry import (
     CENTER,
     HEIGHT,
@@ -24,14 +26,17 @@ from .util import rng_for
 def generate_overlay_variants(
     config: BiomeConfig,
     library: SpriteLibrary,
-) -> list[tuple[str, Image.Image]]:
-    results: list[tuple[str, Image.Image]] = []
+) -> list[tuple[str, Image.Image | bytes]]:
+    results: list[tuple[str, Image.Image | bytes]] = []
     overlays = config.tiles["overlays"]
     for category, recipe in overlays.items():
         variant_count = int(recipe["variants"])
+        if recipe.get("layout") == "import":
+            results.extend(_import_overlay_variants(category, recipe, variant_count))
+            continue
         base_seed = config.seeds[category]
         for variant in range(variant_count):
-            name = f"{category}.png" if variant == 0 else f"{category}-{variant}.png"
+            name = _variant_name(category, variant)
             results.append(
                 (
                     f"terrains/{name}",
@@ -39,6 +44,49 @@ def generate_overlay_variants(
                 )
             )
     return results
+
+
+def _variant_name(prefix: str, variant: int) -> str:
+    return f"{prefix}.png" if variant == 0 else f"{prefix}-{variant}.png"
+
+
+def _import_overlay_variants(category: str, recipe: dict, variant_count: int) -> list[tuple[str, Image.Image | bytes]]:
+    """Import overlay tiles from an existing MMTX package (e.g. the grasslands rough and rubble art).
+
+    Third-party pixels are never resampled or edited. With ``scale`` 1 (default) the PNG bytes are
+    copied verbatim. A smaller ``scale`` centres the untouched source pixels on a proportionally
+    larger transparent canvas; the engine draws every tile into the same hex rect, so the feature
+    renders smaller and the scaling is done by the renderer, exactly as for the original tile."""
+    source = REPO_ROOT / recipe["source"]
+    prefix = recipe.get("sourceName", category)
+    scale = float(recipe.get("scale", 1.0))
+    if not 0.0 < scale <= 1.0:
+        raise ValueError(f"overlay {category!r}: import scale must be in (0, 1], got {scale}")
+    results: list[tuple[str, Image.Image | bytes]] = []
+    with zipfile.ZipFile(source) as archive:
+        available = set(archive.namelist())
+        for variant in range(variant_count):
+            source_name = f"terrains/{_variant_name(prefix, variant)}"
+            if source_name not in available:
+                raise ValueError(f"{source}: overlay {category!r} import is missing {source_name}")
+            data = archive.read(source_name)
+            if scale < 1.0:
+                data = _pad_to_scale(data, scale)
+            results.append((f"terrains/{_variant_name(category, variant)}", data))
+    return results
+
+
+def _pad_to_scale(data: bytes, scale: float) -> Image.Image:
+    with Image.open(io.BytesIO(data)) as source_image:
+        source = source_image.convert("RGBA")  # lossless: palette PNGs expand to identical pixels
+    width, height = source.size
+    # Even padding keeps the source centred on whole pixels; the aspect ratio is preserved so the
+    # engine's stretch into the hex rect is the same as for the original tile.
+    canvas_width = width + 2 * round((width / scale - width) / 2)
+    canvas_height = height + 2 * round((height / scale - height) / 2)
+    canvas = Image.new("RGBA", (canvas_width, canvas_height), (0, 0, 0, 0))
+    canvas.paste(source, ((canvas_width - width) // 2, (canvas_height - height) // 2))
+    return canvas
 
 
 def _weighted_sprite(rng, sprites: list[dict]) -> dict:
