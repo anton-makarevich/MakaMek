@@ -145,10 +145,52 @@ def logical_radial_distance(x: float, y: float) -> float:
     return math.hypot(dx, dy)
 
 
-def clip_alpha_to_hex(image: Image.Image) -> Image.Image:
-    """Multiply an RGBA image's alpha by the canonical hex mask."""
+ALL_DIRECTIONS: tuple[int, ...] = (0, 1, 2, 3, 4, 5)
+# The engine draws hexes top to bottom, so the neighbours across edges 2, 3 and 4 are drawn after
+# a hex and paint over anything it bleeds into them.
+LATER_NEIGHBOUR_DIRECTIONS: tuple[int, ...] = (2, 3, 4)
+
+
+@lru_cache(maxsize=16)
+def bleed_mask(bleed: float, directions: tuple[int, ...] = ALL_DIRECTIONS) -> Image.Image:
+    """Hex silhouette grown outward by ``bleed`` pixels across the given edges.
+
+    The engine draws tiles unclipped at fractional positions, so a tile clipped exactly to the hex
+    leaves an anti-aliased hairline at every seam through which the layer below shows. Painting a
+    small bleed past the edge covers it.
+    """
+    if bleed <= 0.0:
+        return hex_mask()
+    mask = Image.new("L", (WIDTH, HEIGHT), 0)
+    pixels = mask.load()
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            cx, cy = pixel_center(x, y)
+            if all(
+                edge_distance(cx, cy, direction) >= (-bleed if direction in directions else 0.0)
+                for direction in range(6)
+            ):
+                pixels[x, y] = 255
+    return ImageChops.lighter(mask, hex_mask())
+
+
+@lru_cache(maxsize=16)
+def bleed_mask_bytes(bleed: float, directions: tuple[int, ...] = ALL_DIRECTIONS) -> bytes:
+    return bleed_mask(bleed, directions).tobytes()
+
+
+def is_inside_bleed(x: int, y: int, bleed: float, directions: tuple[int, ...] = ALL_DIRECTIONS) -> bool:
+    return 0 <= x < WIDTH and 0 <= y < HEIGHT and bleed_mask_bytes(bleed, directions)[y * WIDTH + x] != 0
+
+
+def clip_alpha_to_hex(
+    image: Image.Image,
+    bleed: float = 0.0,
+    directions: tuple[int, ...] = ALL_DIRECTIONS,
+) -> Image.Image:
+    """Multiply an RGBA image's alpha by the hex mask, optionally grown by ``bleed`` pixels."""
     rgba = image.convert("RGBA")
-    alpha = ImageChops.multiply(rgba.getchannel("A"), hex_mask())
+    alpha = ImageChops.multiply(rgba.getchannel("A"), bleed_mask(bleed, directions))
     rgba.putalpha(alpha)
     return rgba
 

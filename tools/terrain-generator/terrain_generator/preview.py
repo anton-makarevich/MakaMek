@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from .config import BiomeConfig
-from .geometry import WIDTH, HEIGHT, CENTER, canonicalize_mask, mask_name
+from .geometry import WIDTH, HEIGHT, LOGICAL_HEIGHT, canonicalize_mask, mask_name
+
+LOGICAL_WIDTH = 100.0
+PREVIEW_SCALE = 2.0
+PREVIEW_MARGIN = 20.0
+PREVIEW_BACKGROUND = (18, 25, 31, 255)
 
 EVEN_ROW_NEIGHBORS = [(0, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)]
 ODD_ROW_NEIGHBORS = [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 0), (-1, -1)]
@@ -101,104 +108,175 @@ def _raw_mask(coord: tuple[int, int], members: set[tuple[int, int]]) -> int:
     return mask
 
 
-def _preview_layout():
-    grid = [(q, r) for q in range(1, 7) for r in range(1, 6)]
-    water_cells = {(3, 1), (4, 1), (5, 1), (4, 2), (5, 2), (6, 2)}
-    road_cells = {(1, 3), (2, 3), (3, 3), (4, 3), (5, 3), (6, 3)}
-    elevated = {(1, 1), (2, 1), (1, 2), (2, 2)}
-    overlay_cells = {
-        (3, 2): "rough",
-        (1, 4): "heavywoods",
-        (2, 4): "lightwoods",
-        (3, 4): "rough",
-        (4, 4): "rubble",
-        (5, 4): "rough",
-        (6, 4): "rubble",
-        (1, 5): "heavywoods",
-        (2, 5): "lightwoods",
-        (3, 5): "rough",
-        (4, 5): "rubble",
-        (5, 5): "heavywoods",
-        (6, 5): "lightwoods",
+@dataclass(frozen=True)
+class PreviewLayout:
+    grid: list[tuple[int, int]]
+    water: set[tuple[int, int]]
+    road: set[tuple[int, int]]
+    levels: dict[tuple[int, int], int]
+    overlays: dict[tuple[int, int], str]
+
+
+def _preview_layout() -> PreviewLayout:
+    """Synthetic map exercising seams: a lake feeding a river (straight and bent river segments,
+    two road crossings) that ends in a pond under a cliff, an isolated pond, road junctions,
+    plateaus with convex and concave cliff corners, a two-level step and woods clusters."""
+    grid = [(q, r) for q in range(1, 12) for r in range(1, 9)]
+    lake = {(8, 1), (8, 2), (7, 2), (7, 3), (8, 3), (9, 3), (7, 4)}
+    river = {(7, 5), (6, 5), (5, 6), (4, 5), (3, 6), (3, 7)}
+    water = lake | river | {(10, 6)}
+    road = {
+        (1, 3), (2, 2), (3, 3), (4, 3), (5, 4), (6, 4), (7, 5), (8, 5), (9, 6), (10, 5), (11, 6),
+        (5, 3), (5, 2), (5, 1), (4, 4), (4, 5), (4, 6), (4, 7),
     }
-    return grid, water_cells, road_cells, elevated, overlay_cells
+    levels = {
+        (1, 6): 1, (2, 5): 1, (1, 7): 1, (2, 6): 1, (1, 8): 1, (2, 7): 2, (2, 4): 1,
+        (10, 1): 1, (11, 1): 1, (10, 2): 1, (11, 2): 1, (11, 3): 1,
+    }
+    overlays: dict[tuple[int, int], str] = {}
+    for coord in [(1, 1), (1, 2), (2, 1), (3, 1), (3, 2), (9, 8), (10, 7), (11, 7), (11, 8)]:
+        overlays[coord] = "heavywoods"
+    for coord in [(1, 4), (1, 5), (2, 3), (3, 4), (4, 1), (8, 6), (9, 7), (10, 4), (11, 5)]:
+        overlays[coord] = "lightwoods"
+    for coord in [(9, 4), (9, 5), (10, 3)]:
+        overlays[coord] = "rough"
+    for coord in [(6, 6), (6, 7), (7, 7), (7, 8)]:
+        overlays[coord] = "rubble"
+    return PreviewLayout(grid, water, road, levels, overlays)
+
+
+class _EngineCompositor:
+    """Composites tiles the way HexRenderControl does: each PNG is scaled into the logical
+    100 x 86.6 hex rect at fractional map positions, bitmask tiles are rotated by
+    ``-steps * 60`` degrees around the hex centre and sampling is bilinear, so the preview shows
+    the same anti-aliased seams as the app."""
+
+    def __init__(self, grid: list[tuple[int, int]], scale: float):
+        self.scale = scale
+        min_x = min(_hex_origin(q, r)[0] for q, r in grid) - PREVIEW_MARGIN
+        min_y = min(_hex_origin(q, r)[1] for q, r in grid) - PREVIEW_MARGIN
+        max_x = max(_hex_origin(q, r)[0] for q, r in grid) + LOGICAL_WIDTH + PREVIEW_MARGIN
+        max_y = max(_hex_origin(q, r)[1] for q, r in grid) + LOGICAL_HEIGHT + PREVIEW_MARGIN
+        self.origin = (min_x, min_y)
+        size = (int(math.ceil((max_x - min_x) * scale)), int(math.ceil((max_y - min_y) * scale)))
+        self.canvas = Image.new("RGBA", size, PREVIEW_BACKGROUND)
+
+    def draw(self, image: Image.Image, q: int, r: int, angle_degrees: float = 0.0) -> None:
+        hex_x, hex_y = _hex_origin(q, r)
+        scale = self.scale
+        left = (hex_x - self.origin[0]) * scale
+        top = (hex_y - self.origin[1]) * scale
+        radius = LOGICAL_WIDTH * 0.5 * scale + 2.0
+        center_x = left + LOGICAL_WIDTH * 0.5 * scale
+        center_y = top + LOGICAL_HEIGHT * 0.5 * scale
+        box_left = int(math.floor(center_x - radius))
+        box_top = int(math.floor(center_y - radius))
+        box_size = int(math.ceil(radius * 2.0)) + 1
+
+        angle = math.radians(angle_degrees)
+        cos_a = math.cos(angle)
+        sin_a = math.sin(angle)
+        scale_x = LOGICAL_WIDTH / image.width * scale
+        scale_y = LOGICAL_HEIGHT / image.height * scale
+        half_w = LOGICAL_WIDTH * 0.5 * scale
+        half_h = LOGICAL_HEIGHT * 0.5 * scale
+        m00, m01 = cos_a * scale_x, -sin_a * scale_y
+        m10, m11 = sin_a * scale_x, cos_a * scale_y
+        tx = -cos_a * half_w + sin_a * half_h + center_x - box_left
+        ty = -sin_a * half_w - cos_a * half_h + center_y - box_top
+        determinant = m00 * m11 - m01 * m10
+        i00, i01 = m11 / determinant, -m01 / determinant
+        i10, i11 = -m10 / determinant, m00 / determinant
+        coefficients = (i00, i01, -(i00 * tx + i01 * ty), i10, i11, -(i10 * tx + i11 * ty))
+
+        layer = image.convert("RGBa").transform(
+            (box_size, box_size),
+            Image.Transform.AFFINE,
+            coefficients,
+            resample=Image.Resampling.BILINEAR,
+        )
+        self.canvas.alpha_composite(layer.convert("RGBA"), (box_left, box_top))
+
+
+def _hex_origin(q: int, r: int) -> tuple[float, float]:
+    return q * LOGICAL_WIDTH * 0.75, r * LOGICAL_HEIGHT - (0.0 if q % 2 == 0 else LOGICAL_HEIGHT * 0.5)
+
+
+def _variants(images: dict[str, Image.Image], prefix: str) -> list[int]:
+    found = [0] if f"{prefix}.png" in images else []
+    variant = 1
+    while f"{prefix}-{variant}.png" in images:
+        found.append(variant)
+        variant += 1
+    return found
+
+
+def _variant_name(prefix: str, variant: int) -> str:
+    return f"{prefix}.png" if variant == 0 else f"{prefix}-{variant}.png"
 
 
 def build_preview_map(
     config: BiomeConfig,
     files: dict[str, bytes],
     output_path: Path,
+    scale: float = PREVIEW_SCALE,
 ) -> None:
     images = _decode_images(files)
     biome_id = config.manifest["id"]
-    overlays = config.tiles["overlays"]
-    grid, water_cells, road_cells, elevated, overlay_cells = _preview_layout()
+    layout = _preview_layout()
+    grid_set = set(layout.grid)
+    compositor = _EngineCompositor(layout.grid, scale)
+    base_variants = _variants(images, "base")
+    order = sorted(layout.grid, key=lambda coord: (_hex_origin(*coord)[1], _hex_origin(*coord)[0]))
 
-    min_x = min(q * 75 for q, _ in grid) - 55
-    min_y = min(r * 86.6025403784 - (43.3012701892 if q % 2 else 0.0) for q, r in grid) - 50
-    max_x = max(q * 75 + 75 for q, _ in grid) + 55
-    max_y = max(r * 86.6025403784 - (43.3012701892 if q % 2 else 0.0) + 87 for q, r in grid) + 55
-    canvas = Image.new("RGBA", (int(max_x - min_x), int(max_y - min_y)), (18, 25, 31, 255))
-
-    base_variants = [0, 1, 2, 3]
-    overlay_variants = {name: list(range(int(recipe["variants"]))) for name, recipe in overlays.items()}
-
-    def paste_tile(image: Image.Image, q: int, r: int) -> None:
-        x = int(round(q * 75 - min_x))
-        y = int(round(r * 86.6025403784 - (43.3012701892 if q % 2 else 0.0) - min_y))
-        canvas.alpha_composite(image, (x, y))
-
-    for q, r in grid:
-        variant = select_variant(base_variants, biome_id, "base", q, r)
-        name = "base.png" if variant == 0 else f"base-{variant}.png"
-        paste_tile(images[name], q, r)
-
-    for q, r in grid:
+    for q, r in order:
         coord = (q, r)
-        high = coord in elevated
+        base_variant = select_variant(base_variants, biome_id, "base", q, r)
+        compositor.draw(images[_variant_name("base", base_variant)], q, r)
+
+        level = layout.levels.get(coord, 0)
         for direction, neighbor in enumerate(_neighbors(q, r)):
-            if high and neighbor not in elevated:
-                paste_tile(images[f"edges/top-{direction}.png"], q, r)
-            if not high and neighbor in elevated:
-                paste_tile(images[f"edges/bottom-{direction}.png"], q, r)
+            if neighbor not in grid_set:
+                continue
+            difference = level - layout.levels.get(neighbor, 0)
+            if difference == 0:
+                continue
+            edge_type = "top" if difference > 0 else "bottom"
+            edge = images.get(f"edges/{edge_type}-{direction}.png")
+            if edge is not None:
+                compositor.draw(edge, q, r)
 
-        if coord in water_cells:
-            raw = _raw_mask(coord, water_cells)
-            canonical, steps = canonicalize_mask(raw)
-            tile = images[f"terrains/water/{mask_name(canonical)}.png"]
-            if steps:
-                tile = tile.rotate(steps * 60, resample=Image.Resampling.NEAREST, center=CENTER)
-            paste_tile(tile, q, r)
+        if coord in layout.water:
+            canonical, steps = canonicalize_mask(_raw_mask(coord, layout.water))
+            compositor.draw(images[f"terrains/water/{mask_name(canonical)}.png"], q, r, -steps * 60.0)
 
-        category = overlay_cells.get(coord)
-        if category and category in overlays:
-            variant = select_variant(overlay_variants[category], biome_id, category, q, r)
-            filename = f"terrains/{category}.png" if variant == 0 else f"terrains/{category}-{variant}.png"
-            paste_tile(images[filename], q, r)
+        category = layout.overlays.get(coord)
+        if category:
+            prefix = f"terrains/{category}"
+            variants = _variants(images, prefix)
+            if variants:
+                variant = select_variant(variants, biome_id, category, q, r)
+                compositor.draw(images[_variant_name(prefix, variant)], q, r)
 
-        if coord in road_cells:
-            raw = _raw_mask(coord, road_cells)
-            canonical, steps = canonicalize_mask(raw)
-            tile = images[f"terrains/road/{mask_name(canonical)}.png"]
-            if steps:
-                tile = tile.rotate(steps * 60, resample=Image.Resampling.NEAREST, center=CENTER)
-            paste_tile(tile, q, r)
+        if coord in layout.road and category != "rubble":
+            canonical, steps = canonicalize_mask(_raw_mask(coord, layout.road))
+            compositor.draw(images[f"terrains/road/{mask_name(canonical)}.png"], q, r, -steps * 60.0)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.convert("RGB").save(output_path, format="PNG", optimize=False, compress_level=9)
+    compositor.canvas.convert("RGB").save(output_path, format="PNG", optimize=False, compress_level=9)
 
 
 def build_preview_map_data(config: BiomeConfig) -> dict:
-    grid, water_cells, road_cells, elevated, overlay_cells = _preview_layout()
+    layout = _preview_layout()
     hex_data = []
-    for q, r in grid:
+    for q, r in layout.grid:
         coord = (q, r)
         terrains: list[dict] = []
-        if coord in water_cells:
+        if coord in layout.water:
             terrains.append({"Type": TERRAIN_TYPE["water"], "Height": -1})
-        if coord in road_cells:
+        if coord in layout.road:
             terrains.append({"Type": TERRAIN_TYPE["road"]})
-        category = overlay_cells.get(coord)
+        category = layout.overlays.get(coord)
         if category:
             terrains.append({"Type": TERRAIN_TYPE[category]})
         if not terrains:
@@ -207,7 +285,7 @@ def build_preview_map_data(config: BiomeConfig) -> dict:
             {
                 "Coordinates": {"Q": q, "R": r},
                 "Terrains": terrains,
-                "Level": 1 if coord in elevated else 0,
+                "Level": layout.levels.get(coord, 0),
             }
         )
     return {"Biome": config.manifest["id"], "HexData": hex_data}

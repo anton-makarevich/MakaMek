@@ -39,6 +39,11 @@ class BiomeConfig:
     def tiles(self) -> dict:
         return self.data["tiles"]
 
+    @property
+    def bleed(self) -> float:
+        """Pixels painted past the hex edge by base, water and road tiles to hide seam hairlines."""
+        return float(self.data["tiles"].get("bleed", 1.5))
+
 
 def load_config(path: Path) -> BiomeConfig:
     resolved = path.resolve()
