@@ -107,6 +107,28 @@ public class BattleValueLimitTests
         sut.Players.Count.ShouldBe(2);
     }
 
+
+    [Fact]
+    public void Join_WhenUnitCreationFails_RejectsWithValidationFailedAndReleasesIdempotencyKey()
+    {
+        var sut = CreateServerGame(_mechFactory, _battleValueCalculator, Limit(500));
+        var playerId = Guid.NewGuid();
+        var idempotencyKey = Guid.NewGuid();
+        var invalidUnit = CreateUnitData(100);
+        _mechFactory.Create(Arg.Is<UnitData>(u => u.Id == invalidUnit.Id))
+            .Returns(_ => throw new ArgumentException("Invalid unit data"));
+
+        sut.HandleCommand(CreateJoinCommand(playerId, [invalidUnit], idempotencyKey));
+        sut.HandleCommand(CreateJoinCommand(playerId, [CreateUnitData(100)], idempotencyKey));
+
+        sut.Players.ShouldHaveSingleItem().Id.ShouldBe(playerId);
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey &&
+            cmd.ErrorCode == ErrorCode.ValidationFailed));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.ErrorCode == ErrorCode.DuplicateCommand));
+    }
+
     [Fact]
     public void Join_UsesRealFactoryAndDesignBattleValueCalculator()
     {

@@ -76,6 +76,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Warning, "Command {CommandType} (key: {IdempotencyKey}) was rejected - validation failed: {ErrorCode}", SkipEnabledCheck = true)]
     public static partial void LogCommandRejectedByValidationFailure(this ILogger logger, string commandType, string idempotencyKey, ErrorCode errorCode);
 
+    [LoggerMessage(LogLevel.Warning, "Command {CommandType} (key: {IdempotencyKey}) was rejected - validation threw an exception: {ErrorMessage}", SkipEnabledCheck = true)]
+    public static partial void LogCommandValidationException(this ILogger logger, string commandType, string idempotencyKey, string errorMessage, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "Skid distance is negative: {SkidDistance}", SkipEnabledCheck = true)]
     public static partial void LogSkidDistanceNegative(this ILogger logger, int skidDistance);
 
