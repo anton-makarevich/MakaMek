@@ -82,19 +82,42 @@ public class HexRenderControlLayerOrderTests
         {
             var pixels = RenderPixels(renderer);
             var blue = PixelFromPng(BlueSilhouettePng, 50, 43);
-            var white = PixelFromPng(Png(WhitePng), 0, 0);
 
             // Everything inside the overlap of the two hex rectangles is covered by water
-            // silhouettes, so no base colour may survive anywhere in that region.
-            for (var y = 92; y <= 125; y++)
-            {
-                for (var x = 80; x <= 95; x++)
-                {
-                    var pixel = PixelAt(pixels, x, y);
-                    pixel.ShouldNotBe(white, $"base colour leaked through at ({x},{y})");
-                    pixel.ShouldBe(blue, $"water must fill ({x},{y})");
-                }
-            }
+            // silhouettes, so the base colour may not survive anywhere in that region.
+            AssertOverlapFilled(pixels, blue, "water");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Render_ConnectedRoadHexes_DoNotShowBaseAlongSeam() => HarnessSession.Run(async () =>
+    {
+        var service = CreateBaseService();
+        service.GetRoadTextureImage(Biome, Arg.Any<CanonicalBitmaskResult>())
+            .Returns(Task.FromResult<byte[]?>(BlueSilhouettePng));
+
+        var upper = new Hex(new HexCoordinates(1, 1));
+        var lower = new Hex(new HexCoordinates(0, 1));
+        var road = new CanonicalBitmaskResult(0b000001, 0);
+        var data = new[]
+        {
+            new HexRenderData(upper, [], null, road),
+            new HexRenderData(lower, [], null, road)
+        };
+
+        var renderer = CreateRenderer(service, data);
+        await renderer.PrefetchAllBitmapsAsync();
+        var window = ShowInWindow(renderer);
+        try
+        {
+            var pixels = RenderPixels(renderer);
+            var blue = PixelFromPng(BlueSilhouettePng, 50, 43);
+
+            AssertOverlapFilled(pixels, blue, "road");
         }
         finally
         {
@@ -180,6 +203,23 @@ public class HexRenderControlLayerOrderTests
         return service;
     }
 
+    private static void AssertOverlapFilled(byte[] pixels, byte[] expected, string layer)
+    {
+        for (var y = 92; y <= 125; y++)
+        {
+            for (var x = 80; x <= 95; x++)
+            {
+                var pixel = PixelAt(pixels, x, y);
+                for (var channel = 0; channel < 4; channel++)
+                {
+                    var delta = Math.Abs(pixel[channel] - expected[channel]);
+                    delta.ShouldBeLessThanOrEqualTo(2,
+                        $"{layer} seam differs at ({x},{y}) channel {channel}: {pixel[channel]} vs {expected[channel]}");
+                }
+            }
+        }
+    }
+
     private static HexRenderControl CreateRenderer(ITerrainAssetService service, params HexRenderData[] data)
     {
         var renderer = new HexRenderControl(service, null, Scheduler.Immediate, null)
@@ -259,15 +299,8 @@ public class HexRenderControlLayerOrderTests
         using var paint = new SKPaint
         {
             Color = color,
-            IsAntialias = true,
+            IsAntialias = false,
             Style = SKPaintStyle.Fill
-        };
-        using var bleedPaint = new SKPaint
-        {
-            Color = color,
-            IsAntialias = true,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = 4
         };
         using var path = new SKPath();
         path.MoveTo(0, height / 2f);
@@ -278,9 +311,9 @@ public class HexRenderControlLayerOrderTests
         path.LineTo(width * 0.25f, 0);
         path.Close();
         canvas.DrawPath(path, paint);
-        canvas.DrawPath(path, bleedPaint);
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
     }
 }
+
