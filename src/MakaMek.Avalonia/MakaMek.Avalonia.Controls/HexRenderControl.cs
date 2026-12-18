@@ -21,6 +21,7 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 public class HexRenderControl : Control
 {
     private const int OpaqueHexColorLength = 7;
+    private const double RotatedTileOverscan = 1 + 2 / HexCoordinatesPixelExtensions.HexWidth;
 
     private readonly ILocalizationService? _localizationService;
     private readonly ITerrainAssetService _terrainAssetService;
@@ -862,12 +863,21 @@ public class HexRenderControl : Control
         var radians = angleDegrees * Math.PI / 180.0;
         var cx = hexW / 2.0;
         var cy = hexH / 2.0;
-        // Rotate around hex centre, matching old Image.RenderTransformOrigin=Center
+        var drawWidth = hexW * RotatedTileOverscan;
+        var drawHeight = hexH * RotatedTileOverscan;
+        var destination = new Rect(
+            (hexW - drawWidth) / 2.0,
+            (hexH - drawHeight) / 2.0,
+            drawWidth,
+            drawHeight);
+        // Rotate around hex centre, matching old Image.RenderTransformOrigin=Center.
+        // The slight overscan hides anti-aliased seam pixels on rotated tiles whose source
+        // reaches the canvas border without bleed.
         using (context.PushTransform(Matrix.CreateTranslation(-cx, -cy) *
                                      Matrix.CreateRotation(radians) *
                                      Matrix.CreateTranslation(cx, cy)))
         {
-            context.DrawImage(bitmap, new Rect(0, 0, hexW, hexH));
+            context.DrawImage(bitmap, destination);
         }
     }
 
