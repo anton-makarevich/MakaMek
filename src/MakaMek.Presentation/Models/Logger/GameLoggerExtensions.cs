@@ -148,6 +148,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Error, "Error joining online game", SkipEnabledCheck = true)]
     public static partial void LogErrorJoiningOnlineGame(this ILogger logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "Error publishing player join", SkipEnabledCheck = true)]
+    public static partial void LogErrorPublishingJoin(this ILogger logger, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "Error retrying connection", SkipEnabledCheck = true)]
     public static partial void LogErrorRetryingConnection(this ILogger logger, Exception exception);
 

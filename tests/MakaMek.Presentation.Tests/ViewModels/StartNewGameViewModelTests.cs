@@ -5,8 +5,10 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Bots.Models;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
+using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
@@ -92,6 +94,11 @@ public class StartNewGameViewModelTests
                 Substitute.For<ILogger<BattleMapViewModel>>());
         _navigationService.GetNewViewModelAsync<BattleMapViewModel>().Returns(_battleMapViewModel);
         _unitsLoader.LoadUnits().Returns([MechFactoryTests.CreateDummyMechData()]);
+        var realMechFactory = new MechFactory(
+            _rulesProvider,
+            new ClassicBattletechComponentProvider(),
+            _localizationService);
+        _mechFactory.Create(Arg.Any<UnitData>()).Returns(ci => realMechFactory.Create(ci.Arg<UnitData>()));
 
 
 
@@ -1058,7 +1065,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             PlayerName = "RemotePlayer",
             Units = [MechFactoryTests.CreateDummyMechData()],
             Tint = "#00FF00",
-            GameOriginId = Guid.NewGuid(),
+            GameOriginId = _serverGameId,
             PilotAssignments = []
         };
 
@@ -1287,7 +1294,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             PlayerName = "RemotePlayer",
             Units = [MechFactoryTests.CreateDummyMechData()],
             Tint = "#00FF00",
-            GameOriginId = Guid.NewGuid(),
+            GameOriginId = _serverGameId,
             PilotAssignments = []
         };
 
@@ -1557,6 +1564,8 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         _unitsLoader,
         _dispatcherService,
         _gameFactory,
+        _mechFactory,
+        new MechBattleValueCalculator(new TotalWarfareRulesProvider()),
         _botManager,
         new DefaultPlayerStore(_cachingService),
         new GameSetupDialogService(
@@ -1622,7 +1631,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             PlayerName = playerName,
             Units = units,
             Tint = playerTint,
-            GameOriginId = Guid.NewGuid(),
+            GameOriginId = _serverGameId,
             PilotAssignments = []
         };
 
@@ -2802,5 +2811,216 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
         sut.IsMultiplayerEnabled.ShouldBeFalse();
         sut.ConnectionStatus.IsConnectionDegraded.ShouldBeFalse();
         sut.IsConnectionBannerVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void BattleValueLimit_DefaultsToDisabledAtFiveThousandAndEditable()
+    {
+        _sut.IsHost.ShouldBeTrue();
+        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        _sut.BattleValueLimit.ShouldBe(5000);
+        _sut.CanEditBattleValueLimit.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void EnablingAndChangingBattleValueLimit_UpdatesSessionPlayersAndManager()
+    {
+        _sut.IsBattleValueLimitEnabled = true;
+        _sut.BattleValueLimit = 7500;
+
+        _sut.IsBattleValueLimitEnabled.ShouldBeTrue();
+        _sut.BattleValueLimit.ShouldBe(7500);
+        _sut.Players.First().BattleValueLimit.ShouldBe(7500);
+        _gameManager.Received().SetServerConfig(Arg.Is<GameServerConfig>(config =>
+            config.MaxBattleValuePerPlayer == 7500));
+
+        _sut.BattleValueLimit = 50;
+        _sut.BattleValueLimit.ShouldBe(100);
+        _sut.BattleValueLimit = 1550;
+        _sut.BattleValueLimit.ShouldBe(1600);
+        _sut.BattleValueLimit = 20000;
+        _sut.BattleValueLimit.ShouldBe(10000);
+    }
+
+    [Fact]
+    public void DisablingBattleValueLimit_UpdatesConfigToUnlimited()
+    {
+        _sut.IsBattleValueLimitEnabled = true;
+
+        _sut.IsBattleValueLimitEnabled = false;
+
+        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        _sut.Players.First().HasBattleValueLimit.ShouldBeFalse();
+        _gameManager.Received().SetServerConfig(Arg.Is<GameServerConfig>(config =>
+            config.MaxBattleValuePerPlayer == null));
+    }
+
+    [Fact]
+    public void BattleValueLimit_SteppingBackToCurrentValue_NotifiesWithoutRebroadcastingConfig()
+    {
+        _sut.IsBattleValueLimitEnabled = true;
+        _gameManager.ClearReceivedCalls();
+        var changedProperties = new List<string?>();
+        _sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        // 5040 rounds down to the current 5000 limit, so the backing value stays the same.
+        _sut.BattleValueLimit = 5040;
+
+        changedProperties.ShouldContain(nameof(StartNewGameViewModel.BattleValueLimit));
+        _sut.BattleValueLimit.ShouldBe(5000);
+        _gameManager.DidNotReceive().SetServerConfig(Arg.Any<GameServerConfig>());
+    }
+
+    [Fact]
+    public async Task LoweringBattleValueLimitBelowStagedForce_BlocksJoinButKeepsUnits()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        var playerVm = _sut.Players.First();
+        await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
+        _sut.IsBattleValueLimitEnabled = true;
+
+        _sut.BattleValueLimit = 100;
+
+        playerVm.Units.Count.ShouldBe(1);
+        playerVm.IsOverBattleValueBudget.ShouldBeTrue();
+        playerVm.CanJoin.ShouldBeFalse();
+        playerVm.CanRemoveUnit.ShouldBeTrue();
+
+        _sut.IsBattleValueLimitEnabled = false;
+
+        playerVm.IsOverBattleValueBudget.ShouldBeFalse();
+        playerVm.CanJoin.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task AcceptedJoin_LocksBattleValueLimitAndNotifies()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        var localPlayer = _sut.Players.First();
+        var changedProperties = new List<string?>();
+        _sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+        _gameManager.ClearReceivedCalls();
+
+        _sut.HandleServerCommand(new JoinGameCommand
+        {
+            PlayerId = localPlayer.Player.Id,
+            PlayerName = localPlayer.Player.Name,
+            Units = [],
+            Tint = localPlayer.Tint,
+            GameOriginId = _serverGameId,
+            PilotAssignments = []
+        });
+
+        _sut.CanEditBattleValueLimit.ShouldBeFalse();
+        changedProperties.ShouldContain(nameof(StartNewGameViewModel.CanEditBattleValueLimit));
+        _sut.IsBattleValueLimitEnabled = true;
+        _sut.BattleValueLimit = 3000;
+        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        _sut.BattleValueLimit.ShouldBe(5000);
+        _gameManager.DidNotReceive().SetServerConfig(Arg.Any<GameServerConfig>());
+    }
+
+    [Fact]
+    public async Task RemoteJoinCommand_AddsPlayerWithCurrentBudgetAndLocksSettings()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        _sut.IsBattleValueLimitEnabled = true;
+        _sut.BattleValueLimit = 6000;
+        var remoteId = Guid.NewGuid();
+        var unitData = MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid() };
+
+        _sut.HandleServerCommand(new JoinGameCommand
+        {
+            PlayerId = remoteId,
+            PlayerName = "Remote",
+            Units = [unitData],
+            Tint = "#00FF00",
+            GameOriginId = _serverGameId,
+            PilotAssignments = []
+        });
+
+        var remotePlayer = _sut.Players.First(p => p.Player.Id == remoteId);
+        remotePlayer.BattleValueLimit.ShouldBe(6000);
+        remotePlayer.UsedBattleValue.ShouldBe(remotePlayer.Units.Single().BattleValue);
+        _sut.CanEditBattleValueLimit.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task HandleServerCommand_JoinGameCommand_NotFromServer_IgnoresRemoteJoin()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        var remoteId = Guid.NewGuid();
+
+        _sut.HandleServerCommand(new JoinGameCommand
+        {
+            PlayerId = remoteId,
+            PlayerName = "Rejected",
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#00FF00",
+            GameOriginId = Guid.NewGuid(),
+            PilotAssignments = []
+        });
+
+        _sut.Players.Any(p => p.Player.Id == remoteId).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task HandleServerCommand_GameServerConfigUpdated_IsIgnoredBecauseTheHostOwnsTheConfig()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = _serverGameId,
+            Config = new GameServerConfig { MaxBattleValuePerPlayer = 4500 }
+        });
+
+        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        _sut.BattleValueLimit.ShouldBe(5000);
+    }
+
+    [Fact]
+    public void Constructor_ResetsTheHostAndManagerConfigToUnlimited()
+    {
+        var gameManager = Substitute.For<IGameManager>();
+
+        var sut = CreateSut(gameManager);
+
+        gameManager.Received(1).SetServerConfig(GameServerConfig.Unlimited);
+        sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task BattleValueLimit_WhenMultiplayerEnabled_IsLockedLikeTheHostMode()
+    {
+        var gameManager = CreateOnlineGameManager();
+        var commandPublisher = Substitute.For<ICommandPublisher>();
+        _gameFactory.CreateClientGame(commandPublisher).Returns(_clientGame);
+        var sut = CreateSut(gameManager, commandPublisher);
+        sut.IsOnlineMode = true;
+        var changedProperties = new List<string?>();
+        sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        await ((IAsyncCommand)sut.EnableMultiplayerCommand).ExecuteAsync();
+        gameManager.ClearReceivedCalls();
+        sut.IsBattleValueLimitEnabled = true;
+
+        sut.CanEditBattleValueLimit.ShouldBeFalse();
+        changedProperties.ShouldContain(nameof(StartNewGameViewModel.CanEditBattleValueLimit));
+        sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        gameManager.DidNotReceive().SetServerConfig(Arg.Any<GameServerConfig>());
+    }
+
+    [Fact]
+    public void BattleValueLimit_WhileALocalPlayerIsJoining_CannotBeEdited()
+    {
+        _sut.Players.First().Player.Status = PlayerStatus.Joining;
+        _gameManager.ClearReceivedCalls();
+
+        _sut.IsBattleValueLimitEnabled = true;
+
+        _sut.CanEditBattleValueLimit.ShouldBeFalse();
+        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        _gameManager.DidNotReceive().SetServerConfig(Arg.Any<GameServerConfig>());
     }
 }

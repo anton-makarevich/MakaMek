@@ -20,7 +20,7 @@
             <Grid RowDefinitions="Auto,*,Auto">
                 <!-- Filter Controls -->
                 <Grid Grid.Row="0"
-                      ColumnDefinitions="Auto,*"
+                      ColumnDefinitions="Auto,*,Auto"
                       Margin="0,0,0,10">
                     <TextBlock Grid.Column="0"
                                Text="{extensions:Localize 'AvailableUnits_Class'}"
@@ -37,6 +37,17 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                Spacing="5"
+                                VerticalAlignment="Center"
+                                Margin="10,0,0,0"
+                                IsVisible="{Binding HasBattleValueBudget}">
+                        <TextBlock Text="{extensions:Localize 'AvailableUnits_RemainingBattleValue'}"
+                                   Classes="label"/>
+                        <TextBlock Text="{Binding RemainingBattleValue}"
+                                   Classes="label"/>
+                    </StackPanel>
                 </Grid>
                 
                 <!-- Units Table -->
@@ -47,7 +58,7 @@
                     <Grid RowDefinitions="Auto,*">
                         <!-- Table Header -->
                         <Grid Grid.Row="0"
-                              ColumnDefinitions="2*,2*,*"
+                              ColumnDefinitions="2*,2*,*,*"
                               Background="{StaticResource PrimaryBrush}"
                               Height="30">
                             <!-- Chassis -->
@@ -77,8 +88,28 @@
                                        FontWeight="Bold"
                                        VerticalAlignment="Center"
                                        Margin="10,0"/>
-                            <!-- Tonnage Column Header -->
+                            <!-- Battle Value Column Header -->
                             <Button Grid.Column="2"
+                                    Command="{Binding SortByBattleValueCommand}"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Left">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="{extensions:Localize 'AvailableUnits_BattleValue'}"
+                                               Classes="label"
+                                               Foreground="{StaticResource HighlightLightBrush}"
+                                               FontWeight="Bold"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding BattleValueSortIndicator}"
+                                               Classes="label"
+                                               Foreground="{StaticResource HighlightLightBrush}"
+                                               FontWeight="Bold"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <!-- Tonnage Column Header -->
+                            <Button Grid.Column="3"
                                     Command="{Binding SortByTonnageCommand}"
                                     Background="Transparent"
                                     BorderThickness="0"
@@ -104,12 +135,12 @@
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto">
                             <ListBox ItemsSource="{Binding FilteredAvailableUnits}"
-                                     SelectedItem="{Binding SelectedUnit, Mode=TwoWay}"
+                                     SelectedItem="{Binding SelectedAvailableUnit, Mode=TwoWay}"
                                      Background="Transparent"
                                      BorderThickness="0">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid ColumnDefinitions="2*,2*,*"
+                                        <Grid ColumnDefinitions="2*,2*,*,*"
                                               MinHeight="30">
                                             <TextBlock Grid.Column="0"
                                                        Text="{Binding Chassis}"
@@ -122,6 +153,11 @@
                                                        VerticalAlignment="Center"
                                                        Margin="10,5"/>
                                             <TextBlock Grid.Column="2"
+                                                       Text="{Binding BattleValue}"
+                                                       Classes="body"
+                                                       VerticalAlignment="Center"
+                                                       Margin="10,5"/>
+                                            <TextBlock Grid.Column="3"
                                                        Text="{Binding Mass}"
                                                        Classes="body"
                                                        VerticalAlignment="Center"

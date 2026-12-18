@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Factories;
@@ -85,6 +86,16 @@ public class GameFactoryTests
         serverGame.PhysicalAttackResolver.ShouldBe(_physicalAttackResolver);
         serverGame.PhysicalAttackEligibility.ShouldBe(_physicalAttackEligibility);
         // Implicitly checks if dependencies were passed, as constructor would fail otherwise
+    }
+
+    [Fact]
+    public void CreateServerGame_WithConfig_InstallsItOnTheCreatedGame()
+    {
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 3500 };
+
+        var serverGame = _sut.CreateServerGame(_commandPublisher, config);
+
+        serverGame.ServerConfig.ShouldBe(config);
     }
 
     [Fact]

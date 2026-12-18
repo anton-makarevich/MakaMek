@@ -25,7 +25,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
     private readonly IBattleMapFactory _mapFactory;
     private readonly IHashService _hashService;
     private readonly Guid? _serverGameId;
-    private record PendingCommand(TaskCompletionSource<bool> Tcs, string CommandType);
+    private record PendingCommand(TaskCompletionSource<ErrorCode?> Tcs, string CommandType);
 
     private readonly ConcurrentDictionary<Guid, PendingCommand> _pendingCommands = new();
     private readonly Lock _pendingCommandsSync = new();
@@ -127,14 +127,18 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
             : SendClientCommand(command);
     }
 
-    private async Task<bool> SendClientCommand<T>(T command) where T : struct, IClientCommand
+    private async Task<bool> SendClientCommand<T>(T command) where T : struct, IClientCommand =>
+        await SendTrackedCommand(command).ConfigureAwait(false) is null;
+
+    private async Task<ErrorCode?> SendTrackedCommand<T>(T command) where T : struct, IClientCommand
     {
         var validationResult = ValidateCommand(command);
         if (!validationResult.IsValid)
         {
+            var errorCode = validationResult.ErrorCode ?? ErrorCode.UnknownError;
             Logger.LogCommandRejectedByValidation(typeof(T).Name, validationResult.ErrorCode, command.PlayerId, command.GameOriginId);
-            CommandRejectedLocally?.Invoke(validationResult.ErrorCode ?? ErrorCode.UnknownError);
-            return false;
+            CommandRejectedLocally?.Invoke(errorCode);
+            return errorCode;
         }
         
         // Extract UnitId from the command if it has one
@@ -159,18 +163,19 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
             IdempotencyKey = idempotencyKey
         };
 
-        // Create a new task completion source for this command
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Create a new task completion source for this command, completing with null on success
+        // or the typed server rejection reason on failure.
+        var tcs = new TaskCompletionSource<ErrorCode?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var pendingCommand = new PendingCommand(tcs, typeof(T).Name);
 
         // Register under the same lock Dispose uses for cleanup so disposal and
         // registration are serialized: once disposal begins no new command can be
         // added, and a command that registers first is always cancelled by Dispose.
         var registered = false;
-        Task<bool>? existingTask = null;
+        Task<ErrorCode?>? existingTask = null;
         lock (_pendingCommandsSync)
         {
-            if (_isDisposed) return false;
+            if (_isDisposed) return ErrorCode.UnknownError;
 
             if (_pendingCommands.TryAdd(idempotencyKey, pendingCommand))
             {
@@ -184,7 +189,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         }
 
         if (existingTask != null) return await existingTask.ConfigureAwait(false);
-        if (!registered) return false;
+        if (!registered) return ErrorCode.UnknownError;
 
         PendingCommandsChanged?.Invoke();
 
@@ -205,15 +210,22 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
             if (tcs.Task.IsCompletedSuccessfully) return tcs.Task.Result;
 
             // Timeout: clean up and report failure
-            tcs.TrySetResult(false);
+            tcs.TrySetResult(ErrorCode.UnknownError);
             CommandTimedOut?.Invoke();
             if (_pendingCommands.TryRemove(idempotencyKey, out _))
                 PendingCommandsChanged?.Invoke();
-            return false;
+            return ErrorCode.UnknownError;
         }
     }
 
-    public Task<bool> JoinGameWithUnits(IPlayer player, List<UnitData> units, List<PilotAssignmentData> pilotAssignments)
+    public async Task<bool> JoinGameWithUnits(IPlayer player, List<UnitData> units, List<PilotAssignmentData> pilotAssignments) =>
+        await JoinGameWithUnitsWithError(player, units, pilotAssignments).ConfigureAwait(false) is null;
+
+    /// <summary>
+    /// Sends a join request and returns the typed failure reason, or <see langword="null"/> when
+    /// the server accepted it. Lets lobby setup tell the player why a join was refused.
+    /// </summary>
+    public Task<ErrorCode?> JoinGameWithUnitsWithError(IPlayer player, List<UnitData> units, List<PilotAssignmentData> pilotAssignments)
     {
         var joinCommand = new JoinGameCommand
         {
@@ -226,7 +238,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         };
         player.Status = PlayerStatus.Joining;
         _localPlayers.TryAdd(player.Id, player.ControlType);
-        return SendClientCommand(joinCommand);
+        return SendTrackedCommand(joinCommand);
     }
     
     public Task<bool> SetPlayerReady(UpdatePlayerStatusCommand readyCommand) => SendClientCommand(readyCommand);
@@ -303,15 +315,15 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
     /// <summary>
     /// Completes a pending command task.
     /// </summary>
-    internal void CompletePendingCommand(Guid idempotencyKey, bool success)
+    internal void CompletePendingCommand(Guid idempotencyKey, ErrorCode? errorCode)
     {
         if (_pendingCommands.TryRemove(idempotencyKey, out var pendingCommand))
         {
-            pendingCommand.Tcs.TrySetResult(success);
+            pendingCommand.Tcs.TrySetResult(errorCode);
             PendingCommandsChanged?.Invoke();
         }
 
-        if (success) return;
+        if (errorCode is null) return;
         
         Logger.LogCommandRejected(pendingCommand?.CommandType ?? "Unknown", idempotencyKey);
     }

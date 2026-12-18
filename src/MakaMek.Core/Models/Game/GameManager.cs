@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Logger;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Services.Logging.Factories;
@@ -188,6 +189,8 @@ public class GameManager : IGameManager
     }
 
     public void SetBattleMap(BattleMap battleMap) => _server.SetBattleMap(battleMap);
+
+    public void SetServerConfig(GameServerConfig config) => _server.SetServerConfig(config);
 
     public void TryStartGame() => _server.TryStartGame();
 

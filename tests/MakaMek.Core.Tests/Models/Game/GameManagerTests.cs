@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using System.Reactive.Subjects;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Factories;
@@ -93,7 +94,7 @@ public class GameManagerTests : IDisposable
             Substitute.For<IPhysicalAttackResolver>(),
             Substitute.For<ILogger<ServerGame>>(),
             new BattleTechPhaseManager());
-        _gameFactory.CreateServerGame(_commandPublisher).Returns(_serverGame);
+        _gameFactory.CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>()).Returns(_serverGame);
         _commandPublisher.Adapter.Returns(_transportAdapter);
 
         _sut = new GameManager(
@@ -171,7 +172,7 @@ public class GameManagerTests : IDisposable
         await _networkHostService.Received(1).Start();
         _transportAdapter.TransportPublishers.Count.ShouldBe(2); // Initial mock + network publisher
         _transportAdapter.TransportPublishers.ShouldContain(networkPublisher);
-        _gameFactory.Received(1).CreateServerGame(_commandPublisher);
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
     }
     
     [Fact]
@@ -206,7 +207,7 @@ public class GameManagerTests : IDisposable
         await Should.ThrowAsync<OperationCanceledException>(() => initTask);
         await _networkHostService.Received(1).Stop();
         _transportAdapter.TransportPublishers.Count.ShouldBe(1); // Publisher not added
-        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher);
+        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
     }
 
     [Fact]
@@ -223,7 +224,7 @@ public class GameManagerTests : IDisposable
         // Assert
         await _networkHostService.Received(1).Start();
         _transportAdapter.TransportPublishers.Count.ShouldBe(1); // Only the initial mock publisher
-        _gameFactory.Received(1).CreateServerGame(_commandPublisher);
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
     }
 
     [Fact]
@@ -238,7 +239,7 @@ public class GameManagerTests : IDisposable
         // Assert
         await _networkHostService.DidNotReceive().Start();
         _transportAdapter.TransportPublishers.Count.ShouldBe(1); // Only initial mock publisher
-        _gameFactory.Received(1).CreateServerGame(_commandPublisher);
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
     }
 
     [Fact]
@@ -254,7 +255,7 @@ public class GameManagerTests : IDisposable
         // Assert
         await _networkHostService.DidNotReceive().Start();
         _transportAdapter.TransportPublishers.Count.ShouldBe(1);
-        _gameFactory.Received(1).CreateServerGame(_commandPublisher);
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
     }
 
     [Fact]
@@ -571,7 +572,7 @@ public class GameManagerTests : IDisposable
 
         // Assert
         _sut.ServerGameId.ShouldNotBeNull();
-        _gameFactory.Received(1).CreateServerGame(_commandPublisher);
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
     }
 
     [Fact]
@@ -590,8 +591,57 @@ public class GameManagerTests : IDisposable
 
         // Assert
         result.ShouldBeFalse();
-        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher);
+        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
         _sut.ServerGameId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SetServerConfig_AppliesConfigToTheEmptyLiveServerGame()
+    {
+        await _sut.InitializeLocalLobby();
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 3000 };
+
+        _sut.SetServerConfig(config);
+
+        _serverGame.ServerConfig.ShouldBe(config);
+    }
+
+    [Fact]
+    public async Task SetServerConfig_BeforeLobbyInitialization_IsPassedWhenCreatingTheServerGame()
+    {
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 3000 };
+
+        _sut.SetServerConfig(config);
+        await _sut.InitializeLocalLobby();
+
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher,
+            Arg.Is<GameServerConfig?>(passed => passed == config));
+    }
+
+    [Fact]
+    public void SetServerConfig_WhenLiveGameHasPlayers_RecordsConfigForTheNextServerGame()
+    {
+        var host = new ServerGameHost(_commandPublisher, _gameFactory, _localizationService, _commandLoggerFactory);
+        host.Create();
+        _serverGame.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = [],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        });
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 5000 };
+
+        host.SetServerConfig(config);
+
+        _serverGame.ServerConfig.ShouldBe(GameServerConfig.Unlimited);
+        host.DisposeGame();
+        _gameFactory.ClearReceivedCalls();
+        host.Create();
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher,
+            Arg.Is<GameServerConfig?>(passed => passed == config));
     }
 
     [Fact]
@@ -725,7 +775,7 @@ public class GameManagerTests : IDisposable
         // Arrange
         var (sut, relayRoomClient, publisher) = await CreateOnlineHostWithLockResult(
             RoomOperationResult.Failed(new RelayClientError(RelayClientErrorCode.Unknown, "Lock failed")));
-        _gameFactory.CreateServerGame(_commandPublisher).Returns(_serverGame);
+        _gameFactory.CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>()).Returns(_serverGame);
 
         // Act
         await sut.InitializeLocalLobby();
@@ -733,7 +783,7 @@ public class GameManagerTests : IDisposable
         // Assert - relay state preserved, no reset performed
         sut.IsOnlineServerRunning.ShouldBeTrue();
         _transportAdapter.TransportPublishers.ShouldContain(publisher);
-        _gameFactory.Received(1).CreateServerGame(_commandPublisher); // only the one from InitializeLobbyOnline
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>()); // only the one from InitializeLobbyOnline
 
         // Arrange - next lock attempt succeeds
         relayRoomClient.Lock(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
@@ -824,7 +874,7 @@ public class GameManagerTests : IDisposable
         sut.OnlineError!.Code.ShouldBe(RelayClientErrorCode.ConfigurationError);
         sut.RoomCode.ShouldBeNull();
         sut.IsOnlineServerRunning.ShouldBeFalse();
-        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher);
+        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
     }
 
     [Fact]
@@ -865,7 +915,7 @@ public class GameManagerTests : IDisposable
         sut.RoomCode.ShouldBeNull();
         sut.IsOnlineServerRunning.ShouldBeFalse();
         sut.ServerGameId.ShouldBeNull();
-        _gameFactory.Received(1).CreateServerGame(_commandPublisher);
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
         await relayRoomClient.DidNotReceive().Ready(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>());
     }
 
@@ -952,7 +1002,7 @@ public class GameManagerTests : IDisposable
         sut.RoomCode.ShouldBe(roomCode);
         sut.IsOnlineServerRunning.ShouldBeTrue();
         sut.OnlineError.ShouldBeNull();
-        _gameFactory.Received(1).CreateServerGame(_commandPublisher);
+        _gameFactory.Received(1).CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
         _transportAdapter.TransportPublishers.ShouldContain(publisher);
         await relayRoomClient.Received(1).Ready(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>());
         await networkHostService.DidNotReceive().Start();

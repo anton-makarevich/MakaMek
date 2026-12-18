@@ -12,12 +12,15 @@ public class UnitViewModel : BindableBase
     private bool _isEditingName;
     private string _editableName = string.Empty;
 
-    public UnitViewModel(UnitData unitData, PilotData? pilotData = null, ILocalizationService? localizationService = null)
+    public UnitViewModel(UnitData unitData, PilotData? pilotData = null, ILocalizationService? localizationService = null, int battleValue = 0)
     {
         _unitData = unitData;
         _pilotData = pilotData;
         _localizationService = localizationService;
+        BattleValue = battleValue;
     }
+
+    public int BattleValue { get; }
 
     public Guid Id => _unitData.Id ?? Guid.Empty;
     public string Model => _unitData.Model;

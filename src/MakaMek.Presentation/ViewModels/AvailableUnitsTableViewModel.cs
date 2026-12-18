@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Data.Units;
@@ -14,11 +13,12 @@ namespace Sanet.MakaMek.Presentation.ViewModels;
 /// </summary>
 public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitSelectionResult>
 {
-    private readonly ObservableCollection<UnitData> _availableUnits;
+    private readonly List<AvailableUnitViewModel> _availableUnits;
     private readonly TaskCompletionSource<UnitSelectionResult> _resultTaskCompletionSource = new();
     private readonly IMechFactory _mechFactory;
     private readonly IBattleValueCalculator _battleValueCalculator;
-    private UnitData? _selectedUnit;
+    private readonly int? _remainingBattleValue;
+    private AvailableUnitViewModel? _selectedAvailableUnit;
     private WeightClass? _selectedWeightClassFilter; // Default is `all` so no filtering
     private bool _showAllClasses;
     private SortColumn _currentSortColumn = SortColumn.Name;
@@ -28,37 +28,56 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     private enum SortColumn
     {
         Name,
+        BattleValue,
         Tonnage
     }
 
     public AvailableUnitsTableViewModel(IList<UnitData> availableUnits, IMechFactory mechFactory,
-        IBattleValueCalculator battleValueCalculator)
+        IBattleValueCalculator battleValueCalculator, int? remainingBattleValue = null)
     {
-        _availableUnits = [with(availableUnits)];
         _mechFactory = mechFactory;
         _battleValueCalculator = battleValueCalculator;
+        _remainingBattleValue = remainingBattleValue;
+        _availableUnits = [.. availableUnits.Select(CreateRow)];
 
         // Initialize with "All" filter selected
         _showAllClasses = true;
 
         // Initialize commands
         SortByNameCommand = new AsyncCommand(SortByName);
+        SortByBattleValueCommand = new AsyncCommand(SortByBattleValue);
         SortByTonnageCommand = new AsyncCommand(SortByTonnage);
         AddUnitCommand = new AsyncCommand(AddUnit, _ => CanAddUnit);
         CancelCommand = new AsyncCommand(Cancel);
         ShowUnitInfoCommand = new AsyncCommand(ShowUnitInfo, _ => CanShowUnitInfo);
     }
 
+    public int? RemainingBattleValue => _remainingBattleValue;
+
+    public bool HasBattleValueBudget => _remainingBattleValue.HasValue;
+
+    private AvailableUnitViewModel CreateRow(UnitData unitData)
+    {
+        var unit = _mechFactory.Create(unitData);
+        var battleValue = _battleValueCalculator.CalculateBattleValue(unit).Total;
+        return new AvailableUnitViewModel(unitData, battleValue);
+    }
+
     /// <summary>
     /// Gets the filtered and sorted list of available units based on the selected weight class filter and sort settings
     /// </summary>
-    public IEnumerable<UnitData> FilteredAvailableUnits
+    public IEnumerable<AvailableUnitViewModel> FilteredAvailableUnits
     {
         get
         {
             var filtered = _showAllClasses
                 ? _availableUnits
                 : _availableUnits.Where(u => u.Mass.ToWeightClass() == _selectedWeightClassFilter);
+
+            if (_remainingBattleValue is { } remainingBattleValue)
+            {
+                filtered = filtered.Where(u => u.BattleValue <= remainingBattleValue);
+            }
 
             return ApplySorting(filtered);
         }
@@ -103,14 +122,15 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     }
 
     /// <summary>
-    /// Gets or sets the currently selected unit
+    /// Gets or sets the currently selected row bound by the table.
     /// </summary>
-    public UnitData? SelectedUnit
+    public AvailableUnitViewModel? SelectedAvailableUnit
     {
-        get => _selectedUnit;
+        get => _selectedAvailableUnit;
         set
         {
-            SetProperty(ref _selectedUnit, value);
+            SetProperty(ref _selectedAvailableUnit, value);
+            NotifyPropertyChanged(nameof(SelectedUnit));
             NotifyPropertyChanged(nameof(CanAddUnit));
             NotifyPropertyChanged(nameof(CanShowUnitInfo));
             (AddUnitCommand as AsyncCommand)?.RaiseCanExecuteChanged();
@@ -119,14 +139,29 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     }
 
     /// <summary>
+    /// Gets or sets the currently selected unit data, preserving the original unit payload.
+    /// </summary>
+    public UnitData? SelectedUnit
+    {
+        get => _selectedAvailableUnit?.UnitData;
+        set
+        {
+            var row = value.HasValue
+                ? _availableUnits.FirstOrDefault(u => u.UnitData == value.Value)
+                : null;
+            SelectedAvailableUnit = row;
+        }
+    }
+
+    /// <summary>
     /// Gets whether a unit can be added right now (unit is selected and player can add units)
     /// </summary>
-    public bool CanAddUnit => _selectedUnit.HasValue;
+    public bool CanAddUnit => _selectedAvailableUnit != null;
 
     /// <summary>
     /// Gets whether unit info can be shown (unit is selected)
     /// </summary>
-    public bool CanShowUnitInfo => _selectedUnit.HasValue;
+    public bool CanShowUnitInfo => _selectedAvailableUnit != null;
 
     /// <summary>
     /// Command to add the selected unit
@@ -149,6 +184,11 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     public ICommand SortByNameCommand { get; }
 
     /// <summary>
+    /// Command to sort by Battle Value column
+    /// </summary>
+    public ICommand SortByBattleValueCommand { get; }
+
+    /// <summary>
     /// Command to sort by Tonnage column
     /// </summary>
     public ICommand SortByTonnageCommand { get; }
@@ -157,6 +197,13 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     /// Gets the sort indicator for the Name column (↓ for ascending, ↑ for descending, empty if not sorted)
     /// </summary>
     public string NameSortIndicator => _currentSortColumn == SortColumn.Name
+        ? (_isSortAscending ? "↓" : "↑")
+        : string.Empty;
+
+    /// <summary>
+    /// Gets the sort indicator for the Battle Value column (↓ for ascending, ↑ for descending, empty if not sorted)
+    /// </summary>
+    public string BattleValueSortIndicator => _currentSortColumn == SortColumn.BattleValue
         ? (_isSortAscending ? "↓" : "↑")
         : string.Empty;
 
@@ -178,6 +225,22 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
         {
             // Switch to Name column with ascending order
             _currentSortColumn = SortColumn.Name;
+            _isSortAscending = true;
+        }
+
+        RefreshSorting();
+        return Task.CompletedTask;
+    }
+
+    private Task SortByBattleValue()
+    {
+        if (_currentSortColumn == SortColumn.BattleValue)
+        {
+            _isSortAscending = !_isSortAscending;
+        }
+        else
+        {
+            _currentSortColumn = SortColumn.BattleValue;
             _isSortAscending = true;
         }
 
@@ -207,10 +270,11 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     {
         NotifyPropertyChanged(nameof(FilteredAvailableUnits));
         NotifyPropertyChanged(nameof(NameSortIndicator));
+        NotifyPropertyChanged(nameof(BattleValueSortIndicator));
         NotifyPropertyChanged(nameof(TonnageSortIndicator));
     }
 
-    private IEnumerable<UnitData> ApplySorting(IEnumerable<UnitData> units)
+    private IEnumerable<AvailableUnitViewModel> ApplySorting(IEnumerable<AvailableUnitViewModel> units)
     {
         return _currentSortColumn switch
         {
@@ -218,6 +282,13 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
                 ? units.OrderBy(u => u.Chassis, StringComparer.InvariantCulture)
                     .ThenBy(u => u.Model, StringComparer.InvariantCulture)
                 : units.OrderByDescending(u => u.Chassis, StringComparer.InvariantCulture)
+                    .ThenByDescending(u => u.Model, StringComparer.InvariantCulture),
+            SortColumn.BattleValue => _isSortAscending
+                ? units.OrderBy(u => u.BattleValue)
+                    .ThenBy(u => u.Chassis, StringComparer.InvariantCulture)
+                    .ThenBy(u => u.Model, StringComparer.InvariantCulture)
+                : units.OrderByDescending(u => u.BattleValue)
+                    .ThenByDescending(u => u.Chassis, StringComparer.InvariantCulture)
                     .ThenByDescending(u => u.Model, StringComparer.InvariantCulture),
             SortColumn.Tonnage => _isSortAscending
                 ? units.OrderBy(u => u.Mass)
@@ -232,8 +303,8 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
     {
         if (!CanAddUnit) return Task.CompletedTask;
 
-        // Complete the task with the selected unit
-        _resultTaskCompletionSource.TrySetResult(UnitSelectionResult.WithUnit(_selectedUnit!.Value));
+        // Complete the task with the original selected unit data
+        _resultTaskCompletionSource.TrySetResult(UnitSelectionResult.WithUnit(_selectedAvailableUnit!.UnitData));
         return Task.CompletedTask;
     }
 
@@ -246,10 +317,10 @@ public class AvailableUnitsTableViewModel : BaseViewModel, IResultProvider<UnitS
 
     private async Task ShowUnitInfo()
     {
-        if (!CanShowUnitInfo || _selectedUnit == null) return;
+        if (!CanShowUnitInfo || _selectedAvailableUnit == null) return;
 
         var infoViewModel = new UnitInfoViewModel(
-            _selectedUnit.Value, null, _mechFactory, _battleValueCalculator);
+            _selectedAvailableUnit.UnitData, null, _mechFactory, _battleValueCalculator);
         await NavigationService.ShowViewModelForResultAsync<UnitInfoViewModel, PilotEditResult?>(infoViewModel);
     }
 

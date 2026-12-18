@@ -26,6 +26,8 @@ public static class JoinCommandExtensions
                     if (playerWithStatusUpdate != null) // Simplified check for join view
                     {
                         playerWithStatusUpdate.Player.Status = statusCmd.PlayerStatus;
+                        if (statusCmd.PlayerStatus is PlayerStatus.Joined or PlayerStatus.Ready)
+                            playerWithStatusUpdate.JoinErrorMessage = null;
                         playerWithStatusUpdate.RefreshStatus();
                     }
                     break;
@@ -37,21 +39,32 @@ public static class JoinCommandExtensions
                         var newRemotePlayer = new Player(joinCmd.PlayerId,
                             joinCmd.PlayerName,
                             PlayerControlType.Remote,
-                            joinCmd.Tint);
+                            joinCmd.Tint)
+                        {
+                            Status = PlayerStatus.Joined
+                        };
                         var remotePlayerViewModel = new PlayerViewModel(
                             newRemotePlayer,
                             isLocalPlayer: false,
                             _ => { }, // Remote players don't publish join
-                            _ => { }); // No callback for ready state
+                            _ => { }, // No callback for ready state
+                            calculateBattleValue: deps.Session.CalculateDesignBattleValue);
                         remotePlayerViewModel.AddUnits(joinCmd.Units, joinCmd.PilotAssignments); // Add units received from command
+                        remotePlayerViewModel.ApplyBattleValueLimit(deps.Session.MaxBattleValuePerPlayer);
                         deps.Session.Players.Add(remotePlayerViewModel);
                     }
                     else if (existingPlayerVm.IsLocalPlayer)
                     {
                         // Handle join confirmation for local player
                         existingPlayerVm.Player.Status = PlayerStatus.Joined;
+                        existingPlayerVm.JoinErrorMessage = null;
                         existingPlayerVm.RefreshStatus();
                     }
+                    break;
+
+                case GameServerConfigUpdatedCommand configCommand:
+                    deps.Session.ApplyServerConfig(configCommand.Config);
+                    controller.NotifyExternal(nameof(NewGameViewModel.BattleValueSettingsSummary));
                     break;
 
                 case SetBattleMapCommand setBattleMapCommand:

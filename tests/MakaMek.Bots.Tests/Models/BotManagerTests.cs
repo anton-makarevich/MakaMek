@@ -89,6 +89,20 @@ public class BotManagerTests : IDisposable
     }
 
     [Fact]
+    public void AddBot_WhenPlayerAlreadyRegistered_ReplacesWithCurrentSettings()
+    {
+        _sut.Initialize(_clientGame, _decisionEngineProvider);
+        var player = CreateBotPlayer();
+        _sut.AddBot(player, new Sanet.MakaMek.Bots.Data.BotSettings(0.2f));
+
+        _sut.AddBot(player, new Sanet.MakaMek.Bots.Data.BotSettings(0.8f));
+
+        _sut.Bots.Count.ShouldBe(1);
+        _sut.Bots[0].PlayerId.ShouldBe(player.Id);
+        _sut.Bots[0].Settings.AggressivenessIndex.ShouldBe(0.8f);
+    }
+
+    [Fact]
     public void IsBot_WhenPlayerIsBot_ShouldReturnTrue()
     {
         // Arrange

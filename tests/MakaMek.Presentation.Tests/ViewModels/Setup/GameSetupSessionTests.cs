@@ -1,6 +1,8 @@
 using NSubstitute;
 using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Bots.Models;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Players;
@@ -19,14 +21,17 @@ namespace Sanet.MakaMek.Presentation.Tests.ViewModels.Setup;
 public class GameSetupSessionTests
 {
     private readonly IFileCachingService _cachingService = Substitute.For<IFileCachingService>();
+    private readonly IUnitsLoader _unitsLoader = Substitute.For<IUnitsLoader>();
     private readonly GameSetupSession _sut;
 
     public GameSetupSessionTests()
     {
         _sut = new GameSetupSession(
-            Substitute.For<IUnitsLoader>(),
+            _unitsLoader,
             Substitute.For<IDispatcherService>(),
             Substitute.For<IGameFactory>(),
+            Substitute.For<IMechFactory>(),
+            Substitute.For<IBattleValueCalculator>(),
             Substitute.For<IBotManager>(),
             new DefaultPlayerStore(_cachingService),
             new GameSetupDialogService(
@@ -122,6 +127,76 @@ public class GameSetupSessionTests
 
         // Assert - the tint is published on join, so a late choice must not be applied
         playerVm.Player.Tint.ShouldBe("#112233");
+    }
+
+    [Fact]
+    public void ApplyServerConfig_UpdatesEveryPlayerBudgetAndKeepsOverBudgetUnits()
+    {
+        var player = new Player(
+            PlayerData.CreateDefault(),
+            PlayerControlType.Human);
+        var playerVm = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            calculateBattleValue: _ => 600);
+        playerVm.AddUnits(
+            [MechFactoryTests.CreateDummyMechData()],
+            []);
+        _sut.Players.Add(playerVm);
+
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
+
+        _sut.MaxBattleValuePerPlayer.ShouldBe(500);
+        playerVm.BattleValueLimit.ShouldBe(500);
+        playerVm.IsOverBattleValueBudget.ShouldBeTrue();
+        playerVm.Units.ShouldHaveSingleItem();
+        playerVm.CanJoin.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ApplyServerConfig_WithUnlimitedConfig_RemovesEveryPlayerBudget()
+    {
+        var playerVm = CreateLocalPlayer();
+        _sut.Players.Add(playerVm);
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 5000 });
+
+        _sut.ApplyServerConfig(GameServerConfig.Unlimited);
+
+        _sut.MaxBattleValuePerPlayer.ShouldBeNull();
+        playerVm.HasBattleValueLimit.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AddPlayerAsync_AppliesTheCurrentLimitToTheNewPlayer()
+    {
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 5000 });
+
+        await _sut.AddPlayerAsync(null, PlayerControlType.Human,
+            (player, _) => new PlayerViewModel(player, isLocalPlayer: true), canAddPlayer: true);
+
+        _sut.Players.ShouldHaveSingleItem().BattleValueLimit.ShouldBe(5000);
+    }
+
+    [Fact]
+    public async Task ShowAvailableUnitsTable_OpensPickerWithThePlayersRemainingBudget()
+    {
+        _unitsLoader.LoadUnits().Returns([]);
+        await _sut.LoadAvailableUnitsAsync();
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
+        _sut.Players.Add(playerVm);
+        _sut.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 5000 });
+        var navigationService = Substitute.For<INavigationService>();
+        navigationService
+            .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
+                Arg.Any<AvailableUnitsTableViewModel>())
+            .Returns(UnitSelectionResult.Cancelled());
+
+        await _sut.ShowAvailableUnitsTableAsync(navigationService, playerVm);
+
+        await navigationService.Received(1)
+            .ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(
+                Arg.Is<AvailableUnitsTableViewModel>(vm => vm.RemainingBattleValue == 5000));
     }
 
     private static PlayerViewModel CreateLocalPlayer(string tint = "#112233")

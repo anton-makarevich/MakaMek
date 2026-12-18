@@ -6,6 +6,7 @@ using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
@@ -925,6 +926,98 @@ public class ServerGameTests
         _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<ErrorCommand>());
     }
     
+    [Fact]
+    public void TryUpdateServerConfig_WithNoPlayers_UpdatesConfig()
+    {
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 5000 };
+
+        var updated = _sut.TryUpdateServerConfig(config);
+
+        updated.ShouldBeTrue();
+        _sut.ServerConfig.ShouldBe(config);
+    }
+
+    [Fact]
+    public void TryUpdateServerConfig_AfterFirstJoin_RejectsWithoutChanging()
+    {
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = [],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        });
+        _commandPublisher.ClearReceivedCalls();
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 5000 };
+
+        var updated = _sut.TryUpdateServerConfig(config);
+
+        updated.ShouldBeFalse();
+        _sut.ServerConfig.ShouldBe(GameServerConfig.Unlimited);
+    }
+
+    [Fact]
+    public void HandleCommand_WhenJoinIsRejectedForBattleValue_ReleasesKeySoCorrectedRetryIsProcessed()
+    {
+        var playerId = Guid.NewGuid();
+        var idempotencyKey = Guid.NewGuid();
+        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(BattleValueLimitTests.CreateBreakdown(600));
+        _sut.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, [LoadLocust()]));
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, []));
+
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.BattleValueLimitExceeded));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.ErrorCode == ErrorCode.DuplicateCommand));
+        _sut.Players.ShouldHaveSingleItem().Id.ShouldBe(playerId);
+        _sut.CommandLog.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void HandleCommand_WhenKeylessJoinIsRejectedForBattleValue_PublishesErrorAndDoesNotRecordIt()
+    {
+        var playerId = Guid.NewGuid();
+        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(BattleValueLimitTests.CreateBreakdown(600));
+        _sut.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, null, [LoadLocust()]));
+
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.GameOriginId == _sut.Id &&
+            cmd.IdempotencyKey == null &&
+            cmd.ErrorCode == ErrorCode.BattleValueLimitExceeded));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<JoinGameCommand>());
+        _sut.Players.ShouldBeEmpty();
+        _sut.CommandLog.ShouldBeEmpty();
+    }
+
+    private UnitData LoadLocust()
+    {
+        var unitData = _mtfDataProvider.LoadMechFromTextData(File.ReadAllLines("Resources/LCT-1V.mtf"));
+        unitData.Id = Guid.NewGuid();
+        return unitData;
+    }
+
+    private static JoinGameCommand CreateKeyedJoinCommand(Guid playerId, Guid? idempotencyKey, List<UnitData> units) =>
+        new()
+        {
+            PlayerId = playerId,
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = units,
+            Tint = "#FF0000",
+            PilotAssignments = [],
+            IdempotencyKey = idempotencyKey
+        };
+
     [Fact]
     public void SetActivePlayer_ShouldSetPhaseStepToNull_WhenPlayerIsNull()
     {

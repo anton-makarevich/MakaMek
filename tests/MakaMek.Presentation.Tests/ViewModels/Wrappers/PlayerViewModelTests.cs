@@ -640,4 +640,104 @@ public class PlayerViewModelTests
         sut.EditableName.ShouldBe("Ace");
         sut.IsEditingName.ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task BattleValueBudget_TracksUsedRemainingAndOverBudgetThroughAddAndRemove()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true, calculateBattleValue: u => u.Mass);
+        sut.ApplyBattleValueLimit(100);
+        var unit1 = MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid(), Mass = 40 };
+        var unit2 = MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid(), Mass = 60 };
+
+        await sut.AddUnit(unit1);
+
+        sut.UsedBattleValue.ShouldBe(40);
+        sut.RemainingBattleValue.ShouldBe(60);
+        sut.IsOverBattleValueBudget.ShouldBeFalse();
+        sut.CanJoin.ShouldBeTrue();
+
+        await sut.AddUnit(unit2);
+
+        sut.UsedBattleValue.ShouldBe(100);
+        sut.RemainingBattleValue.ShouldBe(0);
+        sut.IsOverBattleValueBudget.ShouldBeFalse();
+        sut.CanJoin.ShouldBeTrue();
+
+        await ((IAsyncCommand<Guid>)sut.RemoveUnitCommand).ExecuteAsync(unit1.Id!.Value);
+
+        sut.UsedBattleValue.ShouldBe(60);
+        sut.RemainingBattleValue.ShouldBe(40);
+        sut.CanJoin.ShouldBeTrue();
+
+        sut.ApplyBattleValueLimit(50);
+
+        sut.Units.Count.ShouldBe(1);
+        sut.RemainingBattleValue.ShouldBe(-10);
+        sut.IsOverBattleValueBudget.ShouldBeTrue();
+        sut.OverBattleValueBudget.ShouldBe(10);
+        sut.CanJoin.ShouldBeFalse();
+
+        sut.ApplyBattleValueLimit(60);
+
+        sut.IsOverBattleValueBudget.ShouldBeFalse();
+        sut.CanJoin.ShouldBeTrue();
+
+        sut.ApplyBattleValueLimit(null);
+
+        sut.HasBattleValueLimit.ShouldBeFalse();
+        sut.RemainingBattleValue.ShouldBeNull();
+        sut.IsOverBattleValueBudget.ShouldBeFalse();
+        sut.CanJoin.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void BattleValueBudget_RecomputesAndNotifiesAfterBulkAddAndClear()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer: true, calculateBattleValue: u => u.Mass);
+        sut.ApplyBattleValueLimit(100);
+        var changedProperties = new List<string?>();
+        sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        sut.AddUnits(
+            [
+                MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid(), Mass = 30 },
+                MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid(), Mass = 70 }
+            ],
+            []);
+
+        sut.UsedBattleValue.ShouldBe(100);
+        sut.RemainingBattleValue.ShouldBe(0);
+        sut.CanJoin.ShouldBeTrue();
+
+        changedProperties.Clear();
+        sut.AddUnits([], []);
+
+        sut.UsedBattleValue.ShouldBe(0);
+        sut.RemainingBattleValue.ShouldBe(100);
+        changedProperties.ShouldContain(nameof(PlayerViewModel.UsedBattleValue));
+        changedProperties.ShouldContain(nameof(PlayerViewModel.CanJoin));
+    }
+
+    [Fact]
+    public async Task CanJoin_ShouldRespectConnectionReadinessCallback_WhileUnitsStayEditable()
+    {
+        var isReady = false;
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            isConnectionAvailable: () => isReady,
+            calculateBattleValue: _ => 100);
+        await sut.AddUnit(MechFactoryTests.CreateDummyMechData());
+
+        sut.CanAddUnit.ShouldBeTrue();
+        sut.CanJoin.ShouldBeFalse();
+
+        isReady = true;
+        sut.RefreshStatus();
+
+        sut.CanJoin.ShouldBeTrue();
+    }
 }

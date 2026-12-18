@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Data.Units;
@@ -122,6 +123,24 @@ public abstract class NewGameViewModel : BaseViewModel
     /// </summary>
     protected virtual bool IsConnectedReady => true;
 
+    public virtual bool IsHost => false;
+
+    public virtual bool IsBattleValueLimitEnabled
+    {
+        get => false;
+        set { }
+    }
+
+    public virtual int BattleValueLimit
+    {
+        get => GameServerConfig.DefaultBattleValueLimit;
+        set { }
+    }
+
+    public virtual bool CanEditBattleValueLimit => false;
+
+    public virtual string BattleValueSettingsSummary => string.Empty;
+
     // Common player creation logic with a template method pattern
     protected virtual Task AddPlayer(PlayerData? playerData = null, PlayerControlType controlType = PlayerControlType.Human)
     {
@@ -156,7 +175,8 @@ public abstract class NewGameViewModel : BaseViewModel
             showColorPicker: ShowColorPicker,
             onPlayerTintChanged: isDefaultPlayer
                 ? OnDefaultPlayerTintChanged
-                : null);
+                : null,
+            calculateBattleValue: _session.CalculateDesignBattleValue);
 
     /// <summary>
     /// Removes a player from the game setup

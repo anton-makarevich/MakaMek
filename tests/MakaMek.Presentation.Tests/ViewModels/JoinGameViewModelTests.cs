@@ -6,11 +6,13 @@ using NSubstitute.ExceptionExtensions;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Bots.Services;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Core.Data.Game.Players;
+using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
@@ -74,6 +76,11 @@ public class JoinGameViewModelTests
     public JoinGameViewModelTests()
     {
         _unitsLoader.LoadUnits().Returns([MechFactoryTests.CreateDummyMechData()]);
+        var realMechFactory = new MechFactory(
+            _rulesProvider,
+            new ClassicBattletechComponentProvider(),
+            _localizationService);
+        _mechFactory.Create(Arg.Any<UnitData>()).Returns(ci => realMechFactory.Create(ci.Arg<UnitData>()));
         _clientGame = new ClientGame(_rulesProvider,
             _mechFactory,
             _commandPublisher, 
@@ -113,6 +120,8 @@ public class JoinGameViewModelTests
         _localizationService.GetString("Join_ConfigurationError").Returns("Configuration error");
         _localizationService.GetString("Join_RoomJoinedInfo").Returns("Room: {0}");
         _localizationService.GetString("Join_ServerConnectedInfo").Returns("Server: {0}");
+        _localizationService.GetString("Players_BattleValue_SummaryUnlimited").Returns("BV limit: Unlimited");
+        _localizationService.GetString("Players_BattleValue_SummaryLimited").Returns("BV limit: {0} per player");
 
         _clipboardService.GetText().Returns(Task.FromResult<string?>(null));
 
@@ -137,6 +146,8 @@ public class JoinGameViewModelTests
                 _unitsLoader,
                 _dispatcherService,
                 _gameFactory,
+                _mechFactory,
+                new MechBattleValueCalculator(_rulesProvider),
                 _botManager,
                 new DefaultPlayerStore(cachingService ?? _cachingService),
                 new GameSetupDialogService(
@@ -519,6 +530,40 @@ public class JoinGameViewModelTests
         Should.NotThrow(() => joinAction.Invoke(remotePlayer));
         _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<IGameCommand>());
     }
+
+    [Fact]
+    public async Task HandleCommandInternal_JoinGameCommand_RemotePlayerSetReadyCallback_IsNoOpAndDoesNotThrow()
+    {
+        // Arrange - add a remote player via join command
+        var remotePlayerId = Guid.NewGuid();
+        var joinCommand = new JoinGameCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = remotePlayerId,
+            PlayerName = "Remote Player",
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#FFFFFF",
+            PilotAssignments = []
+        };
+        _sut.HandleServerCommand(joinCommand);
+
+        var remotePlayer = _sut.Players.First(p => p.Player.Id == remotePlayerId);
+        remotePlayer.IsLocalPlayer.ShouldBeFalse();
+
+        // The remote player is registered with a no-op ready callback (remote players don't publish ready).
+        // The callback is not reachable through CanSetReady (requires IsLocalPlayer), so invoke it directly.
+        var setReadyActionField = typeof(PlayerViewModel).GetField("_setReadyAction",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var setReadyAction = (Action<PlayerViewModel>?)setReadyActionField!.GetValue(remotePlayer);
+        setReadyAction.ShouldNotBeNull();
+
+        // Clear recorded calls so we only observe the callback's own behavior
+        _commandPublisher.ClearReceivedCalls();
+
+        // Act & Assert - the no-op callback is invoked without throwing and publishes no command
+        Should.NotThrow(() => setReadyAction.Invoke(remotePlayer));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<IGameCommand>());
+    }
     
     [Fact]
     public void HandleCommandInternal_JoinGameCommand_UpdatesExistingLocalPlayer()
@@ -547,6 +592,51 @@ public class JoinGameViewModelTests
         // Assert
         _sut.Players.Count.ShouldBe(1); // No new player added
         player.Player.Status.ShouldBe(PlayerStatus.Joined);
+    }
+
+    [Fact]
+    public void HandleCommandInternal_JoinGameCommand_UpdatesExistingLocalPlayer_ClearsJoinError()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+
+        var player = _sut.Players.First();
+        player.JoinErrorMessage = "Join failed";
+
+        _sut.HandleServerCommand(new JoinGameCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Player.Id,
+            PlayerName = player.Player.Name,
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#FFFFFF",
+            PilotAssignments = []
+        });
+
+        player.Player.Status.ShouldBe(PlayerStatus.Joined);
+        player.JoinErrorMessage.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(PlayerStatus.Joined)]
+    [InlineData(PlayerStatus.Ready)]
+    public void HandleCommandInternal_AcceptedStatusUpdate_ClearsJoinError(PlayerStatus status)
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+
+        var player = _sut.Players.First();
+        player.JoinErrorMessage = "Join failed";
+
+        _sut.HandleServerCommand(new UpdatePlayerStatusCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Player.Id,
+            PlayerStatus = status
+        });
+
+        player.Player.Status.ShouldBe(status);
+        player.JoinErrorMessage.ShouldBeNull();
     }
 
     [Fact]
@@ -1959,5 +2049,65 @@ public class JoinGameViewModelTests
         _sut.IsConnected.ShouldBeFalse();
         _sut.IsConnectionBannerVisible.ShouldBeFalse();
         _sut.CanPublishCommands.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RemoteClient_BeforeConfigSnapshot_TreatsTheLimitAsUnlimited()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        EnableLanConnect();
+        _sut.ConnectCommand.Execute(null);
+
+        _sut.IsConnected.ShouldBeTrue();
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Unlimited");
+        var player = _sut.Players.First();
+        player.CanAddUnit.ShouldBeTrue();
+        await player.AddUnit(MechFactoryTests.CreateDummyMechData());
+        player.HasBattleValueLimit.ShouldBeFalse();
+        player.CanJoin.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Disconnect_ResetsTheReceivedLimitToUnlimited()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+        var player = _sut.Players.First();
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = new GameServerConfig { MaxBattleValuePerPlayer = 100 }
+        });
+        player.HasBattleValueLimit.ShouldBeTrue();
+
+        await _sut.Disconnect();
+
+        player.HasBattleValueLimit.ShouldBeFalse();
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Unlimited");
+    }
+
+    [Fact]
+    public async Task LateLimitedConfig_UpdatesSummaryAndPlayerBudget()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+        var player = _sut.Players.First();
+        await player.AddUnit(MechFactoryTests.CreateDummyMechData());
+        var raisedEvents = new List<string?>();
+        _sut.PropertyChanged += (_, e) => raisedEvents.Add(e.PropertyName);
+
+        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Config = new GameServerConfig { MaxBattleValuePerPlayer = 100 }
+        });
+
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: 100 per player");
+        player.BattleValueLimit.ShouldBe(100);
+        player.HasBattleValueLimit.ShouldBeTrue();
+        player.UsedBattleValue.ShouldBeGreaterThan(100);
+        player.IsOverBattleValueBudget.ShouldBeTrue();
+        player.CanJoin.ShouldBeFalse();
+        raisedEvents.ShouldContain(nameof(NewGameViewModel.BattleValueSettingsSummary));
     }
 }

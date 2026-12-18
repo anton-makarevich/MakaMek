@@ -32,6 +32,22 @@ public class StartNewGameViewModel : NewGameViewModel, ISetupNotificationSink, I
         _controller.CommandStreamHandler = HandleServerCommand;
     }
 
+    public override bool IsHost => true;
+
+    public override bool IsBattleValueLimitEnabled
+    {
+        get => _controller.IsBattleValueLimitEnabled;
+        set => _controller.IsBattleValueLimitEnabled = value;
+    }
+
+    public override int BattleValueLimit
+    {
+        get => _controller.BattleValueLimit;
+        set => _controller.BattleValueLimit = value;
+    }
+
+    public override bool CanEditBattleValueLimit => _controller.CanEditBattleValueLimit;
+
     /// <summary>
     /// Gets whether multiplayer networking is currently enabled.
     /// </summary>
