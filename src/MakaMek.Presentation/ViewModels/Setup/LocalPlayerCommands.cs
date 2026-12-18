@@ -1,8 +1,14 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Sanet.Localization;
 using Sanet.MakaMek.Bots.Models;
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
+using Sanet.MakaMek.Services;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 
@@ -13,13 +19,23 @@ namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 public sealed class LocalPlayerCommands
 {
     private readonly IBotManager _botManager;
+    private readonly ILogger<LocalPlayerCommands> _logger;
+    private readonly ILocalizationService? _localizationService;
+    private readonly IDispatcherService? _dispatcherService;
 
-    public LocalPlayerCommands(IBotManager botManager)
+    public LocalPlayerCommands(
+        IBotManager botManager,
+        ILogger<LocalPlayerCommands>? logger = null,
+        ILocalizationService? localizationService = null,
+        IDispatcherService? dispatcherService = null)
     {
         _botManager = botManager;
+        _logger = logger ?? NullLogger<LocalPlayerCommands>.Instance;
+        _localizationService = localizationService;
+        _dispatcherService = dispatcherService;
     }
 
-    public void PublishJoin(ClientGame game, PlayerViewModel playerVm)
+    public async Task PublishJoin(ClientGame game, PlayerViewModel playerVm)
     {
         // Project UnitViewModel wrappers back to UnitData for the join command
         var unitsData = playerVm.GetUnitsData();
@@ -40,6 +56,39 @@ public sealed class LocalPlayerCommands
             _botManager.AddBot(playerVm.Player, playerVm.GetBotSettings());
         }
 
-        game.JoinGameWithUnits(playerVm.Player, unitsData, pilotAssignments);
+        playerVm.JoinErrorMessage = null;
+        bool joined;
+        ErrorCode? joinError = null;
+        try
+        {
+            joinError = await game.JoinGameWithUnitsWithError(playerVm.Player, unitsData, pilotAssignments);
+            joined = joinError is null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogErrorPublishingJoin(ex);
+            joined = false;
+        }
+
+        if (joined || playerVm.Player.Status != PlayerStatus.Joining) return;
+
+        void ApplyFailure()
+        {
+            playerVm.Player.Status = PlayerStatus.NotJoined;
+            playerVm.RefreshStatus();
+            if (joinError is { } errorCode)
+            {
+                playerVm.JoinErrorMessage = _localizationService?.GetString($"Command_Error_{errorCode}")
+                    ?? errorCode.ToString();
+            }
+        }
+
+        if (_dispatcherService != null)
+        {
+            _dispatcherService.RunOnUIThread(ApplyFailure);
+            return;
+        }
+
+        ApplyFailure();
     }
 }

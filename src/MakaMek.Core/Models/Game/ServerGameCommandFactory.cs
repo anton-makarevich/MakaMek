@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
@@ -18,6 +19,14 @@ internal static class ServerGameCommandFactory
             {
                 GameOriginId = game.Id,
                 MapData = map.ToData()
+            };
+
+        public GameServerConfigUpdatedCommand CreateGameServerConfigUpdatedCommand(GameServerConfig config) =>
+            new()
+            {
+                GameOriginId = game.Id,
+                Config = config,
+                Timestamp = DateTime.UtcNow
             };
 
         public GameEndedCommand CreateGameEndedCommand(GameEndReason reason, Guid? playerId) =>

@@ -28,12 +28,45 @@
                     Classes="primary"
                     IsEnabled="{Binding CanAddPlayer}"/>
         </StackPanel>
+        <!-- Host Battle Value limit configuration -->
+        <Border Classes="card" Margin="0,5" IsVisible="{Binding IsHost}">
+            <StackPanel Classes="formGroup" Margin="10">
+                <CheckBox Content="{extensions:Localize 'Players_BattleValueLimit_Enable'}"
+                          IsChecked="{Binding IsBattleValueLimitEnabled, Mode=TwoWay}"
+                          IsEnabled="{Binding CanEditBattleValueLimit}"
+                          Classes="gameCheckBox"/>
+                <StackPanel Orientation="Horizontal"
+                            Spacing="10"
+                            IsVisible="{Binding IsBattleValueLimitEnabled}">
+                    <TextBlock Text="{extensions:Localize 'Players_BattleValueLimit_Label'}"
+                               Classes="label"
+                               VerticalAlignment="Center"/>
+                    <Slider Minimum="100"
+                            Maximum="10000"
+                            TickFrequency="100"
+                            IsSnapToTickEnabled="True"
+                            Value="{Binding BattleValueLimit, Mode=TwoWay}"
+                            Width="200"
+                            IsEnabled="{Binding CanEditBattleValueLimit}"
+                            VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding BattleValueLimit}"
+                               Classes="body"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <!-- Read-only Battle Value settings summary for joiners -->
+        <StackPanel Classes="verticalSpaced" Margin="0,5" IsVisible="{Binding !IsHost}">
+            <TextBlock Text="{Binding BattleValueSettingsSummary}"
+                       Classes="body"
+                       IsVisible="{Binding BattleValueSettingsSummary, Converter={StaticResource StringNotEmptyToBoolConverter}}"/>
+        </StackPanel>
         <ItemsControl
             ItemsSource="{Binding Players}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <Border Classes="card" Margin="0,5">
-                        <Grid RowDefinitions="Auto,Auto,Auto,*">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                             <!-- Player Name with Edit Functionality and Delete Button -->
                             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" 
                                   RowDefinitions="Auto, Auto"
@@ -169,8 +202,43 @@
                                 </ScrollViewer>
                             </Border>
 
-                            <!-- Action Buttons -->
+                            <!-- Battle Value budget summary -->
                             <StackPanel Grid.Row="2"
+                                        Classes="verticalSpaced"
+                                        Margin="10,0,10,5"
+                                        IsVisible="{Binding HasBattleValueLimit}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Text="{extensions:Localize 'Players_BattleValue_Used'}"
+                                               Classes="bodySmall"/>
+                                    <TextBlock Text="{Binding UsedBattleValue}"
+                                               Classes="bodySmall"/>
+                                    <TextBlock Text="/"
+                                               Classes="bodySmall"/>
+                                    <TextBlock Text="{Binding BattleValueLimit}"
+                                               Classes="bodySmall"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="4"
+                                            IsVisible="{Binding !IsOverBattleValueBudget}">
+                                    <TextBlock Text="{extensions:Localize 'Players_BattleValue_Remaining'}"
+                                               Classes="bodySmall"/>
+                                    <TextBlock Text="{Binding RemainingBattleValue}"
+                                               Classes="bodySmall"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="4"
+                                            IsVisible="{Binding IsOverBattleValueBudget}">
+                                    <TextBlock Text="{extensions:Localize 'Players_BattleValue_OverBudget'}"
+                                               Classes="bodySmall"
+                                               Foreground="{StaticResource ErrorBrush}"/>
+                                    <TextBlock Text="{Binding OverBattleValueBudget}"
+                                               Classes="bodySmall"
+                                               Foreground="{StaticResource ErrorBrush}"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Action Buttons -->
+                            <StackPanel Grid.Row="3"
                                         Orientation="Horizontal"
                                         Spacing="10"
                                         Margin="10,5">
@@ -183,6 +251,14 @@
                                         Classes="primary"
                                         IsVisible="{Binding CanSetReady}"/>
                             </StackPanel>
+
+                            <TextBlock Grid.Row="4"
+                                       Text="{Binding JoinErrorMessage}"
+                                       Classes="bodySmall"
+                                       Foreground="{StaticResource ErrorBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="10,0,10,5"
+                                       IsVisible="{Binding JoinErrorMessage, Converter={StaticResource StringNotEmptyToBoolConverter}}"/>
                         </Grid>
                     </Border>
                 </DataTemplate>

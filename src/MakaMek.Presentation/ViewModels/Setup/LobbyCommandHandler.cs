@@ -33,9 +33,12 @@ public sealed class LobbyCommandHandler
                 {
                     // Update player status
                     playerWithStatusUpdate.Player.Status = statusCmd.PlayerStatus;
+                    if (statusCmd.PlayerStatus is PlayerStatus.Joined or PlayerStatus.Ready)
+                        playerWithStatusUpdate.JoinErrorMessage = null;
                     playerWithStatusUpdate.RefreshStatus();
                     notify(nameof(HostingSetupController.CanStartGame));
                     notify(nameof(HostingSetupController.CanChangeHostMode));
+                    notify(nameof(HostingSetupController.CanEditBattleValueLimit));
                 }
                 break;
 
@@ -48,31 +51,39 @@ public sealed class LobbyCommandHandler
                     {
                         // Server accepted the join request
                         existingPlayerVm.Player.Status = PlayerStatus.Joined;
+                        existingPlayerVm.JoinErrorMessage = null;
                         existingPlayerVm.RefreshStatus();
                         notify(nameof(HostingSetupController.CanStartGame));
                         notify(nameof(HostingSetupController.CanChangeHostMode));
+                        notify(nameof(HostingSetupController.CanEditBattleValueLimit));
                     }
                     // Else: Remote player sending join again? Ignore.
                 }
-                else
+                else if (joinCmd.GameOriginId == _gameManager.ServerGameId)
                 {
                     // Player doesn't exist - must be a remote player joining
                     var remotePlayer = new Player(joinCmd.PlayerId,
                         joinCmd.PlayerName,
                         PlayerControlType.Remote,
-                        joinCmd.Tint);
+                        joinCmd.Tint)
+                    {
+                        Status = PlayerStatus.Joined
+                    };
                     var remotePlayerVm = new PlayerViewModel(
                         remotePlayer,
                         isLocalPlayer: false, // Mark as remote
                         _ => { }, // No join action needed for remote
                         _ => { }, // No set ready action needed for remote
                         _ => Task.CompletedTask, // No show units action needed for remote
-                        onUnitChanged: () => notify(nameof(HostingSetupController.CanStartGame)));
+                        onUnitChanged: () => notify(nameof(HostingSetupController.CanStartGame)),
+                        calculateBattleValue: _session.CalculateDesignBattleValue);
 
                     remotePlayerVm.AddUnits(joinCmd.Units, joinCmd.PilotAssignments); // Add units received from command
+                    remotePlayerVm.ApplyBattleValueLimit(_session.MaxBattleValuePerPlayer);
                     _session.Players.Add(remotePlayerVm);
                     notify(nameof(NewGameViewModel.CanAddPlayer));
                     notify(nameof(HostingSetupController.CanStartGame));
+                    notify(nameof(HostingSetupController.CanEditBattleValueLimit));
                 }
                 break;
         }

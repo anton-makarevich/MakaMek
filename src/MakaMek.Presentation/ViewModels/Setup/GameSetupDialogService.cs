@@ -28,15 +28,17 @@ public sealed class GameSetupDialogService
     /// <summary>
     /// Shows the available-units dialog and returns the picked unit, or <c>null</c> when cancelled.
     /// </summary>
+    /// <param name="remainingBattleValue">Current remaining BV budget; null means unlimited.</param>
     public async Task<UnitData?> ShowAvailableUnitsAsync(
         INavigationService navigationService,
         IList<UnitData> availableUnits,
-        bool canAddUnit)
+        bool canAddUnit,
+        int? remainingBattleValue = null)
     {
         if (!canAddUnit) return null;
 
         var tableViewModel = new AvailableUnitsTableViewModel(
-            availableUnits, _mechFactory, _battleValueCalculator);
+            availableUnits, _mechFactory, _battleValueCalculator, remainingBattleValue);
         tableViewModel.SetNavigationService(navigationService);
 
         var result = await navigationService.ShowViewModelForResultAsync<AvailableUnitsTableViewModel, UnitSelectionResult>(tableViewModel);

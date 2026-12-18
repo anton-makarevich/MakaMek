@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Services.Logging.Factories;
@@ -18,6 +19,7 @@ internal sealed class ServerGameHost
     private readonly IGameFactory _gameFactory;
     private readonly CommandLoggingSession _logging;
     private ServerGame? _serverGame;
+    private GameServerConfig _hostConfig = GameServerConfig.Unlimited;
 
     public ServerGameHost(
         ICommandPublisher commandPublisher,
@@ -56,8 +58,9 @@ internal sealed class ServerGameHost
     /// </summary>
     public void Create()
     {
-        // Create the game server instance
-        _serverGame = _gameFactory.CreateServerGame(_commandPublisher);
+        // Create the game server instance with the host configuration installed before it
+        // subscribes to commands, so no join can be admitted under a default configuration.
+        _serverGame = _gameFactory.CreateServerGame(_commandPublisher, _hostConfig);
         // Start server listening loop in background
         _ = Task.Run(() => _serverGame?.Start());
 
@@ -65,6 +68,16 @@ internal sealed class ServerGameHost
     }
 
     public void SetBattleMap(BattleMap battleMap) => _serverGame?.SetBattleMap(battleMap);
+
+    /// <summary>
+    /// Records the host's configuration for every server game created from now on and applies it
+    /// to the current one while its lobby is empty.
+    /// </summary>
+    public void SetServerConfig(GameServerConfig config)
+    {
+        _hostConfig = config;
+        _serverGame?.TryUpdateServerConfig(config);
+    }
 
     public void TryStartGame() => _serverGame?.TryStartGame();
 

@@ -2,16 +2,17 @@ using System.Collections.ObjectModel;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Bots.Services;
-using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Services.Transport;
+using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
-using Sanet.MVVM.Core.Services;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 
@@ -24,26 +25,33 @@ namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 public sealed class GameSetupSession
 {
     private readonly IUnitsLoader _unitsLoader;
-    private readonly IDispatcherService _dispatcherService;
+    internal readonly IDispatcherService Dispatcher;
     private readonly IGameFactory _gameFactory;
+    private readonly IMechFactory _mechFactory;
+    private readonly IBattleValueCalculator _battleValueCalculator;
     private readonly IBotManager _botManager;
     private readonly DefaultPlayerStore _defaultPlayerStore;
     private readonly GameSetupDialogService _dialogs;
     private readonly LocalPlayerCommands _localPlayerCommands;
     private List<UnitData> _availableUnits = [];
+    private GameServerConfig _serverConfig = GameServerConfig.Unlimited;
 
     public GameSetupSession(
         IUnitsLoader unitsLoader,
         IDispatcherService dispatcherService,
         IGameFactory gameFactory,
+        IMechFactory mechFactory,
+        IBattleValueCalculator battleValueCalculator,
         IBotManager botManager,
         DefaultPlayerStore defaultPlayerStore,
         GameSetupDialogService dialogs,
         LocalPlayerCommands localPlayerCommands)
     {
         _unitsLoader = unitsLoader;
-        _dispatcherService = dispatcherService;
+        Dispatcher = dispatcherService;
         _gameFactory = gameFactory;
+        _mechFactory = mechFactory;
+        _battleValueCalculator = battleValueCalculator;
         _botManager = botManager;
         _defaultPlayerStore = defaultPlayerStore;
         _dialogs = dialogs;
@@ -66,6 +74,32 @@ public sealed class GameSetupSession
     /// </summary>
     public IReadOnlyList<UnitData> AvailableUnits => _availableUnits;
 
+    public int? MaxBattleValuePerPlayer => _serverConfig.MaxBattleValuePerPlayer;
+
+    /// <summary>
+    /// Calculates the design Battle Value for a unit data entry through the real factory and calculator.
+    /// </summary>
+    public int CalculateDesignBattleValue(UnitData unitData)
+    {
+        var unit = _mechFactory.Create(unitData);
+        return _battleValueCalculator.CalculateBattleValue(unit).Total;
+    }
+
+    /// <summary>
+    /// Applies the server configuration shown on this screen and refreshes every player's budget.
+    /// Staged units are kept even when they no longer fit; joining stays blocked until they do.
+    /// </summary>
+    public void ApplyServerConfig(GameServerConfig config)
+    {
+        _serverConfig = config;
+        foreach (var player in Players)
+        {
+            player.ApplyBattleValueLimit(config.MaxBattleValuePerPlayer);
+        }
+    }
+
+    internal GameSetupDialogService Dialogs => _dialogs;
+
     /// <summary>
     /// Whether a player has joined or is ready. Such a lobby must not be re-created.
     /// </summary>
@@ -77,12 +111,6 @@ public sealed class GameSetupSession
     /// </summary>
     public bool AllPlayersReady =>
         Players.Count > 0 && Players.All(p => p.Units.Count > 0 && p.Player.Status == PlayerStatus.Ready);
-
-    /// <summary>
-    /// Runs a server command on the UI thread through the injected dispatcher.
-    /// </summary>
-    public void Dispatch(IGameCommand command, Func<IGameCommand, Task> handler) =>
-        _dispatcherService.RunOnUIThread(async () => await handler(command));
 
     /// <summary>
     /// Reads the unit catalogue, replacing the previous snapshot.
@@ -106,7 +134,9 @@ public sealed class GameSetupSession
         playerData ??= PlayerData.CreateDefault() with { Tint = PlayerTint.Generate() };
 
         var newPlayer = new Player(playerData.Value, controlType, Guid.NewGuid());
-        Players.Add(createPlayerViewModel(newPlayer, isDefaultPlayer));
+        var playerVm = createPlayerViewModel(newPlayer, isDefaultPlayer);
+        playerVm.ApplyBattleValueLimit(_serverConfig.MaxBattleValuePerPlayer);
+        Players.Add(playerVm);
         return Task.CompletedTask;
     }
 
@@ -152,7 +182,7 @@ public sealed class GameSetupSession
     {
         if (LocalGame == null) return;
 
-        _localPlayerCommands.PublishJoin(LocalGame, playerVm);
+        _ = _localPlayerCommands.PublishJoin(LocalGame, playerVm);
     }
 
     /// <summary>
@@ -185,45 +215,5 @@ public sealed class GameSetupSession
         return LocalGame;
     }
 
-    /// <summary>
-    /// Shows the available-units dialog and adds the picked unit to the player.
-    /// </summary>
-    public async Task ShowAvailableUnitsTableAsync(
-        INavigationService navigationService,
-        PlayerViewModel playerVm)
-    {
-        var selectedUnit = await _dialogs.ShowAvailableUnitsAsync(
-            navigationService,
-            _availableUnits,
-            playerVm.CanAddUnit);
-        if (selectedUnit.HasValue)
-        {
-            await playerVm.AddUnit(selectedUnit.Value);
-        }
-    }
-
-    /// <summary>
-    /// Shows the unit info/pilot-edit dialog.
-    /// </summary>
-    public Task<PilotEditResult?> ShowUnitInfoAsync(
-        INavigationService navigationService,
-        UnitData unitData,
-        PilotData? pilotData,
-        bool canEdit) =>
-        _dialogs.ShowUnitInfoAsync(navigationService, unitData, pilotData, canEdit);
-
-    /// <summary>
-    /// Shows the tint picker and applies the chosen color to the player and their units.
-    /// </summary>
-    public async Task ShowColorPickerAsync(INavigationService navigationService, PlayerViewModel playerVm)
-    {
-        var tint = await _dialogs.ShowColorPickerAsync(
-            navigationService,
-            playerVm.Tint,
-            playerVm.CanEditTint);
-        if (tint == null || !playerVm.CanEditTint) return;
-
-        playerVm.UpdateTint(tint);
-    }
 }
 

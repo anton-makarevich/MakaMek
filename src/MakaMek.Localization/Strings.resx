@@ -123,6 +123,7 @@
   <data name="Command_TurnIncremented" xml:space="preserve"><value>Turn {0} has started</value></data>
   <data name="Command_RequestGameLobbyStatus" xml:space="preserve"><value>Client {0} requested game lobby status for game</value></data>
   <data name="Command_SetBattleMap" xml:space="preserve"><value>Battle map has been set</value></data>
+  <data name="Command_GameServerConfigUpdated" xml:space="preserve"><value>Server configuration updated</value></data>
   <data name="Command_BridgeCollapsed" xml:space="preserve"><value>{0} collapsed bridge at hex {1} (CF: {2}, Tonnage: {3})</value></data>
   <data name="Command_HullBreach_Header" xml:space="preserve"><value>{0} hull breached!</value></data>
   <data name="Command_HullBreach_Automatic" xml:space="preserve"><value>{0} automatic hull breach</value></data>
@@ -168,6 +169,7 @@
   <data name="Command_Error_DuplicateCommand" xml:space="preserve"><value>Duplicate command detected</value></data>
   <data name="Command_Error_ValidationFailed" xml:space="preserve"><value>Validation failed</value></data>
   <data name="Command_Error_InvalidGameState" xml:space="preserve"><value>Invalid game state</value></data>
+  <data name="Command_Error_BattleValueLimitExceeded" xml:space="preserve"><value>Force exceeds the per-player Battle Value limit</value></data>
   <data name="Command_Error_UnknownError" xml:space="preserve"><value>Unknown error</value></data>
   <data name="PilotingSkillRollType_GyroHit" xml:space="preserve"><value>Gyro Hit</value></data>
   <data name="PilotingSkillRollType_GyroDestroyed" xml:space="preserve"><value>Gyro Destroyed</value></data>
@@ -619,6 +621,8 @@
   <data name="AvailableUnits_Model" xml:space="preserve"><value>Model</value></data>
   <data name="AvailableUnits_Mass" xml:space="preserve"><value>Mass</value></data>
   <data name="AvailableUnits_AddUnit" xml:space="preserve"><value>Add Unit</value></data>
+  <data name="AvailableUnits_BattleValue" xml:space="preserve"><value>BV</value></data>
+  <data name="AvailableUnits_RemainingBattleValue" xml:space="preserve"><value>Remaining BV:</value></data>
   <data name="JoinGame_Title" xml:space="preserve"><value>Join Game</value></data>
   <data name="MainMenu_StartNewGame" xml:space="preserve"><value>Start New Game</value></data>
   <data name="MainMenu_JoinGame" xml:space="preserve"><value>Join Game</value></data>
@@ -705,6 +709,13 @@
   <data name="Players_JoinGame" xml:space="preserve"><value>Join Game</value></data>
   <data name="Players_SetReady" xml:space="preserve"><value>Set Ready</value></data>
   <data name="Players_Aggressiveness" xml:space="preserve"><value>Aggressiveness</value></data>
+  <data name="Players_BattleValueLimit_Enable" xml:space="preserve"><value>Enable BV limit</value></data>
+  <data name="Players_BattleValueLimit_Label" xml:space="preserve"><value>Battle Value limit per player:</value></data>
+  <data name="Players_BattleValue_Used" xml:space="preserve"><value>Used:</value></data>
+  <data name="Players_BattleValue_Remaining" xml:space="preserve"><value>Remaining:</value></data>
+  <data name="Players_BattleValue_OverBudget" xml:space="preserve"><value>Over budget by:</value></data>
+  <data name="Players_BattleValue_SummaryUnlimited" xml:space="preserve"><value>BV limit: Unlimited</value></data>
+  <data name="Players_BattleValue_SummaryLimited" xml:space="preserve"><value>BV limit: {0} per player</value></data>
   <data name="Window_Title" xml:space="preserve"><value>MakaMek</value></data>
   <data name="BattleMap_Notification_Turn" xml:space="preserve"><value>turn {0}</value></data>
   <data name="BattleMap_Notification_Phase" xml:space="preserve"><value>{0} phase</value></data>

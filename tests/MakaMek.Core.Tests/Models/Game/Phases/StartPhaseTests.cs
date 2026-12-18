@@ -1,8 +1,10 @@
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game;
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
@@ -225,6 +227,51 @@ public class StartPhaseTests : GamePhaseTestsBase
         // Assert
         // Verify that no JoinGameCommand was published since there are no players
         CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<JoinGameCommand>());
+    }
+
+    [Fact]
+    public void HandleCommand_WhenRequestingLobbyStatusWithNoPlayers_ShouldStillSendConfigFirst()
+    {
+        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 4000 };
+        Game.TryUpdateServerConfig(config).ShouldBeTrue();
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(new RequestGameLobbyStatusCommand
+        {
+            GameOriginId = Game.Id,
+            Timestamp = DateTime.UtcNow
+        });
+
+        var published = CommandPublisher.ReceivedCalls()
+            .Select(call => call.GetArguments()[0])
+            .OfType<IGameCommand>()
+            .ToList();
+        published.Count.ShouldBe(1);
+        var configCommand = published[0].ShouldBeOfType<GameServerConfigUpdatedCommand>();
+        configCommand.Config.ShouldBe(config);
+        configCommand.GameOriginId.ShouldBe(Game.Id);
+    }
+
+    [Fact]
+    public void HandleCommand_WhenRequestingLobbyStatus_ShouldPublishConfigBeforePlayersAndMap()
+    {
+        _sut.HandleCommand(CreateJoinCommand(Guid.NewGuid(), "Player 1"));
+        SetMap();
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(new RequestGameLobbyStatusCommand
+        {
+            GameOriginId = Game.Id,
+            Timestamp = DateTime.UtcNow
+        });
+
+        var published = CommandPublisher.ReceivedCalls()
+            .Select(call => call.GetArguments()[0])
+            .OfType<IGameCommand>()
+            .ToList();
+        published[0].ShouldBeOfType<GameServerConfigUpdatedCommand>();
+        published.OfType<JoinGameCommand>().ShouldHaveSingleItem();
+        published.OfType<SetBattleMapCommand>().ShouldHaveSingleItem();
     }
 
     [Fact]

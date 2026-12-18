@@ -3,6 +3,7 @@ using Sanet.MakaMek.Core.Models.Logger;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Utils;
 
 namespace Sanet.MakaMek.Core.Models.Game;
 
@@ -14,11 +15,13 @@ namespace Sanet.MakaMek.Core.Models.Game;
 internal sealed class ServerCommandProcessor
 {
     private readonly ServerGame _game;
+    private readonly IMechFactory _mechFactory;
     private readonly ConcurrentDictionary<Guid, byte> _processedCommandKeys = new();
 
-    public ServerCommandProcessor(ServerGame game)
+    public ServerCommandProcessor(ServerGame game, IMechFactory mechFactory)
     {
         _game = game;
+        _mechFactory = mechFactory;
     }
 
     public void ResetDuplicateTracking()
@@ -31,6 +34,20 @@ internal sealed class ServerCommandProcessor
         if (command is not IClientCommand and not RequestGameLobbyStatusCommand) return;
         if (!_game.ShouldHandleCommand(command)) return;
 
+        if (command is JoinGameCommand or RequestGameLobbyStatusCommand)
+        {
+            lock (_game.LobbyLock)
+            {
+                ProcessCommand(command);
+            }
+            return;
+        }
+
+        ProcessCommand(command);
+    }
+
+    private void ProcessCommand(IGameCommand command)
+    {
         // Check for duplicate commands using an idempotency key
         if (command is IClientCommand { IdempotencyKey: not null } clientCommand)
         {
@@ -49,23 +66,10 @@ internal sealed class ServerCommandProcessor
             }
         }
 
-        var validationResult = _game.ValidateCommand(command);
+        var validationResult = Validate(command);
         if (!validationResult.IsValid)
         {
-            var failureIdempotencyKey = command is IClientCommand { IdempotencyKey: not null } failedClientCommand
-                ? failedClientCommand.IdempotencyKey.Value
-                : (Guid?)null;
-            _game.Logger.LogCommandRejectedByValidationFailure(
-                command.GetType().Name,
-                failureIdempotencyKey?.ToString() ?? "none",
-                validationResult.ErrorCode ?? ErrorCode.UnknownError);
-            _game.CommandPublisher.PublishCommand(new ErrorCommand
-            {
-                GameOriginId = _game.Id,
-                IdempotencyKey = failureIdempotencyKey,
-                ErrorCode = validationResult.ErrorCode ?? ErrorCode.UnknownError,
-                Timestamp = DateTime.UtcNow
-            });
+            Reject(command, validationResult.ErrorCode ?? ErrorCode.UnknownError);
             return;
         }
 
@@ -79,5 +83,62 @@ internal sealed class ServerCommandProcessor
 
         _game.DispatchToPhase(command);
         _game.RecordCommand(command);
+    }
+
+    private CommandValidationResult Validate(IGameCommand command)
+    {
+        var validationResult = _game.ValidateCommand(command);
+        if (!validationResult.IsValid || command is not JoinGameCommand joinCommand) return validationResult;
+        return ValidateForceBattleValue(joinCommand);
+    }
+
+    private CommandValidationResult ValidateForceBattleValue(JoinGameCommand joinCommand)
+    {
+        if (_game.ServerConfig.MaxBattleValuePerPlayer is not { } maxBattleValue)
+            return CommandValidationResult.Valid();
+
+        var totalBattleValue = 0;
+        foreach (var unitData in joinCommand.Units)
+        {
+            try
+            {
+                var unit = _mechFactory.Create(unitData);
+                totalBattleValue += _game.BattleValueCalculator.CalculateBattleValue(unit).Total;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
+            {
+                _game.Logger.LogCommandValidationException(
+                    nameof(JoinGameCommand),
+                    joinCommand.IdempotencyKey?.ToString() ?? "none",
+                    ex.Message,
+                    ex);
+                return CommandValidationResult.Invalid(ErrorCode.ValidationFailed);
+            }
+        }
+
+        return totalBattleValue > maxBattleValue
+            ? CommandValidationResult.Invalid(ErrorCode.BattleValueLimitExceeded)
+            : CommandValidationResult.Valid();
+    }
+
+    /// <summary>
+    /// Reports a rejected command to its requester. The idempotency key is released because a
+    /// rejected command had no effect, so a corrected retry with the same key must be processed.
+    /// </summary>
+    private void Reject(IGameCommand command, ErrorCode errorCode)
+    {
+        Guid? idempotencyKey = command is IClientCommand { IdempotencyKey: { } key } ? key : null;
+        if (idempotencyKey is { } processedKey) _processedCommandKeys.TryRemove(processedKey, out _);
+        _game.Logger.LogCommandRejectedByValidationFailure(
+            command.GetType().Name,
+            idempotencyKey?.ToString() ?? "none",
+            errorCode);
+        _game.CommandPublisher.PublishCommand(new ErrorCommand
+        {
+            GameOriginId = _game.Id,
+            IdempotencyKey = idempotencyKey,
+            ErrorCode = errorCode,
+            Timestamp = DateTime.UtcNow
+        });
     }
 }

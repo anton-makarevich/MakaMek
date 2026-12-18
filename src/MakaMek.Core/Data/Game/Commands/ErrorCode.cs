@@ -20,5 +20,10 @@ public enum ErrorCode
     /// </summary>
     InvalidGameState,
     
-    UnknownError
+    UnknownError,
+
+    /// <summary>
+    /// A player's force exceeds the configured per-player Battle Value limit
+    /// </summary>
+    BattleValueLimitExceeded
 }
