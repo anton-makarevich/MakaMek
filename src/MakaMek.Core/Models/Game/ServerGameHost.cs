@@ -73,16 +73,10 @@ internal sealed class ServerGameHost
     /// Records the host's configuration for every server game created from now on and applies it
     /// to the current one while its lobby is empty.
     /// </summary>
-    /// <returns><see langword="false"/> when the current server game refused the update.</returns>
-    public bool TryUpdateServerConfig(GameServerConfig config)
+    public void SetServerConfig(GameServerConfig config)
     {
-        if (_serverGame is not null)
-        {
-            if (!_serverGame.TryUpdateServerConfig(config)) return false;
-        }
-
         _hostConfig = config;
-        return true;
+        _serverGame?.TryUpdateServerConfig(config);
     }
 
     public void TryStartGame() => _serverGame?.TryStartGame();

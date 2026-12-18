@@ -68,11 +68,6 @@ public sealed class LocalPlayerCommands
 
         if (joined || playerVm.Player.Status != PlayerStatus.Joining) return;
 
-        if (playerVm.Player.ControlType == PlayerControlType.Bot)
-        {
-            _botManager.RemoveBot(playerVm.Player.Id);
-        }
-
         playerVm.Player.Status = PlayerStatus.NotJoined;
         playerVm.RefreshStatus();
         if (joinError is { } errorCode)

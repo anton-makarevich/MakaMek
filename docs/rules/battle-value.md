@@ -31,31 +31,34 @@ Neither value is cached or persisted. Both are recalculated on demand.
 
 The host may optionally configure an independent per-player Battle Value
 budget for a lobby (100–10,000 in steps of 100; unlimited by default). The
-budget is server-owned in `GameServerConfig` and synchronized to every
-connected client through `GameServerConfigUpdatedCommand`, including clients
-that have not joined yet. The setting is mutable only while the server lobby
-has no joined players.
+budget is owned by the host and stored in the `ServerGame`'s
+`GameServerConfig`; the server is the only side that enforces it.
 
+- The limit follows the host-mode rule: it can only be changed while the lobby
+  is local (multiplayer not enabled) and no player has joined or is joining.
+  No remote client is connected while it changes, so it never changes under a
+  join in flight.
+- The host's selected configuration is recorded by the game manager and
+  installed when each server game is created, so no join can be admitted under
+  a default configuration.
 - Budgets use **design BV** (`CalculateBattleValue`), not current-state or
   pilot-adjusted BV, and every player receives the full budget independently.
-- The client picker hides units whose design BV exceeds the current player's
-  remaining budget (an exact fit is allowed) and caches the calculated value
-  only on short-lived lobby row view models.
 - The authoritative `ServerGame` validates the complete `JoinGameCommand` by
   creating every unit through `IMechFactory` and summing its design BV. A force
   above the limit is rejected with `ErrorCode.BattleValueLimitExceeded` before
-  the player or any unit is added; equality is valid. The final check runs
-  atomically with configuration updates; a refusal at that point is still
-  reported to the requester, and a rejected join's idempotency key is released
-  so a corrected force can be resubmitted.
-- Clients use the limit only to pre-validate their own joins. A join the server
-  has accepted is always applied, even if a client's local copy of the limit
-  is stale.
-- The host's selected configuration is installed when the server game is
-  created, so no join can be admitted under a default configuration.
-- Lowering a limit below an already-staged force keeps those units editable
-  and removable, shows the over-budget state, and blocks joining until the
-  force fits or the limit is raised/disabled.
+  the player or any unit is added; equality is valid. Join validation and
+  admission run under one lobby lock shared with configuration updates. A
+  rejected join's idempotency key is released so a corrected force can be
+  resubmitted.
+- Joining clients receive the limit through `GameServerConfigUpdatedCommand`
+  in the lobby-status snapshot. Until it arrives they treat the lobby as
+  unlimited; the server still rejects an over-budget force with its reason.
+- The client picker hides units whose design BV exceeds the current player's
+  remaining budget (an exact fit is allowed) and caches the calculated value
+  only on short-lived lobby row view models.
+- A limit that arrives after units were staged keeps those units editable and
+  removable, shows the over-budget state, and blocks joining until the force
+  fits.
 
 ## Calculation
 

@@ -190,7 +190,7 @@ public class GameManager : IGameManager
 
     public void SetBattleMap(BattleMap battleMap) => _server.SetBattleMap(battleMap);
 
-    public bool TryUpdateServerConfig(GameServerConfig config) => _server.TryUpdateServerConfig(config);
+    public void SetServerConfig(GameServerConfig config) => _server.SetServerConfig(config);
 
     public void TryStartGame() => _server.TryStartGame();
 

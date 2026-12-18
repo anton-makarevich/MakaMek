@@ -1,6 +1,5 @@
 using AsyncAwaitBestPractices.MVVM;
 using NSubstitute;
-using NSubstitute.ExceptionExtensions;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
@@ -721,66 +720,6 @@ public class AvailableUnitsTableViewModelTests
             new TotalWarfareRulesProvider(),
             new ClassicBattletechComponentProvider(),
             Substitute.For<Sanet.Localization.ILocalizationService>());
-
-    [Fact]
-    public void Constructor_DoesNotCalculateBattleValuesUntilRowsAreUsed()
-    {
-        var units = CreateTestUnits();
-        var factory = CreateRealMechFactory();
-        var calculator = Substitute.For<IBattleValueCalculator>();
-
-        var sut = new AvailableUnitsTableViewModel(units, factory, calculator);
-
-        sut.FilteredAvailableUnits.Count().ShouldBe(units.Count);
-        calculator.DidNotReceive().CalculateBattleValue(Arg.Any<Sanet.MakaMek.Core.Models.Units.IUnit>());
-    }
-
-    [Fact]
-    public void FilteredAvailableUnits_WithUncreatableUnit_FallsBackToZeroBattleValue()
-    {
-        var factory = Substitute.For<IMechFactory>();
-        factory.Create(Arg.Any<UnitData>()).Throws(new InvalidOperationException("uncreatable"));
-        var sut = new AvailableUnitsTableViewModel(
-            [MechFactoryTests.CreateDummyMechData()], factory, Substitute.For<IBattleValueCalculator>());
-
-        sut.FilteredAvailableUnits.Single().BattleValue.ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task FilteredAndAddUseLiveRemainingBudget()
-    {
-        var units = CreateTestUnits().Take(3).ToList();
-        var factory = CreateRealMechFactory();
-        var calculator = Substitute.For<IBattleValueCalculator>();
-        var valueQueue = new Queue<int>([300, 450, 600]);
-        calculator.CalculateBattleValue(Arg.Any<Sanet.MakaMek.Core.Models.Units.IUnit>())
-            .Returns(_ => Breakdown(valueQueue.Dequeue()));
-        var budget = 500;
-        var sut = new AvailableUnitsTableViewModel(
-            units, factory, calculator, remainingBattleValue: budget,
-            remainingBattleValueProvider: () => budget);
-
-        sut.FilteredAvailableUnits.Select(row => row.Chassis).ShouldBe(["Commando", "Locust"]);
-        var commando = sut.FilteredAvailableUnits.First(row => row.Chassis == "Commando");
-        sut.SelectedAvailableUnit = commando;
-        sut.CanAddUnit.ShouldBeTrue();
-        var resultTask = sut.GetResultAsync();
-
-        budget = 350;
-        sut.RefreshBattleValueBudget();
-        sut.FilteredAvailableUnits.Select(row => row.Chassis).ShouldBe(["Locust"]);
-        sut.CanAddUnit.ShouldBeFalse();
-        await (sut.AddUnitCommand as IAsyncCommand)!.ExecuteAsync();
-        resultTask.IsCompleted.ShouldBeFalse();
-
-        budget = 650;
-        sut.RefreshBattleValueBudget();
-        sut.FilteredAvailableUnits.Count().ShouldBe(3);
-        sut.CanAddUnit.ShouldBeTrue();
-        await (sut.AddUnitCommand as IAsyncCommand)!.ExecuteAsync();
-        resultTask.IsCompleted.ShouldBeTrue();
-        (await resultTask).SelectedUnit.ShouldBe(commando.UnitData);
-    }
 
     [Fact]
     public void AddUnitCommand_ReturnsOriginalUnitDataFromSelectedRow()

@@ -197,11 +197,6 @@ public class JoinGameViewModelTests
         _sut.ConnectCommand.Execute(null);
         var lobbyCommand = (RequestGameLobbyStatusCommand)_commandPublisher.ReceivedCalls().Last().GetArguments()[0]!;
         _clientGame.HandleCommand(lobbyCommand with { GameOriginId = Guid.NewGuid() });
-        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
-        {
-            Config = GameServerConfig.Unlimited,
-            GameOriginId = Guid.NewGuid()
-        });
     }
 
     private void VerifyLogged(LogLevel level, Func<object, bool> statePredicate, Exception? expectedException)
@@ -1108,7 +1103,7 @@ public class JoinGameViewModelTests
     }
 
     [Fact]
-    public void ConnectToServer_CleansUpPartialGame_WhenInitializationFails()
+    public void ConnectToServer_DisposesPreviousGame_WhenReconnectingAfterFailedAttempt()
     {
         // Arrange
         _sut.ServerIp = "127.0.0.1";
@@ -1126,34 +1121,18 @@ public class JoinGameViewModelTests
         EnableLanConnect();
         _sut.ConnectCommand.Execute(null);
 
-        // Failed attempt cleans up the partial game instead of leaking it
-        _clientGame.IsDisposed.ShouldBeTrue();
-        _sut.LocalGame.ShouldBeNull();
+        // First attempt left the local game set but not disposed and IsConnected=false
+        _clientGame.IsDisposed.ShouldBeFalse();
         _sut.IsConnected.ShouldBeFalse();
 
         _gameFactory.ClearReceivedCalls();
 
-        // Act - second call creates a new game
+        // Act - second call disposes old, creates new
         _sut.ConnectCommand.Execute(null);
 
+        // Assert
+        _clientGame.IsDisposed.ShouldBeTrue(); // disposed by CreateAndInitializeLocalGame
         _gameFactory.Received(1).CreateClientGame(_commandPublisher);
-    }
-
-    [Fact]
-    public void ConnectToServer_WhenInitializationFails_UnsubscribesOnlineStatus()
-    {
-        _dispatcherService.Scheduler.Returns(Scheduler.Immediate);
-        var statusSubject = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Connected);
-        _gameConnector.OnlineConnectionStatus.Returns(statusSubject);
-        _sut.ServerIp = "127.0.0.1";
-        _botManager.When(b => b.Initialize(Arg.Any<ClientGame>(), Arg.Any<DecisionEngineProvider>()))
-            .Do(_ => throw new Exception("Simulated initialization failure"));
-
-        EnableLanConnect();
-        _sut.ConnectCommand.Execute(null);
-
-        statusSubject.OnNext(ConnectionStatus.Reconnecting);
-        _sut.ConnectionStatus.IsConnectionDegraded.ShouldBeFalse();
     }
 
     [Fact]
@@ -1313,8 +1292,6 @@ public class JoinGameViewModelTests
         // Assert - the connector is torn down, the subscription is removed and a generic failure is shown
         _commandPublisher.Received(1).Unsubscribe(_sut.HandleServerCommand);
         await _gameConnector.Received(1).Disconnect(Arg.Any<CancellationToken>());
-        _clientGame.IsDisposed.ShouldBeTrue();
-        _sut.LocalGame.ShouldBeNull();
         _sut.IsConnected.ShouldBeFalse();
         _sut.JoinError.ShouldBe(_localizationService.GetString("Join_Failed"));
         VerifyLogged(
@@ -1472,9 +1449,9 @@ public class JoinGameViewModelTests
     }
 
     [Fact]
-    public async Task JoinRoom_AfterFailedLanConnect_CreatesFreshGame()
+    public async Task JoinRoom_DisposesPreviousGame_WhenGameAlreadyExists()
     {
-        // Arrange - a failed LAN connect leaves no partial session state behind
+        // Arrange - create a game via a failed LAN connect, leaving IsConnected=false
         _sut.ServerIp = "127.0.0.1";
 
         var initializeCallCount = 0;
@@ -1489,8 +1466,7 @@ public class JoinGameViewModelTests
         EnableLanConnect();
         _sut.ConnectCommand.Execute(null);
 
-        _clientGame.IsDisposed.ShouldBeTrue();
-        _sut.LocalGame.ShouldBeNull();
+        _clientGame.IsDisposed.ShouldBeFalse();
         _sut.IsConnected.ShouldBeFalse();
 
         _gameFactory.ClearReceivedCalls();
@@ -1505,6 +1481,7 @@ public class JoinGameViewModelTests
         await ((AsyncCommand)_sut.JoinRoomCommand).ExecuteAsync();
 
         // Assert
+        _clientGame.IsDisposed.ShouldBeTrue();
         _gameFactory.Received(1).CreateClientGame(_commandPublisher);
         _sut.IsConnected.ShouldBeTrue();
         _sut.JoinError.ShouldBeNull();
@@ -2075,31 +2052,38 @@ public class JoinGameViewModelTests
     }
 
     [Fact]
-    public async Task RemoteClient_BeforeConfigSnapshot_DisablesStagingAndJoinUntilFirstSnapshot()
+    public async Task RemoteClient_BeforeConfigSnapshot_TreatsTheLimitAsUnlimited()
     {
         _sut.ServerIp = "http://localhost:5000";
         EnableLanConnect();
         _sut.ConnectCommand.Execute(null);
 
         _sut.IsConnected.ShouldBeTrue();
-        _sut.IsServerConfigSynchronized.ShouldBeFalse();
-        _sut.IsConfigSynchronizing.ShouldBeTrue();
+        _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Unlimited");
         var player = _sut.Players.First();
-        player.CanAddUnit.ShouldBeFalse();
+        player.CanAddUnit.ShouldBeTrue();
         await player.AddUnit(MechFactoryTests.CreateDummyMechData());
-        player.CanJoin.ShouldBeFalse();
+        player.HasBattleValueLimit.ShouldBeFalse();
+        player.CanJoin.ShouldBeTrue();
+    }
 
+    [Fact]
+    public async Task Disconnect_ResetsTheReceivedLimitToUnlimited()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+        var player = _sut.Players.First();
         _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
         {
             GameOriginId = Guid.NewGuid(),
-            Config = new GameServerConfig()
+            Config = new GameServerConfig { MaxBattleValuePerPlayer = 100 }
         });
+        player.HasBattleValueLimit.ShouldBeTrue();
 
-        _sut.IsServerConfigSynchronized.ShouldBeTrue();
-        _sut.IsConfigSynchronizing.ShouldBeFalse();
+        await _sut.Disconnect();
+
+        player.HasBattleValueLimit.ShouldBeFalse();
         _sut.BattleValueSettingsSummary.ShouldBe("BV limit: Unlimited");
-        player.CanAddUnit.ShouldBeTrue();
-        player.CanJoin.ShouldBeTrue();
     }
 
     [Fact]
@@ -2118,7 +2102,6 @@ public class JoinGameViewModelTests
             Config = new GameServerConfig { MaxBattleValuePerPlayer = 100 }
         });
 
-        _sut.IsServerConfigSynchronized.ShouldBeTrue();
         _sut.BattleValueSettingsSummary.ShouldBe("BV limit: 100 per player");
         player.BattleValueLimit.ShouldBe(100);
         player.HasBattleValueLimit.ShouldBeTrue();
@@ -2126,6 +2109,5 @@ public class JoinGameViewModelTests
         player.IsOverBattleValueBudget.ShouldBeTrue();
         player.CanJoin.ShouldBeFalse();
         raisedEvents.ShouldContain(nameof(NewGameViewModel.BattleValueSettingsSummary));
-        raisedEvents.ShouldContain(nameof(NewGameViewModel.IsConfigSynchronizing));
     }
 }

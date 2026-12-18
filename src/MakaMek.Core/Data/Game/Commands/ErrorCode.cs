@@ -19,11 +19,11 @@ public enum ErrorCode
     /// Command is not allowed in the current game state
     /// </summary>
     InvalidGameState,
+    
+    UnknownError,
 
     /// <summary>
     /// A player's force exceeds the configured per-player Battle Value limit
     /// </summary>
-    BattleValueLimitExceeded,
-
-    UnknownError
+    BattleValueLimitExceeded
 }

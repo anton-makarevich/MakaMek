@@ -3,6 +3,7 @@ using Sanet.MakaMek.Core.Models.Logger;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Utils;
 
 namespace Sanet.MakaMek.Core.Models.Game;
 
@@ -14,12 +15,13 @@ namespace Sanet.MakaMek.Core.Models.Game;
 internal sealed class ServerCommandProcessor
 {
     private readonly ServerGame _game;
+    private readonly IMechFactory _mechFactory;
     private readonly ConcurrentDictionary<Guid, byte> _processedCommandKeys = new();
-    private readonly AsyncLocal<DispatchContext?> _currentDispatch = new();
 
-    public ServerCommandProcessor(ServerGame game)
+    public ServerCommandProcessor(ServerGame game, IMechFactory mechFactory)
     {
         _game = game;
+        _mechFactory = mechFactory;
     }
 
     public void ResetDuplicateTracking()
@@ -32,6 +34,20 @@ internal sealed class ServerCommandProcessor
         if (command is not IClientCommand and not RequestGameLobbyStatusCommand) return;
         if (!_game.ShouldHandleCommand(command)) return;
 
+        if (command is JoinGameCommand or RequestGameLobbyStatusCommand)
+        {
+            lock (_game.LobbyLock)
+            {
+                ProcessCommand(command);
+            }
+            return;
+        }
+
+        ProcessCommand(command);
+    }
+
+    private void ProcessCommand(IGameCommand command)
+    {
         // Check for duplicate commands using an idempotency key
         if (command is IClientCommand { IdempotencyKey: not null } clientCommand)
         {
@@ -50,7 +66,7 @@ internal sealed class ServerCommandProcessor
             }
         }
 
-        var validationResult = _game.ValidateCommand(command);
+        var validationResult = Validate(command);
         if (!validationResult.IsValid)
         {
             Reject(command, validationResult.ErrorCode ?? ErrorCode.UnknownError);
@@ -65,30 +81,32 @@ internal sealed class ServerCommandProcessor
             return;
         }
 
-        var context = new DispatchContext();
-        var previousDispatch = _currentDispatch.Value;
-        _currentDispatch.Value = context;
-        try
-        {
-            _game.DispatchToPhase(command);
-        }
-        finally
-        {
-            _currentDispatch.Value = previousDispatch;
-        }
-
-        if (context.Rejected) return;
+        _game.DispatchToPhase(command);
         _game.RecordCommand(command);
     }
 
-    /// <summary>
-    /// Rejects a command that passed preliminary validation but was refused by the phase while
-    /// dispatching it, so the requester gets the reason and the command is not recorded.
-    /// </summary>
-    public void RejectDuringDispatch(IGameCommand command, ErrorCode errorCode)
+    private CommandValidationResult Validate(IGameCommand command)
     {
-        if (_currentDispatch.Value is { } context) context.Rejected = true;
-        Reject(command, errorCode);
+        var validationResult = _game.ValidateCommand(command);
+        if (!validationResult.IsValid || command is not JoinGameCommand joinCommand) return validationResult;
+        return ValidateForceBattleValue(joinCommand);
+    }
+
+    private CommandValidationResult ValidateForceBattleValue(JoinGameCommand joinCommand)
+    {
+        if (_game.ServerConfig.MaxBattleValuePerPlayer is not { } maxBattleValue)
+            return CommandValidationResult.Valid();
+
+        var totalBattleValue = 0;
+        foreach (var unitData in joinCommand.Units)
+        {
+            var unit = _mechFactory.Create(unitData);
+            totalBattleValue += _game.BattleValueCalculator.CalculateBattleValue(unit).Total;
+        }
+
+        return totalBattleValue > maxBattleValue
+            ? CommandValidationResult.Invalid(ErrorCode.BattleValueLimitExceeded)
+            : CommandValidationResult.Valid();
     }
 
     /// <summary>
@@ -97,8 +115,8 @@ internal sealed class ServerCommandProcessor
     /// </summary>
     private void Reject(IGameCommand command, ErrorCode errorCode)
     {
-        var idempotencyKey = GetIdempotencyKey(command);
-        if (idempotencyKey is { } key) _processedCommandKeys.TryRemove(key, out _);
+        Guid? idempotencyKey = command is IClientCommand { IdempotencyKey: { } key } ? key : null;
+        if (idempotencyKey is { } processedKey) _processedCommandKeys.TryRemove(processedKey, out _);
         _game.Logger.LogCommandRejectedByValidationFailure(
             command.GetType().Name,
             idempotencyKey?.ToString() ?? "none",
@@ -110,13 +128,5 @@ internal sealed class ServerCommandProcessor
             ErrorCode = errorCode,
             Timestamp = DateTime.UtcNow
         });
-    }
-
-    private static Guid? GetIdempotencyKey(IGameCommand command) =>
-        command is IClientCommand { IdempotencyKey: { } key } ? key : null;
-
-    private sealed class DispatchContext
-    {
-        public bool Rejected { get; set; }
     }
 }

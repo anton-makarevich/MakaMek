@@ -1200,7 +1200,6 @@ public class LocalizationResourcesTests
     [InlineData("Players_BattleValue_OverBudget", "Over budget by:")]
     [InlineData("Players_BattleValue_SummaryUnlimited", "BV limit: Unlimited")]
     [InlineData("Players_BattleValue_SummaryLimited", "BV limit: {0} per player")]
-    [InlineData("Players_BattleValue_Synchronizing", "Synchronizing game settings...")]
     public void GetString_Players_ReturnsExpectedString(string key, string expected)
     {
         // Arrange

@@ -57,9 +57,6 @@
         </Border>
         <!-- Read-only Battle Value settings summary for joiners -->
         <StackPanel Classes="verticalSpaced" Margin="0,5" IsVisible="{Binding !IsHost}">
-            <TextBlock Text="{extensions:Localize 'Players_BattleValue_Synchronizing'}"
-                       Classes="bodySmall"
-                       IsVisible="{Binding IsConfigSynchronizing}"/>
             <TextBlock Text="{Binding BattleValueSettingsSummary}"
                        Classes="body"
                        IsVisible="{Binding BattleValueSettingsSummary, Converter={StaticResource StringNotEmptyToBoolConverter}}"/>

@@ -721,7 +721,7 @@ public class PlayerViewModelTests
     }
 
     [Fact]
-    public async Task CanAddUnitAndCanJoin_ShouldRespectConnectionReadinessCallback()
+    public async Task CanJoin_ShouldRespectConnectionReadinessCallback_WhileUnitsStayEditable()
     {
         var isReady = false;
         var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
@@ -732,13 +732,12 @@ public class PlayerViewModelTests
             calculateBattleValue: _ => 100);
         await sut.AddUnit(MechFactoryTests.CreateDummyMechData());
 
-        sut.CanAddUnit.ShouldBeFalse();
+        sut.CanAddUnit.ShouldBeTrue();
         sut.CanJoin.ShouldBeFalse();
 
         isReady = true;
         sut.RefreshStatus();
 
-        sut.CanAddUnit.ShouldBeTrue();
         sut.CanJoin.ShouldBeTrue();
     }
 }

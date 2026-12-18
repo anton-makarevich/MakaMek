@@ -1,6 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
-using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
@@ -86,16 +85,6 @@ public sealed class LobbyCommandHandler
                     notify(nameof(HostingSetupController.CanStartGame));
                     notify(nameof(HostingSetupController.CanEditBattleValueLimit));
                 }
-                break;
-
-            case GameServerConfigUpdatedCommand configCommand when configCommand.GameOriginId == _gameManager.ServerGameId:
-                _session.ApplyServerConfigSnapshot(configCommand.Config);
-                notify(nameof(NewGameViewModel.IsBattleValueLimitEnabled));
-                notify(nameof(NewGameViewModel.BattleValueLimit));
-                notify(nameof(NewGameViewModel.CanEditBattleValueLimit));
-                notify(nameof(NewGameViewModel.BattleValueSettingsSummary));
-                notify(nameof(NewGameViewModel.IsServerConfigSynchronized));
-                notify(nameof(NewGameViewModel.IsConfigSynchronizing));
                 break;
         }
 

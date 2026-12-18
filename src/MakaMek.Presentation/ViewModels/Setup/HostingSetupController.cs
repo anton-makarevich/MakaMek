@@ -3,6 +3,7 @@ using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
@@ -27,7 +28,6 @@ public sealed class HostingSetupController : SetupState, IDisposable
     private readonly MapConfigViewModel _mapConfig;
     private CancellationTokenSource? _initCts;
     private bool _isDisposed;
-    private int _activeLobbyInitializations;
     private HostMode _hostMode = HostMode.Lan;
     private int _battleValueLimit = GameServerConfig.DefaultBattleValueLimit;
 
@@ -39,6 +39,8 @@ public sealed class HostingSetupController : SetupState, IDisposable
     {
         _deps = deps;
         _mapConfig = mapConfig;
+        deps.Session.ApplyServerConfig(GameServerConfig.Unlimited);
+        deps.GameManager.SetServerConfig(GameServerConfig.Unlimited);
         ConnectionStatus = new ConnectionStatusViewModel(null, deps.DispatcherService.Scheduler, deps.Logger);
         ConnectionStatus.PropertyChanged += OnConnectionStatusPropertyChanged;
 
@@ -75,6 +77,7 @@ public sealed class HostingSetupController : SetupState, IDisposable
             (EnableMultiplayerCommand as AsyncCommand)?.RaiseCanExecuteChanged();
             NotifyPropertyChanged(nameof(StartNewGameViewModel.HostingStatusText));
             NotifyPropertyChanged(nameof(CanChangeHostMode));
+            NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
             NotifyPropertyChanged(nameof(IsLanDetailsVisible));
             NotifyPropertyChanged(nameof(IsConnectionBannerVisible));
         }
@@ -192,16 +195,18 @@ public sealed class HostingSetupController : SetupState, IDisposable
         }
     }
 
-    public bool CanEditBattleValueLimit => !HasJoinedPlayers && _activeLobbyInitializations == 0;
+    /// <summary>
+    /// The limit follows the host mode rule: it is only editable while the lobby is local and no
+    /// player has joined or is joining, so no join can ever be admitted under a limit being changed.
+    /// </summary>
+    public bool CanEditBattleValueLimit =>
+        CanChangeHostMode && _deps.Session.Players.All(p => p.Status != PlayerStatus.Joining);
 
     private void ApplyBattleValueLimitConfig(int? limit)
     {
         var config = new GameServerConfig { MaxBattleValuePerPlayer = limit };
-        var accepted = _deps.GameManager.TryUpdateServerConfig(config);
-        if (accepted || _deps.GameManager.ServerGameId is null)
-        {
-            _deps.Session.ApplyHostServerConfig(config);
-        }
+        _deps.GameManager.SetServerConfig(config);
+        _deps.Session.ApplyServerConfig(config);
         NotifyPropertyChanged(nameof(IsBattleValueLimitEnabled));
         NotifyPropertyChanged(nameof(BattleValueLimit));
         NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
@@ -274,6 +279,7 @@ public sealed class HostingSetupController : SetupState, IDisposable
             field = value;
             NotifyPropertyChanged();
             NotifyPropertyChanged(nameof(StartNewGameViewModel.HostingStatusText));
+            NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
         }
     }
 
@@ -294,18 +300,6 @@ public sealed class HostingSetupController : SetupState, IDisposable
     {
         get => IsHosting;
         set => IsHosting = value;
-    }
-
-    internal void BeginLobbyInitialization()
-    {
-        if (Interlocked.Increment(ref _activeLobbyInitializations) == 1)
-            NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
-    }
-
-    internal void EndLobbyInitialization()
-    {
-        if (Interlocked.Decrement(ref _activeLobbyInitializations) == 0)
-            NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
     }
 
     internal void ApplyHostMode(HostMode mode) => SetHostMode(mode);

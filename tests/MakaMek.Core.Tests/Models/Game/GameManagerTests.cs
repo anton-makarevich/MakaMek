@@ -596,40 +596,33 @@ public class GameManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task TryUpdateServerConfig_DelegatesToLiveServerAndReturnsResult()
+    public async Task SetServerConfig_AppliesConfigToTheEmptyLiveServerGame()
     {
         await _sut.InitializeLocalLobby();
-        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 3000 };
-        _commandPublisher.ClearReceivedCalls();
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 3000 };
 
-        var updated = _sut.TryUpdateServerConfig(config);
+        _sut.SetServerConfig(config);
 
-        updated.ShouldBeTrue();
         _serverGame.ServerConfig.ShouldBe(config);
-        _commandPublisher.Received(1).PublishCommand(Arg.Is<Sanet.MakaMek.Core.Data.Game.Commands.Server.GameServerConfigUpdatedCommand>(cmd =>
-            cmd.GameOriginId == _serverGame.Id && cmd.Config == config));
     }
 
     [Fact]
-    public async Task TryUpdateServerConfig_BeforeLobbyInitialization_IsPassedWhenCreatingTheServerGame()
+    public async Task SetServerConfig_BeforeLobbyInitialization_IsPassedWhenCreatingTheServerGame()
     {
-        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 3000 };
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 3000 };
 
-        var staged = _sut.TryUpdateServerConfig(config);
+        _sut.SetServerConfig(config);
         await _sut.InitializeLocalLobby();
 
-        staged.ShouldBeTrue();
         _gameFactory.Received(1).CreateServerGame(_commandPublisher,
             Arg.Is<GameServerConfig?>(passed => passed == config));
     }
 
     [Fact]
-    public void TryUpdateServerConfig_WhenLiveGameRejectsUpdate_KeepsPreviousHostConfig()
+    public void SetServerConfig_WhenLiveGameHasPlayers_RecordsConfigForTheNextServerGame()
     {
         var host = new ServerGameHost(_commandPublisher, _gameFactory, _localizationService, _commandLoggerFactory);
         host.Create();
-        var acceptedConfig = new GameServerConfig { MaxBattleValuePerPlayer = 3000 };
-        host.TryUpdateServerConfig(acceptedConfig).ShouldBeTrue();
         _serverGame.HandleCommand(new JoinGameCommand
         {
             PlayerId = Guid.NewGuid(),
@@ -639,15 +632,16 @@ public class GameManagerTests : IDisposable
             Tint = "#FF0000",
             PilotAssignments = []
         });
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 5000 };
 
-        var updated = host.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 5000 });
+        host.SetServerConfig(config);
 
-        updated.ShouldBeFalse();
+        _serverGame.ServerConfig.ShouldBe(GameServerConfig.Unlimited);
         host.DisposeGame();
         _gameFactory.ClearReceivedCalls();
         host.Create();
         _gameFactory.Received(1).CreateServerGame(_commandPublisher,
-            Arg.Is<GameServerConfig?>(passed => passed != null && passed.MaxBattleValuePerPlayer == 3000));
+            Arg.Is<GameServerConfig?>(passed => passed == config));
     }
 
     [Fact]

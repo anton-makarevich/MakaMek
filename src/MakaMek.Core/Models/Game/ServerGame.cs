@@ -57,16 +57,21 @@ public sealed class ServerGame : BaseGame
         FallProcessor = fallProcessor;
         WeaponAttackResolver = weaponAttackResolver;
         PhysicalAttackResolver = physicalAttackResolver;
-        _commandProcessor = new ServerCommandProcessor(this);
+        ServerConfig = serverConfig ?? GameServerConfig.Unlimited;
+        _commandProcessor = new ServerCommandProcessor(this, mechFactory);
         _phaseCoordinator = new ServerPhaseCoordinator(this, phaseManager);
-        if (serverConfig is not null)
-        {
-            SetServerConfig(serverConfig);
-        }
         SubscribeToCommands();
     }
     
     public bool IsDisposed { get; private set; }
+
+    public GameServerConfig ServerConfig { get; private set; }
+
+    /// <summary>
+    /// Serializes lobby admission with configuration updates, so a join is always validated
+    /// against the configuration that is in force when the player is added.
+    /// </summary>
+    internal Lock LobbyLock { get; } = new();
 
     public IDamageTransferCalculator DamageTransferCalculator { get; }
 
@@ -128,8 +133,20 @@ public sealed class ServerGame : BaseGame
     // Bridge used by the extracted collaborators, which are not derived from BaseGame.
     internal void DispatchToPhase(IGameCommand command) => _phaseCoordinator.Dispatch(command);
     internal void HandlePlayerLeft(PlayerLeftCommand command) => OnPlayerLeft(command);
-    internal void RejectCommand(IGameCommand command, ErrorCode errorCode) =>
-        _commandProcessor.RejectDuringDispatch(command, errorCode);
+
+    /// <summary>
+    /// Replaces the server configuration while no player has joined.
+    /// </summary>
+    /// <returns><see langword="false"/> when a player has already joined.</returns>
+    public bool TryUpdateServerConfig(GameServerConfig config)
+    {
+        lock (LobbyLock)
+        {
+            if (Players.Count > 0) return false;
+            ServerConfig = config;
+            return true;
+        }
+    }
 
     protected override PlayerControlType? GetLocalPlayerControlType(Guid playerId)
     {

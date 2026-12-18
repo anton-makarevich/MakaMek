@@ -124,7 +124,6 @@ public class StartNewGameViewModelTests
 
         // Set up server game ID
         _gameManager.ServerGameId.Returns(_serverGameId);
-        _gameManager.TryUpdateServerConfig(Arg.Any<GameServerConfig>()).Returns(true);
         _gameManager.InitializeLocalLobby(Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
         // Desktop-like platform capable of LAN hosting, so the default host mode is LAN
         _gameManager.CanStartLanServer.Returns(true);
@@ -2832,7 +2831,7 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
         _sut.IsBattleValueLimitEnabled.ShouldBeTrue();
         _sut.BattleValueLimit.ShouldBe(7500);
         _sut.Players.First().BattleValueLimit.ShouldBe(7500);
-        _gameManager.Received().TryUpdateServerConfig(Arg.Is<GameServerConfig>(config =>
+        _gameManager.Received().SetServerConfig(Arg.Is<GameServerConfig>(config =>
             config.MaxBattleValuePerPlayer == 7500));
 
         _sut.BattleValueLimit = 50;
@@ -2852,7 +2851,7 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
 
         _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
         _sut.Players.First().HasBattleValueLimit.ShouldBeFalse();
-        _gameManager.Received().TryUpdateServerConfig(Arg.Is<GameServerConfig>(config =>
+        _gameManager.Received().SetServerConfig(Arg.Is<GameServerConfig>(config =>
             config.MaxBattleValuePerPlayer == null));
     }
 
@@ -2869,7 +2868,7 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
 
         changedProperties.ShouldContain(nameof(StartNewGameViewModel.BattleValueLimit));
         _sut.BattleValueLimit.ShouldBe(5000);
-        _gameManager.DidNotReceive().TryUpdateServerConfig(Arg.Any<GameServerConfig>());
+        _gameManager.DidNotReceive().SetServerConfig(Arg.Any<GameServerConfig>());
     }
 
     [Fact]
@@ -2918,7 +2917,7 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
         _sut.BattleValueLimit = 3000;
         _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
         _sut.BattleValueLimit.ShouldBe(5000);
-        _gameManager.DidNotReceive().TryUpdateServerConfig(Arg.Any<GameServerConfig>());
+        _gameManager.DidNotReceive().SetServerConfig(Arg.Any<GameServerConfig>());
     }
 
     [Fact]
@@ -2947,23 +2946,6 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
     }
 
     [Fact]
-    public async Task HandleServerCommand_GameServerConfigUpdated_RefreshesReadOnlyHostState()
-    {
-        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
-        var config = new GameServerConfig { MaxBattleValuePerPlayer = 4500 };
-
-        _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
-        {
-            GameOriginId = _serverGameId,
-            Config = config
-        });
-
-        _sut.IsBattleValueLimitEnabled.ShouldBeTrue();
-        _sut.BattleValueLimit.ShouldBe(4500);
-        _sut.Players.First().BattleValueLimit.ShouldBe(4500);
-    }
-
-    [Fact]
     public async Task HandleServerCommand_JoinGameCommand_NotFromServer_IgnoresRemoteJoin()
     {
         await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
@@ -2983,13 +2965,13 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
     }
 
     [Fact]
-    public async Task HandleServerCommand_GameServerConfigUpdated_NotFromServer_IsIgnored()
+    public async Task HandleServerCommand_GameServerConfigUpdated_IsIgnoredBecauseTheHostOwnsTheConfig()
     {
         await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
 
         _sut.HandleServerCommand(new GameServerConfigUpdatedCommand
         {
-            GameOriginId = Guid.NewGuid(),
+            GameOriginId = _serverGameId,
             Config = new GameServerConfig { MaxBattleValuePerPlayer = 4500 }
         });
 
@@ -2998,97 +2980,47 @@ var gameManager = CreateGameManagerWithConnectionStatus(subject);
     }
 
     [Fact]
-    public void RejectedBattleValueLimitUpdate_LeavesSessionConfigUnchanged()
-    {
-        _gameManager.TryUpdateServerConfig(Arg.Any<GameServerConfig>()).Returns(false);
-
-        _sut.IsBattleValueLimitEnabled = true;
-
-        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
-        _sut.Players.First().HasBattleValueLimit.ShouldBeFalse();
-    }
-
-    [Fact]
-    public void BattleValueLimitUpdate_WhenNoServerGameIsRunning_AppliesToSession()
+    public void Constructor_ResetsTheHostAndManagerConfigToUnlimited()
     {
         var gameManager = Substitute.For<IGameManager>();
-        gameManager.ServerGameId.Returns((Guid?)null);
-        gameManager.TryUpdateServerConfig(Arg.Any<GameServerConfig>()).Returns(false);
+
         var sut = CreateSut(gameManager);
 
-        sut.IsBattleValueLimitEnabled = true;
-
-        sut.IsBattleValueLimitEnabled.ShouldBeTrue();
-        sut.BattleValueLimit.ShouldBe(5000);
+        gameManager.Received(1).SetServerConfig(GameServerConfig.Unlimited);
+        sut.IsBattleValueLimitEnabled.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task InitializeLobbyAndSubscribe_StagesHostConfigBeforeCreatingTheLanServer()
+    public async Task BattleValueLimit_WhenMultiplayerEnabled_IsLockedLikeTheHostMode()
     {
-        _sut.IsBattleValueLimitEnabled = true;
-        _sut.BattleValueLimit = 3000;
-        _gameManager.ClearReceivedCalls();
-
-        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
-
-        Received.InOrder(() =>
-        {
-            _gameManager.TryUpdateServerConfig(Arg.Is<GameServerConfig>(config =>
-                config.MaxBattleValuePerPlayer == 3000));
-            _gameManager.InitializeLobby(Arg.Any<CancellationToken>());
-        });
-    }
-
-    [Fact]
-    public async Task AttachHandlers_BlocksBattleValueLimitEditsWhileInitializationIsPending()
-    {
-        var gameManager = Substitute.For<IGameManager>();
+        var gameManager = CreateOnlineGameManager();
         var commandPublisher = Substitute.For<ICommandPublisher>();
-        _gameFactory.CreateClientGame(commandPublisher, Arg.Any<Guid?>()).Returns(_clientGame);
-        var initTcs = new TaskCompletionSource<bool>();
-        gameManager.InitializeLocalLobby(Arg.Any<CancellationToken>()).Returns(initTcs.Task);
-        gameManager.ServerGameId.Returns(Guid.NewGuid());
+        _gameFactory.CreateClientGame(commandPublisher).Returns(_clientGame);
         var sut = CreateSut(gameManager, commandPublisher);
+        sut.IsOnlineMode = true;
+        var changedProperties = new List<string?>();
+        sut.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
 
-        sut.AttachHandlers();
+        await ((IAsyncCommand)sut.EnableMultiplayerCommand).ExecuteAsync();
+        gameManager.ClearReceivedCalls();
+        sut.IsBattleValueLimitEnabled = true;
 
         sut.CanEditBattleValueLimit.ShouldBeFalse();
-        gameManager.ClearReceivedCalls();
-
-        sut.IsBattleValueLimitEnabled = true;
-        sut.BattleValueLimit = 3000;
-
-        gameManager.DidNotReceive().TryUpdateServerConfig(Arg.Any<GameServerConfig>());
+        changedProperties.ShouldContain(nameof(StartNewGameViewModel.CanEditBattleValueLimit));
         sut.IsBattleValueLimitEnabled.ShouldBeFalse();
-        sut.BattleValueLimit.ShouldBe(5000);
-
-        initTcs.SetResult(true);
-        await WaitFor(() => commandPublisher.ReceivedCalls().Any());
-
-        sut.CanEditBattleValueLimit.ShouldBeTrue();
+        gameManager.DidNotReceive().SetServerConfig(Arg.Any<GameServerConfig>());
     }
 
     [Fact]
-    public async Task AttachHandlers_StagesHostConfigBeforeCreatingTheLocalServer()
+    public void BattleValueLimit_WhileALocalPlayerIsJoining_CannotBeEdited()
     {
-        var gameManager = Substitute.For<IGameManager>();
-        var commandPublisher = Substitute.For<ICommandPublisher>();
-        _gameFactory.CreateClientGame(commandPublisher, Arg.Any<Guid?>()).Returns(_clientGame);
-        gameManager.InitializeLocalLobby(Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
-        gameManager.TryUpdateServerConfig(Arg.Any<GameServerConfig>()).Returns(true);
-        gameManager.ServerGameId.Returns(Guid.NewGuid());
-        var sut = CreateSut(gameManager, commandPublisher);
-        sut.IsBattleValueLimitEnabled = true;
-        gameManager.ClearReceivedCalls();
+        _sut.Players.First().Player.Status = PlayerStatus.Joining;
+        _gameManager.ClearReceivedCalls();
 
-        sut.AttachHandlers();
-        await WaitFor(() => commandPublisher.ReceivedCalls().Any());
+        _sut.IsBattleValueLimitEnabled = true;
 
-        Received.InOrder(() =>
-        {
-            gameManager.TryUpdateServerConfig(Arg.Is<GameServerConfig>(config =>
-                config.MaxBattleValuePerPlayer == GameServerConfig.DefaultBattleValueLimit));
-            gameManager.InitializeLocalLobby(Arg.Any<CancellationToken>());
-        });
+        _sut.CanEditBattleValueLimit.ShouldBeFalse();
+        _sut.IsBattleValueLimitEnabled.ShouldBeFalse();
+        _gameManager.DidNotReceive().SetServerConfig(Arg.Any<GameServerConfig>());
     }
 }

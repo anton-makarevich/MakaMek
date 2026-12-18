@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
@@ -23,9 +22,6 @@ public interface IGame
 
     IBattleMap? BattleMap { get; }
     void SetBattleMap(IBattleMap map);
-
-    GameServerConfig ServerConfig { get; }
-    int? MaxBattleValuePerPlayer => ServerConfig.MaxBattleValuePerPlayer;
 
     Guid Id { get; }
 

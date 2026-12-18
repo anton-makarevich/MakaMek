@@ -26,7 +26,6 @@ public class StartNewGameViewModel : NewGameViewModel, ISetupNotificationSink, I
         ILogger<StartNewGameViewModel> logger)
         : base(session, imageService, logger)
     {
-        session.InitializeHostSession();
         _deps = setupDependencies.Create(session, logger);
 
         _controller = new HostingSetupController(_deps, mapConfig, this);

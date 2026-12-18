@@ -26,20 +26,14 @@ public static class GameSetupSessionExtensions
             INavigationService navigationService,
             PlayerViewModel playerVm)
         {
-            if (!session.IsServerConfigSynchronized) return;
-
             var selectedUnit = await session.Dialogs.ShowAvailableUnitsAsync(
                 navigationService,
                 [.. session.AvailableUnits],
                 playerVm.CanAddUnit,
-                playerVm.RemainingBattleValue,
-                () => playerVm.RemainingBattleValue,
-                playerVm);
-            if (selectedUnit is { } unit &&
-                (playerVm.RemainingBattleValue is not { } remainingBattleValue ||
-                 session.CalculateDesignBattleValue(unit) <= remainingBattleValue))
+                playerVm.RemainingBattleValue);
+            if (selectedUnit.HasValue)
             {
-                await playerVm.AddUnit(unit);
+                await playerVm.AddUnit(selectedUnit.Value);
             }
         }
 
