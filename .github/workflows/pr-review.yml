@@ -525,8 +525,11 @@ jobs:
           # Never post a result against a PR that no longer matches this review:
           # an automatic review must still target main, and a command-driven
           # review may target any branch but must still use the reviewed base.
+          # Inline review anchors are specific to the reviewed head, so also
+          # skip when the live head moved.
           post_comment=true
           live_repo=""
+          live_head_sha=""
           live_json="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" 2>/dev/null || true)"
           if ! jq -e 'type == "object" and (.number != null)' <<<"${live_json}" > /dev/null 2>&1; then
             post_comment=false
@@ -535,6 +538,7 @@ jobs:
             live_state="$(jq -r '.state // empty' <<<"${live_json}")"
             live_base_ref="$(jq -r '.base.ref // empty' <<<"${live_json}")"
             live_base_sha="$(jq -r '.base.sha // empty' <<<"${live_json}")"
+            live_head_sha="$(jq -r '.head.sha // empty' <<<"${live_json}")"
             live_repo="$(jq -r '.head.repo.full_name // empty' <<<"${live_json}")"
             if [ "${live_state}" != "open" ]; then
               post_comment=false
@@ -542,6 +546,9 @@ jobs:
             elif [ "${live_base_sha}" != "${BASE_SHA}" ]; then
               post_comment=false
               reason="pull request #${PR_NUMBER} now targets a different base commit"
+            elif [ "${live_head_sha}" != "${HEAD_SHA}" ]; then
+              post_comment=false
+              reason="pull request #${PR_NUMBER} head moved; skipping stale result for ${HEAD_SHA}"
             elif [ "${EVENT_NAME}" = "pull_request" ] && [ "${live_base_ref}" != "main" ]; then
               post_comment=false
               reason="pull request #${PR_NUMBER} no longer targets main"
@@ -810,6 +817,258 @@ jobs:
           pathlib.Path(output_path).write_text(main + suffix, encoding="utf-8")
           PY
           rm -f comment.main.md comment.suffix.md
+
+      - name: Post inline review comments
+        if: steps.verdict.outputs.post_comment == 'true' && steps.verdict.outputs.has_findings == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.review.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.review.outputs.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUS: ${{ steps.verdict.outputs.status }}
+          REASON: ${{ steps.verdict.outputs.reason }}
+        run: |
+          set -uo pipefail
+          result="./artifact/result.json"
+          if [ ! -f "${result}" ]; then
+            echo "::warning::No result file; skipping inline review comments."
+            exit 0
+          fi
+
+          python3 - "${result}" <<'PYTHON'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import time
+
+          result_path = sys.argv[1]
+          repo = os.environ["REPO"]
+          pr_number = os.environ["PR_NUMBER"]
+          head_sha = os.environ["HEAD_SHA"]
+          run_url = os.environ["RUN_URL"]
+          status = os.environ.get("STATUS", "")
+          reason = os.environ.get("REASON", "")
+
+          marker = f"<!-- pr-review-inline:{head_sha} -->"
+
+          def gh(*args, input_text=None, check=True):
+              proc = subprocess.run(
+                  ["gh", *args],
+                  input=input_text,
+                  text=True,
+                  capture_output=True,
+              )
+              if check and proc.returncode != 0:
+                  raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"gh {' '.join(args)} failed")
+              return proc
+
+          def scrub(value, limit):
+              if not isinstance(value, str):
+                  value = "" if value is None else str(value)
+              value = value.replace("@", "@\u200b").replace("\r", " ").replace("\n", " ")
+              if len(value) > limit:
+                  value = value[: max(0, limit - 1)].rstrip() + "…"
+              return value
+
+          try:
+              with open(result_path, "r", encoding="utf-8") as fh:
+                  data = json.load(fh)
+          except Exception as exc:
+              print(f"::warning::Could not read review result for inline comments: {exc}")
+              sys.exit(0)
+
+          findings = data.get("findings")
+          if not isinstance(findings, list) or not findings:
+              print("No findings to post as inline comments.")
+              sys.exit(0)
+
+          # Idempotency: skip if a bot-authored review for this head/marker already exists.
+          try:
+              reviews = json.loads(gh("api", "--paginate", f"repos/{repo}/pulls/{pr_number}/reviews", check=True).stdout or "[]")
+          except Exception as exc:
+              print(f"::warning::Could not list existing reviews; skipping inline comments: {exc}")
+              sys.exit(0)
+          for review in reviews if isinstance(reviews, list) else []:
+              user = (review or {}).get("user") or {}
+              body = (review or {}).get("body") or ""
+              if user.get("login") == "github-actions[bot]" and marker in body:
+                  print(f"Inline review comments already exist for {head_sha}; skipping.")
+                  sys.exit(0)
+
+          # Build valid RIGHT-side line numbers per file from PR diff hunks.
+          valid_lines = {}
+          try:
+              files_raw = gh("api", "--paginate", f"repos/{repo}/pulls/{pr_number}/files?per_page=100", check=True).stdout
+              # --paginate with slurp-like output can concatenate arrays; normalize.
+              chunks = []
+              decoder = json.JSONDecoder()
+              idx = 0
+              s = files_raw.strip()
+              while idx < len(s):
+                  while idx < len(s) and s[idx].isspace():
+                      idx += 1
+                  if idx >= len(s):
+                      break
+                  obj, idx = decoder.raw_decode(s, idx)
+                  chunks.append(obj)
+              pr_files = []
+              for chunk in chunks:
+                  if isinstance(chunk, list):
+                      pr_files.extend(chunk)
+                  elif isinstance(chunk, dict):
+                      pr_files.append(chunk)
+          except Exception as exc:
+              print(f"::warning::Could not fetch PR diff for inline anchoring: {exc}")
+              pr_files = []
+
+          hunk_re = re.compile(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+          for item in pr_files:
+              if not isinstance(item, dict):
+                  continue
+              filename = item.get("filename")
+              patch = item.get("patch")
+              if not isinstance(filename, str) or not isinstance(patch, str):
+                  continue
+              lines = set()
+              new_line = None
+              for raw in patch.split("\n"):
+                  if raw.startswith("@@"):
+                      m = hunk_re.match(raw)
+                      if not m:
+                          new_line = None
+                          continue
+                      new_line = int(m.group(1))
+                      continue
+                  if new_line is None:
+                      continue
+                  if raw.startswith("+") or raw.startswith(" "):
+                      lines.add(new_line)
+                      new_line += 1
+                  elif raw.startswith("-"):
+                      # deletion: no RIGHT-side line
+                      continue
+                  elif raw.startswith("\\"):
+                      continue
+                  else:
+                      # unexpected line; keep conservative
+                      lines.add(new_line)
+                      new_line += 1
+              valid_lines[filename] = lines
+
+          def format_body(finding):
+              priority = scrub(finding.get("priority"), 10) or "P?"
+              category = scrub(finding.get("category"), 40) or "general"
+              problem = scrub(finding.get("problem"), 500)
+              impact = scrub(finding.get("impact"), 500)
+              recommendation = scrub(finding.get("recommendation"), 500)
+              evidence = finding.get("evidence")
+              evidence_text = scrub(evidence, 300) if isinstance(evidence, str) and evidence.strip() else ""
+              parts = [
+                  marker,
+                  f"**{priority} · {category} · {'blocking' if priority in ('P0', 'P1') else 'advisory'}**",
+                  "",
+                  f"**Problem:** {problem}",
+                  "",
+                  f"**Impact:** {impact}",
+                  "",
+                  f"**Recommendation:** {recommendation}",
+              ]
+              if evidence_text:
+                  parts.extend(["", f"**Evidence:** {evidence_text}"])
+              return "\n".join(parts)
+
+          comments = []
+          skipped = 0
+          seen = set()
+          for finding in findings:
+              if not isinstance(finding, dict):
+                  skipped += 1
+                  continue
+              path = finding.get("file")
+              line = finding.get("line")
+              if not isinstance(path, str) or not path:
+                  skipped += 1
+                  continue
+              if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+                  skipped += 1
+                  continue
+              allowed = valid_lines.get(path)
+              if not allowed or line not in allowed:
+                  skipped += 1
+                  continue
+              key = (path, line, scrub(finding.get("problem"), 500), scrub(finding.get("recommendation"), 500))
+              if key in seen:
+                  continue
+              seen.add(key)
+              comments.append({
+                  "path": path,
+                  "line": line,
+                  "side": "RIGHT",
+                  "body": format_body(finding),
+              })
+
+          if not comments:
+              print(f"No anchorable inline findings ({skipped} unanchored/skipped).")
+              sys.exit(0)
+
+          summary = scrub(data.get("summary"), 300)
+          review_body = "\n".join([
+              marker,
+              "### Code Review",
+              "",
+              f"**Status:** {status or 'reviewed'} ({reason})" if reason else f"**Status:** {status or 'reviewed'}",
+              f"**Reviewed:** `{head_sha}`",
+              f"**Run:** [workflow run]({run_url})",
+              "",
+              summary,
+              "",
+              f"Posted {len(comments)} inline comment(s); {skipped} finding(s) remain in the sticky comment.",
+          ])
+
+          body_state = {"first": True}
+
+          def post_review(batch):
+              payload = {
+                  "commit_id": head_sha,
+                  "event": "COMMENT",
+                  "body": review_body if body_state["first"] else marker,
+                  "comments": batch,
+              }
+              # Use compact JSON file via --input for safe encoding.
+              payload_path = "/tmp/pr-review-inline.json"
+              with open(payload_path, "w", encoding="utf-8") as fh:
+                  json.dump(payload, fh, ensure_ascii=False)
+              proc = gh("api", "-X", "POST", f"repos/{repo}/pulls/{pr_number}/reviews", "--input", payload_path, check=False)
+              if proc.returncode != 0:
+                  msg = (proc.stderr or proc.stdout or "").strip()
+                  print(f"::warning::Failed to post inline review batch: {msg}")
+                  return False
+              body_state["first"] = False
+              return True
+
+          chunk_size = 20
+          posted = 0
+          for start in range(0, len(comments), chunk_size):
+              batch = comments[start:start + chunk_size]
+              if post_review(batch):
+                  posted += len(batch)
+              else:
+                  # Atomic API: a bad comment in this batch would fail the whole batch.
+                  # Try one-by-one so valid findings still post.
+                  for comment in batch:
+                      if post_review([comment]):
+                          posted += 1
+                      else:
+                          print(f"::warning::Skipping unpostable inline comment: {comment.get('path')}:{comment.get('line')}")
+              if start + chunk_size < len(comments):
+                  time.sleep(1)
+
+          print(f"Posted {posted}/{len(comments)} inline review comment(s); {skipped} unanchored.")
+          PYTHON
 
       - name: Post sticky comment
         if: steps.verdict.outputs.post_comment == 'true'
