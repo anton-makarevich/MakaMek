@@ -602,29 +602,72 @@ public class HexRenderControl : Control
     public override void Render(DrawingContext context)
     {
         var config = _configuration;
-        const double hexW = HexCoordinatesPixelExtensions.HexWidth;
-        const double hexH = HexCoordinatesPixelExtensions.HexHeight;
-
-        var allDirections = HexDirectionExtensions.AllDirections;
-
-        // Sorted top-to-bottom, left-to-right for correct back-to-front overlap
         var sortedCoords = _scene.SortedCoordinates;
 
-        // Pass 1: all hex content layers
+        // Calls follow HexTerrainLayer declaration order.
+        RenderGround(context, sortedCoords);
+        RenderWaterSurface(context, sortedCoords);
+        RenderElevationEdges(context, sortedCoords);
+        RenderOverlays(context, sortedCoords);
+        RenderRoadSurface(context, sortedCoords);
+        RenderBridgeDeck();
+        RenderOutlineAndHighlights(context, sortedCoords, config);
+        RenderLabels(context, sortedCoords, config);
+        RenderBoundaryOutlines(context, sortedCoords);
+
+        foreach (var tcs in _renderTcs) tcs.TrySetResult();
+        _renderTcs.Clear();
+    }
+
+    private void RenderGround(DrawingContext context, IReadOnlyList<HexCoordinates> sortedCoords)
+    {
+        const double hexW = HexCoordinatesPixelExtensions.HexWidth;
+        const double hexH = HexCoordinatesPixelExtensions.HexHeight;
         foreach (var coords in sortedCoords)
         {
-            var (hex, edges, water, road) = _scene.HexData[coords];
-            var ox = coords.H;
-            var oy = coords.V;
+            var (hex, _, _, _) = _scene.HexData[coords];
+            var baseBitmap = GetOrScheduleBaseBitmap(hex.Biome, coords);
+            if (baseBitmap == null) continue;
 
-            using (context.PushTransform(Matrix.CreateTranslation(ox, oy)))
+            using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
             {
-                // 1. Base biome
-                var baseBitmap = GetOrScheduleBaseBitmap(hex.Biome, coords);
-                if (baseBitmap != null)
-                    context.DrawImage(baseBitmap, new Rect(0, 0, hexW, hexH));
+                context.DrawImage(baseBitmap, new Rect(0, 0, hexW, hexH));
+            }
+        }
+    }
 
-                // 2. Elevation edges
+    private void RenderWaterSurface(DrawingContext context, IReadOnlyList<HexCoordinates> sortedCoords)
+    {
+        const double hexW = HexCoordinatesPixelExtensions.HexWidth;
+        const double hexH = HexCoordinatesPixelExtensions.HexHeight;
+        foreach (var coords in sortedCoords)
+        {
+            var (hex, _, water, _) = _scene.HexData[coords];
+            if (water == null) continue;
+
+            var waterKey = DecodedBitmapCache.WaterKey(hex.Biome,
+                water.CanonicalMask, water.RotationSteps);
+            var waterBitmap = _bitmapCache.GetOrSchedule(waterKey,
+                () => _bitmapCache.AssetService.GetWaterTextureImage(hex.Biome, water));
+            if (waterBitmap == null) continue;
+
+            using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
+            {
+                DrawRotatedBitmap(context, waterBitmap, hexW, hexH,
+                    -water.RotationSteps * 60.0);
+            }
+        }
+    }
+
+    private void RenderElevationEdges(DrawingContext context, IReadOnlyList<HexCoordinates> sortedCoords)
+    {
+        const double hexW = HexCoordinatesPixelExtensions.HexWidth;
+        const double hexH = HexCoordinatesPixelExtensions.HexHeight;
+        foreach (var coords in sortedCoords)
+        {
+            var (hex, edges, _, _) = _scene.HexData[coords];
+            using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
+            {
                 foreach (var edge in edges)
                 {
                     if (edge.ElevationDifference == 0) continue;
@@ -638,20 +681,19 @@ public class HexRenderControl : Control
                     if (edgeBitmap != null)
                         context.DrawImage(edgeBitmap, new Rect(0, 0, hexW, hexH));
                 }
+            }
+        }
+    }
 
-                // 3. Water (rotated)
-                if (water != null)
-                {
-                    var waterKey = DecodedBitmapCache.WaterKey(hex.Biome,
-                        water.CanonicalMask, water.RotationSteps);
-                    var waterBitmap = _bitmapCache.GetOrSchedule(waterKey,
-                        () => _bitmapCache.AssetService.GetWaterTextureImage(hex.Biome, water));
-                    if (waterBitmap != null)
-                        DrawRotatedBitmap(context, waterBitmap, hexW, hexH,
-                            -water.RotationSteps * 60.0);
-                }
-
-                // 4. Terrain overlays
+    private void RenderOverlays(DrawingContext context, IReadOnlyList<HexCoordinates> sortedCoords)
+    {
+        const double hexW = HexCoordinatesPixelExtensions.HexWidth;
+        const double hexH = HexCoordinatesPixelExtensions.HexHeight;
+        foreach (var coords in sortedCoords)
+        {
+            var (hex, _, _, _) = _scene.HexData[coords];
+            using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
+            {
                 foreach (var terrain in hex.GetTerrains())
                 {
                     if (terrain.Id == MakaMekTerrains.Clear) continue;
@@ -660,37 +702,73 @@ public class HexRenderControl : Control
                     if (overlayBitmap != null)
                         context.DrawImage(overlayBitmap, new Rect(0, 0, hexW, hexH));
                 }
+            }
+        }
+    }
 
-                // 5. Road (skipped when Rubble)
-                if (!hex.HasTerrain(MakaMekTerrains.Rubble) && road != null)
-                {
-                    var roadKey = DecodedBitmapCache.RoadKey(hex.Biome,
-                        road.CanonicalMask, road.RotationSteps);
-                    var roadBitmap = _bitmapCache.GetOrSchedule(roadKey,
-                        () => _bitmapCache.AssetService.GetRoadTextureImage(hex.Biome, road));
-                    if (roadBitmap != null)
-                        DrawRotatedBitmap(context, roadBitmap, hexW, hexH,
-                            -road.RotationSteps * 60.0);
-                }
+    private void RenderRoadSurface(DrawingContext context, IReadOnlyList<HexCoordinates> sortedCoords)
+    {
+        const double hexW = HexCoordinatesPixelExtensions.HexWidth;
+        const double hexH = HexCoordinatesPixelExtensions.HexHeight;
+        foreach (var coords in sortedCoords)
+        {
+            var (hex, _, _, road) = _scene.HexData[coords];
+            if (hex.HasTerrain(MakaMekTerrains.Rubble) || road == null) continue;
 
-                // 6. Hex polygon outline
+            var roadKey = DecodedBitmapCache.RoadKey(hex.Biome,
+                road.CanonicalMask, road.RotationSteps);
+            var roadBitmap = _bitmapCache.GetOrSchedule(roadKey,
+                () => _bitmapCache.AssetService.GetRoadTextureImage(hex.Biome, road));
+            if (roadBitmap == null) continue;
+
+            using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
+            {
+                DrawRotatedBitmap(context, roadBitmap, hexW, hexH,
+                    -road.RotationSteps * 60.0);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reserved for #1876 once bridge/road assets and masks are split; unused in this pass.
+    /// </summary>
+    private static void RenderBridgeDeck()
+    {
+    }
+
+    private void RenderOutlineAndHighlights(DrawingContext context,
+        IReadOnlyList<HexCoordinates> sortedCoords, HexRenderConfiguration config)
+    {
+        foreach (var coords in sortedCoords)
+        {
+            var (hex, _, _, _) = _scene.HexData[coords];
+            using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
+            {
                 if (config.ShowOutline)
                     context.DrawGeometry(null, _labelOutlinePen, _hexPolygon);
 
-                // 7. Highlight fills/strokes ordered by RenderOrder
-                if (!_sortedHighlightsCache.TryGetValue(coords, out var highlights))
-                {
-                    highlights = [.. hex.Highlights.OrderBy(h => h.RenderOrder)];
-                    _sortedHighlightsCache[coords] = highlights;
-                }
-                foreach (var highlight in highlights)
+                foreach (var highlight in GetSortedHighlights(coords, hex))
                 {
                     var (pen, fill) = GetHighlightPenAndFill(highlight);
                     if (fill != null || pen != null)
                         context.DrawGeometry(fill, pen, _hexPolygon);
                 }
+            }
+        }
+    }
 
-                // 8a. Coordinate label (top-center)
+    private void RenderLabels(DrawingContext context, IReadOnlyList<HexCoordinates> sortedCoords,
+        HexRenderConfiguration config)
+    {
+        if (!config.ShowLabels && !config.ShowHighlightLabels) return;
+
+        const double hexW = HexCoordinatesPixelExtensions.HexWidth;
+        const double hexH = HexCoordinatesPixelExtensions.HexHeight;
+        foreach (var coords in sortedCoords)
+        {
+            var (hex, _, _, _) = _scene.HexData[coords];
+            using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
+            {
                 if (config.ShowLabels)
                 {
                     if (!_coordLabelCache.TryGetValue(coords, out var coordText))
@@ -700,11 +778,7 @@ public class HexRenderControl : Control
                     }
                     var coordX = (hexW - coordText.Width) / 2;
                     context.DrawText(coordText, new Point(coordX, 2));
-                }
 
-                // 8b. Terrain info label (bottom-center)
-                if (config.ShowLabels)
-                {
                     if (!_terrainLabelCache.TryGetValue(coords, out var infoText))
                     {
                         var labelContent = GenerateLabelContent(hex);
@@ -722,40 +796,43 @@ public class HexRenderControl : Control
                     }
                 }
 
-                // 8c. Highlight text (center)
-                if (config.ShowHighlightLabels && highlights.Count > 0 && _localizationService != null)
+                if (config.ShowHighlightLabels && _localizationService != null)
                 {
-                    var highest = highlights[^1];
-                    var hlText = highest.Render(_localizationService);
-                    var hlFormatted = new FormattedText(
-                        hlText,
-                        CultureInfo.CurrentCulture,
-                        FlowDirection.LeftToRight,
-                        Typeface.Default,
-                        9,
-                        _labelBrush)
+                    var highlights = GetSortedHighlights(coords, hex);
+                    if (highlights.Count > 0)
                     {
-                        MaxTextWidth = hexW - 10,
-                        MaxTextHeight = hexH - 10,
-                        Trimming = TextTrimming.CharacterEllipsis
-                    };
-                    var hlX = (hexW - hlFormatted.Width) / 2;
-                    var hlY = (hexH - hlFormatted.Height) / 2;
-                    context.DrawText(hlFormatted, new Point(hlX, hlY));
+                        var highest = highlights[^1];
+                        var hlText = highest.Render(_localizationService);
+                        var hlFormatted = new FormattedText(
+                            hlText,
+                            CultureInfo.CurrentCulture,
+                            FlowDirection.LeftToRight,
+                            Typeface.Default,
+                            9,
+                            _labelBrush)
+                        {
+                            MaxTextWidth = hexW - 10,
+                            MaxTextHeight = hexH - 10,
+                            Trimming = TextTrimming.CharacterEllipsis
+                        };
+                        var hlX = (hexW - hlFormatted.Width) / 2;
+                        var hlY = (hexH - hlFormatted.Height) / 2;
+                        context.DrawText(hlFormatted, new Point(hlX, hlY));
+                    }
                 }
             }
         }
+    }
 
-        // Pass 2: boundary outlines on top of all hex content
+    private void RenderBoundaryOutlines(DrawingContext context, IReadOnlyList<HexCoordinates> sortedCoords)
+    {
+        var allDirections = HexDirectionExtensions.AllDirections;
         foreach (var coords in sortedCoords)
         {
             if (!_boundaryOutlines.TryGetValue(coords, out var boundary) || boundary.EdgeMask == 0)
                 continue;
 
-            var ox = coords.H;
-            var oy = coords.V;
-
-            using (context.PushTransform(Matrix.CreateTranslation(ox, oy)))
+            using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
             {
                 var bp = _boundaryPenCache[(boundary.HighlightType.GetType(), boundary.Thickness)];
                 for (var i = 0; i < allDirections.Length; i++)
@@ -766,9 +843,17 @@ public class HexRenderControl : Control
                 }
             }
         }
+    }
 
-        foreach (var tcs in _renderTcs) tcs.TrySetResult();
-        _renderTcs.Clear();
+    private List<IHexHighlightType> GetSortedHighlights(HexCoordinates coords, Hex hex)
+    {
+        if (!_sortedHighlightsCache.TryGetValue(coords, out var highlights))
+        {
+            highlights = [.. hex.Highlights.OrderBy(h => h.RenderOrder)];
+            _sortedHighlightsCache[coords] = highlights;
+        }
+
+        return highlights;
     }
 
     private static void DrawRotatedBitmap(DrawingContext context, Bitmap bitmap,
