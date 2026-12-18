@@ -600,6 +600,51 @@ public class JoinGameViewModelTests
     }
 
     [Fact]
+    public void HandleCommandInternal_JoinGameCommand_UpdatesExistingLocalPlayer_ClearsJoinError()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+
+        var player = _sut.Players.First();
+        player.JoinErrorMessage = "Join failed";
+
+        _sut.HandleServerCommand(new JoinGameCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Player.Id,
+            PlayerName = player.Player.Name,
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#FFFFFF",
+            PilotAssignments = []
+        });
+
+        player.Player.Status.ShouldBe(PlayerStatus.Joined);
+        player.JoinErrorMessage.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(PlayerStatus.Joined)]
+    [InlineData(PlayerStatus.Ready)]
+    public void HandleCommandInternal_AcceptedStatusUpdate_ClearsJoinError(PlayerStatus status)
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+
+        var player = _sut.Players.First();
+        player.JoinErrorMessage = "Join failed";
+
+        _sut.HandleServerCommand(new UpdatePlayerStatusCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Player.Id,
+            PlayerStatus = status
+        });
+
+        player.Player.Status.ShouldBe(status);
+        player.JoinErrorMessage.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task HandleCommandInternal_SetBattleMapCommand_SetsLobbyMapPreview_AndDoesNotNavigate()
     {
         // Arrange
