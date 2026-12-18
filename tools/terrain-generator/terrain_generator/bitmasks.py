@@ -118,7 +118,7 @@ class _WaterShape:
             corner_bump=float(recipe.get("cornerBump", 3.5)),
             corner_softness=float(recipe.get("cornerSoftness", 0.35)),
             channel_half_width=float(recipe.get("channelHalfWidth", 16.0)),
-            channel_length=float(recipe.get("channelLength", 14.0)),
+            channel_length=float(recipe.get("channelLength", 30.0)),
             river_half_width=float(recipe.get("riverHalfWidth", 16.0)),
             river_meander=float(recipe.get("riverMeander", 0.1)),
             river_wobble=float(recipe.get("riverWobble", 2.2)),

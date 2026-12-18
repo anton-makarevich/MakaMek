@@ -28,6 +28,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         report = validate_package(args.package)
     except Exception as exc:  # noqa: BLE001 - CLI wrapper
+        if args.json:
+            failure = {"package": str(args.package), "ok": False, "errors": [str(exc)], "warnings": [], "checks": {}}
+            print(json.dumps(failure, indent=2, sort_keys=True))
         print(f"error: {exc}", file=sys.stderr)
         return 1
     payload = {

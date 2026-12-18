@@ -22,7 +22,7 @@ generated into the gitignored `artifacts/hexes/biomes/snow.mmtx` for use with th
 ## Generator Layout and Flow
 
 ```text
-uv run --script tools/terrain-generator/generate.py --config configs/snow.json
+uv run --script tools/terrain-generator/generate.py --config tools/terrain-generator/configs/snow.json
   -> config.load_config + sprite library check
   -> base.generate_base_variants        (base.png + base-N.png)
   -> overlays.generate_overlay_variants (lightwoods/heavywoods/rough/rubble*.png)
@@ -228,8 +228,8 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
 - **Cliffs:** every band hugs its hex edge; `top-D` and `bottom-(D+3)` are sampled at the same map
   points along the shared edge (bilinear, premultiplied) and must match; bands sampled along the
   adjacent edges around each vertex must agree across all top tiles and across all bottom tiles.
-- **Determinism:** regeneration with the same config/sprite library is verified by byte-identical
-  `.mmtx` package hashes.
+- **Determinism (manual check, not run by the validator):** regenerating with the same config/sprite
+  library should produce a byte-identical `.mmtx`; compare the package hashes of two runs.
 
 ## Adding a New Biome
 

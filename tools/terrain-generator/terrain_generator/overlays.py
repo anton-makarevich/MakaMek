@@ -83,7 +83,7 @@ def _pad_to_scale(data: bytes, scale: float) -> Image.Image:
     # Even padding keeps the source centred on whole pixels; the aspect ratio is preserved so the
     # engine's stretch into the hex rect is the same as for the original tile.
     canvas_width = width + 2 * round((width / scale - width) / 2)
-    canvas_height = height + 2 * round((height / scale - height) / 2)
+    canvas_height = height + 2 * round((canvas_width * height / width - height) / 2)
     canvas = Image.new("RGBA", (canvas_width, canvas_height), (0, 0, 0, 0))
     canvas.paste(source, ((canvas_width - width) // 2, (canvas_height - height) // 2))
     return canvas

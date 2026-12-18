@@ -41,6 +41,8 @@ def write_unpacked_tree(
     output_dir: Path,
 ) -> dict[str, bytes]:
     if output_dir.exists():
+        if any(output_dir.iterdir()) and not (output_dir / "manifest.json").is_file():
+            raise ValueError(f"Refusing to delete non-empty directory not written by the generator: {output_dir}")
         shutil.rmtree(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 

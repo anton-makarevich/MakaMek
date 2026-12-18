@@ -60,7 +60,9 @@ def generate(
         raise ValueError("Duplicate asset paths generated")
 
     files = write_unpacked_tree(config, assets, assets_dir)
-    write_mmtx_package(files, package_path)
+    # Stage the package so a failed write or validation never replaces the previous one.
+    staged_path = package_path.with_name(package_path.name + ".tmp")
+    write_mmtx_package(files, staged_path)
 
     preview_dir.mkdir(parents=True, exist_ok=True)
     contact_sheet_path = preview_dir / "contact-sheet.png"
@@ -70,7 +72,12 @@ def generate(
     build_preview_map(config, files, preview_map_path)
     write_preview_map_data(config, preview_map_data_path)
 
-    report = validate_package(package_path)
+    report = validate_package(staged_path)
+    report.package = str(package_path)
+    if report.ok:
+        staged_path.replace(package_path)
+    else:
+        staged_path.unlink()
     report_path = preview_dir / "validation-report.json"
     payload = {
         "package": report.package,
