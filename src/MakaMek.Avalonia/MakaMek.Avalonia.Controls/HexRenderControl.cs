@@ -474,24 +474,34 @@ public class HexRenderControl : Control
 
         if (requestId != Volatile.Read(ref _biomeLabelsRequestId)) return;
 
-        var brush = TryCreateOpaqueLabelBrush(manifest?.LabelsColor);
+        var labelsColor = TryGetOpaqueLabelColor(manifest?.LabelsColor);
         RunOnUiThread(() =>
         {
             if (requestId != Volatile.Read(ref _biomeLabelsRequestId)) return;
-            ApplyBiomeLabelColor(brush);
+            ApplyBiomeLabelColor(labelsColor);
         });
     }
 
-    private void ApplyBiomeLabelColor(IBrush? brush)
+    private void ApplyBiomeLabelColor(Color? labelsColor)
     {
-        _labelBrush = brush ?? _whiteHighlightBrush;
-        _labelOutlinePen = brush == null ? _whiteOutlinePen : new Pen(brush);
+        if (labelsColor is { } color)
+        {
+            var brush = new SolidColorBrush(color);
+            _labelBrush = brush;
+            _labelOutlinePen = new Pen(brush);
+        }
+        else
+        {
+            _labelBrush = _whiteHighlightBrush;
+            _labelOutlinePen = _whiteOutlinePen;
+        }
+
         _coordLabelCache.Clear();
         _terrainLabelCache.Clear();
         QueueInvalidate();
     }
 
-    private static IBrush? TryCreateOpaqueLabelBrush(string? labelsColor)
+    private static Color? TryGetOpaqueLabelColor(string? labelsColor)
     {
         if (labelsColor is not { Length: OpaqueHexColorLength } || labelsColor[0] != '#') return null;
         for (var i = 1; i < labelsColor.Length; i++)
@@ -499,7 +509,7 @@ public class HexRenderControl : Control
             if (!Uri.IsHexDigit(labelsColor[i])) return null;
         }
 
-        return Color.TryParse(labelsColor, out var color) ? new SolidColorBrush(color) : null;
+        return Color.TryParse(labelsColor, out var color) ? color : null;
     }
 
     private static void RunOnUiThread(Action action)

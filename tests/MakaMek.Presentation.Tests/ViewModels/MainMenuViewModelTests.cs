@@ -179,6 +179,7 @@ public class MainMenuViewModelTests
                 Substitute.For<IFileService>(),
                 Substitute.For<IDispatcherService>(),
                 Substitute.For<ILogger<AvailableMapsService>>()),
+            Substitute.For<IDispatcherService>(),
             Substitute.For<ILogger<MapConfigViewModel>>(),
             Substitute.For<ILocalizationService>());
 
