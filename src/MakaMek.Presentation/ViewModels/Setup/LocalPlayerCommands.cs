@@ -64,6 +64,7 @@ public sealed class LocalPlayerCommands
         {
             _logger.LogErrorPublishingJoin(ex);
             joined = false;
+            joinError = ErrorCode.UnknownError;
         }
 
         if (joined || playerVm.Player.Status != PlayerStatus.Joining) return;

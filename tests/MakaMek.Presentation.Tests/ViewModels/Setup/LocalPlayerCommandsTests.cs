@@ -105,11 +105,15 @@ public class LocalPlayerCommandsTests
         await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
 
         var logger = Substitute.For<ILogger<LocalPlayerCommands>>();
-        await new LocalPlayerCommands(Substitute.For<IBotManager>(), logger).PublishJoin(game, playerVm);
+        var localization = Substitute.For<ILocalizationService>();
+        localization.GetString("Command_Error_UnknownError").Returns("Unknown error");
+        await new LocalPlayerCommands(Substitute.For<IBotManager>(), logger, localization)
+            .PublishJoin(game, playerVm);
 
         playerVm.Player.Status.ShouldBe(PlayerStatus.NotJoined);
         playerVm.CanAddUnit.ShouldBeTrue();
         playerVm.CanRemoveUnit.ShouldBeTrue();
+        playerVm.JoinErrorMessage.ShouldBe("Unknown error");
         logger.Received(1).Log(
             LogLevel.Error,
             Arg.Any<EventId>(),

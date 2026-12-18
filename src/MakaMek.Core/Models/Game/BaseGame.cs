@@ -752,16 +752,27 @@ public abstract class BaseGame : IGame, IDisposable
         if (MaxBattleValuePerPlayer is not { } maxBattleValue)
             return CommandValidationResult.Valid();
 
-        var totalBattleValue = 0;
-        foreach (var unitData in joinCommand.Units)
+        try
         {
-            var unit = _mechFactory.Create(unitData);
-            totalBattleValue += BattleValueCalculator.CalculateBattleValue(unit).Total;
-        }
+            var totalBattleValue = 0;
+            foreach (var unitData in joinCommand.Units)
+            {
+                var unit = _mechFactory.Create(unitData);
+                totalBattleValue += BattleValueCalculator.CalculateBattleValue(unit).Total;
+            }
 
-        return totalBattleValue > maxBattleValue
-            ? CommandValidationResult.Invalid(ErrorCode.BattleValueLimitExceeded)
-            : CommandValidationResult.Valid();
+            return totalBattleValue > maxBattleValue
+                ? CommandValidationResult.Invalid(ErrorCode.BattleValueLimitExceeded)
+                : CommandValidationResult.Valid();
+        }
+        catch (Exception ex) when (ex is ArgumentException
+                                   or InvalidOperationException
+                                   or NotSupportedException
+                                   or KeyNotFoundException)
+        {
+            Logger.LogForceBattleValueValidationFailed(joinCommand.PlayerName, ex.Message);
+            return CommandValidationResult.Invalid(ErrorCode.ValidationFailed);
+        }
     }
 
     private CommandValidationResult ValidateDeployCommand(DeployUnitCommand deployUnitCommand)

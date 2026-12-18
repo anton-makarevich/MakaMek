@@ -136,6 +136,31 @@ public class BattleValueLimitTests
         _sut.Players.Count.ShouldBe(2);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ValidateJoin_WhenUnitDataCannotBeProcessed_ReturnsValidationFailed(bool throwFromFactory)
+    {
+        _sut.ApplyConfig(Limit(500));
+        var unitData = CreateUnitData(500);
+        var command = CreateJoinCommand(Guid.NewGuid(), [unitData]);
+        if (throwFromFactory)
+        {
+            _mechFactory.Create(Arg.Any<UnitData>())
+                .Returns(_ => throw new ArgumentException("invalid unit data"));
+        }
+        else
+        {
+            _battleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+                .Returns(_ => throw new InvalidOperationException("cannot calculate"));
+        }
+
+        var result = _sut.Validate(command);
+
+        result.IsValid.ShouldBeFalse();
+        result.ErrorCode.ShouldBe(ErrorCode.ValidationFailed);
+    }
+
     [Fact]
     public void ValidateJoin_UsesRealFactoryAndDesignBattleValueCalculator()
     {

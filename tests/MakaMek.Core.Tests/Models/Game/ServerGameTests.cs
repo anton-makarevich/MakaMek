@@ -985,6 +985,32 @@ public class ServerGameTests
     }
 
     [Fact]
+    public void HandleCommand_WhenJoinDataIsMalformed_ReleasesKeyAndPublishesValidationError()
+    {
+        var playerId = Guid.NewGuid();
+        var idempotencyKey = Guid.NewGuid();
+        _sut.TryUpdateServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 500 });
+        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(_ => throw new ArgumentException("invalid unit data"));
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, [LoadLocust()]));
+
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.ValidationFailed));
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<JoinGameCommand>());
+        _sut.Players.ShouldBeEmpty();
+        _sut.CommandLog.ShouldBeEmpty();
+
+        _sut.BattleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(BattleValueLimitTests.CreateBreakdown(100));
+        _sut.HandleCommand(CreateKeyedJoinCommand(playerId, idempotencyKey, [LoadLocust()]));
+
+        _sut.Players.ShouldHaveSingleItem().Id.ShouldBe(playerId);
+        _sut.CommandLog.ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void HandleCommand_WhenLockedAdmissionRejectsJoin_PublishesKeyedErrorAndDoesNotRecordIt()
     {
         var playerId = Guid.NewGuid();

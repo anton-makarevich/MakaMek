@@ -112,6 +112,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Information, "JoinGameCommand received: {PlayerName}", SkipEnabledCheck = true)]
     public static partial void LogJoinGameCommandReceived(this ILogger logger, string playerName);
 
+    [LoggerMessage(LogLevel.Warning, "Rejecting join from {PlayerName}: force battle value could not be validated ({Error})", SkipEnabledCheck = true)]
+    public static partial void LogForceBattleValueValidationFailed(this ILogger logger, string playerName, string error);
+
     [LoggerMessage(LogLevel.Information, "UpdatePlayerStatusCommand received: {PlayerId} - {PlayerStatus}", SkipEnabledCheck = true)]
     public static partial void LogUpdatePlayerStatusCommandReceived(this ILogger logger, Guid playerId, PlayerStatus playerStatus);
 
