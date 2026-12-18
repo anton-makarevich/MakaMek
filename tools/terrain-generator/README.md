@@ -2,7 +2,8 @@
 
 Style-driven, deterministic generator for MMTX terrain biome packages. The shipped style is the
 complete **snow** biome: seamless snowfield bases, top-down snow-dusted woods/rough/rubble overlays,
-all 14 canonical liquid-water masks, all 14 snowy road masks with rounded turns and 12 snow-capped
+all 14 canonical liquid-water masks (with narrow rivers/canals), all 14 wide snowy road masks with
+rounded turns and 12 seamless rock
 cliff edges at 100×87 RGBA.
 
 The committed inputs are this tool, the per-biome style configs under `configs/` and the original
@@ -38,7 +39,7 @@ artifacts/
     │   └── edges/{top,bottom}-0..5.png
     └── preview/
         ├── contact-sheet.png
-        ├── preview-map.png                     # synthetic composite map for visual QA
+        ├── preview-map.png                     # engine-faithful composite map for visual QA
         ├── preview-map.json                    # same map loadable in the app
         └── validation-report.json
 ```
@@ -62,8 +63,10 @@ to `validate.py` for the full machine-readable report. The validator checks:
 - base variants, at least 3 variants of each woods/rough/rubble overlay
 - all 14 canonical water and road masks, all 12 cliff edges
 - transparent pixels outside the shared hex mask; transparent overlay backgrounds
-- active/inactive bitmask edge behaviour and rotation-invariant seam profiles
-- top/bottom cliff pairs sharing identical geometry and hugging their hex edge
+- active/inactive bitmask edge behaviour; water seam profiles that match and mirror across shared
+  edges (lakes, rivers, inlets); road cross-sections that match across every connected edge
+- cliff seams: `top-D` (high hex) and `bottom-(D+3)` (low neighbour) paint identical colours across
+  the shared edge, and every band agrees with the others around shared vertices; bands hug their edge
 
 ## Use the package in the app
 
@@ -76,9 +79,9 @@ The package lives in the gitignored `artifacts/` folder and is loaded through th
 2. Keep the provider active (order it after the shipped providers if you want `snow` to override a
    biome).
 3. Load `artifacts/terrain-generator/snow/preview/preview-map.json` via **Map Config → Load Map from
-   File** to check the generated map in the app: the plateau shows snow-capped cliff edges, the lake
-   shows joined water masks, the road shows joined road masks, and the bottom row repeats woods,
-   rough and rubble hexes with distinct deterministic variants.
+   File** to check the generated map in the app: the plateaus show continuous cliff edges, the lake
+   shows joined water masks, the road shows joined road masks, and the woods,
+   rough and rubble clusters show distinct deterministic variants.
 
 ## Config-only palette-swap proof
 
@@ -107,10 +110,10 @@ tools/terrain-generator/
     ├── base.py                 # seamless snowfield variants
     ├── overlays.py             # sprite-composited woods/rough/rubble variants
     ├── bitmasks.py             # 14 water + 14 road mask tiles
-    ├── edges.py                # 6 top + 6 bottom paired cliff edges
+    ├── edges.py                # 6 top + 6 bottom cliff edges from one shared cross-section profile
     ├── packaging.py            # deterministic unpacked tree and ZIP writer
     ├── validation.py           # automated package validator
-    ├── preview.py              # contact sheet + synthetic preview map (PNG + JSON)
+    ├── preview.py              # contact sheet + engine-faithful preview map (PNG + JSON)
     └── pipeline.py             # end-to-end generation orchestration
 ```
 

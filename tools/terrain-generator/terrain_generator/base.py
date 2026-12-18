@@ -1,4 +1,14 @@
-"""Seamless snowfield base tiles with deterministic variants."""
+"""Seamless snowfield base tiles with deterministic variants.
+
+The texture is statistically stationary: fine, low-contrast, wind-streaked grain that looks the
+same everywhere in the tile, right up to the hex edge. Large features or a fade towards a flat
+border colour would make every hex readable as a cell; a stationary texture lets neighbouring
+variants meet without a visible seam, the same way the reference grassland texture does. The wind
+direction is shared by all variants so streaks stay parallel across hexes.
+
+The tile bleeds only into the neighbours drawn after it (which paint over the excess), so it never
+covers content already drawn in the hexes above, such as their water, roads or cliff bands.
+"""
 
 from __future__ import annotations
 
@@ -8,14 +18,15 @@ from PIL import Image
 from .config import BiomeConfig
 from .geometry import (
     HEIGHT,
+    LATER_NEIGHBOUR_DIRECTIONS,
     WIDTH,
     clip_alpha_to_hex,
     edge_distance,
-    is_inside_hex,
+    is_inside_bleed,
     pixel_center,
 )
 from .palette import palette_group
-from .util import hash2, rng_for
+from .util import hash2, rng_for, value_noise_2d
 
 
 def generate_base_variants(config: BiomeConfig) -> list[tuple[str, Image.Image]]:
@@ -32,59 +43,51 @@ def generate_base_variants(config: BiomeConfig) -> list[tuple[str, Image.Image]]
 def _generate_base(config: BiomeConfig, recipe: dict, base_seed: int, variant: int) -> Image.Image:
     colors = palette_group(config.data, "base")
     rng = rng_for(base_seed, variant)
-    angle1 = rng.uniform(0.0, math.tau)
-    angle2 = rng.uniform(0.0, math.tau)
-    phase1 = rng.uniform(0.0, math.tau)
-    phase2 = rng.uniform(0.0, math.tau)
-    freq1 = rng.uniform(1.2, 2.2)
-    freq2 = rng.uniform(2.2, 3.6)
-    bands = max(2, int(recipe.get("duneBands", 5)))
-    strength = float(recipe.get("driftStrength", 0.8))
-    clearance = float(recipe.get("borderClearance", 1.5))
-    blend_width = float(recipe.get("edgeBlend", 10.0))
+    bleed = config.bleed
+    wind = math.radians(float(recipe.get("windAngle", 18.0)))
+    stretch = float(recipe.get("streakStretch", 2.6))
+    coarse_scale = float(recipe.get("coarseScale", 9.0))
+    fine_scale = float(recipe.get("fineScale", 3.2))
+    jitter_amount = float(recipe.get("jitter", 0.18))
+    shade_below = float(recipe.get("shadeBelow", 0.30))
+    deep_below = float(recipe.get("deepBelow", 0.17))
+    light_above = float(recipe.get("lightAbove", 0.72))
     sparkle_range = recipe.get("sparkleCount", [8, 18])
+
+    cos_w = math.cos(wind)
+    sin_w = math.sin(wind)
+    seed = (base_seed + variant * 7919) & 0xFFFFFFFF
+    coarse_seed = seed ^ 0x51ED270B
+    fine_seed = seed ^ 0x2C1B3C6D
 
     image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     pixels = image.load()
-    seed = base_seed + variant * 7919
     for y in range(HEIGHT):
         for x in range(WIDTH):
-            if not is_inside_hex(x, y):
+            if not is_inside_bleed(x, y, bleed, LATER_NEIGHBOUR_DIRECTIONS):
                 continue
             cx, cy = pixel_center(x, y)
-            edge_gap = min(edge_distance(cx, cy, direction) for direction in range(6))
-
-            nx = (cx - WIDTH / 2.0) / (WIDTH / 2.0)
-            ny = (cy - HEIGHT / 2.0) / (HEIGHT / 2.0)
-            p1 = nx * math.cos(angle1) + ny * math.sin(angle1)
-            p2 = nx * math.cos(angle2) + ny * math.sin(angle2)
-            field = math.sin(p1 * freq1 * math.pi + phase1)
-            field += 0.55 * math.sin(p2 * freq2 * math.pi + phase2)
-            field += 0.25 * math.sin((nx - ny) * 3.0 + phase1 * 0.5)
-            jitter = (hash2(seed, x, y) - 0.5) * 0.12
-            value = ((field / 1.8) + jitter) * strength
-
-            # Gentle fade to the main snow colour keeps tile edges indistinguishable
-            # without painting a contrasting border around every hex.
-            blend = max(0.0, min(1.0, (edge_gap - clearance) / blend_width))
-            value = max(-1.0, min(1.0, value * blend))
-            level = int(math.floor((value * 0.5 + 0.5) * bands))
-            level = max(0, min(bands - 1, level))
-            if level <= 0:
+            along = cx * cos_w + cy * sin_w
+            across = -cx * sin_w + cy * cos_w
+            coarse = value_noise_2d(coarse_seed, along / (coarse_scale * stretch), across / coarse_scale)
+            fine = value_noise_2d(fine_seed, along / (fine_scale * stretch), across / fine_scale)
+            jitter = hash2(seed, x, y) - 0.5
+            value = 0.62 * coarse + 0.38 * fine + jitter * jitter_amount
+            if value < deep_below:
                 color = colors["snowDeep"]
-            elif level == 1:
+            elif value < shade_below:
                 color = colors["snowShade"]
-            elif level <= bands - 2:
-                color = colors["snow"]
-            else:
+            elif value > light_above:
                 color = colors["snowLight"]
+            else:
+                color = colors["snow"]
             pixels[x, y] = (*color, 255)
 
-    _add_sparkles(image, colors, rng, sparkle_range, clearance + 3.0)
-    return clip_alpha_to_hex(image)
+    _add_sparkles(image, colors, rng, sparkle_range, bleed)
+    return clip_alpha_to_hex(image, bleed, LATER_NEIGHBOUR_DIRECTIONS)
 
 
-def _add_sparkles(image: Image.Image, colors: dict, rng, sparkle_range, clearance: float) -> None:
+def _add_sparkles(image: Image.Image, colors: dict, rng, sparkle_range, bleed: float) -> None:
     low, high = int(sparkle_range[0]), int(sparkle_range[1])
     count = rng.randint(low, high)
     pixels = image.load()
@@ -92,12 +95,10 @@ def _add_sparkles(image: Image.Image, colors: dict, rng, sparkle_range, clearanc
     attempts = 0
     while placed < count and attempts < count * 30:
         attempts += 1
-        x = rng.randint(18, WIDTH - 18)
-        y = rng.randint(12, HEIGHT - 12)
-        if not is_inside_hex(x, y):
-            continue
+        x = rng.randint(2, WIDTH - 3)
+        y = rng.randint(2, HEIGHT - 3)
         cx, cy = pixel_center(x, y)
-        if min(edge_distance(cx, cy, d) for d in range(6)) <= clearance:
+        if min(edge_distance(cx, cy, d) for d in range(6)) <= 2.0:
             continue
         if any(
             pixels[px, py][:3] == colors["sparkle"]
@@ -107,6 +108,6 @@ def _add_sparkles(image: Image.Image, colors: dict, rng, sparkle_range, clearanc
             continue
         color = colors["sparkle"] if rng.random() < 0.25 else colors["snowLight"]
         pixels[x, y] = (*color, 255)
-        if rng.random() < 0.28 and x + 1 < WIDTH and is_inside_hex(x + 1, y):
+        if rng.random() < 0.28 and is_inside_bleed(x + 1, y, bleed, LATER_NEIGHBOUR_DIRECTIONS):
             pixels[x + 1, y] = (*colors["snowLight"], 255)
         placed += 1

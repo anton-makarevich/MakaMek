@@ -99,15 +99,21 @@
     }
   },
   "tiles": {
+    "bleed": 2.0,
     "base": {
       "variants": 4,
-      "duneBands": 5,
-      "driftStrength": 0.7,
       "sparkleCount": [
         10,
         20
       ],
-      "borderClearance": 1.5
+      "windAngle": 18.0,
+      "streakStretch": 2.6,
+      "coarseScale": 9.0,
+      "fineScale": 3.2,
+      "jitter": 0.18,
+      "deepBelow": 0.17,
+      "shadeBelow": 0.3,
+      "lightAbove": 0.72
     },
     "overlays": {
       "lightwoods": {
@@ -241,23 +247,43 @@
       "minimumShore": 2.4,
       "cornerBump": 3.5,
       "channelHalfWidth": 16.0,
-      "channelLength": 14.0
+      "channelLength": 14.0,
+      "riverHalfWidth": 8.0,
+      "riverMeander": 0.18,
+      "riverWobble": 1.6,
+      "riverEndFade": 14.0
     },
     "road": {
-      "halfWidth": 5.6,
-      "rutOffset": 2.2,
-      "rutInner": 1.15,
-      "rutOuter": 3.0,
-      "shoulder": 1.2,
+      "halfWidth": 12.5,
+      "shoulder": 2.4,
       "interiorClearance": 9.0,
-      "turnpadRadius": 10.0
+      "turnpadRadius": 15.0,
+      "ruts": [
+        [
+          2.6,
+          5.0
+        ],
+        [
+          7.0,
+          9.4
+        ]
+      ],
+      "rutDarkHalf": 0.5,
+      "centreLight": 1.0
     },
     "edges": {
-      "depth": 12.0,
-      "minDepth": 5.0,
-      "endMargin": 0.0,
-      "snowCapDepth": 3.0,
-      "overdraw": 2.5
+      "topVertexDepth": 7.5,
+      "topAmplitude": 5.0,
+      "bottomVertexDepth": 7.5,
+      "bottomAmplitude": 5.0,
+      "lipWidth": 1.5,
+      "shadowFraction": 0.45,
+      "shadowAlpha": 150,
+      "endFade": 10.0,
+      "overdraw": 2.0,
+      "sideOverdraw": 0.75,
+      "stripeScale": 2.6,
+      "supersample": 4
     }
   }
 }

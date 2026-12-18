@@ -30,7 +30,7 @@ uv run --script tools/terrain-generator/generate.py --config configs/snow.json
   -> bitmasks.generate_road_tiles       (terrains/road/{6-bit mask}.png, 14 canonical)
   -> edges.generate_edge_tiles          (edges/top-0..5.png, bottom-0..5.png)
   -> packaging.write_unpacked_tree + write_mmtx_package
-  -> preview.build_contact_sheet + build_preview_map + preview map JSON
+  -> preview.build_contact_sheet + build_preview_map (engine-faithful) + preview map JSON
   -> validation.validate_package + validation-report.json
 ```
 
@@ -65,52 +65,101 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
   - `spriteSets.<set>.ramp`: ordered dark→light colours used to recolour grayscale sprite
     luminance values.
 - `tiles`:
-  - `base`: variant count, dune band count, drift strength, sparkle count range, border clearance.
-    Dunes gently fade into the main snow colour near edges so adjacent tiles blend without a
-    contrasting hex border.
+  - `bleed`: pixels that base, water and road tiles paint past the hex edge (see Seam Rules).
+  - `base`: variant count, wind angle and streak stretch shared by all variants, coarse/fine noise
+    wavelengths, per-pixel jitter, tone thresholds (`deepBelow`, `shadeBelow`, `lightAbove`) and
+    sparkle count range.
   - `overlays.<category>`: variant count, weighted sprite descriptors (`set`, `file`, `weight`),
     count range, spread, optional shadow. Categories are the canonical terrain names
     (`lightwoods`, `heavywoods`, `rough`, `rubble`).
   - `water`: shoreline inset/amplitude/taper, corner bump, minimum shore inset, corner softness,
-    connection channel half-width/length, seam strip width, shore-rim width, snowy bank width.
-  - `road`: half width, rut band positions, shoulder width, interior clearance, isolated turnpad
-    radius.
-  - `edges`: cliff band depth range, end margin, snow-cap depth and overdraw margin (small overdraw
-    covers joins/vertices between neighbouring tiles).
+    connection channel half-width/length, river half-width plus meander width variation, lateral
+    wobble and fade-in length (`riverHalfWidth`, `riverMeander`, `riverWobble`, `riverEndFade`),
+    seam strip width, shore-rim width, snowy bank width.
+  - `road`: half width (12.5, i.e. a 25 px track comparable to the reference grassland roads),
+    snow-berm shoulder width, rut bands (`ruts`: pairs of inner/outer centreline offsets) with a
+    dark centre line (`rutDarkHalf`), packed centre stripe (`centreLight`), interior clearance for
+    snow chips and isolated turnpad radius.
+  - `edges`: top/bottom band depth at the vertices plus along-edge amplitude
+    (`topVertexDepth`, `topAmplitude`, `bottomVertexDepth`, `bottomAmplitude`), soft inner rim width
+    (`lipWidth`), shadow share and opacity of the bottom band (`shadowFraction`, `shadowAlpha`),
+    length of the vertex fade (`endFade`), overdraw across the band's own edge (`overdraw`) and
+    across the other edges (`sideOverdraw`), striation wavelength (`stripeScale`) and the
+    anti-aliasing supersample factor (`supersample`).
 
 ### Seam Rules Used by the Generators
 
-- **Base:** the main snow colour is dominant and the dune field gently fades to it before the hex
-  silhouette, so neighbouring snowfield variants meet without any contrasting rim or hex outline.
-- **Water (14 canonical masks):** each mask's active bits connect to the corresponding hex edges.
-  Like the reference grassland water, the surface is flat liquid blue with only a very subtle
-  fine grain (no directional pattern), so rotation cannot expose mismatched textures. Inactive
-  edges are carved by a smooth multi-frequency shoreline into organic rounded lobes. Each active
-  edge additionally gets a straight connection channel centred on the edge midpoint and extending
-  perpendicular to it into the tile, merging into the rounded body deeper inside; coastlines along
-  the channel are parallel to its normal, so connected tiles join in a straight line with
-  perpendicular coast direction rather than curved shoulders or tabs on adjacent edges. Near edge
-  endpoints the inset increases by a corner bump and adjacent edge margins are combined with a
-  soft-min corner for clean joins. A snowy bank is drawn on the land side and a shallow rim inside
-  the water. Pixels along active seams use a single uniform seam colour so any canonical tile
-  rotated by the engine (`-rotationSteps * 60°`) still matches an adjacent active edge exactly.
-- **Road (14 canonical masks):** each active bit draws a symmetric snowy track to that edge
-  midpoint. Single arms have rounded dead-end caps, two-arm turns follow a quadratic Bezier around
-  the hex centre with rounded outer/inner edges, and intersections join through a rounded central
-  disk. Tracks extend slightly past each edge for a flat clipped cross-section that depends only on
-  perpendicular offset from the centreline, making them rotation-invariant and seamless across
-  connected edges; inactive edges stay transparent. Mask `000000` is a small isolated turn pad.
+- **Bleed:** the engine draws every tile unclipped into the hex rect at fractional positions, so a
+  tile clipped exactly to the hex leaves an anti-aliased hairline at every seam through which the
+  layer below shows. Water and road tiles paint `bleed` pixels past their connected edges, where the
+  neighbour paints the same profile. Base tiles bleed only across edges 2, 3 and 4: hexes are drawn
+  top to bottom, so those neighbours are drawn later and paint over the excess, while a base never
+  covers water, roads or cliff bands already drawn in the hexes above. The canvas has no room past
+  the top and bottom edges (and therefore past the two edges that become slanted when the engine
+  rotates a canonical bitmask tile), so a faint hairline can remain on those seams; removing it
+  needs an engine-side change (layer-by-layer drawing or a slight overdraw for rotated tiles).
+- **Base:** a statistically stationary texture of fine, low-contrast, wind-streaked grain (coarse
+  plus fine value noise stretched along a wind direction shared by all variants, plus per-pixel
+  jitter, posterised into the snow tones) runs unchanged up to the hex edge. There are no large
+  features and no fade to a flat border colour, either of which would make each hex readable as a
+  cell, so neighbouring variants meet without a visible seam, as in the reference grassland.
+- **Water (14 canonical masks):** each tile is a signed-distance union of a rounded lake body and
+  per-edge connection channels. Like the reference grassland water, the surface is flat liquid blue
+  with only a very subtle fine grain, so rotation cannot expose mismatched textures. Inactive edges
+  are carved by a smooth multi-frequency shoreline into organic lobes; near edge endpoints the inset
+  grows by a corner bump, the wave fades out and adjacent margins are combined with a soft-min
+  corner, so a coast meets a connected edge at a position independent of the mask. Each active edge
+  gets a straight channel centred on its midpoint and perpendicular to it. Its width depends only on
+  whether the two hexes at the edge's ends are water, which both neighbours see (mirrored):
+  - both ends land (both adjacent edges inactive): a narrow **river** channel (`riverHalfWidth`);
+    the lake body treats such an edge as shore, so the channel is a narrow inlet;
+  - otherwise: the wide channel (`channelHalfWidth`) merging into the body, which stays open towards
+    the edge.
+  Masks with exactly two connections on non-adjacent edges (`000101` bend, `001001` straight) are
+  **river/canal** segments and have no lake body: a channel of the river width runs between the two
+  edge midpoints (straight, or a quadratic Bezier around the centre), meeting both edges
+  perpendicularly with the nominal width, with gentle meander and width variation fading in only
+  away from the edges. A snowy bank is drawn on the land side and a shallow rim inside the water.
+  Pixels along active seams use a single uniform seam colour so any canonical tile rotated by the
+  engine (`-rotationSteps * 60°`) still matches an adjacent active edge exactly.
+- **Road (14 canonical masks):** each active bit draws a symmetric packed-snow road to that edge
+  midpoint, 25 px wide with snow-berm shoulders, two pairs of wheel ruts and a packed centre
+  stripe. Single arms have rounded dead-end caps, two-arm turns follow a quadratic Bezier around the
+  hex centre, and intersections join through a rounded central disk. The colour depends only on
+  the distance from the centreline, making the road rotation-invariant and seamless across
+  connected edges; profile boundaries are anti-aliased so ruts stay smooth when the engine rotates a
+  tile. Tracks extend past each edge into the bleed; inactive edges stay transparent. Mask `000000`
+  is an isolated turn pad.
 - **Overlay sprites:** trees are drawn as top-down canopies (radial bough silhouettes with snow on
   branch tips) matching the game's top-down board view; rocks, drifts and debris share the same
   grayscale-plus-palette-ramp sprite pipeline.
-- **Edges (12 files):** for each direction 0..5, `top-D` and `bottom-D` share one deterministic
-  cliff band mask. The band depth varies strongly along the edge (tapering near vertices) so cliffs
-  read as irregular rock slopes rather than rectangular strips. Rock striations run perpendicular
-  to the edge (constant down the slope, varying continuously along the edge), are symmetric in
-  tangent offset and share one seed per opposite-edge pair, so a high hex's top band and the low
-  neighbour's bottom band meet with matching columns and no visible border. Snow caps sit on the
-  inner high/low lips. Bands extend to the vertices and use a small overdraw margin to cover any
-  seams between neighbouring tiles; the paired files therefore have identical geometry.
+- **Edges (12 files):** the engine draws `top-D` on the high hex and `bottom-(D+3)` on its low
+  neighbour (`BattleMap.GetHexEdges` uses `Level - neighbour.Level`), so those two tiles meet across
+  one shared edge. Both come from a single cross-section profile `C(s, n)`: `s` is the tangent
+  offset measured in a canonical direction per edge axis (`min(D, D+3)`), so a map point has the same
+  `s` in both tiles, and `n` is the signed distance from the edge line (positive on the high side).
+  The top tile paints `n ∈ [-overdraw, topDepth(s)]`, the bottom tile `n ∈ [-bottomDepth(s),
+  overdraw]`; the overlap is painted identically, so the seam does not depend on draw order. Bands
+  are capsules around the edge segment: past each vertex the band continues as a round cap whose
+  colour depends only on the radial distance from the vertex, and depth noise, striations and the
+  rim-to-face gradient fade out before the vertices, where every edge uses the same depth. Bands
+  from different edges and different hexes therefore join cleanly at shared vertices: outer corners
+  are filled by the caps, and inner corners overlap with matching colours. The top band's inner rim
+  fades out in alpha rather than ending in an opaque lip, so a band drawn over a neighbouring band in
+  an inner corner does not leave a light notch. The bottom band ends in a semi-transparent shadow.
+  Tiles are rendered with supersampling for anti-aliased contours.
+
+## Preview Map
+
+`preview-map.png` is composited the way `HexRenderControl` renders the board: hexes in
+back-to-front order with all layers of a hex drawn together (base, elevation edges, rotated water,
+overlays, rotated road), each PNG scaled into the logical 100×86.6 rect at fractional map
+positions, bitmask tiles rotated by `-steps * 60°` around the hex centre, bilinear sampling, no hex
+clipping. Seams, anti-aliasing hairlines and rotation artefacts therefore look as they do in the app
+(rendered at 2× for inspection). The synthetic map covers a lake feeding a river (straight and bent
+river segments, two road crossings) that ends in a pond under a cliff, an isolated pond, road
+junctions, plateaus with convex and concave cliff corners, a two-level step and woods
+clusters; `preview-map.json` is the same map loadable in the app.
 
 ## Validation
 
@@ -130,14 +179,17 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
 - **Completeness:** `base.png` + at least one `base-N.png`; `lightwoods`, `heavywoods`, `rough`,
   `rubble` each with at least 3 variants; all 14 canonical water and road masks and no
   non-canonical masks; all 12 `edges/{top,bottom}-0..5.png`.
-- **Silhouette/alpha:** no non-transparent pixels outside the shared hex mask (edge tiles may
-  overdraw by up to 3 px to cover joins); bases fully opaque inside; overlays have a transparent
-  background and visible feature pixels.
-- **Bitmasks:** active mask bits reach the shared boundary, inactive bits do not; water seam
-  samples across every active edge use one identical seam colour; road seam cross-section
-  histograms across all active edges match within tolerance and spill check passes outside the
-  track.
-- **Cliffs:** top/bottom support masks are identical per direction and hug the expected hex edge.
+- **Silhouette/alpha:** no non-transparent pixels outside the shared hex mask, except the bleed of
+  base/water/road tiles (up to 2 px) and the overdraw of edge tiles (up to 3 px); bases fully opaque
+  inside; overlays have a transparent background and visible feature pixels.
+- **Bitmasks:** active mask bits reach the shared boundary, inactive bits do not; every active
+  water edge is opaque at its midpoint in one identical seam colour; the water coverage profile
+  along an active edge is the same for every edge with the same adjacent-edge pattern and mirrors
+  across the shared edge (so lake, river and inlet seams match from both sides); road cross-sections
+  sampled along every active edge match within tolerance and nothing spills outside the track.
+- **Cliffs:** every band hugs its hex edge; `top-D` and `bottom-(D+3)` are sampled at the same map
+  points along the shared edge (bilinear, premultiplied) and must match; bands sampled along the
+  adjacent edges around each vertex must agree across all top tiles and across all bottom tiles.
 - **Determinism:** regeneration with the same config/sprite library is verified by byte-identical
   `.mmtx` package hashes.
 

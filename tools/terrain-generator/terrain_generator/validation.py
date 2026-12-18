@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, field
 import io
 import json
@@ -15,12 +14,13 @@ from PIL import Image, ImageFilter
 
 from .geometry import (
     CANONICAL_MASKS,
+    CENTER,
     HEIGHT,
     WIDTH,
     active_directions,
     edge_distance,
+    edge_endpoints,
     edge_frame,
-    edge_tangent_offset,
     hex_mask,
     hex_mask_bytes,
     is_inside_hex,
@@ -29,6 +29,14 @@ from .geometry import (
 )
 
 EDGE_OVERDRAW_PIXELS = 3
+TILE_BLEED_PIXELS = 2
+WATER_PROFILE_SAMPLES = 50
+WATER_PROFILE_INSET = 1.0
+WATER_PROFILE_TOLERANCE = 1
+ROAD_SPILL_OFFSET = 21.0
+ROAD_PROFILE_INSET = 1.4
+ROAD_PROFILE_STEP = 0.5
+ROAD_PROFILE_MEAN_DIFF = 12.0
 
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
@@ -225,6 +233,7 @@ def _load_and_validate_pngs(files: dict[str, bytes], report: ValidationReport) -
     images: dict[str, Image.Image] = {}
     mask = hex_mask_bytes()
     expanded_mask = hex_mask().filter(ImageFilter.MaxFilter(EDGE_OVERDRAW_PIXELS * 2 + 1)).tobytes()
+    bleed_mask = hex_mask().filter(ImageFilter.MaxFilter(TILE_BLEED_PIXELS * 2 + 1)).tobytes()
     for name, data in sorted(files.items()):
         if not name.endswith(".png"):
             continue
@@ -232,7 +241,12 @@ def _load_and_validate_pngs(files: dict[str, bytes], report: ValidationReport) -
         if image is None or image.size != (WIDTH, HEIGHT):
             continue
         rgba = image.tobytes()
-        allowed_mask = expanded_mask if name.startswith("edges/") else mask
+        if name.startswith("edges/"):
+            allowed_mask = expanded_mask
+        elif BASE_RE.match(name) or BITMASK_RE.match(name):
+            allowed_mask = bleed_mask
+        else:
+            allowed_mask = mask
         outside_leak = False
         for index in range(WIDTH * HEIGHT):
             if allowed_mask[index] == 0 and rgba[index * 4 + 3] != 0:
@@ -287,13 +301,74 @@ def _sample_pixel(image: Image.Image, x: float, y: float):
     return image.getpixel((px, py))
 
 
+def _road_edge_profile(image: Image.Image, direction: int) -> list[float]:
+    """Premultiplied luminance across the road just inside an active edge, centred on its midpoint."""
+    mid, tangent, inward, half_length = edge_frame(direction)
+    values = []
+    offset = -(half_length - 4.0)
+    while offset <= half_length - 4.0:
+        x = mid[0] + inward[0] * ROAD_PROFILE_INSET + tangent[0] * offset
+        y = mid[1] + inward[1] * ROAD_PROFILE_INSET + tangent[1] * offset
+        r, g, b, a = _sample_bilinear(image, x, y)
+        values.append(0.299 * r + 0.587 * g + 0.114 * b)
+        offset += ROAD_PROFILE_STEP
+    return values
+
+
+def _water_edge_profile(image: Image.Image, direction: int, seam_color) -> str:
+    """Seam-colour coverage along an active edge, sampled just inside it."""
+    start, end = edge_endpoints(direction)
+    _, _, inward, _ = edge_frame(direction)
+    profile = []
+    for index in range(WATER_PROFILE_SAMPLES):
+        t = (index + 0.5) / WATER_PROFILE_SAMPLES
+        x = start[0] + (end[0] - start[0]) * t + inward[0] * WATER_PROFILE_INSET
+        y = start[1] + (end[1] - start[1]) * t + inward[1] * WATER_PROFILE_INSET
+        sample = image.getpixel((min(WIDTH - 1, max(0, int(x))), min(HEIGHT - 1, max(0, int(y)))))
+        profile.append("#" if sample == seam_color else ".")
+    return "".join(profile)
+
+
+def _profile_difference(first: str, second: str) -> int:
+    return sum(1 for a, b in zip(first, second) if a != b)
+
+
+def _validate_water_profiles(
+    profiles: dict[tuple[bool, bool], list[tuple[str, str]]],
+    report: ValidationReport,
+) -> None:
+    """Water must cross a shared edge identically from both sides.
+
+    An edge's profile depends only on whether the two hexes at its ends are water, which both tiles
+    see (mirrored), so every edge with the same adjacent-edge pattern must share one profile and the
+    profile for (prev, next) must be the reverse of the one for (next, prev).
+    """
+    distinct = {}
+    for key, entries in sorted(profiles.items()):
+        reference_name, reference = entries[0]
+        distinct[f"{int(key[0])}{int(key[1])}"] = reference
+        for name, profile in entries[1:]:
+            if _profile_difference(profile, reference) > WATER_PROFILE_TOLERANCE:
+                report.error(f"{name}: water seam profile differs from {reference_name} for the same neighbours")
+    for (prev, nxt), entries in profiles.items():
+        mirrored = profiles.get((nxt, prev))
+        if not mirrored:
+            continue
+        name, profile = entries[0]
+        other_name, other = mirrored[0]
+        if _profile_difference(profile, other[::-1]) > WATER_PROFILE_TOLERANCE:
+            report.error(f"{name} and {other_name}: water seam profiles do not mirror across the shared edge")
+    report.checks["waterSeamProfiles"] = distinct
+
+
 def _validate_bitmask_tiles(
     images: dict[str, Image.Image],
     bitmasks: dict[str, dict[str, str]],
     report: ValidationReport,
 ) -> None:
     water_seam_colors: set[tuple[int, int, int, int]] = set()
-    road_edge_histograms: list[Counter] = []
+    water_profiles: dict[tuple[bool, bool], list[tuple[str, str]]] = {}
+    road_edge_profiles: list[tuple[str, list[float]]] = []
     for kind in ("water", "road"):
         for mask_text, name in sorted(bitmasks[kind].items()):
             image = images.get(name)
@@ -322,14 +397,15 @@ def _validate_bitmask_tiles(
                     continue
 
                 if kind == "water":
-                    for offset in (-10.0, -5.0, 0.0, 5.0, 10.0):
-                        sx = mid[0] + inward[0] * 1.4 + tangent[0] * offset
-                        sy = mid[1] + inward[1] * 1.4 + tangent[1] * offset
-                        sample = _sample_pixel(image, sx, sy)
-                        if sample is None or sample[3] != 255:
-                            report.error(f"{name}: active water edge {direction} is not opaque at the seam")
-                            break
+                    sample = _sample_pixel(image, mid[0] + inward[0] * 1.4, mid[1] + inward[1] * 1.4)
+                    if sample is None or sample[3] != 255:
+                        report.error(f"{name}: active water edge {direction} is not opaque at the seam")
+                    else:
                         water_seam_colors.add(sample)
+                        key = (bool(mask & (1 << ((direction - 1) % 6))), bool(mask & (1 << ((direction + 1) % 6))))
+                        water_profiles.setdefault(key, []).append(
+                            (f"{name}@{direction}", _water_edge_profile(image, direction, sample))
+                        )
                 else:
                     center = _sample_pixel(image, mid[0] + inward[0] * 1.4, mid[1] + inward[1] * 1.4)
                     if center is None or center[3] != 255:
@@ -340,43 +416,43 @@ def _validate_bitmask_tiles(
                         sample = _sample_pixel(image, sx, sy)
                         if sample is None or sample[3] != 255:
                             report.error(f"{name}: road track is broken near edge {direction}")
-                    for offset in (-8.0, 8.0):
+                    for offset in (-ROAD_SPILL_OFFSET, ROAD_SPILL_OFFSET):
                         sx = mid[0] + inward[0] * 1.4 + tangent[0] * offset
                         sy = mid[1] + inward[1] * 1.4 + tangent[1] * offset
                         sample = _sample_pixel(image, sx, sy)
                         if sample is not None and sample[3] != 0:
                             report.error(f"{name}: road spills outside its track near edge {direction}")
-                    histogram: Counter = Counter()
-                    for y in range(HEIGHT):
-                        for x in range(WIDTH):
-                            if not is_inside_hex(x, y):
-                                continue
-                            cx, cy = pixel_center(x, y)
-                            if edge_distance(cx, cy, direction) > 2.2:
-                                continue
-                            if abs(edge_tangent_offset(cx, cy, direction)) > half_len - 5.0:
-                                continue
-                            pixel = image.getpixel((x, y))
-                            if pixel[3] >= 200:
-                                histogram[pixel[:3]] += 1
-                    if not histogram:
+                    profile = _road_edge_profile(image, direction)
+                    if max(profile) < 200:
                         report.error(f"{name}: active road edge {direction} has no visible track at the seam")
                     else:
-                        road_edge_histograms.append(histogram)
+                        road_edge_profiles.append((f"{name}@{direction}", profile))
 
+    _validate_water_profiles(water_profiles, report)
     if len(water_seam_colors) > 1:
         report.error(f"water seam colours differ across active edges: {sorted(water_seam_colors)}")
-    if road_edge_histograms:
-        reference = road_edge_histograms[0]
-        reference_total = sum(reference.values())
-        for histogram in road_edge_histograms[1:]:
-            total = sum(histogram.values())
-            overlap = sum(min(reference[color] / reference_total, histogram[color] / total) for color in set(reference) | set(histogram))
-            if overlap < 0.72:
-                report.error(f"road seam cross-section differs between active edges (overlap {overlap:.2f})")
+    worst_road = 0.0
+    if road_edge_profiles:
+        reference_name, reference = road_edge_profiles[0]
+        for profile_name, profile in road_edge_profiles[1:]:
+            difference = sum(abs(a - b) for a, b in zip(reference, profile)) / len(reference)
+            worst_road = max(worst_road, difference)
+            if difference > ROAD_PROFILE_MEAN_DIFF:
+                report.error(
+                    f"{profile_name}: road seam cross-section differs from {reference_name} (mean diff {difference:.1f})"
+                )
                 break
     report.checks["waterSeamColors"] = len(water_seam_colors)
-    report.checks["roadSeamComparisons"] = max(0, len(road_edge_histograms) - 1)
+    report.checks["roadSeamComparisons"] = max(0, len(road_edge_profiles) - 1)
+    report.checks["roadSeamWorstMeanDiff"] = round(worst_road, 2)
+
+
+EDGE_SEAM_SAMPLE_OFFSETS = (-1.0, 0.0, 1.0)
+EDGE_SEAM_END_CLEARANCE = 1.5
+EDGE_SEAM_MAX_DIFF = 48.0
+EDGE_SEAM_MEAN_DIFF = 6.0
+EDGE_VERTEX_RADII = (1.5, 3.0, 4.5)
+EDGE_VERTEX_MAX_DIFF = 24.0
 
 
 def _validate_edges(
@@ -384,32 +460,137 @@ def _validate_edges(
     edges: dict[tuple[str, int], dict[int, str]],
     report: ValidationReport,
 ) -> None:
+    tops: dict[int, Image.Image] = {}
+    bottoms: dict[int, Image.Image] = {}
     for direction in range(6):
-        top_name = edges.get(("top", direction), {}).get(0)
-        bottom_name = edges.get(("bottom", direction), {}).get(0)
-        if not top_name or not bottom_name:
-            continue
-        top = images.get(top_name)
-        bottom = images.get(bottom_name)
-        if top is None or bottom is None:
-            continue
-        top_alpha = top.getchannel("A").tobytes()
-        bottom_alpha = bottom.getchannel("A").tobytes()
-        top_support = {i for i in range(WIDTH * HEIGHT) if top_alpha[i] >= 200}
-        bottom_support = {i for i in range(WIDTH * HEIGHT) if bottom_alpha[i] >= 200}
-        if not top_support:
-            report.error(f"{top_name}: edge overlay has no opaque pixels")
-        if top_support != bottom_support:
-            report.error(f"{top_name} and {bottom_name}: top/bottom cliff geometry is not paired")
-        near_edge = 0
-        min_distance = 999.0
-        for index in top_support:
-            x = index % WIDTH
-            y = index // WIDTH
-            cx, cy = pixel_center(x, y)
-            distance = edge_distance(cx, cy, direction)
-            min_distance = min(min_distance, distance)
-            if distance <= 2.0:
-                near_edge += 1
-        if min_distance > 2.0 or near_edge < 10:
-            report.error(f"{top_name}: cliff band does not hug hex edge {direction}")
+        for edge_type, bucket in (("top", tops), ("bottom", bottoms)):
+            name = edges.get((edge_type, direction), {}).get(0)
+            image = images.get(name) if name else None
+            if image is None:
+                continue
+            bucket[direction] = image
+            _validate_edge_hugs(image, name, direction, report)
+
+    seam_stats = {}
+    for direction in range(6):
+        opposite = (direction + 3) % 6
+        if direction in tops and opposite in bottoms:
+            seam_stats[f"top-{direction}/bottom-{opposite}"] = _validate_edge_seam(
+                tops[direction], bottoms[opposite], direction, report
+            )
+    report.checks["edgeSeams"] = seam_stats
+    report.checks["edgeVertexSpread"] = {
+        "top": _validate_edge_vertices(tops, "top", report),
+        "bottom": _validate_edge_vertices(bottoms, "bottom", report),
+    }
+
+
+def _validate_edge_hugs(image: Image.Image, name: str, direction: int, report: ValidationReport) -> None:
+    alpha = image.getchannel("A").tobytes()
+    support = [i for i in range(WIDTH * HEIGHT) if alpha[i] >= 200]
+    if not support:
+        report.error(f"{name}: edge overlay has no opaque pixels")
+        return
+    near_edge = 0
+    min_distance = 999.0
+    for index in support:
+        cx, cy = pixel_center(index % WIDTH, index // WIDTH)
+        distance = edge_distance(cx, cy, direction)
+        min_distance = min(min_distance, distance)
+        if abs(distance) <= 2.0:
+            near_edge += 1
+    if min_distance > 2.0 or near_edge < 10:
+        report.error(f"{name}: cliff band does not hug hex edge {direction}")
+
+
+def _sample_bilinear(image: Image.Image, x: float, y: float) -> tuple[float, float, float, float]:
+    """Premultiplied bilinear sample at continuous pixel coordinates (pixel centres at +0.5)."""
+    pixels = image.load()
+    fx = x - 0.5
+    fy = y - 0.5
+    x0 = int(math.floor(fx))
+    y0 = int(math.floor(fy))
+    tx = fx - x0
+    ty = fy - y0
+    accum = [0.0, 0.0, 0.0, 0.0]
+    for dy, wy in ((0, 1.0 - ty), (1, ty)):
+        for dx, wx in ((0, 1.0 - tx), (1, tx)):
+            px = min(WIDTH - 1, max(0, x0 + dx))
+            py = min(HEIGHT - 1, max(0, y0 + dy))
+            r, g, b, a = pixels[px, py]
+            weight = wx * wy
+            premultiplied = a / 255.0
+            accum[0] += r * premultiplied * weight
+            accum[1] += g * premultiplied * weight
+            accum[2] += b * premultiplied * weight
+            accum[3] += a * weight
+    return accum[0], accum[1], accum[2], accum[3]
+
+
+def _sample_difference(first, second) -> float:
+    return max(abs(a - b) for a, b in zip(first, second))
+
+
+def _validate_edge_seam(
+    top: Image.Image,
+    bottom: Image.Image,
+    direction: int,
+    report: ValidationReport,
+) -> dict:
+    """``top-D`` on the high hex must paint what ``bottom-(D+3)`` paints at the same map points."""
+    mid, tangent, inward, half_length = edge_frame(direction)
+    shift_x = 2.0 * (CENTER[0] - mid[0])
+    shift_y = 2.0 * (CENTER[1] - mid[1])
+    differences: list[float] = []
+    offset = -half_length + EDGE_SEAM_END_CLEARANCE
+    while offset <= half_length - EDGE_SEAM_END_CLEARANCE:
+        for normal in EDGE_SEAM_SAMPLE_OFFSETS:
+            x = mid[0] + tangent[0] * offset + inward[0] * normal
+            y = mid[1] + tangent[1] * offset + inward[1] * normal
+            high = _sample_bilinear(top, x, y)
+            low = _sample_bilinear(bottom, x + shift_x, y + shift_y)
+            differences.append(_sample_difference(high, low))
+            if normal == 0.0 and (high[3] < 250 or low[3] < 250):
+                differences[-1] = max(differences[-1], 255.0)
+        offset += 0.5
+    worst = max(differences)
+    mean = sum(differences) / len(differences)
+    opposite = (direction + 3) % 6
+    if worst > EDGE_SEAM_MAX_DIFF or mean > EDGE_SEAM_MEAN_DIFF:
+        report.error(
+            f"edges/top-{direction}.png and edges/bottom-{opposite}.png do not match across the shared edge "
+            f"(max diff {worst:.1f}, mean {mean:.2f})"
+        )
+    return {"max": round(worst, 2), "mean": round(mean, 3)}
+
+
+def _validate_edge_vertices(
+    tiles: dict[int, Image.Image],
+    edge_type: str,
+    report: ValidationReport,
+) -> float:
+    """Every band must look the same around a shared vertex, measured along the adjacent edges."""
+    worst = 0.0
+    for radius in EDGE_VERTEX_RADII:
+        samples: list[tuple[str, tuple[float, float, float, float]]] = []
+        for direction, image in tiles.items():
+            start, end = edge_endpoints(direction)
+            for vertex, adjacent in ((start, (direction - 1) % 6), (end, (direction + 1) % 6)):
+                adjacent_mid, _, adjacent_inward, _ = edge_frame(adjacent)
+                along_x = adjacent_mid[0] - vertex[0]
+                along_y = adjacent_mid[1] - vertex[1]
+                length = math.hypot(along_x, along_y)
+                x = vertex[0] + along_x / length * radius + adjacent_inward[0] * 0.5
+                y = vertex[1] + along_y / length * radius + adjacent_inward[1] * 0.5
+                samples.append((f"{edge_type}-{direction}", _sample_bilinear(image, x, y)))
+        for index, (first_name, first) in enumerate(samples):
+            for second_name, second in samples[index + 1:]:
+                difference = _sample_difference(first, second)
+                worst = max(worst, difference)
+                if difference > EDGE_VERTEX_MAX_DIFF:
+                    report.error(
+                        f"edges/{first_name}.png and edges/{second_name}.png disagree at a shared vertex "
+                        f"(radius {radius}, diff {difference:.1f})"
+                    )
+                    return round(worst, 2)
+    return round(worst, 2)
