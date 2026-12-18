@@ -1,16 +1,16 @@
 name: PR Review Remediation
 
-# Called by the PR Review workflow when a validated review result contains
-# findings, or by a maintainer `/remediate-review` command. The agent reads the
-# structured review result, verifies every finding against the PR head and the
-# linked issue, and fixes only the valid findings.
+# Called only by a maintainer `/remediate-review` command through the remediation
+# trigger workflow; completing a review never starts remediation. The agent
+# reads the structured review result, verifies every finding against the PR head
+# and the linked issue, and fixes only the valid findings.
 #
 # Trust model (mirrors the test coverage agent):
 #   - triage runs without checkout and without secrets. It downloads the review
 #     result artifact, validates its metadata and findings, accepts only an
 #     open, same-repository PR whose live head and base match the reviewed SHAs,
-#     and skips automatic runs when the latest head commit was produced by this
-#     agent (so a push that leaves findings cannot loop).
+#     and skips runs flagged as automatic when the latest head commit was
+#     produced by this agent (so a push that leaves findings cannot loop).
 #   - remediate checks out tooling from the default branch, installs the pinned
 #     OpenCode CLI, repository skills and Serena, then checks out the PR head by
 #     immutable SHA with a read-only GITHUB_TOKEN. The request files carry the
