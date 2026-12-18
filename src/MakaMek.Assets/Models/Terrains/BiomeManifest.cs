@@ -50,4 +50,11 @@ public class BiomeManifest
     [JsonPropertyName("labelsColor")]
     [JsonConverter(typeof(LabelsColorJsonConverter))]
     public string? LabelsColor { get; set; }
+
+    /// <summary>
+    /// Optional preview palette used by map preview renderers. Missing or invalid entries fall back to defaults.
+    /// </summary>
+    [JsonPropertyName("previewColors")]
+    [JsonConverter(typeof(BiomePreviewColorsJsonConverter))]
+    public BiomePreviewColors? PreviewColors { get; set; }
 }
