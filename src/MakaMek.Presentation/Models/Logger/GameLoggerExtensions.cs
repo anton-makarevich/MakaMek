@@ -34,6 +34,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Error, "Error loading available maps", SkipEnabledCheck = true)]
     public static partial void LogErrorLoadingAvailableMaps(this ILogger logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "Error loading available biomes", SkipEnabledCheck = true)]
+    public static partial void LogErrorLoadingBiomes(this ILogger logger, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "Error loading map from file", SkipEnabledCheck = true)]
     public static partial void LogErrorLoadingMapFromFile(this ILogger logger, Exception exception);
 

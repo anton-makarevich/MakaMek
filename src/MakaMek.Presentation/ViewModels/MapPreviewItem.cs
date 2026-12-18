@@ -8,8 +8,18 @@ namespace Sanet.MakaMek.Presentation.ViewModels;
 /// </summary>
 public class MapPreviewItem : BindableBase
 {
+    private string? _defaultBiomeName;
+
     public required string Name { get; init; }
     public required BattleMap Map { get; init; }
+
+    public string DefaultBiome => Map.Biome;
+
+    public string DefaultBiomeName
+    {
+        get => string.IsNullOrWhiteSpace(_defaultBiomeName) ? Map.Biome : _defaultBiomeName;
+        set => SetProperty(ref _defaultBiomeName, value);
+    }
 
     public object? PreviewImage
     {
