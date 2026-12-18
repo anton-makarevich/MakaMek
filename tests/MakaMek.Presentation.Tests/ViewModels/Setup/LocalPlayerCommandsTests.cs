@@ -24,6 +24,7 @@ using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Presentation.ViewModels.Setup;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
+using Sanet.MakaMek.Services;
 using Shouldly;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels.Setup;
@@ -166,6 +167,53 @@ public class LocalPlayerCommandsTests
         botManager.Received(1).AddBot(playerVm.Player);
         botManager.DidNotReceive().RemoveBot(Arg.Any<Guid>());
         playerVm.Player.Status.ShouldBe(PlayerStatus.NotJoined);
+    }
+
+    [Fact]
+    public async Task PublishJoin_WhenJoinFailsAndDispatcherProvided_UsesDispatcherToRestoreState()
+    {
+        var rulesProvider = new TotalWarfareRulesProvider();
+        var mechFactory = new MechFactory(
+            rulesProvider,
+            new ClassicBattletechComponentProvider(),
+            Substitute.For<ILocalizationService>());
+        var battleValueCalculator = Substitute.For<IBattleValueCalculator>();
+        battleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
+            .Returns(_ => Breakdown(500));
+        var commandPublisher = Substitute.For<ICommandPublisher>();
+        commandPublisher.When(p => p.PublishCommand(Arg.Any<IGameCommand>()))
+            .Throw(new InvalidOperationException("transport unavailable"));
+        using var game = new ClientGame(
+            rulesProvider,
+            mechFactory,
+            commandPublisher,
+            Substitute.For<IToHitCalculator>(),
+            Substitute.For<IPilotingSkillCalculator>(),
+            Substitute.For<IConsciousnessCalculator>(),
+            Substitute.For<IHeatEffectsCalculator>(),
+            battleValueCalculator,
+            new PhysicalAttackEligibility(),
+            Substitute.For<IPhysicalAttackCalculator>(),
+            Substitute.For<IMovementAttackValidator>(),
+            Substitute.For<IBattleMapFactory>(),
+            Substitute.For<IHashService>(),
+            Substitute.For<ILogger<ClientGame>>());
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
+        await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
+        var dispatcherService = Substitute.For<IDispatcherService>();
+        dispatcherService.When(d => d.RunOnUIThread(Arg.Any<Action>()))
+            .Do(ci => ci.Arg<Action>()());
+
+        await new LocalPlayerCommands(
+            Substitute.For<IBotManager>(),
+            dispatcherService: dispatcherService).PublishJoin(game, playerVm);
+
+        dispatcherService.Received(1).RunOnUIThread(Arg.Any<Action>());
+        playerVm.Player.Status.ShouldBe(PlayerStatus.NotJoined);
+        playerVm.CanAddUnit.ShouldBeTrue();
+        playerVm.CanRemoveUnit.ShouldBeTrue();
+        playerVm.JoinErrorMessage.ShouldBeNull();
     }
 
     private static BattleValueBreakdown Breakdown(int total) =>
