@@ -126,6 +126,7 @@ public class StartNewGameViewModelTests
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>()).Returns(map);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(map);
 
+        _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Func<Task>>());
 
         _cachingService.TryGetCachedFile(Arg.Any<string>()).Returns(Task.FromResult<byte[]?>(null));
@@ -1541,6 +1542,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
                 _fileService,
                 _dispatcherService,
                 Substitute.For<ILogger<AvailableMapsService>>()),
+            _dispatcherService,
             Substitute.For<ILogger<MapConfigViewModel>>(),
             _localizationService);
 

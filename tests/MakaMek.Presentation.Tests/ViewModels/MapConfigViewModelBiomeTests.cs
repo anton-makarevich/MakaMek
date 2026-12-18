@@ -1,3 +1,4 @@
+using System.Reactive.Concurrency;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
@@ -44,6 +45,7 @@ public class MapConfigViewModelBiomeTests
             .Returns(ci => _realMapFactory.CreateWithBiome(ci.ArgAt<BattleMap>(0), ci.ArgAt<string>(1)));
         _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
+        _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Func<Task>>());
         _localizationService.GetString(Arg.Any<string>())
             .Returns(ci => ci.Arg<string>());
@@ -83,18 +85,22 @@ public class MapConfigViewModelBiomeTests
         ]
     };
 
-    private MapConfigViewModel CreateSut() =>
-        new(
+    private MapConfigViewModel CreateSut(IDispatcherService? dispatcherService = null)
+    {
+        dispatcherService ??= _dispatcherService;
+        return new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, _terrainAssetService),
             new AvailableMapsService(
                 _mapResourceProvider,
                 _mapFactory,
                 _previewRenderer,
                 _fileService,
-                _dispatcherService,
+                dispatcherService,
                 Substitute.For<ILogger<AvailableMapsService>>()),
+            dispatcherService,
             _logger,
             _localizationService);
+    }
 
     [Fact]
     public async Task LoadBiomes_ShowsDisplayNames_AndFallsBackToBiomeId()
@@ -209,6 +215,35 @@ public class MapConfigViewModelBiomeTests
 
         sut.IsBiomeOverrideEnabled = false;
         sut.Map.ShouldBeSameAs(source);
+    }
+
+    [Fact]
+    public async Task DebouncedMapUpdate_DefersBiomeSelectionToDispatcher()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var dispatcher = new QueuedDispatcher();
+        var sut = CreateSut(dispatcher);
+        dispatcher.Drain();
+        await sut.LoadBiomesAsync();
+        dispatcher.Drain();
+        sut.SelectedTabIndex = 1;
+        dispatcher.Drain();
+        sut.IsBiomeOverrideEnabled = true;
+        dispatcher.Drain();
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        dispatcher.Drain();
+
+        dispatcher.Clear();
+        sut.MapHeight = 20;
+        await Task.Delay(450);
+        await WaitForGeneratingToFinish(sut);
+
+        dispatcher.ActionCount.ShouldBe(1);
+        dispatcher.Drain();
+        sut.SelectedBiome!.Id.ShouldBe(Snow);
+        sut.Map!.Biome.ShouldBe(Snow);
+        sut.Map.Height.ShouldBe(20);
     }
 
     [Fact]
@@ -337,5 +372,31 @@ public class MapConfigViewModelBiomeTests
         }
 
         sut.IsGenerating.ShouldBeFalse("map generation did not finish in time");
+    }
+
+    private sealed class QueuedDispatcher : IDispatcherService
+    {
+        private readonly Queue<Action> _actions = new();
+
+        public int ActionCount => _actions.Count;
+        public IScheduler Scheduler => System.Reactive.Concurrency.Scheduler.CurrentThread;
+
+        public void RunOnUIThread(Action action) => _actions.Enqueue(action);
+
+        public Task InvokeOnUIThread(Action action)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+
+        public void RunOnUIThread<TResult>(Func<TResult> callback) => callback();
+
+        public void Drain()
+        {
+            while (_actions.Count > 0)
+                _actions.Dequeue()();
+        }
+
+        public void Clear() => _actions.Clear();
     }
 }
