@@ -168,6 +168,63 @@ public class BattleMapFactoryTests
     }
 
     [Fact]
+    public void CreateWithBiome_ShouldPreserveSparseDimensionsAndHexData_WithoutMutatingSource()
+    {
+        // Arrange
+        var source = new BattleMap(8, 7, "makamek.biomes.grasslands");
+        var sourceHex = new Hex(new HexCoordinates(2, 3), 2);
+        sourceHex.AddTerrain(new LightWoodsTerrain());
+        sourceHex.AddTerrain(new WaterTerrain(-1));
+        source.AddHex(sourceHex);
+
+        // Act
+        var copy = _sut.CreateWithBiome(source, "makamek.biomes.snow");
+
+        // Assert
+        copy.ShouldNotBeSameAs(source);
+        copy.Width.ShouldBe(8);
+        copy.Height.ShouldBe(7);
+        copy.Biome.ShouldBe("makamek.biomes.snow");
+        copy.GetHexes().Count().ShouldBe(1);
+
+        var copiedHex = copy.GetHex(new HexCoordinates(2, 3));
+        copiedHex.ShouldNotBeNull();
+        copiedHex.ShouldNotBeSameAs(sourceHex);
+        copiedHex.Biome.ShouldBe("makamek.biomes.snow");
+        copiedHex.Level.ShouldBe(2);
+        copiedHex.HasTerrain(MakaMekTerrains.LightWoods).ShouldBeTrue();
+        copiedHex.GetWaterDepth().ShouldBe(1);
+
+        source.Biome.ShouldBe("makamek.biomes.grasslands");
+        sourceHex.Biome.ShouldBe("makamek.biomes.grasslands");
+    }
+
+    [Fact]
+    public void CreateFromData_ShouldStampHexesWithMapBiome()
+    {
+        // Arrange
+        var mapData = new BattleMapData
+        {
+            Biome = "makamek.biomes.snow",
+            HexData =
+            [
+                new HexData
+                {
+                    Coordinates = new HexCoordinateData(1, 1),
+                    Terrains = [new TerrainData { Type = MakaMekTerrains.Clear }]
+                }
+            ]
+        };
+
+        // Act
+        var map = _sut.CreateFromData(mapData);
+
+        // Assert
+        map.Biome.ShouldBe("makamek.biomes.snow");
+        map.GetHex(new HexCoordinates(1, 1))!.Biome.ShouldBe("makamek.biomes.snow");
+    }
+
+    [Fact]
     public void CreateFromData_ShouldReturnEmptyMap_WhenHexDataIsEmpty()
     {
         // Arrange

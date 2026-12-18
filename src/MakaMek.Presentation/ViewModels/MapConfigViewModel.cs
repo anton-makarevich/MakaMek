@@ -1,11 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Reactive.Linq;
-using System.Reactive.Subjects;
 using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
 using Microsoft.Extensions.Logging;
 using Sanet.Localization;
+using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.ViewModels.Maps;
@@ -24,10 +23,17 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private CancellationTokenSource? _updateCts;
     private readonly MapGenerationService _mapGeneration;
     private readonly AvailableMapsService _availableMaps;
-    private readonly IDisposable? _previewSubscription;
-    private readonly Subject<MapParameterChange> _mapParametersChanged = new();
+    private readonly ITerrainAssetService? _terrainAssetService;
+    private readonly MapUpdateDebouncer _mapUpdateDebouncer;
     private readonly ILogger<MapConfigViewModel> _logger;
     private readonly ILocalizationService _localizationService;
+    private readonly List<BiomeOption> _availableBiomes = [];
+    private BattleMap? _effectiveMap;
+    private bool _isBiomeOverrideEnabled;
+    private bool _isBiomeOverrideVisible;
+    private bool _isRefreshingBiomeOptions;
+    private BiomeOption? _selectedBiome;
+    private string _generatedMapBiomeName = string.Empty;
 
     /// <summary>
     /// Creates the map config screen. The map services are resolved by the composition root; this
@@ -37,28 +43,28 @@ public class MapConfigViewModel : BindableBase, IDisposable
         MapGenerationService mapGeneration,
         AvailableMapsService availableMaps,
         ILogger<MapConfigViewModel> logger,
-        ILocalizationService localizationService)
+        ILocalizationService localizationService,
+        ITerrainAssetService? terrainAssetService = null)
     {
         _mapGeneration = mapGeneration;
         _availableMaps = availableMaps;
+        _terrainAssetService = terrainAssetService;
         _logger = logger;
         _localizationService = localizationService;
 
         LoadMapCommand = new AsyncCommand(LoadMap);
 
         // Subscribe with debouncing
-        _previewSubscription = _mapParametersChanged
-            .Throttle(TimeSpan.FromMilliseconds(300))
-            .Subscribe( (_) =>
-            {
-                UpdateMap().SafeFireAndForget(ex => _logger.LogErrorUpdatingMap(ex));
-            });
+        _mapUpdateDebouncer = new MapUpdateDebouncer(() =>
+            UpdateMap().SafeFireAndForget(ex => _logger.LogErrorUpdatingMap(ex)));
 
         // Generate an initial map and preview
         UpdateMap().SafeFireAndForget(ex => _logger.LogErrorGeneratingInitialMap(ex));
         
         // Load available pre-existing maps
         LoadAvailableMaps().SafeFireAndForget(ex => _logger.LogErrorLoadingAvailableMaps(ex));
+
+        LoadBiomesAsync().SafeFireAndForget(ex => _logger.LogErrorLoadingBiomes(ex));
     }
 
     public string MapWidthFormatted => string.Format(CultureInfo.InvariantCulture,
@@ -104,7 +110,10 @@ public class MapConfigViewModel : BindableBase, IDisposable
         get;
         set
         {
-            SetProperty(ref field, value);
+            if (field == value) return;
+            field = value;
+            NotifyPropertyChanged();
+            ResetBiomeOverride();
             NotifyPropertyChanged(nameof(Map));
         }
     }
@@ -116,6 +125,60 @@ public class MapConfigViewModel : BindableBase, IDisposable
     public ObservableCollection<object> AvailableMaps { get; } = [];
 
     /// <summary>
+    /// Biome choices loaded from <see cref="ITerrainAssetService"/>, plus the active map's
+    /// default biome as an unavailable placeholder when its package is missing.
+    /// </summary>
+    public ObservableCollection<BiomeOption> BiomeOptions { get; } = [];
+
+    /// <summary>
+    /// Whether the shared biome override controls should be shown for the active map source.
+    /// </summary>
+    public bool IsBiomeOverrideVisible
+    {
+        get => _isBiomeOverrideVisible;
+        private set => SetProperty(ref _isBiomeOverrideVisible, value);
+    }
+
+    /// <summary>
+    /// Whether the active map should use the biome selected in <see cref="SelectedBiome"/>.
+    /// </summary>
+    public bool IsBiomeOverrideEnabled
+    {
+        get => _isBiomeOverrideEnabled;
+        set
+        {
+            if (_isBiomeOverrideEnabled == value) return;
+            _isBiomeOverrideEnabled = value;
+            NotifyPropertyChanged();
+            UpdateEffectiveMap();
+        }
+    }
+
+    /// <summary>
+    /// The biome selected for the override dropdown, preselected with the active map default.
+    /// </summary>
+    public BiomeOption? SelectedBiome
+    {
+        get => _selectedBiome;
+        set
+        {
+            if (_isRefreshingBiomeOptions || Equals(_selectedBiome, value)) return;
+            _selectedBiome = value;
+            NotifyPropertyChanged();
+            UpdateEffectiveMap();
+        }
+    }
+
+    /// <summary>
+    /// Display name of the generated map's original default biome.
+    /// </summary>
+    public string GeneratedMapBiomeName
+    {
+        get => _generatedMapBiomeName;
+        private set => SetProperty(ref _generatedMapBiomeName, value);
+    }
+
+    /// <summary>
     /// Currently selected pre-existing map
     /// </summary>
     public MapPreviewItem? SelectedMap
@@ -123,8 +186,14 @@ public class MapConfigViewModel : BindableBase, IDisposable
         get;
         private set
         {
-            SetProperty(ref field, value);
-            NotifyPropertyChanged(nameof(Map));
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            NotifyPropertyChanged();
+            if (value != null)
+            {
+                value.DefaultBiomeName = ResolveBiomeName(value.Map.Biome);
+            }
+            ResetBiomeOverride();
         }
     }
 
@@ -151,7 +220,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private void StartMapUpdate()
     {
         IsGenerating = true;
-        _mapParametersChanged.OnNext(MapParameterChange.Instance);
+        _mapUpdateDebouncer.Trigger();
     }
 
     public int MapHeight
@@ -277,16 +346,18 @@ public class MapConfigViewModel : BindableBase, IDisposable
     public bool HasLakes => LakeCoverage > 0;
 
     /// <summary>
-    /// The active map depending on which tab is selected.
+    /// The effective active map depending on which tab is selected and the biome override.
     /// Tab 0 (Select Map): returns the selected pre-existing map.
     /// Tab 1 (Generate Map): returns the procedurally generated map.
     /// </summary>
-    public BattleMap? Map => SelectedTabIndex == 0 ? SelectedMap?.Map : GeneratedMap;
+    public BattleMap? Map => _effectiveMap;
 
     /// <summary>
     /// The procedurally generated map (from the Generate tab)
     /// </summary>
     private BattleMap? GeneratedMap { get; set; }
+
+    private BattleMap? ActiveOriginalMap => SelectedTabIndex == 0 ? SelectedMap?.Map : GeneratedMap;
 
     public object? PreviewImage
     {
@@ -330,6 +401,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
                 return;
             }
 
+            item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
             var placeholder = AvailableMaps.OfType<LoadMapPlaceholder>().FirstOrDefault();
             if (placeholder is not null)
             {
@@ -363,6 +435,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
             foreach (var item in items)
             {
+                item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
                 AvailableMaps.Add(item);
 
                 // Create preview generation task
@@ -381,6 +454,10 @@ public class MapConfigViewModel : BindableBase, IDisposable
             {
                 SelectMap(firstMap);
             }
+            else
+            {
+                ResetBiomeOverride();
+            }
         }
         catch (Exception ex)
         {
@@ -390,6 +467,118 @@ public class MapConfigViewModel : BindableBase, IDisposable
         {
             IsLoadingMaps = false;
         }
+    }
+
+    /// <summary>
+    /// Loads biome IDs and display names through the terrain asset service.
+    /// </summary>
+    internal async Task LoadBiomesAsync()
+    {
+        try
+        {
+            var loaded = await _mapGeneration.LoadBiomesAsync(_terrainAssetService);
+            _availableBiomes.Clear();
+            _availableBiomes.AddRange(loaded);
+
+            foreach (var item in AvailableMaps.OfType<MapPreviewItem>())
+            {
+                item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
+            }
+
+            RefreshGeneratedMapBiomeName();
+            RefreshBiomeSelection(resetOverride: false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogErrorLoadingBiomes(ex);
+        }
+    }
+
+    private string ResolveBiomeName(string? biomeId)
+    {
+        if (string.IsNullOrWhiteSpace(biomeId)) return biomeId ?? string.Empty;
+        return _availableBiomes.FirstOrDefault(biome => biome.Id == biomeId)?.Name ?? biomeId;
+    }
+
+    private void RefreshGeneratedMapBiomeName()
+    {
+        GeneratedMapBiomeName = GeneratedMap == null
+            ? string.Empty
+            : ResolveBiomeName(GeneratedMap.Biome);
+    }
+
+    private void ResetBiomeOverride()
+    {
+        RefreshBiomeSelection(resetOverride: true);
+    }
+
+    private void RefreshBiomeSelection(bool resetOverride)
+    {
+        var defaultBiome = ActiveOriginalMap?.Biome;
+        IsBiomeOverrideVisible = defaultBiome != null &&
+            _availableBiomes.Any(biome => biome.Id != defaultBiome);
+
+        if (resetOverride && _isBiomeOverrideEnabled)
+        {
+            _isBiomeOverrideEnabled = false;
+            NotifyPropertyChanged(nameof(IsBiomeOverrideEnabled));
+        }
+
+        var options = BuildBiomeOptions(defaultBiome);
+        _isRefreshingBiomeOptions = true;
+        try
+        {
+            BiomeOptions.Clear();
+            foreach (var option in options)
+            {
+                BiomeOptions.Add(option);
+            }
+        }
+        finally
+        {
+            _isRefreshingBiomeOptions = false;
+        }
+
+        var desiredId = resetOverride ? defaultBiome : _selectedBiome?.Id ?? defaultBiome;
+        var desired = options.FirstOrDefault(option => option.Id == desiredId)
+                      ?? options.FirstOrDefault(option => option.Id == defaultBiome)
+                      ?? options.FirstOrDefault();
+        if (!ReferenceEquals(_selectedBiome, desired))
+        {
+            _selectedBiome = desired;
+            NotifyPropertyChanged(nameof(SelectedBiome));
+        }
+
+        UpdateEffectiveMap();
+    }
+
+    private List<BiomeOption> BuildBiomeOptions(string? defaultBiome)
+    {
+        var options = new List<BiomeOption>();
+        if (!string.IsNullOrWhiteSpace(defaultBiome) &&
+            !_availableBiomes.Any(biome => biome.Id == defaultBiome))
+        {
+            options.Add(new BiomeOption(defaultBiome, ResolveBiomeName(defaultBiome), IsAvailable: false));
+        }
+
+        options.AddRange(_availableBiomes);
+        return options;
+    }
+
+    private void UpdateEffectiveMap()
+    {
+        var original = ActiveOriginalMap;
+        var effective = original;
+        if (original != null && _isBiomeOverrideEnabled &&
+            _selectedBiome is { IsAvailable: true } selectedBiome &&
+            selectedBiome.Id != original.Biome)
+        {
+            effective = _mapGeneration.CreateWithBiome(original, selectedBiome.Id);
+        }
+
+        if (ReferenceEquals(_effectiveMap, effective)) return;
+        _effectiveMap = effective;
+        NotifyPropertyChanged(nameof(Map));
     }
 
     private async Task UpdateMap()
@@ -407,6 +596,11 @@ public class MapConfigViewModel : BindableBase, IDisposable
         try
         {
             GeneratedMap = _mapGeneration.Generate(CreateGenerationSettings());
+            RefreshGeneratedMapBiomeName();
+            if (SelectedTabIndex == 1)
+            {
+                RefreshBiomeSelection(resetOverride: false);
+            }
             NotifyPropertyChanged(nameof(Map));
 
             // Update preview image based on the generated map
@@ -463,8 +657,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
         (_previewImage as IDisposable)?.Dispose();
         ClearAvailableMaps();
-        _previewSubscription?.Dispose();
-        _mapParametersChanged.Dispose();
+        _mapUpdateDebouncer.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -478,10 +671,3 @@ public class MapConfigViewModel : BindableBase, IDisposable
     }
 }
 
-/// <summary>
-/// Marker type for map parameter change events
-/// </summary>
-internal readonly struct MapParameterChange
-{
-    public static readonly MapParameterChange Instance;
-}

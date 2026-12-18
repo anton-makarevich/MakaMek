@@ -30,8 +30,10 @@ def _manifest_bytes(config: BiomeConfig) -> bytes:
         "requiredMakaMekVersion": manifest["requiredMakaMekVersion"],
         "description": manifest.get("description", ""),
         "author": manifest.get("author", ""),
-        "provenance": manifest.get("provenance", ""),
     }
+    if "labelsColor" in manifest:
+        ordered["labelsColor"] = manifest["labelsColor"]
+    ordered["provenance"] = manifest.get("provenance", "")
     return (json.dumps(ordered, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 

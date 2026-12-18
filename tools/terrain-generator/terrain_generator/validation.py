@@ -46,6 +46,7 @@ ROAD_PROFILE_MEAN_DIFF = 12.0
 
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+LABELS_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}\Z")
 BASE_RE = re.compile(r"^base(?:-([1-9]\d*))?\.png\Z")
 # Native MegaMek hex art size; overlays at this size are imported verbatim from existing packages.
 IMPORTED_OVERLAY_SIZE = (84, 72)
@@ -171,6 +172,12 @@ def _validate_manifest(files: dict[str, bytes], report: ValidationReport) -> Non
     identifier = manifest.get("id")
     if isinstance(identifier, str) and not ID_RE.match(identifier):
         report.error(f"manifest.json id {identifier!r} has invalid characters")
+    if "labelsColor" in manifest:
+        labels_color = manifest.get("labelsColor")
+        if not isinstance(labels_color, str) or not LABELS_COLOR_RE.match(labels_color):
+            report.error(
+                f"manifest.json labelsColor {labels_color!r} must be an opaque #RRGGBB string"
+            )
     report.checks["manifest"] = manifest
 
 

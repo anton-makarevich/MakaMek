@@ -40,6 +40,7 @@ theme.mmtx
   "requiredMakaMekVersion": "0.53.6",
   "description": "Grasslands biome",
   "author": "MakaMek",
+  "labelsColor": "#FFFFFF",
   "provenance": "Short statement of asset origin and licensing"
 }
 ```
@@ -57,6 +58,10 @@ theme.mmtx
 
 - **description**: Theme description
 - **author**: Creator attribution
+- **labelsColor**: Opaque `#RRGGBB` color used for map labels and ordinary hex outlines
+  (for example `"#000000"` for light snow, `"#FFFFFF"` for dark terrain). When absent,
+  null or malformed, rendering keeps the themed white default. The terrain-generator
+  validates this field when present.
 
 ## Asset Naming Conventions
 

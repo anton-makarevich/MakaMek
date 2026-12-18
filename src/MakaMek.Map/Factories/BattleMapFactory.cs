@@ -47,16 +47,38 @@ public class BattleMapFactory : IBattleMapFactory
 
         foreach (var hex in mapData.HexData)
         {
-            var newHex = new Hex(new HexCoordinates(hex.Coordinates), hex.Level);
-            foreach (var terrainData in hex.Terrains)
-            {
-                // Reconstruct terrain from data (preserves properties like water depth)
-                var terrain = Terrain.FromData(terrainData);
-                newHex.AddTerrain(terrain);
-            }
-            map.AddHex(newHex);
+            map.AddHex(CreateHex(hex));
         }
 
         return map;
+    }
+
+    /// <summary>
+    /// Creates a separate copy of <paramref name="source"/> with the specified biome, preserving
+    /// the source dimensions even when the map has sparse coordinates.
+    /// </summary>
+    public BattleMap CreateWithBiome(BattleMap source, string biome)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        var map = new BattleMap(source.Width, source.Height, biome);
+        foreach (var hex in source.GetHexes())
+        {
+            map.AddHex(CreateHex(hex.ToData()));
+        }
+
+        return map;
+    }
+
+    private static Hex CreateHex(HexData hexData)
+    {
+        var hex = new Hex(new HexCoordinates(hexData.Coordinates), hexData.Level);
+        foreach (var terrainData in hexData.Terrains)
+        {
+            // Reconstruct terrain from data (preserves properties like water depth)
+            hex.AddTerrain(Terrain.FromData(terrainData));
+        }
+
+        return hex;
     }
 }
