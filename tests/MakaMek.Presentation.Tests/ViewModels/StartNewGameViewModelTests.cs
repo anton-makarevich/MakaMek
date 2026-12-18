@@ -135,6 +135,12 @@ public class StartNewGameViewModelTests
 
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Func<Task>>());
+        _dispatcherService.InvokeOnUIThread(Arg.Any<Action>())
+            .Returns(ci =>
+            {
+                ci.Arg<Action>()();
+                return Task.CompletedTask;
+            });
 
         _cachingService.TryGetCachedFile(Arg.Any<string>()).Returns(Task.FromResult<byte[]?>(null));
 

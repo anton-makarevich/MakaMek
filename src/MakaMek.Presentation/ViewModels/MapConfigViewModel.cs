@@ -197,7 +197,10 @@ public class MapConfigViewModel : BindableBase, IDisposable
             {
                 value.DefaultBiomeName = ResolveBiomeName(value.Map.Biome);
             }
-            ResetBiomeOverride();
+            if (SelectedTabIndex == 0)
+            {
+                ResetBiomeOverride();
+            }
         }
     }
 
@@ -458,7 +461,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
             {
                 SelectMap(firstMap);
             }
-            else
+            else if (SelectedTabIndex == 0)
             {
                 ResetBiomeOverride();
             }
@@ -481,15 +484,18 @@ public class MapConfigViewModel : BindableBase, IDisposable
         try
         {
             var loaded = await _mapGeneration.LoadBiomesAsync(_terrainAssetService);
-            _availableBiomes.Clear();
-            _availableBiomes.AddRange(loaded);
-
-            foreach (var item in AvailableMaps.OfType<MapPreviewItem>())
+            await _dispatcherService.InvokeOnUIThread(() =>
             {
-                item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
-            }
+                _availableBiomes.Clear();
+                _availableBiomes.AddRange(loaded);
 
-            RefreshBiomeSelection(resetOverride: false);
+                foreach (var item in AvailableMaps.OfType<MapPreviewItem>())
+                {
+                    item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
+                }
+
+                ApplyBiomeSelection(resetOverride: false);
+            });
         }
         catch (Exception ex)
         {
@@ -636,17 +642,27 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
         try
         {
-            GeneratedMap = _mapGeneration.Generate(CreateGenerationSettings());
-            if (SelectedTabIndex == 1)
+            var generatedMap = _mapGeneration.Generate(CreateGenerationSettings());
+            if (token.IsCancellationRequested) return;
+
+            await _dispatcherService.InvokeOnUIThread(() =>
             {
-                RefreshBiomeSelection(resetOverride: false);
-            }
+                if (token.IsCancellationRequested) return;
+
+                GeneratedMap = generatedMap;
+                if (SelectedTabIndex == 1)
+                {
+                    ApplyBiomeSelection(resetOverride: false);
+                }
+            });
+
+            if (token.IsCancellationRequested) return;
 
             // Update preview image based on the generated map
             var oldPreview = _previewImage as IDisposable;
-            if (GeneratedMap != null)
+            if (generatedMap != null)
             {
-                var newPreview = await _mapGeneration.RenderPreviewAsync(GeneratedMap, token);
+                var newPreview = await _mapGeneration.RenderPreviewAsync(generatedMap, token);
 
                 // Only update if not canceled and preview was generated
                 if (!token.IsCancellationRequested && newPreview != null)
