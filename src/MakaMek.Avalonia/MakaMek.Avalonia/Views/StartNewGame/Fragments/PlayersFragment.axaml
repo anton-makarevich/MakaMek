@@ -69,7 +69,7 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <Border Classes="card" Margin="0,5">
-                        <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                             <!-- Player Name with Edit Functionality and Delete Button -->
                             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" 
                                   RowDefinitions="Auto, Auto"
@@ -254,6 +254,14 @@
                                         Classes="primary"
                                         IsVisible="{Binding CanSetReady}"/>
                             </StackPanel>
+
+                            <TextBlock Grid.Row="4"
+                                       Text="{Binding JoinErrorMessage}"
+                                       Classes="bodySmall"
+                                       Foreground="{StaticResource ErrorBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="10,0,10,5"
+                                       IsVisible="{Binding JoinErrorMessage, Converter={StaticResource StringNotEmptyToBoolConverter}}"/>
                         </Grid>
                     </Border>
                 </DataTemplate>

@@ -59,11 +59,16 @@ public class LocalPlayerCommandsTests
         var playerVm = new PlayerViewModel(player, isLocalPlayer: true);
         await playerVm.AddUnit(MechFactoryTests.CreateDummyMechData());
 
-        await new LocalPlayerCommands(Substitute.For<IBotManager>()).PublishJoin(game, playerVm);
+        var localization = Substitute.For<ILocalizationService>();
+        localization.GetString("Command_Error_BattleValueLimitExceeded")
+            .Returns("Force exceeds the per-player Battle Value limit");
+
+        await new LocalPlayerCommands(Substitute.For<IBotManager>(), null, localization).PublishJoin(game, playerVm);
 
         playerVm.Player.Status.ShouldBe(PlayerStatus.NotJoined);
         playerVm.CanAddUnit.ShouldBeTrue();
         playerVm.CanRemoveUnit.ShouldBeTrue();
+        playerVm.JoinErrorMessage.ShouldBe("Force exceeds the per-player Battle Value limit");
     }
 
     [Fact]

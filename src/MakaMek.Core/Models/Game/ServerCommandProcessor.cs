@@ -15,7 +15,7 @@ internal sealed class ServerCommandProcessor
 {
     private readonly ServerGame _game;
     private readonly ConcurrentDictionary<Guid, byte> _processedCommandKeys = new();
-    private readonly ConcurrentDictionary<Guid, byte> _keysRejectedDuringDispatch = new();
+    private readonly AsyncLocal<DispatchContext?> _currentDispatch = new();
 
     public ServerCommandProcessor(ServerGame game)
     {
@@ -25,7 +25,6 @@ internal sealed class ServerCommandProcessor
     public void ResetDuplicateTracking()
     {
         _processedCommandKeys.Clear();
-        _keysRejectedDuringDispatch.Clear();
     }
 
     public void Process(IGameCommand command)
@@ -66,8 +65,19 @@ internal sealed class ServerCommandProcessor
             return;
         }
 
-        _game.DispatchToPhase(command);
-        if (GetIdempotencyKey(command) is { } key && _keysRejectedDuringDispatch.TryRemove(key, out _)) return;
+        var context = new DispatchContext();
+        var previousDispatch = _currentDispatch.Value;
+        _currentDispatch.Value = context;
+        try
+        {
+            _game.DispatchToPhase(command);
+        }
+        finally
+        {
+            _currentDispatch.Value = previousDispatch;
+        }
+
+        if (context.Rejected) return;
         _game.RecordCommand(command);
     }
 
@@ -77,7 +87,7 @@ internal sealed class ServerCommandProcessor
     /// </summary>
     public void RejectDuringDispatch(IGameCommand command, ErrorCode errorCode)
     {
-        if (GetIdempotencyKey(command) is { } key) _keysRejectedDuringDispatch.TryAdd(key, 0);
+        if (_currentDispatch.Value is { } context) context.Rejected = true;
         Reject(command, errorCode);
     }
 
@@ -104,4 +114,9 @@ internal sealed class ServerCommandProcessor
 
     private static Guid? GetIdempotencyKey(IGameCommand command) =>
         command is IClientCommand { IdempotencyKey: { } key } ? key : null;
+
+    private sealed class DispatchContext
+    {
+        public bool Rejected { get; set; }
+    }
 }

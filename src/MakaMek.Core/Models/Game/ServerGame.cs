@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game.Dice;
@@ -45,7 +46,8 @@ public sealed class ServerGame : BaseGame
         IWeaponAttackResolver weaponAttackResolver,
         IPhysicalAttackResolver physicalAttackResolver,
         ILogger<ServerGame> logger,
-        IPhaseManager phaseManager)
+        IPhaseManager phaseManager,
+        GameServerConfig? serverConfig = null)
         : base(rulesProvider, mechFactory, commandPublisher, toHitCalculator, pilotingSkillCalculator, consciousnessCalculator, heatEffectsCalculator, battleValueCalculator, physicalAttackEligibility, physicalAttackCalculator, movementAttackValidator, logger)
     {
         DiceRoller = diceRoller;
@@ -57,6 +59,10 @@ public sealed class ServerGame : BaseGame
         PhysicalAttackResolver = physicalAttackResolver;
         _commandProcessor = new ServerCommandProcessor(this);
         _phaseCoordinator = new ServerPhaseCoordinator(this, phaseManager);
+        if (serverConfig is not null)
+        {
+            SetServerConfig(serverConfig);
+        }
         SubscribeToCommands();
     }
     

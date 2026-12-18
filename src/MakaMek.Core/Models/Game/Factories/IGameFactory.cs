@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Services.Transport;
 
 namespace Sanet.MakaMek.Core.Models.Game.Factories;
@@ -10,7 +11,10 @@ public interface IGameFactory
     /// <summary>
     /// Creates a new server-side game instance.
     /// </summary>
-    ServerGame CreateServerGame(ICommandPublisher commandPublisher);
+    /// <param name="commandPublisher">The command publisher to use for sending/receiving commands.</param>
+    /// <param name="serverConfig">The host configuration to install before the game subscribes
+    /// to commands, so no join can be admitted under a default configuration.</param>
+    ServerGame CreateServerGame(ICommandPublisher commandPublisher, GameServerConfig? serverConfig = null);
 
     /// <summary>
     /// Creates a new client-side game instance.

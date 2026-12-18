@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Mechs.Falling;
@@ -87,7 +88,7 @@ public class GameFactory : IGameFactory
         _phaseManager = phaseManager;
     }
 
-    public ServerGame CreateServerGame(ICommandPublisher commandPublisher)
+    public ServerGame CreateServerGame(ICommandPublisher commandPublisher, GameServerConfig? serverConfig = null)
     {
         var logger = _loggerFactory.CreateLogger<ServerGame>();
 
@@ -110,7 +111,8 @@ public class GameFactory : IGameFactory
             _weaponAttackResolver,
             _physicalAttackResolver,
             logger,
-            _phaseManager);
+            _phaseManager,
+            serverConfig);
     }
 
     public ClientGame CreateClientGame(ICommandPublisher commandPublisher, Guid? serverGameId = null)

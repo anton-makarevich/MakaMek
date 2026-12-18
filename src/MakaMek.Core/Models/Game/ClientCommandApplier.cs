@@ -33,7 +33,7 @@ internal sealed class ClientCommandApplier
         // is semantically correct and ensures proper synchronization.
         if (command is IClientCommand { IdempotencyKey: not null } clientCommand)
         {
-            _game.CompletePendingCommand(clientCommand.IdempotencyKey.Value, true);
+            _game.CompletePendingCommand(clientCommand.IdempotencyKey.Value, null);
         }
 
         if (command is GameServerConfigUpdatedCommand configCommand)
@@ -46,10 +46,10 @@ internal sealed class ClientCommandApplier
         if (_unitActionApplier.TryApply(command)) return;
         if (_combatApplier.TryApply(command)) return;
 
-        if (command is ErrorCommand { IdempotencyKey: { } idempotencyKey })
+        if (command is ErrorCommand { IdempotencyKey: { } idempotencyKey } errorCommand)
         {
-            // Complete the pending task with failure
-            _game.CompletePendingCommand(idempotencyKey, false);
+            // Complete the pending task with the typed failure reason
+            _game.CompletePendingCommand(idempotencyKey, errorCommand.ErrorCode);
         }
     }
 }

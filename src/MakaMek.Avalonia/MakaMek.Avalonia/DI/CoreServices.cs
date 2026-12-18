@@ -308,7 +308,8 @@ public static class CoreServices
                 tint => new ColorPickerViewModel(tint)));
         services.AddTransient<LocalPlayerCommands>(sp => new LocalPlayerCommands(
             sp.GetRequiredService<IBotManager>(),
-            sp.GetRequiredService<ILogger<LocalPlayerCommands>>()));
+            sp.GetRequiredService<ILogger<LocalPlayerCommands>>(),
+            sp.GetRequiredService<ILocalizationService>()));
         services.AddTransient<HostingHubProbe>();
         services.AddTransient<RoomCodeClipboardReader>();
         services.AddTransient<LobbyMapPreview>();
