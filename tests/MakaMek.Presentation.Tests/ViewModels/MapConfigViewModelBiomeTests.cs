@@ -303,6 +303,28 @@ public class MapConfigViewModelBiomeTests
     }
 
     [Fact]
+    public async Task LoadBiomes_WhenTerrainServiceThrows_LogsErrorAndKeepsLoadedBiomes()
+    {
+        SetupBiomes((Grasslands, "Grasslands"));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        var ex = new InvalidOperationException("boom");
+        _terrainAssetService.GetLoadedBiomes()
+            .Returns(_ => Task.FromException<IEnumerable<string>>(ex));
+        _logger.ClearReceivedCalls();
+
+        await sut.LoadBiomesAsync();
+
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands]);
+        _logger.Received(1).Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            ex,
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
     public async Task ExportMapCommand_ExportsEffectiveMapBiome()
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
