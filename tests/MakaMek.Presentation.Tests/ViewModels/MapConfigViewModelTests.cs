@@ -36,7 +36,14 @@ public class MapConfigViewModelTests
             .Returns(ci => new BattleMap(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
         
         // Configure the dispatcher to execute actions immediately
+        _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Func<Task>>());
+        _dispatcherService.InvokeOnUIThread(Arg.Any<Action>())
+            .Returns(ci =>
+            {
+                ci.Arg<Action>()();
+                return Task.CompletedTask;
+            });
         
         // Configure localization service mock - return the key if not configured
         var formattedKeys = new HashSet<string>
@@ -79,6 +86,7 @@ public class MapConfigViewModelTests
                 _fileService,
                 _dispatcherService,
                 _availableMapsLogger),
+            _dispatcherService,
             _logger,
             _localizationService);
 

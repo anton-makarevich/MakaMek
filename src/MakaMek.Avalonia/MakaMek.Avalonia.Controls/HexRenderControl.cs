@@ -20,7 +20,10 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 
 public class HexRenderControl : Control
 {
+    private const int OpaqueHexColorLength = 7;
+
     private readonly ILocalizationService? _localizationService;
+    private readonly ITerrainAssetService _terrainAssetService;
     private readonly DecodedBitmapCache _bitmapCache;
     private readonly HexTerrainScene _scene;
     private readonly ConcurrentDictionary<string, IReadOnlyList<int>> _assetVariants = new();
@@ -41,6 +44,10 @@ public class HexRenderControl : Control
     private readonly Pen _whiteOutlinePen;
     private readonly Pen _whiteHighlightPen;
     private readonly IBrush _whiteHighlightBrush;
+    private IBrush _labelBrush;
+    private Pen _labelOutlinePen;
+    private int _biomeLabelsRequestId;
+    private Color? _appliedLabelColor;
     private readonly (Pen Pen, IBrush Fill) _movementHighlight;
     private readonly (Pen Pen, IBrush Fill) _attackHighlight;
     private readonly (Pen Pen, IBrush Fill) _losBlockingHighlight;
@@ -56,6 +63,7 @@ public class HexRenderControl : Control
         DecodedBitmapCache? bitmapCache = null)
     {
         _localizationService = localizationService;
+        _terrainAssetService = terrainAssetService;
         var scheduler1 = scheduler ?? new SynchronizationContextScheduler(SynchronizationContext.Current!);
         // The host owns the decoded-bitmap cache, so detaching or replacing this renderer does
         // not throw away textures the next board refresh can reuse.
@@ -68,6 +76,8 @@ public class HexRenderControl : Control
         _whiteOutlinePen = new Pen(FindBrush(resourcesLocator, "WhiteHighlightBrush", Brushes.White));
         _whiteHighlightPen = new Pen(FindBrush(resourcesLocator, "WhiteHighlightBrush", Brushes.White));
         _whiteHighlightBrush = FindBrush(resourcesLocator, "WhiteHighlightBrush", Brushes.White);
+        _labelBrush = _whiteHighlightBrush;
+        _labelOutlinePen = _whiteOutlinePen;
 
         var movementStroke = FindBrush(resourcesLocator, "MovementReachableStrokeBrush", new SolidColorBrush(Color.Parse("#00BFFF")));
         var movementFill = FindBrush(resourcesLocator, "MovementReachableFillBrush", new SolidColorBrush(Color.Parse("#3300BFFF")));
@@ -110,6 +120,7 @@ public class HexRenderControl : Control
     {
         _configuration = configuration;
         _scene.SetHexData(data, recreate);
+        RefreshBiomeLabels();
         InvalidateVisual();
     }
 
@@ -120,6 +131,7 @@ public class HexRenderControl : Control
     public void UpdateHexEntries(IEnumerable<HexRenderData> data)
     {
         _scene.UpdateHexEntries(data);
+        RefreshBiomeLabels();
     }
 
     /// <summary>Removes hex entries that are no longer on the board.</summary>
@@ -430,6 +442,101 @@ public class HexRenderControl : Control
         _sortedHighlightsCache.Remove(coordinates);
     }
 
+    private string? GetActiveBiome()
+    {
+        foreach (var (_, (hex, _, _, _)) in _scene.HexData)
+        {
+            if (!string.IsNullOrEmpty(hex.Biome)) return hex.Biome;
+        }
+
+        return null;
+    }
+
+    private void RefreshBiomeLabels()
+    {
+        var requestId = Interlocked.Increment(ref _biomeLabelsRequestId);
+        _ = ResolveBiomeLabelsAsync(GetActiveBiome(), requestId);
+    }
+
+    private async Task ResolveBiomeLabelsAsync(string? biome, int requestId)
+    {
+        BiomeManifest? manifest = null;
+        if (!string.IsNullOrEmpty(biome))
+        {
+            try
+            {
+                manifest = await _terrainAssetService.GetBiomeManifest(biome);
+            }
+            catch
+            {
+                manifest = null;
+            }
+        }
+
+        if (requestId != Volatile.Read(ref _biomeLabelsRequestId)) return;
+
+        var labelsColor = TryGetOpaqueLabelColor(manifest?.LabelsColor);
+        RunOnUiThread(() =>
+        {
+            if (requestId != Volatile.Read(ref _biomeLabelsRequestId)) return;
+            ApplyBiomeLabelColor(labelsColor);
+        });
+    }
+
+    private void ApplyBiomeLabelColor(Color? labelsColor)
+    {
+        if (_appliedLabelColor == labelsColor) return;
+
+        _appliedLabelColor = labelsColor;
+        if (labelsColor is { } color)
+        {
+            var brush = new SolidColorBrush(color);
+            _labelBrush = brush;
+            _labelOutlinePen = new Pen(brush);
+        }
+        else
+        {
+            _labelBrush = _whiteHighlightBrush;
+            _labelOutlinePen = _whiteOutlinePen;
+        }
+
+        _coordLabelCache.Clear();
+        _terrainLabelCache.Clear();
+        QueueInvalidate();
+    }
+
+    private static Color? TryGetOpaqueLabelColor(string? labelsColor)
+    {
+        if (labelsColor is not { Length: OpaqueHexColorLength } || labelsColor[0] != '#') return null;
+        for (var i = 1; i < labelsColor.Length; i++)
+        {
+            if (!Uri.IsHexDigit(labelsColor[i])) return null;
+        }
+
+        return Color.TryParse(labelsColor, out var color) ? color : null;
+    }
+
+    private static void RunOnUiThread(Action action)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        Dispatcher.UIThread.Post(action);
+    }
+
+    private void OnTerrainLoadProgress(object? sender, ResourceLoadProgressEventArgs e)
+    {
+        if (e.TotalCount > 0 && e.LoadedCount >= e.TotalCount)
+        {
+            // Package caches publish the reloaded state just after the final progress event,
+            // so resolve metadata on the next dispatcher turn.
+            Dispatcher.UIThread.Post(RefreshBiomeLabels);
+        }
+    }
+
     private static HashSet<string> CreateEdgeBitmapKeys(HexRenderData item)
     {
         var keys = new HashSet<string>();
@@ -473,13 +580,17 @@ public class HexRenderControl : Control
         base.OnAttachedToVisualTree(e);
         // A renderer that was suspended on detach gets its subscriptions back. Terrain may have
         // changed while it was away, so the scene also refreshes its entries.
+        _terrainAssetService.LoadProgress -= OnTerrainLoadProgress;
+        _terrainAssetService.LoadProgress += OnTerrainLoadProgress;
         _scene.Resume();
         ClearCaches();
+        RefreshBiomeLabels();
         InvalidateVisual();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        _terrainAssetService.LoadProgress -= OnTerrainLoadProgress;
         foreach (var tcs in _renderTcs) tcs.TrySetCanceled();
         _renderTcs.Clear();
         // The data and the decoded bitmap cache outlive the attachment; only the live hex
@@ -564,7 +675,7 @@ public class HexRenderControl : Control
 
                 // 6. Hex polygon outline
                 if (config.ShowOutline)
-                    context.DrawGeometry(null, _whiteOutlinePen, _hexPolygon);
+                    context.DrawGeometry(null, _labelOutlinePen, _hexPolygon);
 
                 // 7. Highlight fills/strokes ordered by RenderOrder
                 if (!_sortedHighlightsCache.TryGetValue(coords, out var highlights))
@@ -599,7 +710,7 @@ public class HexRenderControl : Control
                         var labelContent = GenerateLabelContent(hex);
                         infoText = labelContent != null
                             ? new FormattedText(labelContent, CultureInfo.CurrentCulture,
-                                FlowDirection.LeftToRight, Typeface.Default, 11, _whiteHighlightBrush)
+                                FlowDirection.LeftToRight, Typeface.Default, 11, _labelBrush)
                             : null;
                         _terrainLabelCache[coords] = infoText;
                     }
@@ -622,7 +733,7 @@ public class HexRenderControl : Control
                         FlowDirection.LeftToRight,
                         Typeface.Default,
                         9,
-                        _whiteHighlightBrush)
+                        _labelBrush)
                     {
                         MaxTextWidth = hexW - 10,
                         MaxTextHeight = hexH - 10,
@@ -699,7 +810,7 @@ public class HexRenderControl : Control
             FlowDirection.LeftToRight,
             Typeface.Default,
             12,
-            _whiteHighlightBrush);
+            _labelBrush);
     }
 
     private static string? GenerateLabelContent(Hex hex)
@@ -723,6 +834,9 @@ public class HexRenderControl : Control
     }
 
     public DecodedBitmapCache BitmapCache => _bitmapCache;
+
+    internal IBrush LabelBrushForTest => _labelBrush;
+    internal Pen LabelOutlinePenForTest => _labelOutlinePen;
 
     /// <summary>
     /// Triggers a render pass and returns a task that completes after the next Render() call.

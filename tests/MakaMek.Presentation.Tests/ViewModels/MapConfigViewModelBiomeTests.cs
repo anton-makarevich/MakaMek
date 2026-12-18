@@ -1,0 +1,665 @@
+using System.Reactive.Concurrency;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using Sanet.Localization;
+using Sanet.MakaMek.Assets.Models.Terrains;
+using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Core.Services;
+using Sanet.MakaMek.Map.Data;
+using Sanet.MakaMek.Map.Factories;
+using Sanet.MakaMek.Map.Generators;
+using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Map.Services;
+using Sanet.MakaMek.Presentation.ViewModels;
+using Sanet.MakaMek.Presentation.ViewModels.Maps;
+using Sanet.MakaMek.Services;
+using Shouldly;
+
+namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
+
+public class MapConfigViewModelBiomeTests
+{
+    private const string Grasslands = "makamek.biomes.grasslands";
+    private const string Snow = "makamek.biomes.snow";
+    private const string Desert = "makamek.biomes.desert";
+
+    private readonly IBattleMapFactory _mapFactory = Substitute.For<IBattleMapFactory>();
+    private readonly BattleMapFactory _realMapFactory = new();
+    private readonly IMapPreviewRenderer _previewRenderer = Substitute.For<IMapPreviewRenderer>();
+    private readonly ITerrainAssetService _terrainAssetService = Substitute.For<ITerrainAssetService>();
+    private readonly IMapResourceProvider _mapResourceProvider = Substitute.For<IMapResourceProvider>();
+    private readonly IFileService _fileService = Substitute.For<IFileService>();
+    private readonly IDispatcherService _dispatcherService = Substitute.For<IDispatcherService>();
+    private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
+    private readonly ILogger<MapConfigViewModel> _logger = Substitute.For<ILogger<MapConfigViewModel>>();
+
+    public MapConfigViewModelBiomeTests()
+    {
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(ci => new BattleMap(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
+            .Returns(ci => _realMapFactory.CreateFromData(ci.Arg<BattleMapData>()));
+        _mapFactory.CreateWithBiome(Arg.Any<BattleMap>(), Arg.Any<string>())
+            .Returns(ci => _realMapFactory.CreateWithBiome(ci.ArgAt<BattleMap>(0), ci.ArgAt<string>(1)));
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
+        _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Func<Task>>());
+        _dispatcherService.InvokeOnUIThread(Arg.Any<Action>())
+            .Returns(ci =>
+            {
+                ci.Arg<Action>()();
+                return Task.CompletedTask;
+            });
+        _localizationService.GetString(Arg.Any<string>())
+            .Returns(ci => ci.Arg<string>());
+        _mapResourceProvider.GetAvailableMapsAsync()
+            .Returns(Task.FromResult<IReadOnlyList<(string Name, BattleMapData MapData)>>([]));
+    }
+
+    private void SetupBiomes(params (string Id, string? Name)[] biomes)
+    {
+        _terrainAssetService.GetLoadedBiomes()
+            .Returns(Task.FromResult<IEnumerable<string>>(biomes.Select(biome => biome.Id)));
+        foreach (var (id, name) in biomes)
+        {
+            var manifest = name == null ? null : new BiomeManifest { Id = id, Name = name };
+            _terrainAssetService.GetBiomeManifest(id)
+                .Returns(Task.FromResult<BiomeManifest?>(manifest));
+        }
+    }
+
+    private void SetupAvailableMaps(params (string Name, string Biome)[] maps)
+    {
+        _mapResourceProvider.GetAvailableMapsAsync()
+            .Returns(Task.FromResult<IReadOnlyList<(string Name, BattleMapData MapData)>>(
+                maps.Select(map => (map.Name, CreateMapData(map.Biome))).ToList()));
+    }
+
+    private static BattleMapData CreateMapData(string biome) => new()
+    {
+        Biome = biome,
+        HexData =
+        [
+            new HexData
+            {
+                Coordinates = new HexCoordinateData(1, 1),
+                Terrains = [new TerrainData { Type = MakaMekTerrains.Clear }]
+            }
+        ]
+    };
+
+    private MapConfigViewModel CreateSut(IDispatcherService? dispatcherService = null)
+    {
+        dispatcherService ??= _dispatcherService;
+        return new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, _terrainAssetService),
+            new AvailableMapsService(
+                _mapResourceProvider,
+                _mapFactory,
+                _previewRenderer,
+                _fileService,
+                dispatcherService,
+                Substitute.For<ILogger<AvailableMapsService>>()),
+            dispatcherService,
+            _logger,
+            _localizationService);
+    }
+
+    [Fact]
+    public async Task LoadBiomes_ShowsDisplayNames_AndFallsBackToBiomeId()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), ("makamek.biomes.unknown", null));
+        SetupAvailableMaps(("Map1", Grasslands), ("Map2", "makamek.biomes.unknown"));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+
+        sut.BiomeOptions.Select(option => option.Name).ShouldBe(["Grasslands", "makamek.biomes.unknown"]);
+        var items = sut.AvailableMaps.OfType<MapPreviewItem>().ToList();
+        items[0].DefaultBiomeName.ShouldBe("Grasslands");
+        items[1].DefaultBiomeName.ShouldBe("makamek.biomes.unknown");
+        sut.GeneratedMapBiomeName.ShouldBe("Grasslands");
+    }
+
+    [Fact]
+    public async Task IsBiomeOverrideVisible_IsFalse_WhenNoOrOnlyDefaultBiomeLoaded()
+    {
+        SetupBiomes((Grasslands, "Grasslands"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+
+        sut.IsBiomeOverrideVisible.ShouldBeFalse();
+        sut.SelectedBiome!.Id.ShouldBe(Grasslands);
+
+        SetupBiomes();
+        var emptySut = CreateSut();
+        await emptySut.LoadBiomesAsync();
+
+        emptySut.IsBiomeOverrideVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task IsBiomeOverrideVisible_IsTrue_WhenLoadedBiomeDiffers_AndPreselectsDefault()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+
+        sut.IsBiomeOverrideVisible.ShouldBeTrue();
+        sut.SelectedBiome.ShouldNotBeNull();
+        sut.SelectedBiome.Id.ShouldBe(Grasslands);
+        sut.SelectedBiome.IsAvailable.ShouldBeTrue();
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Snow]);
+    }
+
+    [Fact]
+    public async Task DefaultBiome_WhenUnavailable_IsPreselectedAsPlaceholder_AndUsesOriginalMap()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Desert Map", Desert));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        var originalMap = sut.SelectedMap!.Map;
+
+        sut.IsBiomeOverrideVisible.ShouldBeTrue();
+        sut.SelectedBiome.ShouldNotBeNull();
+        sut.SelectedBiome.Id.ShouldBe(Desert);
+        sut.SelectedBiome.IsAvailable.ShouldBeFalse();
+        sut.SelectedBiome.Name.ShouldBe(Desert);
+
+        sut.IsBiomeOverrideEnabled = true;
+
+        sut.Map.ShouldBeSameAs(originalMap);
+    }
+
+    [Fact]
+    public async Task SelectingLoadedAlternative_CreatesEffectiveMap_WithoutMutatingSource()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        var source = new BattleMap(8, 7, Grasslands);
+        var sourceHex = new Hex(new HexCoordinates(2, 3), 2);
+        sourceHex.AddTerrain(new LightWoodsTerrain());
+        source.AddHex(sourceHex);
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(source);
+        SetupAvailableMaps(("Sparse Map", Grasslands));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        var mapNotifications = 0;
+        sut.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MapConfigViewModel.Map)) mapNotifications++;
+        };
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+
+        var effective = sut.Map.ShouldNotBeNull();
+        effective.ShouldNotBeSameAs(source);
+        effective.Width.ShouldBe(8);
+        effective.Height.ShouldBe(7);
+        effective.Biome.ShouldBe(Snow);
+        var effectiveHex = effective.GetHex(new HexCoordinates(2, 3));
+        effectiveHex.ShouldNotBeNull();
+        effectiveHex.Biome.ShouldBe(Snow);
+        effectiveHex.Level.ShouldBe(2);
+        effectiveHex.HasTerrain(MakaMekTerrains.LightWoods).ShouldBeTrue();
+        mapNotifications.ShouldBeGreaterThan(0);
+
+        source.Biome.ShouldBe(Grasslands);
+        sourceHex.Biome.ShouldBe(Grasslands);
+
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Grasslands);
+        sut.Map.ShouldBeSameAs(source);
+
+        sut.IsBiomeOverrideEnabled = false;
+        sut.Map.ShouldBeSameAs(source);
+    }
+
+    [Fact]
+    public async Task DebouncedMapUpdate_DefersBiomeSelectionToDispatcher()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var dispatcher = new QueuedDispatcher();
+        var sut = CreateSut(dispatcher);
+        var initialLoad = sut.LoadBiomesAsync();
+        dispatcher.Drain();
+        await initialLoad;
+        dispatcher.Drain();
+        await WaitForGeneratingToFinish(sut);
+        sut.SelectedTabIndex = 1;
+        dispatcher.Drain();
+        sut.IsBiomeOverrideEnabled = true;
+        dispatcher.Drain();
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        dispatcher.Drain();
+
+        dispatcher.Clear();
+        sut.MapHeight = 20;
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+
+        dispatcher.ActionCount.ShouldBe(1);
+        dispatcher.Drain();
+        await WaitForGeneratingToFinish(sut);
+        sut.SelectedBiome!.Id.ShouldBe(Snow);
+        sut.Map!.Biome.ShouldBe(Snow);
+        sut.Map.Height.ShouldBe(20);
+    }
+
+    [Fact]
+    public async Task Override_RetainedWhenGeneratedMapRegenerates_AndResetOnTabSwitch()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        var firstEffective = sut.Map.ShouldNotBeNull();
+        firstEffective.Biome.ShouldBe(Snow);
+
+        sut.MapHeight = 20;
+        await Task.Delay(450);
+        await WaitForGeneratingToFinish(sut);
+
+        sut.IsBiomeOverrideEnabled.ShouldBeTrue();
+        sut.SelectedBiome!.Id.ShouldBe(Snow);
+        var regeneratedEffective = sut.Map.ShouldNotBeNull();
+        regeneratedEffective.ShouldNotBeSameAs(firstEffective);
+        regeneratedEffective.Height.ShouldBe(20);
+        regeneratedEffective.Biome.ShouldBe(Snow);
+        sut.GeneratedMapBiomeName.ShouldBe("Grasslands");
+
+        sut.SelectedTabIndex = 0;
+
+        sut.IsBiomeOverrideEnabled.ShouldBeFalse();
+        sut.SelectedBiome!.Id.ShouldBe(Grasslands);
+        sut.Map.ShouldBeSameAs(sut.SelectedMap!.Map);
+        sut.SelectedMap.DefaultBiomeName.ShouldBe("Grasslands");
+    }
+
+    [Fact]
+    public async Task Override_ResetsWhenSelectingDifferentMap()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands), ("Map2", Grasslands));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        var maps = sut.AvailableMaps.OfType<MapPreviewItem>().ToList();
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        sut.Map.ShouldNotBeNull().Biome.ShouldBe(Snow);
+
+        sut.SelectMap(maps[1]);
+
+        sut.IsBiomeOverrideEnabled.ShouldBeFalse();
+        sut.SelectedBiome!.Id.ShouldBe(Grasslands);
+        sut.Map.ShouldBeSameAs(maps[1].Map);
+        sut.Map!.Biome.ShouldBe(Grasslands);
+        maps[1].DefaultBiomeName.ShouldBe("Grasslands");
+    }
+
+    [Fact]
+    public async Task ImportedMap_OverrideApplies_AndPreviewKeepsOriginalDefault()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        const string mapJson = """
+                               {
+                                 "Biome": "makamek.biomes.grasslands",
+                                 "HexData": [
+                                   {
+                                     "Coordinates": { "Q": 1, "R": 1 },
+                                     "Terrains": [{ "Type": 0 }],
+                                     "Level": 0
+                                   }
+                                 ]
+                               }
+                               """;
+        _fileService.OpenFile(Arg.Any<string>())
+            .Returns(Task.FromResult<(string? Name, string? Content)>(("Imported.json", mapJson)));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+
+        await sut.LoadMapCommand.ExecuteAsync();
+
+        var imported = sut.SelectedMap.ShouldNotBeNull();
+        imported.Name.ShouldBe("Imported");
+        imported.DefaultBiomeName.ShouldBe("Grasslands");
+        sut.IsBiomeOverrideVisible.ShouldBeTrue();
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+
+        sut.Map.ShouldNotBeNull().Biome.ShouldBe(Snow);
+        imported.Map.Biome.ShouldBe(Grasslands);
+        imported.DefaultBiomeName.ShouldBe("Grasslands");
+    }
+
+    [Fact]
+    public async Task LoadBiomes_WhenTerrainServiceThrows_LogsErrorAndKeepsLoadedBiomes()
+    {
+        SetupBiomes((Grasslands, "Grasslands"));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        var ex = new InvalidOperationException("boom");
+        _terrainAssetService.GetLoadedBiomes()
+            .Returns(_ => Task.FromException<IEnumerable<string>>(ex));
+        _logger.ClearReceivedCalls();
+
+        await sut.LoadBiomesAsync();
+
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands]);
+        _logger.Received(1).Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            ex,
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task ExportMapCommand_ExportsEffectiveMapBiome()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        string? savedJson = null;
+        _fileService.SaveJsonFile(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>())
+            .Returns(ci =>
+            {
+                savedJson = ci.ArgAt<string>(2);
+                return Task.CompletedTask;
+            });
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+
+        await sut.ExportMapCommand.ExecuteAsync();
+
+        savedJson.ShouldNotBeNull();
+        var exported = JsonSerializer.Deserialize<BattleMapData>(savedJson);
+        exported.ShouldNotBeNull();
+        exported.Biome.ShouldBe(Snow);
+        exported.HexData.Single().Coordinates.ShouldBe(new HexCoordinateData(1, 1));
+    }
+
+    [Fact]
+    public async Task Regeneration_WithUnchangedBiomeOptions_DoesNotRebuildOptions()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        var selected = sut.SelectedBiome;
+        var collectionChanges = 0;
+        sut.BiomeOptions.CollectionChanged += (_, _) => collectionChanges++;
+
+        sut.MapHeight = 20;
+        await Task.Delay(450);
+        await WaitForGeneratingToFinish(sut);
+
+        collectionChanges.ShouldBe(0);
+        sut.SelectedBiome.ShouldBeSameAs(selected);
+    }
+
+    [Fact]
+    public async Task QueuedRegenerationRefresh_CannotOverwriteNewerTabAndMapSelection()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands), ("Map2", Grasslands));
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        sut.Map!.Biome.ShouldBe(Snow);
+
+        dispatcher.Defer = true;
+        sut.MapHeight = 20;
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        dispatcher.ActionCount.ShouldBeGreaterThan(0);
+
+        dispatcher.Defer = false;
+        var maps = sut.AvailableMaps.OfType<MapPreviewItem>().ToList();
+        sut.SelectedTabIndex = 0;
+        sut.SelectMap(maps[1]);
+        dispatcher.Drain();
+        await WaitForGeneratingToFinish(sut);
+
+        sut.IsBiomeOverrideEnabled.ShouldBeFalse();
+        sut.SelectedBiome!.Id.ShouldBe(Grasslands);
+        sut.Map.ShouldBeSameAs(maps[1].Map);
+        sut.Map!.Biome.ShouldBe(Grasslands);
+    }
+
+    [Fact]
+    public async Task QueuedEffectiveMapUpdate_UsesCurrentSelectionWhenDispatched()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands), ("Map2", Grasslands));
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+
+        dispatcher.Defer = true;
+        sut.IsBiomeOverrideEnabled = true;
+        dispatcher.ActionCount.ShouldBe(1);
+
+        dispatcher.Defer = false;
+        var maps = sut.AvailableMaps.OfType<MapPreviewItem>().ToList();
+        sut.SelectMap(maps[1]);
+        dispatcher.Drain();
+
+        sut.IsBiomeOverrideEnabled.ShouldBeFalse();
+        sut.Map.ShouldBeSameAs(maps[1].Map);
+        sut.Map!.Biome.ShouldBe(Grasslands);
+    }
+
+    [Fact]
+    public async Task LoadBiomes_AppliesLoadedStateOnUiThread()
+    {
+        SetupBiomes();
+        SetupAvailableMaps(("Map1", Grasslands));
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await WaitForGeneratingToFinish(sut);
+
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        dispatcher.Defer = true;
+        var loadTask = sut.LoadBiomesAsync();
+
+        loadTask.IsCompleted.ShouldBeFalse();
+        sut.BiomeOptions.ShouldNotContain(option => option.Id == Snow);
+        sut.AvailableMaps.OfType<MapPreviewItem>().Single().DefaultBiomeName.ShouldBe(Grasslands);
+
+        dispatcher.Drain();
+        await loadTask;
+        dispatcher.Drain();
+
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Snow]);
+        sut.AvailableMaps.OfType<MapPreviewItem>().Single().DefaultBiomeName.ShouldBe("Grasslands");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoadAvailableMaps_WhenSelectTabInactive_DoesNotClearGeneratedOverride(bool hasMaps)
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        var mapsTcs = new TaskCompletionSource<IReadOnlyList<(string Name, BattleMapData MapData)>>();
+        _mapResourceProvider.GetAvailableMapsAsync().Returns(mapsTcs.Task);
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+
+        sut.SelectedTabIndex = 1;
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        sut.Map.ShouldNotBeNull().Biome.ShouldBe(Snow);
+
+        IReadOnlyList<(string Name, BattleMapData MapData)> maps =
+            hasMaps ? [("Map1", CreateMapData(Grasslands))] : [];
+        mapsTcs.SetResult(maps);
+        await WaitUntilAsync(() => !sut.IsLoadingMaps);
+
+        sut.IsBiomeOverrideEnabled.ShouldBeTrue();
+        sut.SelectedBiome!.Id.ShouldBe(Snow);
+        sut.Map.ShouldNotBeNull().Biome.ShouldBe(Snow);
+        if (hasMaps)
+        {
+            sut.SelectedMap.ShouldNotBeNull();
+            sut.SelectedMap!.Name.ShouldBe("Map1");
+            sut.SelectedMap.DefaultBiomeName.ShouldBe("Grasslands");
+        }
+        else
+        {
+            sut.SelectedMap.ShouldBeNull();
+        }
+    }
+
+    [Fact]
+    public async Task DebouncedGeneration_PublishesMapBeforeFinishing()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+        var previousMap = sut.Map.ShouldNotBeNull();
+        dispatcher.Defer = true;
+
+        sut.MapHeight = 20;
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+
+        sut.Map.ShouldBeSameAs(previousMap);
+        sut.IsGenerating.ShouldBeTrue();
+
+        dispatcher.Defer = false;
+        dispatcher.Drain();
+        await WaitForGeneratingToFinish(sut);
+
+        sut.Map.ShouldNotBeSameAs(previousMap);
+        sut.Map!.Height.ShouldBe(20);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            if (condition()) return;
+            await Task.Delay(10);
+        }
+
+        condition().ShouldBeTrue("condition was not met in time");
+    }
+
+    private static async Task WaitForGeneratingToFinish(MapConfigViewModel sut)
+    {
+        await WaitUntilAsync(() => !sut.IsGenerating);
+    }
+
+    private sealed class ToggleDispatcher : IDispatcherService
+    {
+        private readonly Queue<Action> _actions = new();
+
+        public bool Defer { get; set; }
+        public int ActionCount => _actions.Count;
+        public IScheduler Scheduler => System.Reactive.Concurrency.Scheduler.CurrentThread;
+
+        public void RunOnUIThread(Action action)
+        {
+            if (Defer)
+            {
+                _actions.Enqueue(action);
+                return;
+            }
+
+            action();
+        }
+
+        public Task InvokeOnUIThread(Action action)
+        {
+            if (!Defer)
+            {
+                action();
+                return Task.CompletedTask;
+            }
+
+            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _actions.Enqueue(() =>
+            {
+                try
+                {
+                    action();
+                    tcs.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    tcs.TrySetException(ex);
+                }
+            });
+            return tcs.Task;
+        }
+
+        public void RunOnUIThread<TResult>(Func<TResult> callback) => callback();
+
+        public void Drain()
+        {
+            while (_actions.Count > 0)
+                _actions.Dequeue()();
+        }
+    }
+
+    private sealed class QueuedDispatcher : IDispatcherService
+    {
+        private readonly Queue<Action> _actions = new();
+
+        public int ActionCount => _actions.Count;
+        public IScheduler Scheduler => System.Reactive.Concurrency.Scheduler.CurrentThread;
+
+        public void RunOnUIThread(Action action) => _actions.Enqueue(action);
+
+        public Task InvokeOnUIThread(Action action)
+        {
+            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _actions.Enqueue(() =>
+            {
+                try
+                {
+                    action();
+                    tcs.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    tcs.TrySetException(ex);
+                }
+            });
+            return tcs.Task;
+        }
+
+        public void RunOnUIThread<TResult>(Func<TResult> callback) => callback();
+
+        public void Drain()
+        {
+            while (_actions.Count > 0)
+                _actions.Dequeue()();
+        }
+
+        public void Clear() => _actions.Clear();
+    }
+}

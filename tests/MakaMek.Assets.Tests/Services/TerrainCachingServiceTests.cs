@@ -38,6 +38,55 @@ public class TerrainCachingServiceTests
         manifest.Id.ShouldBe("test-biome");
         manifest.Name.ShouldBe("Test Biome");
         manifest.Version.ShouldBe("1.0.0");
+        manifest.LabelsColor.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task LoadTerrainFromMmtxStream_ShouldPreserveLabelsColor_WhenPresent()
+    {
+        // Arrange
+        using var mmtxStream = CreateMmtxPackage(labelsColor: "#123aBc");
+
+        // Act
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        // Assert
+        manifest.ShouldNotBeNull();
+        manifest.LabelsColor.ShouldBe("#123aBc");
+    }
+
+    [Theory]
+    [InlineData("LabelsColor")]
+    [InlineData("labelsColor")]
+    [InlineData("LABELSCOLOR")]
+    public async Task LoadTerrainFromMmtxStream_ShouldReadLabelsColor_CaseInsensitive(string propertyName)
+    {
+        // Arrange
+        using var mmtxStream = CreateMmtxPackage(labelsColor: "#000000", labelsColorPropertyName: propertyName);
+
+        // Act
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        // Assert
+        manifest.ShouldNotBeNull();
+        manifest.LabelsColor.ShouldBe("#000000");
+    }
+
+    [Theory]
+    [InlineData(42)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoadTerrainFromMmtxStream_ShouldIgnoreNonStringLabelsColor(object labelsColor)
+    {
+        // Arrange
+        using var mmtxStream = CreateMmtxPackage(labelsColor: labelsColor);
+
+        // Act
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        // Assert
+        manifest.ShouldNotBeNull();
+        manifest.LabelsColor.ShouldBeNull();
     }
 
     [Fact]
@@ -1107,7 +1156,9 @@ public class TerrainCachingServiceTests
         string biomeId = "test-biome",
         string name = "Test Biome",
         string version = "1.0.0",
-        MmtxPackageBuilder? builder = null)
+        MmtxPackageBuilder? builder = null,
+        object? labelsColor = null,
+        string labelsColorPropertyName = "labelsColor")
     {
         var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -1116,7 +1167,16 @@ public class TerrainCachingServiceTests
             using (var entryStream = manifestEntry.Open())
             using (var writer = new StreamWriter(entryStream))
             {
-                var manifest = new { id = biomeId, name, version };
+                var manifest = new Dictionary<string, object?>
+                {
+                    ["id"] = biomeId,
+                    ["name"] = name,
+                    ["version"] = version
+                };
+                if (labelsColor != null)
+                {
+                    manifest[labelsColorPropertyName] = labelsColor;
+                }
                 writer.Write(JsonSerializer.Serialize(manifest));
             }
 
