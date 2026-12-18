@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from PIL import Image, ImageDraw
+import math
+
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from .config import BiomeConfig
 from .geometry import (
@@ -33,7 +35,7 @@ def generate_overlay_variants(
             results.append(
                 (
                     f"terrains/{name}",
-                    _generate_overlay(config, recipe, library, base_seed, variant),
+                    _LAYOUTS[recipe.get("layout", "scatter")](config, recipe, library, base_seed, variant),
                 )
             )
     return results
@@ -146,3 +148,144 @@ def _choose_anchor(
         if closest >= (sprite_width + sprite_height) * 0.28:
             return x, y
     return best
+
+
+_TRANSPOSES = (
+    None,
+    Image.Transpose.ROTATE_90,
+    Image.Transpose.ROTATE_180,
+    Image.Transpose.ROTATE_270,
+    Image.Transpose.FLIP_LEFT_RIGHT,
+    Image.Transpose.FLIP_TOP_BOTTOM,
+    Image.Transpose.TRANSPOSE,
+    Image.Transpose.TRANSVERSE,
+)
+
+
+def _generate_forest_overlay(
+    config: BiomeConfig,
+    recipe: dict,
+    library: SpriteLibrary,
+    base_seed: int,
+    variant: int,
+) -> Image.Image:
+    """Coverage-driven woods: trees are added where they overlap existing canopy least until a
+    target share of the hex is covered, so heavy and light woods differ by density rather than by
+    a fixed tree count, and the canopy spreads over the whole hex instead of a central cluster.
+
+    Top-down canopies are radial, so sprites are varied by lossless 90-degree rotations and flips.
+    Shadows follow each tree's silhouette, offset down-right; an optional forest-floor tint darkens
+    the ground under dense canopy.
+    """
+    rng = rng_for(base_seed, variant)
+    sprites = recipe["sprites"]
+    coverage_target = float(recipe.get("coverage", 0.5))
+    max_overlap = float(recipe.get("maxOverlap", 0.3))
+    edge_margin = float(recipe.get("edgeMargin", 1.0))
+    max_trees = int(recipe.get("maxTrees", 14))
+    attempts = int(recipe.get("attempts", 60))
+    centre_bias = float(recipe.get("centreBias", 0.0))
+    shadow_offset = recipe.get("shadowOffset", [2, 3])
+    shadow_alpha = int(recipe.get("shadowAlpha", 90))
+    floor_alpha = int(recipe.get("floorAlpha", 0))
+    base_colors = palette_group(config.data, "base")
+
+    hex_alpha = _hex_area_mask()
+    hex_area = sum(1 for value in hex_alpha.tobytes() if value)
+    canopy = Image.new("L", (WIDTH, HEIGHT), 0)
+    placements: list[tuple[int, int, Image.Image]] = []
+    smallest = min(sprites, key=lambda descriptor: library.load(descriptor["set"], descriptor["file"]).size[0])
+
+    while len(placements) < max_trees and _coverage(canopy, hex_alpha, hex_area) < coverage_target:
+        descriptor = _weighted_sprite(rng, sprites)
+        placed = _place_tree(rng, library, descriptor, canopy, edge_margin, max_overlap, attempts, centre_bias)
+        if placed is None and descriptor is not smallest:
+            placed = _place_tree(rng, library, smallest, canopy, edge_margin, max_overlap, attempts, centre_bias)
+        if placed is None:
+            break
+        left, top, sprite = placed
+        canopy.paste(255, (left, top), sprite.getchannel("A").point(lambda value: 255 if value >= 128 else 0))
+        placements.append(placed)
+
+    placements.sort(key=lambda item: item[1] + item[2].size[1])
+    result = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    if floor_alpha > 0 and placements:
+        floor_mask = canopy.filter(ImageFilter.BoxBlur(1))
+        floor = Image.new("RGBA", (WIDTH, HEIGHT), (*base_colors["snowShade"], 0))
+        floor.putalpha(floor_mask.point(lambda value: value * floor_alpha // 255))
+        result.alpha_composite(floor)
+    shadow_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    for left, top, sprite in placements:
+        silhouette = Image.new("RGBA", sprite.size, (*base_colors["snowDeep"], 0))
+        silhouette.putalpha(sprite.getchannel("A").point(lambda value: shadow_alpha if value >= 128 else 0))
+        shadow_layer.alpha_composite(silhouette, (left + int(shadow_offset[0]), top + int(shadow_offset[1])))
+    result.alpha_composite(shadow_layer)
+    for left, top, sprite in placements:
+        result.alpha_composite(sprite, (left, top))
+    return clip_alpha_to_hex(result)
+
+
+def _hex_area_mask() -> Image.Image:
+    mask = Image.new("L", (WIDTH, HEIGHT), 0)
+    pixels = mask.load()
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            if is_inside_hex(x, y):
+                pixels[x, y] = 255
+    return mask
+
+
+def _coverage(canopy: Image.Image, hex_alpha: Image.Image, hex_area: int) -> float:
+    covered = ImageChops.multiply(canopy, hex_alpha)
+    return sum(1 for value in covered.tobytes() if value) / hex_area
+
+
+def _place_tree(
+    rng,
+    library: SpriteLibrary,
+    descriptor: dict,
+    canopy: Image.Image,
+    edge_margin: float,
+    max_overlap: float,
+    attempts: int,
+    centre_bias: float,
+) -> tuple[int, int, Image.Image] | None:
+    """Best of ``attempts`` random spots, scored by canopy overlap plus a pull towards the hex centre
+    (``centre_bias`` per half hex width); pure overlap minimisation pushes trees to the rim and
+    leaves an empty middle."""
+    source = library.load(descriptor["set"], descriptor["file"])
+    transpose = _TRANSPOSES[rng.randrange(len(_TRANSPOSES))]
+    sprite = source.transpose(transpose) if transpose is not None else source.copy()
+    width, height = sprite.size
+    radius = min(width, height) * 0.5 * 0.8
+    sprite_alpha = sprite.getchannel("A").point(lambda value: 255 if value >= 128 else 0)
+    sprite_area = sum(1 for value in sprite_alpha.tobytes() if value) or 1
+
+    best = None
+    best_overlap = math.inf
+    best_score = math.inf
+    for _ in range(attempts):
+        cx = rng.uniform(radius * 0.6, WIDTH - radius * 0.6)
+        cy = rng.uniform(radius * 0.6, HEIGHT - radius * 0.6)
+        if min(edge_distance(cx, cy, direction) for direction in range(6)) < radius + edge_margin:
+            continue
+        left = int(round(cx - width / 2))
+        top = int(round(cy - height / 2))
+        region = canopy.crop((left, top, left + width, top + height))
+        overlap = sum(1 for value in ImageChops.multiply(region, sprite_alpha).tobytes() if value) / sprite_area
+        if overlap > max_overlap:
+            continue
+        score = overlap + centre_bias * math.hypot(cx - CENTER[0], cy - CENTER[1]) / (WIDTH * 0.5)
+        if score < best_score:
+            best_score = score
+            best_overlap = overlap
+            best = (left, top, sprite)
+    if best is None or best_overlap > max_overlap:
+        return None
+    return best
+
+
+_LAYOUTS = {
+    "scatter": _generate_overlay,
+    "forest": _generate_forest_overlay,
+}

@@ -118,7 +118,13 @@
     "overlays": {
       "lightwoods": {
         "variants": 4,
+        "layout": "forest",
         "sprites": [
+          {
+            "set": "pine",
+            "file": "pines/pine_medium.png",
+            "weight": 2
+          },
           {
             "set": "pine",
             "file": "pines/pine_small.png",
@@ -126,25 +132,26 @@
           },
           {
             "set": "pine",
-            "file": "pines/pine_medium.png",
-            "weight": 2
+            "file": "pines/pine_frosted.png",
+            "weight": 1
           }
         ],
-        "count": [
+        "coverage": 0.22,
+        "maxOverlap": 0.05,
+        "edgeMargin": 0.5,
+        "maxTrees": 5,
+        "shadowOffset": [
           2,
           3
         ],
-        "spread": 0.68,
-        "shadow": true
+        "shadowAlpha": 90,
+        "floorAlpha": 0,
+        "centreBias": 0.1
       },
       "heavywoods": {
         "variants": 4,
+        "layout": "forest",
         "sprites": [
-          {
-            "set": "pine",
-            "file": "pines/pine_medium.png",
-            "weight": 2
-          },
           {
             "set": "pine",
             "file": "pines/pine_large.png",
@@ -154,14 +161,29 @@
             "set": "pine",
             "file": "pines/pine_frosted.png",
             "weight": 2
+          },
+          {
+            "set": "pine",
+            "file": "pines/pine_medium.png",
+            "weight": 2
+          },
+          {
+            "set": "pine",
+            "file": "pines/pine_small.png",
+            "weight": 1
           }
         ],
-        "count": [
-          3,
-          5
+        "coverage": 0.48,
+        "maxOverlap": 0.3,
+        "edgeMargin": 0.5,
+        "maxTrees": 10,
+        "shadowOffset": [
+          2,
+          3
         ],
-        "spread": 0.8,
-        "shadow": true
+        "shadowAlpha": 90,
+        "floorAlpha": 60,
+        "centreBias": 0.25
       },
       "rough": {
         "variants": 4,
@@ -248,8 +270,8 @@
       "cornerBump": 3.5,
       "channelHalfWidth": 16.0,
       "channelLength": 14.0,
-      "riverHalfWidth": 8.0,
-      "riverMeander": 0.18,
+      "riverHalfWidth": 16.0,
+      "riverMeander": 0.1,
       "riverWobble": 1.6,
       "riverEndFade": 14.0
     },
