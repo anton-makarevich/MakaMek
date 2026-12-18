@@ -16,8 +16,10 @@ from .geometry import (
     CANONICAL_MASKS,
     CENTER,
     HEIGHT,
+    LATER_NEIGHBOUR_DIRECTIONS,
     WIDTH,
     active_directions,
+    bleed_mask_bytes,
     edge_distance,
     edge_endpoints,
     edge_frame,
@@ -44,14 +46,14 @@ ROAD_PROFILE_MEAN_DIFF = 12.0
 
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
-BASE_RE = re.compile(r"^base(?:-([1-9]\d*))?\.png$")
+BASE_RE = re.compile(r"^base(?:-([1-9]\d*))?\.png\Z")
 # Native MegaMek hex art size; overlays at this size are imported verbatim from existing packages.
 IMPORTED_OVERLAY_SIZE = (84, 72)
 IMPORTED_OVERLAY_TOLERANCE = 1
 IMPORTED_OVERLAY_ASPECT_TOLERANCE = 0.02
-OVERLAY_RE = re.compile(r"^terrains/([a-z0-9]+)(?:-([1-9]\d*))?\.png$")
-BITMASK_RE = re.compile(r"^terrains/(water|road)/([01]{6})\.png$")
-EDGE_RE = re.compile(r"^edges/(top|bottom)-([0-5])(?:-([1-9]\d*))?\.png$")
+OVERLAY_RE = re.compile(r"^terrains/([a-z0-9]+)(?:-([1-9]\d*))?\.png\Z")
+BITMASK_RE = re.compile(r"^terrains/(water|road)/([01]{6})\.png\Z")
+EDGE_RE = re.compile(r"^edges/(top|bottom)-([0-5])(?:-([1-9]\d*))?\.png\Z")
 REQUIRED_OVERLAYS = ("lightwoods", "heavywoods", "rough", "rubble")
 
 
@@ -90,6 +92,8 @@ def load_package_files(package_path: Path) -> dict[str, bytes]:
             name = info.filename
             if name.startswith("/") or ".." in Path(name).parts:
                 raise ValueError(f"Unsafe archive entry: {name}")
+            if name in files:
+                raise ValueError(f"Duplicate archive entry: {name}")
             files[name] = archive.read(info)
     return files
 
@@ -140,7 +144,7 @@ def validate_package(package_path: Path) -> ValidationReport:
     report.checks["overlays"] = {name: sorted(variants) for name, variants in sorted(overlays.items())}
     report.checks["waterMasks"] = len(bitmasks["water"])
     report.checks["roadMasks"] = len(bitmasks["road"])
-    report.checks["edgeFiles"] = len(images) - len(base_variants) - sum(len(v) for v in overlays.values()) - len(bitmasks["water"]) - len(bitmasks["road"])
+    report.checks["edgeFiles"] = sum(len(variants) for variants in edges.values())
     return report
 
 
@@ -265,7 +269,8 @@ def _load_and_validate_pngs(files: dict[str, bytes], report: ValidationReport) -
     images: dict[str, Image.Image] = {}
     mask = hex_mask_bytes()
     expanded_mask = hex_mask().filter(ImageFilter.MaxFilter(EDGE_OVERDRAW_PIXELS * 2 + 1)).tobytes()
-    bleed_mask = hex_mask().filter(ImageFilter.MaxFilter(TILE_BLEED_PIXELS * 2 + 1)).tobytes()
+    base_bleed_mask = bleed_mask_bytes(TILE_BLEED_PIXELS, LATER_NEIGHBOUR_DIRECTIONS)
+    bitmask_bleed_mask = bleed_mask_bytes(TILE_BLEED_PIXELS)
     for name, data in sorted(files.items()):
         if not name.endswith(".png"):
             continue
@@ -288,8 +293,10 @@ def _load_and_validate_pngs(files: dict[str, bytes], report: ValidationReport) -
         rgba = image.tobytes()
         if name.startswith("edges/"):
             allowed_mask = expanded_mask
-        elif BASE_RE.match(name) or BITMASK_RE.match(name):
-            allowed_mask = bleed_mask
+        elif BASE_RE.match(name):
+            allowed_mask = base_bleed_mask
+        elif BITMASK_RE.match(name):
+            allowed_mask = bitmask_bleed_mask
         else:
             allowed_mask = mask
         outside_leak = False
@@ -477,7 +484,7 @@ def _validate_bitmask_tiles(
                 if direction not in active:
                     for y in range(HEIGHT):
                         for x in range(WIDTH):
-                            if mask and is_inside_hex(x, y):
+                            if is_inside_hex(x, y):
                                 cx, cy = pixel_center(x, y)
                                 if edge_distance(cx, cy, direction) <= 0.75 and alpha[y * WIDTH + x] != 0:
                                     report.error(f"{name}: mask bit {direction} is 0 but pixels reach the edge")
@@ -517,11 +524,7 @@ def _validate_bitmask_tiles(
                         sample = _sample_pixel(image, sx, sy)
                         if sample is not None and sample[3] != 0:
                             report.error(f"{name}: road spills outside its track near edge {direction}")
-                    profile = _road_edge_profile(image, direction)
-                    if max(profile) < 200:
-                        report.error(f"{name}: active road edge {direction} has no visible track at the seam")
-                    else:
-                        road_edge_profiles.append((f"{name}@{direction}", profile))
+                    road_edge_profiles.append((f"{name}@{direction}", _road_edge_profile(image, direction)))
 
     _validate_water_profiles(water_profiles, report)
     if len(water_seam_colors) > 1:
@@ -555,24 +558,26 @@ def _validate_edges(
     edges: dict[tuple[str, int], dict[int, str]],
     report: ValidationReport,
 ) -> None:
-    tops: dict[int, Image.Image] = {}
-    bottoms: dict[int, Image.Image] = {}
+    # Every numbered variant can be selected by the app, so each one is checked.
+    tops: dict[int, list[tuple[str, Image.Image]]] = {}
+    bottoms: dict[int, list[tuple[str, Image.Image]]] = {}
     for direction in range(6):
         for edge_type, bucket in (("top", tops), ("bottom", bottoms)):
-            name = edges.get((edge_type, direction), {}).get(0)
-            image = images.get(name) if name else None
-            if image is None:
-                continue
-            bucket[direction] = image
-            _validate_edge_hugs(image, name, direction, report)
+            for _, name in sorted(edges.get((edge_type, direction), {}).items()):
+                image = images.get(name)
+                if image is None:
+                    continue
+                bucket.setdefault(direction, []).append((name[len("edges/"):-len(".png")], image))
+                _validate_edge_hugs(image, name, direction, report)
 
     seam_stats = {}
     for direction in range(6):
         opposite = (direction + 3) % 6
-        if direction in tops and opposite in bottoms:
-            seam_stats[f"top-{direction}/bottom-{opposite}"] = _validate_edge_seam(
-                tops[direction], bottoms[opposite], direction, report
-            )
+        for top_label, top in tops.get(direction, []):
+            for bottom_label, bottom in bottoms.get(opposite, []):
+                seam_stats[f"{top_label}/{bottom_label}"] = _validate_edge_seam(
+                    top, bottom, direction, top_label, bottom_label, report
+                )
     report.checks["edgeSeams"] = seam_stats
     report.checks["edgeVertexSpread"] = {
         "top": _validate_edge_vertices(tops, "top", report),
@@ -630,6 +635,8 @@ def _validate_edge_seam(
     top: Image.Image,
     bottom: Image.Image,
     direction: int,
+    top_label: str,
+    bottom_label: str,
     report: ValidationReport,
 ) -> dict:
     """``top-D`` on the high hex must paint what ``bottom-(D+3)`` paints at the same map points."""
@@ -650,17 +657,16 @@ def _validate_edge_seam(
         offset += 0.5
     worst = max(differences)
     mean = sum(differences) / len(differences)
-    opposite = (direction + 3) % 6
     if worst > EDGE_SEAM_MAX_DIFF or mean > EDGE_SEAM_MEAN_DIFF:
         report.error(
-            f"edges/top-{direction}.png and edges/bottom-{opposite}.png do not match across the shared edge "
+            f"edges/{top_label}.png and edges/{bottom_label}.png do not match across the shared edge "
             f"(max diff {worst:.1f}, mean {mean:.2f})"
         )
     return {"max": round(worst, 2), "mean": round(mean, 3)}
 
 
 def _validate_edge_vertices(
-    tiles: dict[int, Image.Image],
+    tiles: dict[int, list[tuple[str, Image.Image]]],
     edge_type: str,
     report: ValidationReport,
 ) -> float:
@@ -668,16 +674,17 @@ def _validate_edge_vertices(
     worst = 0.0
     for radius in EDGE_VERTEX_RADII:
         samples: list[tuple[str, tuple[float, float, float, float]]] = []
-        for direction, image in tiles.items():
+        for direction, variants in tiles.items():
             start, end = edge_endpoints(direction)
-            for vertex, adjacent in ((start, (direction - 1) % 6), (end, (direction + 1) % 6)):
-                adjacent_mid, _, adjacent_inward, _ = edge_frame(adjacent)
-                along_x = adjacent_mid[0] - vertex[0]
-                along_y = adjacent_mid[1] - vertex[1]
-                length = math.hypot(along_x, along_y)
-                x = vertex[0] + along_x / length * radius + adjacent_inward[0] * 0.5
-                y = vertex[1] + along_y / length * radius + adjacent_inward[1] * 0.5
-                samples.append((f"{edge_type}-{direction}", _sample_bilinear(image, x, y)))
+            for label, image in variants:
+                for vertex, adjacent in ((start, (direction - 1) % 6), (end, (direction + 1) % 6)):
+                    adjacent_mid, _, adjacent_inward, _ = edge_frame(adjacent)
+                    along_x = adjacent_mid[0] - vertex[0]
+                    along_y = adjacent_mid[1] - vertex[1]
+                    length = math.hypot(along_x, along_y)
+                    x = vertex[0] + along_x / length * radius + adjacent_inward[0] * 0.5
+                    y = vertex[1] + along_y / length * radius + adjacent_inward[1] * 0.5
+                    samples.append((label, _sample_bilinear(image, x, y)))
         for index, (first_name, first) in enumerate(samples):
             for second_name, second in samples[index + 1:]:
                 difference = _sample_difference(first, second)

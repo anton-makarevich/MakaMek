@@ -22,8 +22,6 @@ uv run --script tools/terrain-generator/generate.py \
   --config tools/terrain-generator/configs/snow.json
 ```
 
-or `mise run generate-terrain`.
-
 Outputs:
 
 ```text

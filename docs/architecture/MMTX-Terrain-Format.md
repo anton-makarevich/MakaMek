@@ -68,7 +68,7 @@ base-{variant}.png
 ```
 
 - Located in root directory
-- **Dimensions**: The terrain generator emits all new assets at **100×87** px RGBA (legacy
+- **Dimensions**: The terrain generator emits generated base tiles at **100×87** px RGBA (legacy
   Grasslands assets remain at 84×72).
 - **variant**: Optional numeric suffix (1-indexed)
   - `base-1.png` → variant 1
@@ -95,6 +95,10 @@ Examples:
 - `terrains/lightwoods-1.png` - Light woods overlay, variant 1
 - `terrains/heavywoods-2.png` - Heavy woods overlay, variant 2
 - `terrains/rough.png` - Rough terrain overlay, variant 0
+
+Generated overlays are 100×87 px RGBA. Overlays imported from MegaMek-derived packages keep their
+native 84×72 art, either copied verbatim or centred on a larger transparent canvas with the same
+aspect ratio (e.g. 112×96 for an import `scale` of 0.75); the engine scales every tile into the hex rect.
 
 ### Bitmask Road Textures
 
