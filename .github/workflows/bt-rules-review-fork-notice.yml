@@ -6,11 +6,14 @@ name: BT Rules Review (fork notice)
 # content — it only posts a notice. Never add a checkout to this file.
 #
 # `synchronize` is intentionally omitted so that a follow-up push does not
-# overwrite an existing review result with the notice.
+# overwrite an existing review result with the notice. Automatic reviews only
+# run for PRs targeting main; `edited` is included so a fork PR retargeted to
+# main gets the notice too, while unrelated edits are ignored.
 
 on:
   pull_request_target:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, edited]
+    branches: [main]
 
 permissions: {}
 
@@ -18,6 +21,7 @@ jobs:
   notice:
     runs-on: ubuntu-latest
     if: |
+      (github.event.action != 'edited' || github.event.changes.base != null) &&
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name != github.repository
     permissions:
@@ -32,8 +36,10 @@ jobs:
 
             This PR comes from a fork, so the rules review does not run
             automatically — the reviewer needs repository secrets that are not
-            exposed to fork-triggered workflows.
+            exposed to fork-triggered workflows. Automatic reviews only run for
+            PRs targeting `main`.
 
-            A maintainer can run it by commenting `/rules-review` on this PR.
+            A maintainer can run it by commenting `/rules-review` on this PR,
+            including when it targets another branch.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
