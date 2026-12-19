@@ -16,7 +16,6 @@ from .geometry import (
     CANONICAL_MASKS,
     CENTER,
     HEIGHT,
-    LATER_NEIGHBOUR_DIRECTIONS,
     WIDTH,
     active_directions,
     bleed_mask_bytes,
@@ -179,6 +178,17 @@ def _validate_manifest(files: dict[str, bytes], report: ValidationReport) -> Non
             report.error(
                 f"manifest.json {key} {labels_color!r} must be an opaque #RRGGBB string"
             )
+    for key, preview_colors in manifest.items():
+        if not isinstance(key, str) or key.lower() != "previewcolors":
+            continue
+        if not isinstance(preview_colors, dict):
+            report.error(f"manifest.json {key} must be a JSON object")
+            continue
+        for color_key, color in preview_colors.items():
+            if not isinstance(color, str) or not LABELS_COLOR_RE.match(color):
+                report.error(
+                    f"manifest.json {key}.{color_key} {color!r} must be an opaque #RRGGBB string"
+                )
     report.checks["manifest"] = manifest
 
 
@@ -277,8 +287,7 @@ def _load_and_validate_pngs(files: dict[str, bytes], report: ValidationReport) -
     images: dict[str, Image.Image] = {}
     mask = hex_mask_bytes()
     expanded_mask = hex_mask().filter(ImageFilter.MaxFilter(EDGE_OVERDRAW_PIXELS * 2 + 1)).tobytes()
-    base_bleed_mask = bleed_mask_bytes(TILE_BLEED_PIXELS, LATER_NEIGHBOUR_DIRECTIONS)
-    bitmask_bleed_mask = bleed_mask_bytes(TILE_BLEED_PIXELS)
+    tile_bleed_mask = bleed_mask_bytes(TILE_BLEED_PIXELS)
     for name, data in sorted(files.items()):
         if not name.endswith(".png"):
             continue
@@ -301,10 +310,8 @@ def _load_and_validate_pngs(files: dict[str, bytes], report: ValidationReport) -
         rgba = image.tobytes()
         if name.startswith("edges/"):
             allowed_mask = expanded_mask
-        elif BASE_RE.match(name):
-            allowed_mask = base_bleed_mask
-        elif BITMASK_RE.match(name):
-            allowed_mask = bitmask_bleed_mask
+        elif BASE_RE.match(name) or BITMASK_RE.match(name):
+            allowed_mask = tile_bleed_mask
         else:
             allowed_mask = mask
         outside_leak = False
