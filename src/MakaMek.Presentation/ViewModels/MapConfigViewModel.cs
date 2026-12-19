@@ -236,7 +236,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
             NotifyPropertyChanged(nameof(MapWidthFormatted));
             StartMapUpdate();
         }
-    } = 15;
+    } = 16;
 
     private void StartMapUpdate()
     {
