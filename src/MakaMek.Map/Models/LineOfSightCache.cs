@@ -8,24 +8,36 @@ namespace Sanet.MakaMek.Map.Models;
 /// </summary>
 public class LineOfSightCache
 {
-    private readonly ConcurrentDictionary<(HexCoordinates from, HexCoordinates to), List<HexCoordinates>> _cache = new();
+    private readonly ConcurrentDictionary<(HexCoordinates from, HexCoordinates to, int attackerLosLevel, int targetLosLevel, bool isHeightlessQuery), List<HexCoordinates>> _cache = new();
 
-    public void AddPath(HexCoordinates from, HexCoordinates to, List<HexCoordinates> path)
+    public void AddPath(
+        HexCoordinates from,
+        HexCoordinates to,
+        List<HexCoordinates> path,
+        int attackerLosLevel = 0,
+        int targetLosLevel = 0,
+        bool isHeightlessQuery = false)
     {
-        _cache[(from, to)] = path;
+        _cache[(from, to, attackerLosLevel, targetLosLevel, isHeightlessQuery)] = path;
     }
 
-    public bool TryGetPath(HexCoordinates from, HexCoordinates to, out List<HexCoordinates>? path)
+    public bool TryGetPath(
+        HexCoordinates from,
+        HexCoordinates to,
+        out List<HexCoordinates>? path,
+        int attackerLosLevel = 0,
+        int targetLosLevel = 0,
+        bool isHeightlessQuery = false)
     {
         // Try to get a direct path
-        if (_cache.TryGetValue((from, to), out var directPath))
+        if (_cache.TryGetValue((from, to, attackerLosLevel, targetLosLevel, isHeightlessQuery), out var directPath))
         {
             path = [.. directPath];
             return true;
         }
         
         // Try to get a reversed path
-        if (_cache.TryGetValue((to, from), out var reversedPath))
+        if (_cache.TryGetValue((to, from, targetLosLevel, attackerLosLevel, isHeightlessQuery), out var reversedPath))
         {
             path = [.. reversedPath];
             path.Reverse();

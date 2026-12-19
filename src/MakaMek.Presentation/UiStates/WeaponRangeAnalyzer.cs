@@ -109,8 +109,7 @@ internal static class WeaponRangeAnalyzerExtensions
             0,
             attackerPosition.Surface,
             null,
-            attackerPosition.AirborneLevel,
-            null);
+            attackerPosition.AirborneLevel);
     }
 
     private static LineOfSightResult GetLineOfSightToUnit(
@@ -238,7 +237,8 @@ internal static class WeaponRangeAnalyzerExtensions
 
         return hexToWeaponNames.ToDictionary(
             pair => pair.Key,
-            pair => new AttackReachableHighlight(pair.Value.OrderBy(name => name).ToList()));
+            pair => new AttackReachableHighlight(pair.Value
+                .OrderBy(name => name, StringComparer.InvariantCulture).ToList()));
     }
 
     /// <summary>One weapon that can fire, with the hexes it can reach and the level LOS is checked from.</summary>
