@@ -310,6 +310,96 @@ public class LineOfSightCalculatorTests
         result.TotalInterveningFactor.ShouldBe(3);
     }
 
+    [Fact]
+    public void Get_UnitWithZeroLosLevel_BlocksAdjacentHill()
+    {
+        // Unit queries must use the TW predicate even when standing level plus height is zero.
+        var grid = TraversalTestMap.BuildClearGrid(1, 3);
+        grid.AddHex(TraversalTestMap.CreateHex(1, 1, -2, new ClearTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 2, 1, new ClearTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 3, 1, new ClearTerrain()));
+        var sut = CreateSut(grid);
+
+        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+
+        result.AttackerLosLevel.ShouldBe(0);
+        result.TargetLosLevel.ShouldBe(3);
+        result.HasLineOfSight.ShouldBeFalse();
+        result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
+        result.BlockingHexCoordinates.ShouldBe(new HexCoordinates(1, 2));
+    }
+
+    [Fact]
+    public void Get_HeightlessQueryToElevatedHex_DoesNotApplyUnitAdjacencyRule()
+    {
+        // A heightless target on elevated ground has a positive LOS level, but it is not a unit.
+        var grid = TraversalTestMap.BuildClearGrid(1, 3);
+        grid.AddHex(TraversalTestMap.CreateHex(1, 2, 2, new ClearTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 3, 3, new ClearTerrain()));
+        var sut = CreateSut(grid);
+
+        var heightlessResult = sut.Get(
+            new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 0, null, null, null, null,
+            isHeightlessQuery: true);
+
+        heightlessResult.TargetLosLevel.ShouldBe(3);
+        heightlessResult.HasLineOfSight.ShouldBeTrue();
+
+        var unitResult = sut.Get(
+            new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 0, null, null, null, null);
+
+        unitResult.HasLineOfSight.ShouldBeFalse();
+        unitResult.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
+    }
+
+    [Fact]
+    public void Get_DividedLine_PrefersElevationBlockingOptionOverHigherRawFactor()
+    {
+        // The main option is an adjacent hill that blocks; the secondary option only has woods factor.
+        var grid = TraversalTestMap.BuildClearGrid(5, 5);
+        grid.AddHex(TraversalTestMap.CreateHex(3, 2, 2, new ClearTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(3, 3, 0, new LightWoodsTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(4, 2, 3, new ClearTerrain()));
+        var sut = CreateSut(grid);
+
+        var result = sut.Get(
+            new HexCoordinates(2, 2), new HexCoordinates(4, 2), 2, 2, null, null, null, null);
+
+        result.HasLineOfSight.ShouldBeFalse();
+        result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
+        result.BlockingHexCoordinates.ShouldBe(new HexCoordinates(3, 2));
+    }
+
+    [Fact]
+    public void Get_NonAdjacentHillAboveSlopedLosLine_BlocksForElevation()
+    {
+        // Attacker LOS 10 (level 8 + height 2), target LOS 2 (level 0 + height 2), interpolated 6.
+        // The level-7 hill is non-adjacent to both endpoints but still rises above the LOS line.
+        var grid = TraversalTestMap.BuildClearGrid(1, 5);
+        grid.AddHex(TraversalTestMap.CreateHex(1, 1, 8, new ClearTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 3, 7, new ClearTerrain()));
+        var sut = CreateSut(grid);
+
+        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 2, null, null, null, null);
+
+        result.HasLineOfSight.ShouldBeFalse();
+        result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
+        result.BlockingHexCoordinates.ShouldBe(new HexCoordinates(1, 3));
+    }
+
+    [Fact]
+    public void Get_ElevationBlockedHill_IncludesTerrainFactorInTotal()
+    {
+        var grid = TraversalTestMap.BuildClearGrid(1, 3);
+        grid.AddHex(TraversalTestMap.CreateHex(1, 2, 2, new LightWoodsTerrain()));
+        var sut = CreateSut(grid);
+
+        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 1, null, null, null, null);
+
+        result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
+        result.TotalInterveningFactor.ShouldBe(1);
+    }
+
     private static LineOfSightCalculator CreateSut(IHexGrid grid)
     {
         return new LineOfSightCalculator(grid, new LineOfSightCache());

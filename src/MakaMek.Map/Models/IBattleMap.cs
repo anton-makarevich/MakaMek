@@ -81,11 +81,14 @@ public interface IBattleMap
     /// the LOS level is this base plus <paramref name="attackHeight"/> and the endpoint is never submerged.</param>
     /// <param name="toBaseLevel">Absolute base level of the target when it is airborne. When supplied,
     /// the LOS level is this base plus <paramref name="targetHeight"/> and the endpoint is never submerged.</param>
+    /// <param name="isHeightlessQuery">True for an empty-hex query whose target has no unit height;
+    /// the calculator then uses only the interpolated LOS line. Defaults to true to preserve the
+    /// legacy coordinate-overload behavior; unit callers pass false.</param>
     /// <returns>
     /// A <see cref="LineOfSightResult"/> whose <see cref="LineOfSightResult.HasLineOfSight"/> property
     /// indicates whether LOS exists, with additional details about the blocking hex and reason.
     /// </returns>
-    LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates to, int attackHeight, int targetHeight = 0, HexSurface? fromSurface = null, HexSurface? toSurface = null, int? fromBaseLevel = null, int? toBaseLevel = null);
+    LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates to, int attackHeight, int targetHeight = 0, HexSurface? fromSurface = null, HexSurface? toSurface = null, int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = true);
 
     IEnumerable<Hex> GetHexes();
 

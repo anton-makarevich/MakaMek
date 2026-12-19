@@ -20,6 +20,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
     /// <param name="toSurface">Surface of the target endpoint; null infers the bridge deck when present.</param>
     /// <param name="fromBaseLevel">Absolute base level of an airborne attacker, overriding the standing level.</param>
     /// <param name="toBaseLevel">Absolute base level of an airborne target, overriding the standing level.</param>
+    /// <param name="isHeightlessQuery">True for an empty-hex query whose target has no unit height; such queries use interpolation instead of unit adjacency.</param>
     public LineOfSightResult Get(
         HexCoordinates from,
         HexCoordinates to,
@@ -28,7 +29,8 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         HexSurface? fromSurface,
         HexSurface? toSurface,
         int? fromBaseLevel,
-        int? toBaseLevel)
+        int? toBaseLevel,
+        bool isHeightlessQuery = false)
     {
         var isFromOnMap = grid.IsOnMap(from);
         var isToOnMap = grid.IsOnMap(to);
@@ -77,7 +79,8 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         }
 
         // Resolve the divided line segments, then drop the attacker and target positions.
-        var hexLine = ResolveHexesAlongTheLine(from, to).Skip(1).SkipLast(1).ToList();
+        var hexLine = ResolveHexesAlongTheLine(from, to, attacker, target, isHeightlessQuery)
+            .Skip(1).SkipLast(1).ToList();
 
         if (hexLine.Count == 0)
         {
@@ -89,7 +92,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
                 hexPath: [CreateTargetHexInfo(toHex, target.LosLevel)]);
         }
 
-        return EvaluatePath(from, to, hexLine, attacker, target, toHex);
+        return EvaluatePath(from, to, hexLine, attacker, target, toHex, isHeightlessQuery);
     }
 
     /// <summary>
@@ -111,7 +114,8 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         List<HexCoordinates> hexLine,
         LosEndpoint attacker,
         LosEndpoint target,
-        Hex toHex)
+        Hex toHex,
+        bool isHeightlessQuery)
     {
         var accumulator = new LosPathAccumulator();
         var totalDistance = hexLine.Count + 1;
@@ -127,7 +131,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
                     reason: LineOfSightBlockReason.InvalidCoordinates);
             }
 
-            var blocked = EvaluateHex(from, to, hex, coordinates, attacker, target, totalDistance, accumulator);
+            var blocked = EvaluateHex(from, to, hex, coordinates, attacker, target, totalDistance, accumulator, isHeightlessQuery);
             if (blocked != null)
                 return blocked;
         }
@@ -159,7 +163,8 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         LosEndpoint attacker,
         LosEndpoint target,
         int totalDistance,
-        LosPathAccumulator accumulator)
+        LosPathAccumulator accumulator,
+        bool isHeightlessQuery)
     {
         var interpolatedLosHeight = InterpolateHeight(
             attacker.LosLevel,
@@ -170,13 +175,13 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         var isAdjacentToAttacker = coordinates.DistanceTo(from) == 1;
         var isAdjacentToTarget = coordinates.DistanceTo(to) == 1;
 
-        // Total Warfare p.100 (unit-vs-unit): terrain intervenes when its level is at/above both
-        // units, or adjacent to the attacker and at/above the attacker's level, or adjacent to the
-        // target and at/above the target's level. Heightless endpoints (LOS level 0) use the
-        // interpolated LOS line instead, preserving legacy hex-query behavior.
+        // Terrain/features intervene when they reach the interpolated LOS line, are at/above
+        // both units' LOS levels, or are adjacent to attacker/target and at/above that endpoint's
+        // LOS level (Total Warfare p.100). Heightless empty-hex queries use only the interpolated
+        // LOS line, preserving legacy hex-query behavior.
         var ceilingIntervenes = Intervenes(
             hex.GetCeiling(), attacker.LosLevel, target.LosLevel,
-            isAdjacentToAttacker, isAdjacentToTarget, interpolatedLosHeight);
+            isAdjacentToAttacker, isAdjacentToTarget, interpolatedLosHeight, isHeightlessQuery);
         var contribution = ceilingIntervenes ? hex.GetInterveningFactor() : 0;
 
         accumulator.HexPath.Add(new LineOfSightHexInfo
@@ -186,18 +191,18 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
             InterveningFactor = contribution
         });
 
+        accumulator.TotalInterveningFactor += contribution;
+
         // Intervening hills block LOS entirely (Total Warfare p.100).
         var baseLevel = hex.GetBottomLevel();
         if (Intervenes(baseLevel, attacker.LosLevel, target.LosLevel,
-                isAdjacentToAttacker, isAdjacentToTarget, interpolatedLosHeight))
+                isAdjacentToAttacker, isAdjacentToTarget, interpolatedLosHeight, isHeightlessQuery))
         {
             return CreateBlockedResult(
                 from, to, attacker, target, accumulator,
                 coordinates: coordinates,
                 reason: LineOfSightBlockReason.Elevation);
         }
-
-        accumulator.TotalInterveningFactor += contribution;
 
         // Terrain intervening factor threshold check.
         if (accumulator.TotalInterveningFactor >= 3)
@@ -218,11 +223,10 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         int targetLosLevel,
         bool isAdjacentToAttacker,
         bool isAdjacentToTarget,
-        double interpolatedLosHeight)
+        double interpolatedLosHeight,
+        bool isHeightlessQuery)
     {
-        // Heightless endpoints (LOS level 0) are used by legacy hex/terrain queries where unit
-        // adjacency does not apply. Keep the interpolation-based behavior for that case.
-        if (attackerLosLevel <= 0 || targetLosLevel <= 0)
+        if (isHeightlessQuery)
             return level >= interpolatedLosHeight;
 
         // Total Warfare p.100: intervening terrain is terrain at/above both units' levels,
@@ -230,7 +234,8 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         var adjacentToAttackerBlocks = isAdjacentToAttacker && level >= attackerLosLevel;
         var adjacentToTargetBlocks = isAdjacentToTarget && level >= targetLosLevel;
 
-        return (level >= attackerLosLevel && level >= targetLosLevel)
+        return level >= interpolatedLosHeight
+            || (level >= attackerLosLevel && level >= targetLosLevel)
             || adjacentToAttackerBlocks
             || adjacentToTargetBlocks;
     }
@@ -260,11 +265,17 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
 
     /// <summary>
     /// Resolves the line into a single hex path, choosing the defender-favouring option for divided
-    /// segments and caching the result for both directions.
+    /// segments and caching the result for both directions and endpoint contexts.
     /// </summary>
-    private List<HexCoordinates> ResolveHexesAlongTheLine(HexCoordinates from, HexCoordinates to)
+    private List<HexCoordinates> ResolveHexesAlongTheLine(
+        HexCoordinates from,
+        HexCoordinates to,
+        LosEndpoint attacker,
+        LosEndpoint target,
+        bool isHeightlessQuery)
     {
-        if (cache.TryGetPath(from, to, out var cachedPath))
+        if (cache.TryGetPath(from, to, out var cachedPath,
+                attacker.LosLevel, target.LosLevel, isHeightlessQuery))
             return cachedPath!;
 
         var segments = from.LineTo(to);
@@ -272,36 +283,66 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         if (segments.All(s => s.SecondOption == null))
         {
             var path = segments.Select(s => s.MainOption).ToList();
-            cache.AddPath(from, to, path);
+            cache.AddPath(from, to, path, attacker.LosLevel, target.LosLevel, isHeightlessQuery);
             return path;
         }
 
-        var useSecondaryOptions = ShouldUseSecondaryOptions(segments);
+        var mainPath = ResolveDividedPath(segments, useSecondaryOptions: false);
+        var secondaryPath = ResolveDividedPath(segments, useSecondaryOptions: true);
+        var useSecondaryOptions = ShouldUseSecondaryOptions(
+            from, to, mainPath, secondaryPath, attacker, target, isHeightlessQuery);
+        var resolvedPath = useSecondaryOptions ? secondaryPath : mainPath;
 
-        var resolvedPath = segments
-            .Select(s => s.SecondOption != null && useSecondaryOptions ? s.SecondOption : s.MainOption)
-            .ToList();
-
-        cache.AddPath(from, to, resolvedPath);
+        cache.AddPath(from, to, resolvedPath, attacker.LosLevel, target.LosLevel, isHeightlessQuery);
 
         return resolvedPath;
     }
 
-    /// <summary>
-    /// Chooses the divided-segment option that gives the defender the better cover: the side with
-    /// the larger total intervening factor wins.
-    /// </summary>
-    private bool ShouldUseSecondaryOptions(List<LineOfSightSegment> segments)
+    private static List<HexCoordinates> ResolveDividedPath(
+        List<LineOfSightSegment> segments,
+        bool useSecondaryOptions)
     {
-        var dividedSegments = segments.Where(s => s.SecondOption != null).ToList();
+        return [.. segments
+            .Select(s => s.SecondOption != null && useSecondaryOptions ? s.SecondOption : s.MainOption)];
+    }
 
-        var mainOptionsFactor = dividedSegments
-            .Sum(s => grid.GetHex(s.MainOption)?.GetInterveningFactor() ?? 0);
+    /// <summary>
+    /// Chooses the divided-segment option that gives the defender the better outcome: a blocking
+    /// path wins, otherwise the side with the larger intervening factor wins.
+    /// </summary>
+    private bool ShouldUseSecondaryOptions(
+        HexCoordinates from,
+        HexCoordinates to,
+        List<HexCoordinates> mainPath,
+        List<HexCoordinates> secondaryPath,
+        LosEndpoint attacker,
+        LosEndpoint target,
+        bool isHeightlessQuery)
+    {
+        var toHex = grid.GetHex(to)!;
+        var mainResult = EvaluatePath(from, to, GetInteriorHexes(mainPath),
+            attacker, target, toHex, isHeightlessQuery);
+        var secondaryResult = EvaluatePath(from, to, GetInteriorHexes(secondaryPath),
+            attacker, target, toHex, isHeightlessQuery);
 
-        var secondaryOptionsFactor = dividedSegments
-            .Sum(s => grid.GetHex(s.SecondOption!)?.GetInterveningFactor() ?? 0);
+        if (mainResult.HasLineOfSight != secondaryResult.HasLineOfSight)
+            return !secondaryResult.HasLineOfSight;
 
-        return secondaryOptionsFactor > mainOptionsFactor;
+        if (mainResult.HasLineOfSight)
+            return secondaryResult.TotalInterveningFactor > mainResult.TotalInterveningFactor;
+
+        return GetPathRawInterveningFactor(secondaryPath) > GetPathRawInterveningFactor(mainPath);
+    }
+
+    private static List<HexCoordinates> GetInteriorHexes(List<HexCoordinates> path)
+    {
+        return [.. path.Skip(1).SkipLast(1)];
+    }
+
+    private int GetPathRawInterveningFactor(List<HexCoordinates> path)
+    {
+        return GetInteriorHexes(path)
+            .Sum(coordinates => grid.GetHex(coordinates)?.GetInterveningFactor() ?? 0);
     }
 
     private static LineOfSightHexInfo CreateTargetHexInfo(Hex targetHex, int targetLosLevel)
