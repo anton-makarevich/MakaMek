@@ -1148,12 +1148,12 @@ public class WeaponsAttackStateTests
     [Fact]
     public void HighlightWeaponRanges_AirborneDfaBehindAHill_IsReachableWhileAGroundedUnitIsBlocked()
     {
-        // Arrange - a level-5 hill sits between the attacker and the target hex
+        // Arrange - a non-adjacent level-5 hill sits between the attacker and the target hex
         SetPhase(PhaseNames.WeaponsAttack);
         SetActivePlayer();
         var attackerPosition = new HexPosition(new HexCoordinates(2, 2), HexDirection.Bottom);
-        var targetPosition = new HexPosition(new HexCoordinates(2, 4), HexDirection.Bottom);
-        _game.BattleMap!.GetHex(new HexCoordinates(2, 3))!.WithLevel(5);
+        var targetPosition = new HexPosition(new HexCoordinates(2, 6), HexDirection.Bottom);
+        _game.BattleMap!.GetHex(new HexCoordinates(2, 4))!.WithLevel(5);
 
         var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
         attacker.Deploy(attackerPosition, null);
@@ -1188,8 +1188,8 @@ public class WeaponsAttackStateTests
         SetPhase(PhaseNames.WeaponsAttack);
         SetActivePlayer();
         var attackerPosition = new HexPosition(new HexCoordinates(2, 2), HexDirection.Bottom);
-        var targetPosition = new HexPosition(new HexCoordinates(2, 4), HexDirection.Bottom);
-        _game.BattleMap!.GetHex(new HexCoordinates(2, 3))!.WithLevel(5);
+        var targetPosition = new HexPosition(new HexCoordinates(2, 6), HexDirection.Bottom);
+        _game.BattleMap!.GetHex(new HexCoordinates(2, 4))!.WithLevel(5);
 
         var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
         attacker.Deploy(attackerPosition, null);
@@ -1233,8 +1233,8 @@ public class WeaponsAttackStateTests
         SetPhase(PhaseNames.WeaponsAttack);
         SetActivePlayer();
         var attackerPosition = new HexPosition(new HexCoordinates(2, 2), HexDirection.Bottom);
-        var targetPosition = new HexPosition(new HexCoordinates(2, 4), HexDirection.Bottom);
-        _game.BattleMap!.GetHex(new HexCoordinates(2, 3))!.WithLevel(5);
+        var targetPosition = new HexPosition(new HexCoordinates(2, 6), HexDirection.Bottom);
+        _game.BattleMap!.GetHex(new HexCoordinates(2, 4))!.WithLevel(5);
 
         var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
         attacker.Deploy(attackerPosition, null);
@@ -1345,7 +1345,9 @@ public class WeaponsAttackStateTests
         attacker.Deploy(attackerPosition, null);
         attacker.AssignPilot(_pilot);
 
-        // Add a leg weapon at slot 4 (slots 0-3 are actuators)
+        // Add an arm weapon so the target can still be selected, then the leg weapon whose
+        // restriction is under test.
+        attacker.Parts[PartLocation.RightArm].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
         attacker.Parts[PartLocation.RightLeg].TryAddComponent(new MediumLaser(), [4]).ShouldBeTrue();
         
         // Create partial cover from target to attacker by setting (1, 2) to level 1

@@ -132,7 +132,8 @@ public class BattleMap : IBattleMap
             from.Surface,
             to.Surface,
             from.AirborneLevel,
-            to.AirborneLevel);
+            to.AirborneLevel,
+            isHeightlessQuery: false);
 
     /// <summary>
     /// Calculates the line of sight between two hexes and returns a result with full context.
@@ -148,11 +149,15 @@ public class BattleMap : IBattleMap
     /// endpoint is never treated as submerged.</param>
     /// <param name="toBaseLevel">Absolute base level of the target when it is airborne. When supplied,
     /// it replaces the surface standing level and the endpoint is never treated as submerged.</param>
+    /// <param name="isHeightlessQuery">True for an empty-hex query whose target has no unit height;
+    /// the calculator then uses only the interpolated LOS line. Defaults to true to preserve the
+    /// legacy coordinate-overload behavior; unit callers pass false.</param>
     public LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates to, int attackHeight,
         int targetHeight = 0, HexSurface? fromSurface = null, HexSurface? toSurface = null,
-        int? fromBaseLevel = null, int? toBaseLevel = null)
+        int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = true)
     {
-        return _lineOfSight.Get(from, to, attackHeight, targetHeight, fromSurface, toSurface, fromBaseLevel, toBaseLevel);
+        return _lineOfSight.Get(from, to, attackHeight, targetHeight, fromSurface, toSurface,
+            fromBaseLevel, toBaseLevel, isHeightlessQuery);
     }
 
     public IEnumerable<Hex> GetHexes()

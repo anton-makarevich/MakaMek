@@ -72,6 +72,26 @@ public class LineOfSightCacheTests
     }
 
     [Fact]
+    public void TryGetPath_ContextMismatch_ReturnsFalse()
+    {
+        // Arrange
+        var cache = new LineOfSightCache();
+        var from = new HexCoordinates(1, 1);
+        var to = new HexCoordinates(3, 3);
+        var path = new List<HexCoordinates> { new(1, 1), new(2, 2), new(3, 3) };
+        cache.AddPath(from, to, path, attackerLosLevel: 2, targetLosLevel: 5, isHeightlessQuery: false);
+
+        // Act & Assert
+        cache.TryGetPath(from, to, out _, attackerLosLevel: 4, targetLosLevel: 5, isHeightlessQuery: false)
+            .ShouldBeFalse();
+        cache.TryGetPath(from, to, out _, attackerLosLevel: 2, targetLosLevel: 5, isHeightlessQuery: true)
+            .ShouldBeFalse();
+        cache.TryGetPath(to, from, out var reversed, attackerLosLevel: 5, targetLosLevel: 2, isHeightlessQuery: false)
+            .ShouldBeTrue();
+        reversed.ShouldBe([new(3, 3), new(2, 2), new(1, 1)]);
+    }
+
+    [Fact]
     public void Clear_RemovesAllPaths()
     {
         // Arrange
