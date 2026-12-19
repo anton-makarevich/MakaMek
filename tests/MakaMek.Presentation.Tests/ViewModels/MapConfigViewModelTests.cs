@@ -1936,6 +1936,80 @@ public class MapConfigViewModelTests
     }
 
     [Fact]
+    public async Task SelectedMapBiomeOverride_WhenRequestBecomesStaleBeforeApply_DisposesStalePreview()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(["makamek.biomes.grasslands", "makamek.biomes.desert"]);
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var mapData = CreateSingleMapData();
+        _mapResourceProvider.GetAvailableMapsAsync()
+            .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
+        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
+        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
+
+        var originalPreview = new object();
+        var stalePreview = Substitute.For<IDisposable>();
+        var overrideRenderTcs = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(originalPreview));
+        _previewRenderer.GeneratePreview(overridden, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(overrideRenderTcs.Task);
+
+        var deferUiActions = false;
+        var deferredActions = new List<Action>();
+        var dispatcher = Substitute.For<IDispatcherService>();
+        dispatcher.RunOnUIThread(Arg.Do<Action>(action =>
+        {
+            if (deferUiActions) deferredActions.Add(action);
+            else action();
+        }));
+        dispatcher.RunOnUIThread(Arg.InvokeDelegate<Func<Task>>());
+        dispatcher.RunOnUIThread(Arg.InvokeDelegate<Func<object?>>());
+        dispatcher.InvokeOnUIThread(Arg.Any<Action>()).Returns(ci =>
+        {
+            ci.Arg<Action>()();
+            return Task.CompletedTask;
+        });
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, dispatcher, _availableMapsLogger),
+            dispatcher,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        await sut.LoadAvailableMaps();
+        var selected = sut.SelectedMap!;
+        selected.PreviewImage.ShouldBeSameAs(originalPreview);
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(biome => biome.Id == "makamek.biomes.desert");
+
+        // Let the render finish while the request is fresh, but hold back the UI apply step.
+        deferUiActions = true;
+        overrideRenderTcs.SetResult(stalePreview);
+        await WaitUntilAsync(() => deferredActions.Count > 0);
+
+        // Act - make the queued apply stale before it runs on the UI thread.
+        sut.IsBiomeOverrideEnabled = false;
+        deferredActions[0]();
+
+        // Assert
+        stalePreview.Received().Dispose();
+        selected.PreviewImage.ShouldBeSameAs(originalPreview);
+    }
+
+    [Fact]
     public async Task SwitchingToSelectTabWithoutSelectedMap_ClearsMapAndDoesNotRenderPreview()
     {
         // Arrange
