@@ -10,6 +10,18 @@
     "description": "Snow-covered terrain biome with seamless snowfields, top-down snow-dusted pines, liquid water tiles, snowy tracks with rounded turns and snow-capped cliff edges; rough and rubble reuse the grasslands art.",
     "author": "MakaMek",
     "labelsColor": "#000000",
+    "previewColors": {
+      "clear": "#e6eff4",
+      "lightWoods": "#5a8674",
+      "heavyWoods": "#2f6155",
+      "rough": "#667e8d",
+      "water": "#3c7f9f",
+      "road": "#718c9f",
+      "rubble": "#4a6679",
+      "background": "#c2d5e1",
+      "elevationAbove": "#31495a",
+      "elevationBelow": "#a9c3d1"
+    },
     "provenance": "Generated assets. Base, woods, water, road and edge tiles are produced deterministically by tools/terrain-generator from this committed style configuration and the MakaMek-authored snow sprite library. Exception: the rough and rubble overlays (terrains/rough*.png, terrains/rubble*.png) are imported unmodified from data/hexes/biomes/grasslands.mmtx (rough byte-for-byte; rubble pixels unchanged, centred on a larger transparent canvas so it renders at 75%); that art comes from the MegaMek Data Repository and is licensed CC BY-NC-SA 4.0."
   },
   "seeds": {
