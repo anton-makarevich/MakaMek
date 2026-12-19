@@ -1,4 +1,5 @@
 using Avalonia.Media.Imaging;
+using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Core.Services;
@@ -32,11 +33,16 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
 
     private readonly ITerrainBitmaskService _bitmaskService;
     private readonly ITerrainAssetService? _terrainAssetService;
+    private readonly ILogger<SkiaMapPreviewRenderer>? _logger;
 
-    public SkiaMapPreviewRenderer(ITerrainBitmaskService bitmaskService, ITerrainAssetService? terrainAssetService = null)
+    public SkiaMapPreviewRenderer(
+        ITerrainBitmaskService bitmaskService,
+        ITerrainAssetService? terrainAssetService = null,
+        ILogger<SkiaMapPreviewRenderer>? logger = null)
     {
         _bitmaskService = bitmaskService;
         _terrainAssetService = terrainAssetService;
+        _logger = logger;
     }
 
     public async Task<object?> GeneratePreview(BattleMap map, int previewWidth = 300, CancellationToken cancellationToken = default)
@@ -203,8 +209,11 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
         {
             throw;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger?.LogWarning(ex,
+                "Failed to resolve biome manifest for '{BiomeId}'; using default preview palette.",
+                biomeId);
             return null;
         }
     }

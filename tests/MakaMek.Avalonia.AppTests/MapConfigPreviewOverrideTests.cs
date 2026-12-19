@@ -86,13 +86,15 @@ public class MapConfigPreviewOverrideTests
             SaveBitmap(snowSelectedPreview, "02-selected-map-preview-snow.png");
 
             // Act - switch to the Generate tab and enable the same override there.
+            var preTabPreview = viewModel.PreviewImage;
             tabControl.SelectedIndex = 1;
             Settle(window);
             await WaitUntilAsync(window, () =>
                     viewModel.SelectedTabIndex == 1
                     && !viewModel.IsGenerating
                     && viewModel.Map?.Biome == GrasslandsBiome
-                    && viewModel.PreviewImage is not null,
+                    && viewModel.PreviewImage is Bitmap preview
+                    && !ReferenceEquals(preview, preTabPreview),
                 "the Generate tab should show the generated map with the default biome");
 
             viewModel.IsBiomeOverrideEnabled.ShouldBeFalse("switching tabs resets the override");
