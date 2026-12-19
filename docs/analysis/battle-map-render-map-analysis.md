@@ -163,7 +163,7 @@ Rules that follow from the current code:
 
 ## 8. `HexRenderControl` renders terrain layer by layer — the hard part of level ordering
 
-`HexRenderControl` overrides `Control.Render(DrawingContext)` and draws the terrain layer by layer across all hexes. The canonical order is declared by `HexTerrainLayer`: `Ground` (base biome), `WaterSurface` (rotated water), `ElevationEdges` (cliff top/bottom, over water), `Overlays` (terrain overlays), `RoadSurface` (road/bridge combined asset), `BridgeDeck` (reserved), `OutlineAndHighlights` (per-hex outline and highlight fills/strokes), `Labels` (coordinate, terrain info and highlight labels), then `BoundaryOutlines` as the last pass. Within each layer hexes are visited in (V, H) order.
+`HexRenderControl` overrides `Control.Render(DrawingContext)` and draws the terrain layer by layer across all hexes. The canonical order is declared by `HexTerrainLayer`: `Ground` (base biome), `WaterSurface` (rotated water), `ElevationEdges` (cliff top/bottom, over water), `Overlays` (terrain overlays), `RoadSurface` (road/bridge combined asset), `BridgeDeck` (reserved), `OutlineAndHighlights` (per-hex outline and highlight fills/strokes), `Labels` (coordinate, terrain info and highlight labels), then `BoundaryOutlines` as the last pass. `Render()` dispatches each layer in `HexTerrainLayer` declaration order. Within each layer hexes are visited in (V, H) order. `HexTerrainScene` maintains draw-ordered indexes for all entries plus the water, edge, overlay and road layers, updated incrementally as entries change, so a layer pass only visits hexes that have content in that layer instead of rescanning the whole board.
 
 Consequences for level-based ordering:
 
@@ -219,7 +219,9 @@ Cons: invalidation and memory complexity (full-board bitmaps per level), text sc
 `tests/MakaMek.Avalonia.Benchmarks` uses BenchmarkDotNet with the real headless Avalonia app
 (real desktop service graph, real terrain pack, headless Skia). `mise run benchmarks` runs the
 real-app board refresh; `mise run benchmarks -- --scene` runs the UI-free `HexTerrainScene`
-benchmarks.
+benchmarks; `mise run benchmarks -- --render` runs the `HexRenderControl.Render` per-layer
+benchmarks (`Render_EmptyBoard`, `Render_SparseBoard`, `Render_LayeredBoard`, with and without
+labels).
 
 The before/after baseline was produced by running the same legacy-compatible benchmark in a
 detached worktree at `origin/main` (`221d1404`, before #1875):
@@ -243,3 +245,19 @@ Interpretation:
   and the removed sprite-cache clear are covered by the AppTests invariants instead.
 - For the UI-free seam (32×32 in the scene benchmark), a full scene rebuild was ~1.04 ms / 3.5 MB
   versus ~0.315 ms / 731 KB for a refresh from the live map and ~2.6 KB for one terrain change.
+
+### Render layer benchmark (24×24 board, 100×100 viewport, labels on/off)
+
+Measured on the same host with the per-layer indexes in `HexTerrainScene` vs the first
+layer-by-layer implementation (all layers scanning every hex):
+
+| Method | ShowLabels | Before | After | Allocated before | Allocated after |
+|---|---:|---:|---:|---:|---:|
+| `Render_SparseBoard` | false | 754 µs | 385 µs | 492 KB | 298 KB |
+| `Render_LayeredBoard` | false | 1,451 µs | 1,169 µs | 1,140 KB | 1,110 KB |
+| `Render_SparseBoard` | true | 3.13 ms | 2.95 ms | 1.87 MB | 1.67 MB |
+| `Render_LayeredBoard` | true | 5.79 ms | 5.70 ms | 3.44 MB | 3.39 MB |
+
+The sparse no-label case isolates the per-layer loop and lookup overhead: the indexes cut it by
+~49% and managed allocations by ~39%. Dense/labelled boards are dominated by Skia drawing and text
+shaping, so the loop savings are small there. `EmptyBoard` is ~1.4 µs and is the harness floor.
