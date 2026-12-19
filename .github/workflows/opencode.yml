@@ -719,6 +719,9 @@ jobs:
     outputs:
       sha: ${{ steps.publish.outputs.sha }}
       pr_url: ${{ steps.publish.outputs.pr_url }}
+      pr_missing: ${{ steps.publish.outputs.pr_missing }}
+      pat_missing: ${{ steps.publish.outputs.pat_missing }}
+      pr_lookup_failed: ${{ steps.publish.outputs.pr_lookup_failed }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -838,27 +841,70 @@ jobs:
           if [ "${IS_PR}" = "false" ]; then
             title="${subject}"
             pr_body="$(printf 'Closes #%s\n\n%s' "${NUMBER}" "${body}")"
-            create_err="${RUNNER_TEMP}/pr-create.err"
+            pr_error="${RUNNER_TEMP}/opencode-pr-create.err"
+            : > "${pr_error}"
             pr_url=""
-            if ! pr_url="$(GH_TOKEN="${token}" gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
-                --title "${title}" --body "${pr_body}" 2>"${create_err}")"; then
-              pr_url="$(GH_TOKEN="${token}" gh pr list --head "${HEAD_REF}" --state open \
-                --json url --jq '.[0].url // empty' 2>/dev/null || true)"
-            fi
-            if [ -z "${pr_url}" ] && [ "${token}" != "${GH_TOKEN}" ]; then
-              # The PAT may not grant pull requests; the run token does.
-              echo "::notice::Could not create the pull request with the PAT; retrying with the run token."
-              if ! pr_url="$(GH_TOKEN="${GH_TOKEN}" gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
-                  --title "${title}" --body "${pr_body}" 2>"${create_err}")"; then
-                pr_url="$(gh pr list --head "${HEAD_REF}" --state open \
-                  --json url --jq '.[0].url // empty' 2>/dev/null || true)"
+            lookup_failed=false
+
+            # The run token can read PRs here but cannot create them, so it is
+            # used only for a read-only lookup. That also recovers a PR a
+            # failed create attempt may have opened before it timed out.
+            find_pr() {
+              local url
+              if url="$(GH_TOKEN="${GH_TOKEN}" gh pr list --head "${HEAD_REF}" --state open \
+                  --json url --jq '.[0].url // empty' 2>"${RUNNER_TEMP}/pr-list.err")"; then
+                printf '%s' "${url}"
+                return 0
               fi
+              cat "${RUNNER_TEMP}/pr-list.err" >&2 || true
+              return 1
+            }
+
+            if [ -z "${PUSH_TOKEN:-}" ]; then
+              # Without a PAT the push used the run token, but no PR can be
+              # opened. An already-open PR is still a valid outcome.
+              echo "pat_missing=true" >> "$GITHUB_OUTPUT"
+              if pr_url="$(find_pr)"; then
+                lookup_failed=false
+              else
+                lookup_failed=true
+              fi
+            else
+              # Three bounded PAT attempts. Each attempt keeps its own stderr:
+              # the first is preserved for the report, all stay in the log.
+              for attempt in 1 2 3; do
+                err="${RUNNER_TEMP}/pr-create-${attempt}.err"
+                if pr_url="$(GH_TOKEN="${PUSH_TOKEN}" gh pr create --base "${BASE_REF}" --head "${HEAD_REF}" \
+                    --title "${title}" --body "${pr_body}" 2>"${err}")" && [ -n "${pr_url}" ]; then
+                  break
+                fi
+                if [ "${attempt}" = "1" ]; then
+                  cp "${err}" "${pr_error}"
+                fi
+                echo "::warning::PR creation attempt ${attempt}/3 failed:"
+                cat "${err}" >&2 || true
+                if pr_url="$(find_pr)"; then
+                  lookup_failed=false
+                  if [ -n "${pr_url}" ]; then
+                    break
+                  fi
+                else
+                  lookup_failed=true
+                fi
+                pr_url=""
+                if [ "${attempt}" -lt 3 ]; then
+                  sleep "$([ "${attempt}" = "1" ] && echo 2 || echo 4)"
+                fi
+              done
+            fi
+            if [ "${lookup_failed}" = "true" ]; then
+              echo "pr_lookup_failed=true" >> "$GITHUB_OUTPUT"
             fi
             if [ -z "${pr_url}" ]; then
               # Pushing without a PR would leave the issue branch unreachable.
+              # `sha` is retained so cleanup keeps the branch and its commit.
               echo "pr_missing=true" >> "$GITHUB_OUTPUT"
               echo "::error::Could not create or find a pull request for ${HEAD_REF}."
-              cat "${create_err}" 2>/dev/null || true
               exit 1
             fi
             echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
@@ -874,6 +920,10 @@ jobs:
           PUSHED_SHA: ${{ steps.publish.outputs.sha }}
           PR_URL: ${{ steps.publish.outputs.pr_url }}
           PR_MISSING: ${{ steps.publish.outputs.pr_missing }}
+          PAT_MISSING: ${{ steps.publish.outputs.pat_missing }}
+          PR_LOOKUP_FAILED: ${{ steps.publish.outputs.pr_lookup_failed }}
+          PR_ERROR_FILE: ${{ runner.temp }}/opencode-pr-create.err
+          PUSH_TOKEN: ${{ secrets.OPENCODE_BOT_TOKEN || secrets.RELEASE_TOKEN }}
           WORKFLOW_BLOCKED: ${{ steps.publish.outputs.blocked_workflows }}
           AGENT_MODEL: ${{ needs.opencode.outputs.agent_model }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -899,6 +949,25 @@ jobs:
               if [ "${PR_MISSING}" = "true" ]; then
                 echo
                 echo "The commit was pushed to \`${HEAD_REF}\` (\`${PUSHED_SHA}\`) but no pull request was created, so the change is not published. The branch and its commits were kept."
+                if [ "${PAT_MISSING}" = "true" ]; then
+                  echo
+                  echo "No PAT is configured. Set \`OPENCODE_BOT_TOKEN\` (or \`RELEASE_TOKEN\`) with **Pull requests** read/write and comment \`/oc\` again, or open the PR manually."
+                else
+                  echo
+                  echo "Check that the PAT has **Pull requests** read/write, then retry \`/oc\` or open the PR manually."
+                fi
+                if [ "${PR_LOOKUP_FAILED}" = "true" ]; then
+                  echo
+                  echo "An existing open PR could not be confirmed (the lookup failed)."
+                fi
+                if [ "${PAT_MISSING}" != "true" ]; then
+                  echo
+                  echo "First PR creation error:"
+                  echo
+                  echo '````text'
+                  echo '__PR_ERROR__'
+                  echo '````'
+                fi
               fi
               echo
               echo "See the [workflow run](${RUN_URL}) for the failing step's log."
@@ -927,11 +996,18 @@ jobs:
           if [ -z "${failed}" ] && [ -n "${SUMMARY_FILE}" ] && [ -s "${SUMMARY_FILE}" ]; then
             include_summary=true
           fi
-          python3 - "${prefix}" "${SUMMARY_FILE}" "${suffix}" "${include_summary}" "${output}" <<'PY'
+          include_error=false
+          if [ "${PR_MISSING}" = "true" ] && [ "${PAT_MISSING}" != "true" ]; then
+            include_error=true
+          fi
+          python3 - "${prefix}" "${SUMMARY_FILE}" "${suffix}" "${include_summary}" "${output}" \
+            "${PR_ERROR_FILE:-}" "${include_error}" <<'PY'
+          import os
           import pathlib
+          import re
           import sys
 
-          prefix_path, summary_path, suffix_path, include_summary, output_path = sys.argv[1:6]
+          prefix_path, summary_path, suffix_path, include_summary, output_path, error_path, include_error = sys.argv[1:8]
           def sanitize(text):
               text = text.replace("\r\n", "\n").replace("\r", "\n")
               text = text.replace("@", "@\u200b")
@@ -939,7 +1015,31 @@ jobs:
                   ch for ch in text
                   if ch in "\n\t" or (ord(ch) >= 0x20 and ord(ch) != 0x7F)
               )
+          def redact(text):
+              for key in ("PUSH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"):
+                  value = os.environ.get(key, "")
+                  if value:
+                      text = text.replace(value, "[redacted]")
+              text = re.sub(
+                  r"(?i)\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b",
+                  "[redacted]", text)
+              text = re.sub(
+                  r"(?i)(authorization:\s*(?:basic|bearer)\s+)[^\s'\"`]+",
+                  r"\1[redacted]", text)
+              return text
+
           prefix = sanitize(pathlib.Path(prefix_path).read_text(encoding="utf-8"))
+          if include_error == "true":
+              error_text = ""
+              if error_path:
+                  error_file = pathlib.Path(error_path)
+                  if error_file.is_file():
+                      error_text = error_file.read_text(encoding="utf-8", errors="replace")
+              error_text = redact(sanitize(error_text)).strip()
+              error_text = error_text.replace("````", "''''") or "(no error output captured)"
+              if len(error_text) > 2000:
+                  error_text = error_text[:2000].rstrip() + "\n_(error output truncated)_"
+              prefix = prefix.replace("__PR_ERROR__", error_text)
           suffix = pathlib.Path(suffix_path).read_text(encoding="utf-8")
           summary = ""
           if include_summary == "true":
