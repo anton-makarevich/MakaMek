@@ -140,6 +140,106 @@ public class HexTerrainSceneTests
     }
 
     [Fact]
+    public void SetHexData_IndexesContentLayersInDrawOrder()
+    {
+        var waterLower = new Hex(new HexCoordinates(0, 3));
+        var waterUpper = new Hex(new HexCoordinates(0, 2));
+        var edgeHex = new Hex(new HexCoordinates(0, 4));
+        var edge = new HexEdge(edgeHex.Coordinates, HexDirection.Top, 1);
+        var overlayHex = new Hex(new HexCoordinates(0, 5));
+        overlayHex.AddTerrain(new LightWoodsTerrain());
+        var roadHex = new Hex(new HexCoordinates(0, 6));
+        var plainHex = new Hex(new HexCoordinates(0, 7));
+        var water = new CanonicalBitmaskResult(0b000001, 0);
+        var road = new CanonicalBitmaskResult(0b000011, 0);
+
+        using var sut = new HexTerrainScene(Scheduler.Immediate, () => { });
+        sut.SetHexData(
+        [
+            new HexRenderData(waterLower, [], water, null),
+            new HexRenderData(plainHex, [], null, null),
+            new HexRenderData(waterUpper, [], water, null),
+            new HexRenderData(edgeHex, [edge], null, null),
+            new HexRenderData(overlayHex, [], null, null),
+            new HexRenderData(roadHex, [], null, road)
+        ]);
+
+        sut.SortedEntries.Select(entry => entry.Hex.Coordinates).ShouldBe(
+        [
+            waterUpper.Coordinates,
+            waterLower.Coordinates,
+            edgeHex.Coordinates,
+            overlayHex.Coordinates,
+            roadHex.Coordinates,
+            plainHex.Coordinates
+        ]);
+        sut.WaterEntries.Select(entry => entry.Hex.Coordinates).ShouldBe(
+            [waterUpper.Coordinates, waterLower.Coordinates]);
+        sut.EdgeEntries.Select(entry => entry.Hex.Coordinates).ShouldBe([edgeHex.Coordinates]);
+        sut.OverlayEntries.Select(entry => entry.Hex.Coordinates).ShouldBe([overlayHex.Coordinates]);
+        sut.RoadEntries.Select(entry => entry.Hex.Coordinates).ShouldBe([roadHex.Coordinates]);
+    }
+
+    [Fact]
+    public void TerrainChange_WithoutFactory_RefreshesOverlayAndRoadIndexes()
+    {
+        var roadHex = new Hex(new HexCoordinates(0, 1));
+        var road = new CanonicalBitmaskResult(0b000011, 0);
+        var plainHex = new Hex(new HexCoordinates(0, 2));
+        using var sut = new HexTerrainScene(Scheduler.Immediate, () => { });
+        sut.SetHexData(
+        [
+            new HexRenderData(roadHex, [], null, road),
+            Data(plainHex)
+        ]);
+        sut.RoadEntries.Count.ShouldBe(1);
+        sut.OverlayEntries.ShouldBeEmpty();
+
+        roadHex.AddTerrain(new RubbleTerrain());
+        plainHex.AddTerrain(new LightWoodsTerrain());
+
+        sut.RoadEntries.ShouldBeEmpty();
+        sut.OverlayEntries.Select(entry => entry.Hex.Coordinates).ShouldBe(
+            [roadHex.Coordinates, plainHex.Coordinates]);
+    }
+
+    [Fact]
+    public void SetHexData_WithSameRenderData_RefreshesLayerIndexesFromLiveTerrain()
+    {
+        var roadHex = new Hex(new HexCoordinates(0, 1));
+        var road = new CanonicalBitmaskResult(0b000011, 0);
+        var data = new HexRenderData(roadHex, [], null, road);
+        using var sut = new HexTerrainScene(Scheduler.Immediate, () => { });
+        sut.SetHexData([data]);
+        sut.RoadEntries.Count.ShouldBe(1);
+
+        sut.Suspend();
+        roadHex.AddTerrain(new RubbleTerrain());
+        roadHex.AddTerrain(new LightWoodsTerrain());
+        sut.SetHexData([data]);
+
+        sut.RoadEntries.ShouldBeEmpty();
+        sut.OverlayEntries.Select(entry => entry.Hex.Coordinates).ShouldBe([roadHex.Coordinates]);
+    }
+
+    [Fact]
+    public void RemoveHexEntries_RemovesLayerIndexEntries()
+    {
+        var waterHex = new Hex(new HexCoordinates(0, 1));
+        var water = new CanonicalBitmaskResult(0b000001, 0);
+        using var sut = new HexTerrainScene(Scheduler.Immediate, () => { });
+        sut.SetHexData([new HexRenderData(waterHex, [], water, null)]);
+        sut.WaterEntries.Count.ShouldBe(1);
+
+        sut.RemoveHexEntries([waterHex.Coordinates]);
+
+        sut.WaterEntries.ShouldBeEmpty();
+        sut.EdgeEntries.ShouldBeEmpty();
+        sut.OverlayEntries.ShouldBeEmpty();
+        sut.RoadEntries.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void TerrainChange_WithoutFactory_RaisesUpdateForTheChangedHex()
     {
         var hex = new Hex(new HexCoordinates(1, 1));

@@ -146,9 +146,6 @@ def logical_radial_distance(x: float, y: float) -> float:
 
 
 ALL_DIRECTIONS: tuple[int, ...] = (0, 1, 2, 3, 4, 5)
-# The engine draws hexes top to bottom, so the neighbours across edges 2, 3 and 4 are drawn after
-# a hex and paint over anything it bleeds into them.
-LATER_NEIGHBOUR_DIRECTIONS: tuple[int, ...] = (2, 3, 4)
 
 
 @lru_cache(maxsize=16)
