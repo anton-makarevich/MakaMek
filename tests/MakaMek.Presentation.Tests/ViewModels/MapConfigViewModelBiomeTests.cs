@@ -635,6 +635,59 @@ public class MapConfigViewModelBiomeTests
         sut.SelectedMap.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task GeneratedPreview_WhenRequestBecomesStaleBeforeUiCallback_DisposesStalePreview()
+    {
+        // Arrange
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        var generatedPreview = new object();
+        var stalePreview = Substitute.For<IDisposable>();
+        var newestPreview = new object();
+        var useNewestForGenerated = false;
+        var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var overriddenCallCount = 0;
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var map = callInfo.ArgAt<BattleMap>(0);
+                if (map.Biome == Snow)
+                {
+                    return Interlocked.Increment(ref overriddenCallCount) == 1
+                        ? staleRender.Task
+                        : Task.FromResult<object?>(newestPreview);
+                }
+
+                return Task.FromResult<object?>(useNewestForGenerated ? newestPreview : generatedPreview);
+            });
+
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        await WaitForGeneratingToFinish(sut);
+        sut.SelectedTabIndex = 1;
+        sut.PreviewImage.ShouldBeSameAs(generatedPreview);
+        sut.IsBiomeOverrideEnabled = true;
+
+        dispatcher.Defer = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(option => option.Id == Snow);
+        dispatcher.Drain();
+        await WaitUntilAsync(() => overriddenCallCount == 1);
+
+        staleRender.TrySetResult(stalePreview);
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+
+        // Act - a newer request supersedes the render before its queued UI callback runs
+        dispatcher.Defer = false;
+        useNewestForGenerated = true;
+        sut.IsBiomeOverrideEnabled = false;
+        await WaitUntilAsync(() => ReferenceEquals(sut.PreviewImage, newestPreview));
+
+        // Assert - the stale callback discards its preview instead of overwriting the newer one
+        dispatcher.Drain();
+        stalePreview.Received(1).Dispose();
+        sut.PreviewImage.ShouldBeSameAs(newestPreview);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200; attempt++)
