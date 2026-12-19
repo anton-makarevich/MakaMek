@@ -619,6 +619,22 @@ public class MapConfigViewModelBiomeTests
         sut.Map!.Height.ShouldBe(20);
     }
 
+    [Fact]
+    public async Task RequestSelectedMapPreview_WhenNoSelectedMap_DoesNotRenderPreview()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps);
+
+        _previewRenderer.ClearReceivedCalls();
+        sut.IsBiomeOverrideEnabled = true;
+        await Task.Delay(50);
+
+        await _previewRenderer.DidNotReceive().GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        sut.SelectedMap.ShouldBeNull();
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200; attempt++)
