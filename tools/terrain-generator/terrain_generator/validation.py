@@ -179,6 +179,17 @@ def _validate_manifest(files: dict[str, bytes], report: ValidationReport) -> Non
             report.error(
                 f"manifest.json {key} {labels_color!r} must be an opaque #RRGGBB string"
             )
+    for key, preview_colors in manifest.items():
+        if not isinstance(key, str) or key.lower() != "previewcolors":
+            continue
+        if not isinstance(preview_colors, dict):
+            report.error(f"manifest.json {key} must be a JSON object")
+            continue
+        for color_key, color in preview_colors.items():
+            if not isinstance(color, str) or not LABELS_COLOR_RE.match(color):
+                report.error(
+                    f"manifest.json {key}.{color_key} {color!r} must be an opaque #RRGGBB string"
+                )
     report.checks["manifest"] = manifest
 
 
