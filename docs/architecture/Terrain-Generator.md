@@ -122,12 +122,14 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
 - **Bleed:** the engine draws every tile unclipped into the hex rect at fractional positions, so a
   tile clipped exactly to the hex leaves an anti-aliased hairline at every seam through which the
   layer below shows. Water and road tiles paint `bleed` pixels past their connected edges, where the
-  neighbour paints the same profile. Base tiles bleed only across edges 2, 3 and 4: hexes are drawn
-  top to bottom, so those neighbours are drawn later and paint over the excess, while a base never
-  covers water, roads or cliff bands already drawn in the hexes above. The canvas has no room past
-  the top and bottom edges (and therefore past the two edges that become slanted when the engine
-  rotates a canonical bitmask tile), so a faint hairline can remain on those seams; removing it
-  needs an engine-side change (layer-by-layer drawing or a slight overdraw for rotated tiles).
+  neighbour paints the same profile. Base tiles bleed across every edge: the renderer draws terrain
+  layer by layer (`Ground`, `WaterSurface`, `ElevationEdges`, `Overlays`, `RoadSurface`,
+  `BridgeDeck`, `OutlineAndHighlights`, `Labels`, `BoundaryOutlines`), so all bases finish before
+  water, cliff bands, overlays or roads and any bleed is covered by later layers. The 100×87 canvas
+  has no room past the top and bottom edges (and therefore past the two edges that become slanted
+  when the engine rotates a canonical bitmask tile), so the renderer also scales rotated water and
+  road tiles by `1 + 2 / HexWidth` around the hex centre (~1 px overdraw); the preview compositor
+  mirrors the same overscan.
 - **Base:** a statistically stationary texture of fine, low-contrast, wind-streaked grain (coarse
   plus fine value noise stretched along a wind direction shared by all variants, plus per-pixel
   jitter, posterised into the snow tones) runs unchanged up to the hex edge. There are no large
@@ -188,15 +190,17 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
 
 ## Preview Map
 
-`preview-map.png` is composited the way `HexRenderControl` renders the board: hexes in
-back-to-front order with all layers of a hex drawn together (base, elevation edges, rotated water,
-overlays, rotated road), each PNG scaled into the logical 100×86.6 rect at fractional map
-positions, bitmask tiles rotated by `-steps * 60°` around the hex centre, bilinear sampling, no hex
-clipping. Seams, anti-aliasing hairlines and rotation artefacts therefore look as they do in the app
-(rendered at 2× for inspection). The synthetic map covers a lake feeding a river (straight and bent
-river segments, two road crossings) that ends in a pond under a cliff, an isolated pond, road
-junctions, plateaus with convex and concave cliff corners, a two-level step and woods
-clusters; `preview-map.json` is the same map loadable in the app.
+`preview-map.png` is composited the way `HexRenderControl` renders the board: layer by layer across
+the whole board in canonical order (`Ground`, `WaterSurface`, `ElevationEdges`, `Overlays`,
+`RoadSurface`), with hexes visited in back-to-front order within each layer. Each PNG is scaled into
+the logical 100×86.6 rect at fractional map positions, bitmask tiles are rotated by `-steps * 60°`
+around the hex centre with the same `1 + 2 / HexWidth` overscan on water/road tiles, bilinear
+sampling is used and nothing is clipped to hex boundaries. Seams, anti-aliasing hairlines and
+rotation artefacts therefore look as they do in the app (rendered at 2× for inspection). The
+synthetic map covers a lake feeding a river (straight and bent river segments, two road crossings)
+that ends in a pond under a cliff, an isolated pond, road junctions, plateaus with convex and
+concave cliff corners, a two-level step and woods clusters; `preview-map.json` is the same map
+loadable in the app.
 
 ## Validation
 
@@ -220,8 +224,8 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
   `rubble` each with at least 3 variants; all 14 canonical water and road masks and no
   non-canonical masks; all 12 `edges/{top,bottom}-0..5.png`.
 - **Silhouette/alpha:** no non-transparent pixels outside the shared hex mask, except the bleed of
-  base/water/road tiles (up to 2 px) and the overdraw of edge tiles (up to 3 px); bases fully opaque
-  inside; overlays have a transparent background and visible feature pixels.
+  base/water/road tiles (up to 2 px in any direction) and the overdraw of edge tiles (up to 3 px);
+  bases fully opaque inside; overlays have a transparent background and visible feature pixels.
 - **Bitmasks:** active mask bits reach the shared boundary, inactive bits do not; every active
   water edge is opaque at its midpoint in one identical seam colour; the water coverage profile
   along an active edge is the same for every edge with the same adjacent-edge pattern and mirrors

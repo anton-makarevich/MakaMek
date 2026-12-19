@@ -18,6 +18,8 @@ LOGICAL_WIDTH = 100.0
 PREVIEW_SCALE = 2.0
 PREVIEW_MARGIN = 20.0
 PREVIEW_BACKGROUND = (18, 25, 31, 255)
+# Mirrors HexRenderControl.DrawRotatedBitmap: water and road tiles overdraw by ~1 px per side.
+ROTATED_TILE_OVERSCAN = 1.0 + 2.0 / LOGICAL_WIDTH
 
 EVEN_ROW_NEIGHBORS = [(0, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)]
 ODD_ROW_NEIGHBORS = [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 0), (-1, -1)]
@@ -150,10 +152,11 @@ def _preview_layout() -> PreviewLayout:
 
 
 class _EngineCompositor:
-    """Composites tiles the way HexRenderControl does: each PNG is scaled into the logical
-    100 x 86.6 hex rect at fractional map positions, bitmask tiles are rotated by
-    ``-steps * 60`` degrees around the hex centre and sampling is bilinear, so the preview shows
-    the same anti-aliased seams as the app."""
+    """Composites tiles the way HexRenderControl does: layers draw in canonical order across
+    the whole board, each PNG is scaled into the logical 100 x 86.6 hex rect at fractional map
+    positions, bitmask tiles are rotated by ``-steps * 60`` degrees around the hex centre with
+    the same slight overscan as the renderer, and sampling is bilinear so the preview shows the
+    same anti-aliased seams as the app."""
 
     def __init__(self, grid: list[tuple[int, int]], scale: float):
         self.scale = scale
@@ -165,12 +168,13 @@ class _EngineCompositor:
         size = (int(math.ceil((max_x - min_x) * scale)), int(math.ceil((max_y - min_y) * scale)))
         self.canvas = Image.new("RGBA", size, PREVIEW_BACKGROUND)
 
-    def draw(self, image: Image.Image, q: int, r: int, angle_degrees: float = 0.0) -> None:
+    def draw(self, image: Image.Image, q: int, r: int, angle_degrees: float = 0.0,
+             overscan: float = 1.0) -> None:
         hex_x, hex_y = _hex_origin(q, r)
         scale = self.scale
         left = (hex_x - self.origin[0]) * scale
         top = (hex_y - self.origin[1]) * scale
-        radius = LOGICAL_WIDTH * 0.5 * scale + 2.0
+        radius = LOGICAL_WIDTH * 0.5 * scale * max(1.0, overscan) + 2.0
         center_x = left + LOGICAL_WIDTH * 0.5 * scale
         center_y = top + LOGICAL_HEIGHT * 0.5 * scale
         box_left = int(math.floor(center_x - radius))
@@ -180,10 +184,10 @@ class _EngineCompositor:
         angle = math.radians(angle_degrees)
         cos_a = math.cos(angle)
         sin_a = math.sin(angle)
-        scale_x = LOGICAL_WIDTH / image.width * scale
-        scale_y = LOGICAL_HEIGHT / image.height * scale
-        half_w = LOGICAL_WIDTH * 0.5 * scale
-        half_h = LOGICAL_HEIGHT * 0.5 * scale
+        scale_x = LOGICAL_WIDTH / image.width * scale * overscan
+        scale_y = LOGICAL_HEIGHT / image.height * scale * overscan
+        half_w = LOGICAL_WIDTH * 0.5 * scale * overscan
+        half_h = LOGICAL_HEIGHT * 0.5 * scale * overscan
         m00, m01 = cos_a * scale_x, -sin_a * scale_y
         m10, m11 = sin_a * scale_x, cos_a * scale_y
         tx = -cos_a * half_w + sin_a * half_h + center_x - box_left
@@ -233,11 +237,22 @@ def build_preview_map(
     base_variants = _variants(images, "base")
     order = sorted(layout.grid, key=lambda coord: (_hex_origin(*coord)[1], _hex_origin(*coord)[0]))
 
+    # Ground
     for q, r in order:
-        coord = (q, r)
         base_variant = select_variant(base_variants, biome_id, "base", q, r)
         compositor.draw(images[_variant_name("base", base_variant)], q, r)
 
+    # WaterSurface
+    for q, r in order:
+        coord = (q, r)
+        if coord in layout.water:
+            canonical, steps = canonicalize_mask(_raw_mask(coord, layout.water))
+            compositor.draw(images[f"terrains/water/{mask_name(canonical)}.png"], q, r,
+                            -steps * 60.0, overscan=ROTATED_TILE_OVERSCAN)
+
+    # ElevationEdges
+    for q, r in order:
+        coord = (q, r)
         level = layout.levels.get(coord, 0)
         for direction, neighbor in enumerate(_neighbors(q, r)):
             if neighbor not in grid_set:
@@ -250,10 +265,9 @@ def build_preview_map(
             if edge is not None:
                 compositor.draw(edge, q, r)
 
-        if coord in layout.water:
-            canonical, steps = canonicalize_mask(_raw_mask(coord, layout.water))
-            compositor.draw(images[f"terrains/water/{mask_name(canonical)}.png"], q, r, -steps * 60.0)
-
+    # Overlays
+    for q, r in order:
+        coord = (q, r)
         category = layout.overlays.get(coord)
         if category:
             prefix = f"terrains/{category}"
@@ -262,9 +276,13 @@ def build_preview_map(
                 variant = select_variant(variants, biome_id, category, q, r)
                 compositor.draw(images[_variant_name(prefix, variant)], q, r)
 
-        if coord in layout.road and category != "rubble":
+    # RoadSurface (BridgeDeck is reserved; rubble suppresses the road layer)
+    for q, r in order:
+        coord = (q, r)
+        if coord in layout.road and layout.overlays.get(coord) != "rubble":
             canonical, steps = canonicalize_mask(_raw_mask(coord, layout.road))
-            compositor.draw(images[f"terrains/road/{mask_name(canonical)}.png"], q, r, -steps * 60.0)
+            compositor.draw(images[f"terrains/road/{mask_name(canonical)}.png"], q, r,
+                            -steps * 60.0, overscan=ROTATED_TILE_OVERSCAN)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     compositor.canvas.convert("RGB").save(output_path, format="PNG", optimize=False, compress_level=9)
