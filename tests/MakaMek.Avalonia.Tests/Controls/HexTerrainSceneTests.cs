@@ -204,6 +204,25 @@ public class HexTerrainSceneTests
     }
 
     [Fact]
+    public void SetHexData_WithSameRenderData_RefreshesLayerIndexesFromLiveTerrain()
+    {
+        var roadHex = new Hex(new HexCoordinates(0, 1));
+        var road = new CanonicalBitmaskResult(0b000011, 0);
+        var data = new HexRenderData(roadHex, [], null, road);
+        using var sut = new HexTerrainScene(Scheduler.Immediate, () => { });
+        sut.SetHexData([data]);
+        sut.RoadEntries.Count.ShouldBe(1);
+
+        sut.Suspend();
+        roadHex.AddTerrain(new RubbleTerrain());
+        roadHex.AddTerrain(new LightWoodsTerrain());
+        sut.SetHexData([data]);
+
+        sut.RoadEntries.ShouldBeEmpty();
+        sut.OverlayEntries.Select(entry => entry.Hex.Coordinates).ShouldBe([roadHex.Coordinates]);
+    }
+
+    [Fact]
     public void RemoveHexEntries_RemovesLayerIndexEntries()
     {
         var waterHex = new Hex(new HexCoordinates(0, 1));

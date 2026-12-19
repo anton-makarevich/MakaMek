@@ -852,7 +852,7 @@ public class HexRenderControl : Control
         var allDirections = HexDirectionExtensions.AllDirections;
         foreach (var (coords, boundary) in _sortedBoundaryOutlines)
         {
-            if (boundary.EdgeMask == 0) continue;
+            if (boundary.EdgeMask == 0 || !_scene.HexData.ContainsKey(coords)) continue;
 
             var bp = _boundaryPenCache[(boundary.HighlightType.GetType(), boundary.Thickness)];
             for (var i = 0; i < allDirections.Length; i++)
