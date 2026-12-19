@@ -24,19 +24,23 @@ name: Test Coverage Agent
 #     agent's shell process tree by design.
 #   - validate runs without secrets. It rejects deletes, renames, copies,
 #     binaries and non-regular files, applies the exact candidate patch to the
-#     captured PR head and runs the affected test projects; publish only runs
-#     when this validation succeeds.
+#     captured PR head and runs the affected test projects. Its result is
+#     reported separately; it is not a publication gate.
 #   - publish holds the PAT and runs on a fresh runner. It re-reads the PR and
 #     skips publishing if it is no longer open or if its head or base moved
 #     during validation; a moved base requires a manual rerun.
 #     The patch is validated again (tests/**/*.cs only, no deletes/renames,
 #     regular files only) and applied as data with hooks disabled. The commit
 #     is pushed to a deterministic agent-owned branch and published as a
-#     stacked PR targeting the source PR's head branch, never main. The source
-#     PR is re-checked around publication and a stale stacked PR is closed. The
-#     PAT needs Contents write to push the agent branch and Pull requests write
-#     to create or update the stacked PR, so the stacked PR triggers CI and its
-#     report; its authorization is verified before the branch is pushed.
+#     stacked PR targeting the source PR's head branch, never main. A candidate
+#     that did not pass validation is still published, but the stacked PR is
+#     created or converted to draft so draft state (not passing validation) is
+#     the merge gate; the PR body and source report make the validation failure
+#     explicit. The source PR is re-checked around publication and a stale
+#     stacked PR is closed. The PAT needs Contents write to push the agent
+#     branch and Pull requests write to create or update the stacked PR, so the
+#     stacked PR triggers CI and its report; its authorization is verified before
+#     the branch is pushed.
 #   - report runs without checkout, consumes the summary artifact and updates a
 #     single sticky comment so repeated runs do not stack comments.
 #
@@ -594,7 +598,9 @@ jobs:
           name: test-coverage-result
           path: ${{ runner.temp }}/test-coverage-result
           if-no-files-found: error
-          retention-days: 1
+          # Keep a short fallback when push/PR publication cannot run; the pushed
+          # commit is the normal recovery path.
+          retention-days: 7
 
   # Applies the exact candidate patch to the captured PR head and runs the
   # affected test projects without any provider or push credentials.
@@ -731,7 +737,11 @@ jobs:
   # filters and its git config never reach this job.
   publish:
     needs: [triage, write_tests, validate]
-    if: ${{ !cancelled() && needs.write_tests.result == 'success' && needs.validate.result == 'success' && needs.write_tests.outputs.has_changes == 'true' }}
+    # Publish safe candidates even when validation fails. Validation failure must
+    # not lose generated work; it is surfaced as a draft/failed stacked PR.
+    # Keep validate in needs and the !cancelled() guard so this job can see a
+    # failed (but not cancelled) validation result.
+    if: ${{ !cancelled() && needs.write_tests.result == 'success' && needs.write_tests.outputs.has_changes == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -743,8 +753,10 @@ jobs:
       pr_url: ${{ steps.publish.outputs.pr_url }}
       pr_number: ${{ steps.publish.outputs.pr_number }}
       agent_branch: ${{ steps.publish.outputs.agent_branch }}
+      pr_is_draft: ${{ steps.publish.outputs.pr_is_draft }}
       skipped: ${{ steps.publish.outputs.skipped }}
       skip_reason: ${{ steps.publish.outputs.skip_reason }}
+      publish_error: ${{ steps.publish.outputs.publish_error }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -840,6 +852,38 @@ jobs:
             fi
           }
 
+          validation_is_pass() {
+            [ "${VALIDATE_RESULT:-}" = "success" ]
+          }
+
+          validation_label() {
+            case "${VALIDATE_RESULT:-}" in
+              success) echo "passed" ;;
+              failure) echo "failed" ;;
+              skipped) echo "skipped" ;;
+              cancelled) echo "cancelled" ;;
+              *) echo "${VALIDATE_RESULT:-unknown}" ;;
+            esac
+          }
+
+          title_prefix() {
+            case "${VALIDATE_RESULT:-}" in
+              success) echo "" ;;
+              failure) echo "[Validation failed] " ;;
+              *) echo "[Validation incomplete] " ;;
+            esac
+          }
+
+          fail_publish() {
+            local reason="$1"
+            echo "::error::${reason}"
+            {
+              echo "publish_error=${reason}"
+              echo "skipped=false"
+            } >> "$GITHUB_OUTPUT"
+            exit 1
+          }
+
           check_source_pr() {
             local pr_json=""
             if ! pr_json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"; then
@@ -876,6 +920,7 @@ jobs:
             {
               echo "skipped=true"
               echo "skip_reason=${reason}"
+              echo "publish_error="
             } >> "$GITHUB_OUTPUT"
           }
 
@@ -979,7 +1024,16 @@ jobs:
           pr_body_raw="${pr_body_file}.raw"
           pr_title_file="${RUNNER_TEMP}/test-coverage-agent-pr-title.txt"
           summary_file="${result}/summary.md"
+          validation_status="$(validation_label)"
+          validation_prefix="$(title_prefix)"
           {
+            if ! validation_is_pass; then
+              echo "> **Validation ${validation_status}.** This stacked PR preserves a generated candidate after validation did not pass. It is intentionally opened as a draft; do not merge until the candidate is reviewed and validation passes."
+              echo ">"
+              echo "> - Validation result: \`validate\` ${VALIDATE_RESULT}"
+              echo "> - Workflow run: ${RUN_URL}"
+              echo
+            fi
             echo "Stacked PR for the Cocodif coverage report on #${PR_NUMBER}: ${SOURCE_URL}"
             echo
             echo "- Source pull request: #${PR_NUMBER}"
@@ -996,16 +1050,20 @@ jobs:
               echo "The agent did not write a summary."
             fi
           } > "${pr_body_raw}"
-          python3 - "${subject}" "${PR_NUMBER}" "${pr_body_raw}" "${pr_title_file}" "${pr_body_file}" <<'PY'
+          python3 - "${subject}" "${PR_NUMBER}" "${validation_prefix}" "${pr_body_raw}" "${pr_title_file}" "${pr_body_file}" <<'PY'
           import pathlib
           import sys
 
-          subject, pr_number, raw_body, title_path, body_path = sys.argv[1:6]
+          subject, pr_number, validation_prefix, raw_body, title_path, body_path = sys.argv[1:7]
           suffix = f" (PR #{pr_number})"
-          max_subject = 256 - len(suffix)
+          prefix = validation_prefix or ""
+          max_subject = 256 - len(suffix) - len(prefix)
+          if max_subject < 16:
+              prefix = prefix[: max(0, 256 - len(suffix) - 16)]
+              max_subject = 256 - len(suffix) - len(prefix)
           if len(subject) > max_subject:
               subject = subject[:max_subject].rstrip()
-          pathlib.Path(title_path).write_text(subject + suffix, encoding="utf-8")
+          pathlib.Path(title_path).write_text(prefix + subject + suffix, encoding="utf-8")
 
           body = pathlib.Path(raw_body).read_text(encoding="utf-8", errors="replace")
           limit = 65536
@@ -1026,6 +1084,19 @@ jobs:
 
           verify_push_token
 
+          existing_pr_json="$(find_stacked_pr_json)"
+          existing_pr_number="$(jq -r '.number // empty' <<<"${existing_pr_json}")"
+          existing_pr_draft="$(jq -r '.draft // false' <<<"${existing_pr_json}")"
+
+          # A failed/incomplete validation must not update a ready PR while leaving
+          # it mergeable. Convert to draft first and fail closed before pushing.
+          if [ -n "${existing_pr_number}" ] && ! validation_is_pass && [ "${existing_pr_draft}" != "true" ]; then
+            if ! GH_TOKEN="${PUSH_TOKEN}" gh pr ready "${existing_pr_number}" --undo --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+              fail_publish "Validation ${validation_status}, but the existing stacked PR #${existing_pr_number} could not be converted to draft before pushing; refusing to publish a failed candidate to a ready PR."
+            fi
+            existing_pr_draft="true"
+          fi
+
           # actions/checkout persists its token through an `includeIf` file, so
           # clear the accumulated headers before adding the push token.
           git config --local --replace-all http.https://github.com/.extraheader ""
@@ -1039,53 +1110,83 @@ jobs:
               --force-with-lease="refs/heads/${agent_branch}:${existing_branch_sha}" \
               origin "${commit}:refs/heads/${agent_branch}" 2>"${push_err}"; then
               cat "${push_err}" >&2
-              exit 1
+              fail_publish "The candidate commit could not be pushed to ${agent_branch}. See the workflow run for git output."
             fi
           else
             if ! git -c core.hooksPath=/nonexistent push \
               origin "${commit}:refs/heads/${agent_branch}" 2>"${push_err}"; then
               cat "${push_err}" >&2
-              exit 1
+              fail_publish "The candidate commit could not be pushed to ${agent_branch}. See the workflow run for git output."
             fi
           fi
+
+          # Expose the preserved commit/branch immediately after a confirmed push so
+          # a later PR API or freshness failure cannot hide recoverable work.
+          {
+            echo "sha=${commit}"
+            echo "agent_branch=${agent_branch}"
+          } >> "$GITHUB_OUTPUT"
 
           if check_source_pr; then
             stale_pr_json="$(find_stacked_pr_json)"
             close_stale_pr "$(jq -r '.number // empty' <<<"${stale_pr_json}")"
-            skip_publish "${SOURCE_SKIP_REASON}"
+            skip_publish "${SOURCE_SKIP_REASON} The candidate commit was already pushed to ${agent_branch} (${commit})."
             exit 0
           fi
 
+          # Re-read PR state after push; it may have changed while we were pushing.
           existing_pr_json="$(find_stacked_pr_json)"
           existing_pr_number="$(jq -r '.number // empty' <<<"${existing_pr_json}")"
+          existing_pr_draft="$(jq -r '.draft // false' <<<"${existing_pr_json}")"
+
+          pr_url=""
+          pr_number=""
+          pr_is_draft=""
           if [ -n "${existing_pr_number}" ]; then
+            if ! validation_is_pass && [ "${existing_pr_draft}" != "true" ]; then
+              if ! GH_TOKEN="${PUSH_TOKEN}" gh pr ready "${existing_pr_number}" --undo --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+                fail_publish "The candidate commit was pushed to ${agent_branch} (${commit}), but existing stacked PR #${existing_pr_number} could not be converted to draft for validation ${validation_status}."
+              fi
+              existing_pr_draft="true"
+            fi
+            if ! GH_TOKEN="${PUSH_TOKEN}" gh pr edit "${existing_pr_number}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "${pr_title}" \
+              --body-file "${pr_body_file}" >/dev/null 2>&1; then
+              fail_publish "The candidate commit was pushed to ${agent_branch} (${commit}), but stacked PR #${existing_pr_number} could not be updated."
+            fi
             pr_url="$(jq -r '.html_url // empty' <<<"${existing_pr_json}")"
             pr_number="${existing_pr_number}"
-            GH_TOKEN="${PUSH_TOKEN}" gh pr edit "${pr_number}" \
-              --repo "${GITHUB_REPOSITORY}" \
-              --title "${pr_title}" \
-              --body-file "${pr_body_file}"
+            pr_is_draft="${existing_pr_draft}"
           else
-            pr_url="$(GH_TOKEN="${PUSH_TOKEN}" gh pr create \
-              --repo "${GITHUB_REPOSITORY}" \
-              --base "${HEAD_REF}" \
-              --head "${agent_branch}" \
-              --title "${pr_title}" \
-              --body-file "${pr_body_file}")"
+            create_args=(--repo "${GITHUB_REPOSITORY}" --base "${HEAD_REF}" --head "${agent_branch}" --title "${pr_title}" --body-file "${pr_body_file}")
+            if ! validation_is_pass; then
+              create_args+=(--draft)
+            fi
+            if ! pr_url="$(GH_TOKEN="${PUSH_TOKEN}" gh pr create "${create_args[@]}")"; then
+              fail_publish "The candidate commit was pushed to ${agent_branch} (${commit}), but the stacked pull request could not be created."
+            fi
             pr_number="${pr_url##*/}"
+            if validation_is_pass; then
+              pr_is_draft="false"
+            else
+              pr_is_draft="true"
+            fi
           fi
 
           if check_source_pr; then
             close_stale_pr "${pr_number}"
-            skip_publish "${SOURCE_SKIP_REASON}"
+            skip_publish "${SOURCE_SKIP_REASON} The candidate commit was already pushed to ${agent_branch} (${commit})."
             exit 0
           fi
 
           {
-            echo "sha=${commit}"
             echo "pr_url=${pr_url}"
             echo "pr_number=${pr_number}"
-            echo "agent_branch=${agent_branch}"
+            echo "pr_is_draft=${pr_is_draft}"
+            echo "skipped=false"
+            echo "skip_reason="
+            echo "publish_error="
           } >> "$GITHUB_OUTPUT"
 
   report:
@@ -1118,17 +1219,39 @@ jobs:
           PR_URL: ${{ needs.publish.outputs.pr_url }}
           STACKED_PR_NUMBER: ${{ needs.publish.outputs.pr_number }}
           AGENT_BRANCH: ${{ needs.publish.outputs.agent_branch }}
+          PR_IS_DRAFT: ${{ needs.publish.outputs.pr_is_draft }}
+          PUBLISH_SHA: ${{ needs.publish.outputs.sha }}
           PUBLISH_SKIPPED: ${{ needs.publish.outputs.skipped }}
           PUBLISH_SKIP_REASON: ${{ needs.publish.outputs.skip_reason }}
+          PUBLISH_ERROR: ${{ needs.publish.outputs.publish_error }}
           SOURCE_HEAD_REF: ${{ needs.triage.outputs.head_ref }}
           AGENT_MODEL: ${{ needs.write_tests.outputs.agent_model }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
         run: |
           set -uo pipefail
           summary="./artifact/summary.md"
           prefix="./comment.prefix.md"
           suffix="./comment.suffix.md"
           include_summary=false
+          validation_label() {
+            case "${VALIDATE_RESULT:-}" in
+              success) echo "passed" ;;
+              failure) echo "failed" ;;
+              skipped) echo "skipped" ;;
+              cancelled) echo "cancelled" ;;
+              *) echo "${VALIDATE_RESULT:-unknown}" ;;
+            esac
+          }
+          commit_link() {
+            if [ -n "${PUBLISH_SHA:-}" ]; then
+              echo "[\`${PUBLISH_SHA:0:12}\`](https://github.com/${REPO}/commit/${PUBLISH_SHA}) on branch \`${AGENT_BRANCH}\`"
+            elif [ -n "${AGENT_BRANCH:-}" ]; then
+              echo "branch [\`${AGENT_BRANCH}\`](https://github.com/${REPO}/tree/${AGENT_BRANCH})"
+            else
+              echo ""
+            fi
+          }
           {
             echo "### 🧪 Test Coverage Agent"
             echo
@@ -1137,44 +1260,73 @@ jobs:
             elif [ "${HAS_CHANGES}" != "true" ]; then
               echo "**No test changes were pushed.**"
               include_summary=true
-            elif [ "${VALIDATE_RESULT}" != "success" ]; then
+            elif [ -n "${PR_URL:-}" ]; then
               include_summary=true
-              case "${VALIDATE_RESULT}" in
-                failure)
-                  echo "**Run failed:** the generated tests failed validation. See the [workflow run](${RUN_URL}) for details."
-                  ;;
-                cancelled)
-                  echo "**Validation was cancelled.** The generated tests were not validated or published. See the [workflow run](${RUN_URL}) for details."
-                  ;;
-                skipped)
-                  echo "**Validation was skipped.** The generated tests were not validated or published. See the [workflow run](${RUN_URL}) for details."
-                  ;;
-                *)
-                  echo "**Validation did not complete** (${VALIDATE_RESULT}). The generated tests were not published. See the [workflow run](${RUN_URL}) for details."
-                  ;;
-              esac
+              vlabel="$(validation_label)"
+              if [ "${PR_IS_DRAFT:-}" = "true" ]; then
+                echo "**Stacked PR (draft, validation ${vlabel}):** [PR #${STACKED_PR_NUMBER}: \`${AGENT_BRANCH}\` -> \`${SOURCE_HEAD_REF}\`](${PR_URL})"
+              else
+                echo "**Stacked PR:** [PR #${STACKED_PR_NUMBER}: \`${AGENT_BRANCH}\` -> \`${SOURCE_HEAD_REF}\`](${PR_URL})"
+              fi
+              if [ "${VALIDATE_RESULT}" != "success" ]; then
+                echo
+                echo "**Validation:** ${vlabel}. The candidate was still published for review, but the stacked PR is a draft and must not be merged until validation passes. See the [workflow run](${RUN_URL}) for details."
+              fi
+              if [ "${PUBLISH_SKIPPED:-}" = "true" ] && [ -n "${PUBLISH_SKIP_REASON:-}" ]; then
+                echo
+                echo "**Note:** ${PUBLISH_SKIP_REASON}"
+              fi
+            elif [ -n "${PUBLISH_SHA:-}" ] || [ -n "${AGENT_BRANCH:-}" ]; then
+              include_summary=true
+              vlabel="$(validation_label)"
+              echo "**Validation:** ${vlabel}. See the [workflow run](${RUN_URL}) for details."
+              echo
+              echo "**Candidate preserved:** $(commit_link)."
+              if [ "${PUBLISH_RESULT}" != "success" ] && [ -n "${PUBLISH_ERROR:-}" ]; then
+                echo
+                echo "**Publishing failed after the commit was pushed:** ${PUBLISH_ERROR} See the [workflow run](${RUN_URL}) for details."
+              elif [ "${PUBLISH_SKIPPED:-}" = "true" ]; then
+                echo
+                echo "**Publishing skipped after the commit was pushed:** ${PUBLISH_SKIP_REASON:-The source branch moved during publication.}"
+              else
+                echo
+                echo "**Publishing did not complete** (${PUBLISH_RESULT:-unknown}). The preserved commit/branch can be used to recover the candidate. See the [workflow run](${RUN_URL}) for details."
+              fi
+            elif [ "${PUBLISH_SKIPPED:-}" = "true" ]; then
+              include_summary=true
+              vlabel="$(validation_label)"
+              echo "**Validation:** ${vlabel}. See the [workflow run](${RUN_URL}) for details."
+              echo
+              echo "**Publishing skipped:** ${PUBLISH_SKIP_REASON:-Publishing was skipped because the source branch moved; re-run coverage for the current base before publishing.}"
+              echo
+              echo "The candidate patch artifact \`test-coverage-result\` is attached to the [workflow run](${RUN_URL}) as a short-lived fallback."
             elif [ "${PUBLISH_RESULT}" != "success" ]; then
               include_summary=true
+              vlabel="$(validation_label)"
+              echo "**Validation:** ${vlabel}. See the [workflow run](${RUN_URL}) for details."
+              echo
               case "${PUBLISH_RESULT}" in
                 failure)
-                  echo "**Run failed:** the generated tests could not be published. See the [workflow run](${RUN_URL}) for details."
+                  echo "**Publishing failed:** ${PUBLISH_ERROR:-the generated tests could not be published.} See the [workflow run](${RUN_URL}) for details."
                   ;;
                 cancelled)
-                  echo "**Publishing was cancelled.** The validated tests were not pushed. See the [workflow run](${RUN_URL}) for details."
+                  echo "**Publishing was cancelled.** The candidate was not pushed. See the [workflow run](${RUN_URL}) for details."
                   ;;
                 skipped)
-                  echo "**Publishing was skipped.** The validated tests were not pushed. See the [workflow run](${RUN_URL}) for details."
+                  echo "**Publishing was skipped.** The candidate was not pushed. See the [workflow run](${RUN_URL}) for details."
                   ;;
                 *)
-                  echo "**Publishing did not complete** (${PUBLISH_RESULT}). The validated tests were not pushed. See the [workflow run](${RUN_URL}) for details."
+                  echo "**Publishing did not complete** (${PUBLISH_RESULT}). The candidate was not pushed. See the [workflow run](${RUN_URL}) for details."
                   ;;
               esac
-            elif [ "${PUBLISH_SKIPPED:-}" = "true" ]; then
-              echo "**Publishing skipped:** ${PUBLISH_SKIP_REASON:-Publishing was skipped because the source branch moved; re-run coverage for the current base before publishing.}"
-              include_summary=true
+              echo
+              echo "The candidate patch artifact \`test-coverage-result\` is attached to the [workflow run](${RUN_URL}) as a short-lived fallback."
             else
-              echo "**Stacked PR:** [PR #${STACKED_PR_NUMBER}: \`${AGENT_BRANCH}\` -> \`${SOURCE_HEAD_REF}\`](${PR_URL})"
               include_summary=true
+              vlabel="$(validation_label)"
+              echo "**Validation:** ${vlabel}. See the [workflow run](${RUN_URL}) for details."
+              echo
+              echo "The generated candidate was not published. The candidate patch artifact \`test-coverage-result\` is attached to the [workflow run](${RUN_URL}) as a short-lived fallback."
             fi
           } > "${prefix}"
           {
