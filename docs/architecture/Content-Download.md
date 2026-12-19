@@ -186,14 +186,14 @@ foreach (var batch in batches)
 
 ## R2 Release Pipeline
 
-Unit and terrain assets under `data/` are also published to a **Cloudflare R2 bucket** by a dedicated release workflow (`.github/workflows/deploy-data-release.yml`). Git remains the source of truth; the bucket is a flat mirror of the `data/` folder at the last released tag.
+Unit and terrain assets under `data/` are also published to a **Cloudflare R2 bucket** by a dedicated release workflow (`.github/workflows/deploy-data-release.yml`). Git remains the source of truth; the bucket is a flat mirror of the `data/` folder at the last released tag or the last manual dispatch.
 
 The bucket is always **flat** — there are no versioned subfolders and no per-release copies. Re-releases simply sync the single copy in place. Versioning happens at the **bucket level**: a breaking change (one the app's manifest/format can't read) is published to a **new bucket**, and the app's base URL is switched to point at it. Within any given bucket the layout stays flat.
 
 ### Pipeline Flow
 
 0. **Bucket provisioning**: the R2 bucket is created upfront via Pulumi (`src/MakaMek.Infra/MakaMek.Infra.Data`, run by `.github/workflows/infra-data.yml`, Cloudflare provider). See [hub-deployment.md](hub-deployment.md) for the same ad-hoc workflow pattern. A **new** bucket (and corresponding base URL) is provisioned whenever a breaking change ships; non-breaking releases reuse the existing flat bucket.
-1. **Trigger**: push of a `v*` tag.
+1. **Trigger**: push of a `v*` tag, or manual `workflow_dispatch` (publishes the selected ref, e.g. `main`, without cutting a release).
 2. **Manifest generation**: `.github/scripts/generate-data-manifest.cs` (a .NET 11 file-based app run via `dotnet run --file`) scans each asset type's subtree of `data/` (one manifest per immediate subdirectory: `units`, `hexes`, …) and writes a `manifest.json` at the root of each asset type (e.g. `data/units/manifest.json`, `data/hexes/manifest.json`). Each asset type's resource provider fetches only its own manifest, so no single shared listing is downloaded by every provider.
 3. **Upload**: `aws s3 sync` (S3-compatible endpoint, region `auto`) mirrors the whole `data/` folder into the bucket with `--delete`, so removed files disappear from the bucket. Because the manifests are generated before the sync and live inside the `data/` tree, this single sync publishes them together with the assets.
 
