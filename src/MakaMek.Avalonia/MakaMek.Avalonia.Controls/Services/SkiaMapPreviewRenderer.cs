@@ -20,6 +20,9 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
     private static readonly SKColor BackgroundColor = new(0xE0, 0xE0, 0xE0);
     private static readonly SKColor RoadColor = new(0x33, 0x33, 0x33);
     private static readonly SKColor RubbleColor = new(0x8B, 0x7D, 0x6B);
+    private const float HexFillScale = 0.95f;
+    private const float ElevationOutlineScale = HexFillScale * 0.85f;
+    private static readonly (double X, double Y)[] HexCorners = HexagonGeometry.GetCorners();
 
     private static readonly (float Dx, float Dy)[] DirectionOffsets =
     [
@@ -60,20 +63,32 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
             var height = map.Height;
             const double hexWidth = HexCoordinatesPixelExtensions.HexWidth;
             const double hexHeight = HexCoordinatesPixelExtensions.HexHeight;
+            const double horizontalSpacing = hexWidth * 0.75;
+            const double verticalShift = hexHeight * 0.5;
 
-            var mapUnitWidth = width * 0.75f;
-            var mapUnitHeight = height + 0.5f;
+            var minX = horizontalSpacing;
+            var minY = verticalShift;
+            var maxX = width * horizontalSpacing + hexWidth;
+            var maxY = height * hexHeight + (width >= 2 ? hexHeight : verticalShift);
+            var mapPixelWidth = Math.Max(1, maxX - minX);
+            var mapPixelHeight = Math.Max(1, maxY - minY);
 
-            var scale = previewWidth / (mapUnitWidth * hexWidth);
-            var previewHeight = Math.Max(1, (int)(mapUnitHeight * hexHeight * scale));
+            var scale = previewWidth / mapPixelWidth;
+            var scaleF = (float)scale;
+            var previewHeight = Math.Max(1, (int)Math.Ceiling(mapPixelHeight * scale));
 
-            var dotDiameter = (float)(HexCoordinatesPixelExtensions.HexWidth * scale * 0.95);
+            var hexPixelWidth = (float)(hexWidth * scale);
+            var hexPixelHeight = (float)(hexHeight * scale);
+            var fillInradius = (float)(hexHeight * 0.5 * scale * HexFillScale);
 
             var imageInfo = new SKImageInfo(previewWidth, previewHeight);
             using var surface = SKSurface.Create(imageInfo);
             if (surface == null) return null;
             var canvas = surface.Canvas;
             canvas.Clear(palette.Background);
+
+            using var fillPath = CreateHexPath(HexFillScale);
+            using var elevationPath = CreateHexPath(ElevationOutlineScale);
 
             using var paint = new SKPaint();
             paint.IsAntialias = true;
@@ -82,12 +97,12 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
             using var strokePaint = new SKPaint();
             strokePaint.IsAntialias = true;
             strokePaint.Style = SKPaintStyle.Stroke;
-            strokePaint.StrokeWidth = dotDiameter * 0.15f;
+            strokePaint.StrokeWidth = (float)(hexWidth * HexFillScale * 0.15);
 
             using var roadPaint = new SKPaint();
             roadPaint.IsAntialias = true;
             roadPaint.Style = SKPaintStyle.Stroke;
-            roadPaint.StrokeWidth = dotDiameter * 0.2f;
+            roadPaint.StrokeWidth = hexPixelWidth * HexFillScale * 0.2f;
             roadPaint.Color = palette.Road;
 
             using var rubbleDotPaint = new SKPaint();
@@ -106,11 +121,13 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
                     var hex = map.GetHex(coordinates);
                     if (hex == null) continue;
 
-                    paint.Color = GetTerrainColor(hex, palette);
+                    var hexX = (float)((coordinates.H - minX) * scale);
+                    var hexY = (float)((coordinates.V - minY) * scale);
+                    var centerX = hexX + hexPixelWidth * 0.5f;
+                    var centerY = hexY + hexPixelHeight * 0.5f;
 
-                    var x = (float)((coordinates.H - hexWidth * 0.35) * scale);
-                    var y = (float)(coordinates.V * scale);
-                    canvas.DrawCircle(x, y, dotDiameter / 2, paint);
+                    paint.Color = GetTerrainColor(hex, palette);
+                    DrawHex(canvas, fillPath, hexX, hexY, scaleF, paint);
 
                     if (hex.HasTerrain(MakaMekTerrains.Road) || hex.HasTerrain(MakaMekTerrains.Bridge))
                     {
@@ -119,28 +136,26 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
                         {
                             if ((mask & (1 << i)) == 0) continue;
                             var offset = DirectionOffsets[i];
-                            canvas.DrawLine(x, y,
-                                x + offset.Dx * (float)scale,
-                                y + offset.Dy * (float)scale,
+                            canvas.DrawLine(centerX, centerY,
+                                centerX + offset.Dx * scaleF,
+                                centerY + offset.Dy * scaleF,
                                 roadPaint);
                         }
                     }
 
                     if (hex.HasTerrain(MakaMekTerrains.Rubble))
                     {
-                        var hexRadius = dotDiameter / 2;
-                        var dots = GenerateRubbleDots(coordinates, hexRadius);
+                        var dots = GenerateRubbleDots(coordinates, fillInradius);
                         foreach (var dot in dots)
                         {
-                            canvas.DrawCircle(x + dot.OffsetX, y + dot.OffsetY, dot.Radius, rubbleDotPaint);
+                            canvas.DrawCircle(centerX + dot.OffsetX, centerY + dot.OffsetY, dot.Radius, rubbleDotPaint);
                         }
                     }
 
-                    if (hex.Level==0) continue;
+                    if (hex.Level == 0) continue;
 
-                    var ringColor = GetElevationRingColor(hex, palette);
-                    strokePaint.Color = ringColor;
-                    canvas.DrawCircle(x, y, dotDiameter / 2 * 0.85f, strokePaint);
+                    strokePaint.Color = GetElevationRingColor(hex, palette);
+                    DrawHex(canvas, elevationPath, hexX, hexY, scaleF, strokePaint);
                 }
             }
 
@@ -149,6 +164,34 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
             using var stream = data.AsStream();
             return new Bitmap(stream);
         }, cancellationToken);
+    }
+
+    private static SKPath CreateHexPath(float scale)
+    {
+        const double centerX = HexCoordinatesPixelExtensions.HexWidth * 0.5;
+        const double centerY = HexCoordinatesPixelExtensions.HexHeight * 0.5;
+        var path = new SKPath();
+        path.MoveTo(
+            (float)(centerX + (HexCorners[0].X - centerX) * scale),
+            (float)(centerY + (HexCorners[0].Y - centerY) * scale));
+        for (var i = 1; i < HexCorners.Length; i++)
+        {
+            path.LineTo(
+                (float)(centerX + (HexCorners[i].X - centerX) * scale),
+                (float)(centerY + (HexCorners[i].Y - centerY) * scale));
+        }
+
+        path.Close();
+        return path;
+    }
+
+    private static void DrawHex(SKCanvas canvas, SKPath path, float hexX, float hexY, float scale, SKPaint paint)
+    {
+        canvas.Save();
+        canvas.Translate(hexX, hexY);
+        canvas.Scale(scale);
+        canvas.DrawPath(path, paint);
+        canvas.Restore();
     }
 
     private static SKColor GetTerrainColor(Hex hex, PreviewPalette palette)
@@ -257,7 +300,7 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
         }
     }
 
-    private static (float OffsetX, float OffsetY, float Radius)[] GenerateRubbleDots(HexCoordinates coordinates, float hexRadius)
+    private static (float OffsetX, float OffsetY, float Radius)[] GenerateRubbleDots(HexCoordinates coordinates, float hexInradius)
     {
         var seed = coordinates.Q * 73856093 ^ coordinates.R * 19349663;
         var random = new Random(seed);
@@ -266,8 +309,8 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
 
         for (var i = 0; i < count; i++)
         {
-            var dotRadius = hexRadius * (0.1f + (float)random.NextDouble() * 0.1f);
-            var maxDistance = hexRadius * 0.95f - dotRadius;
+            var dotRadius = hexInradius * (0.1f + (float)random.NextDouble() * 0.1f);
+            var maxDistance = hexInradius * 0.95f - dotRadius;
             var distance = maxDistance > 0 ? (float)random.NextDouble() * maxDistance : 0;
             var angle = (float)(random.NextDouble() * 2 * Math.PI);
 
