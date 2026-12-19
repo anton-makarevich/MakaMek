@@ -2211,6 +2211,28 @@ public class MapConfigViewModelTests
             Arg.Any<Func<object, Exception?, string>>());
     }
 
+    [Fact]
+    public async Task GeneratedPreview_WhenRendererReturnsSameInstance_DoesNotDisposePreview()
+    {
+        // Arrange
+        var sharedPreview = Substitute.For<IDisposable>();
+        _previewRenderer.GeneratePreview(
+            Arg.Any<BattleMap>(),
+            Arg.Any<int>(),
+            Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(sharedPreview));
+
+        var sut = CreateSut();
+        await WaitUntilAsync(() => ReferenceEquals(sut.PreviewImage, sharedPreview));
+
+        // Act
+        sut.MapHeight = 20;
+        await WaitUntilAsync(() => !sut.IsGenerating);
+
+        // Assert
+        sut.PreviewImage.ShouldBeSameAs(sharedPreview);
+        sharedPreview.DidNotReceive().Dispose();
+    }
+
     private bool HasErrorLog() =>
         _logger.ReceivedCalls().Any(call => call.GetMethodInfo().Name == nameof(ILogger.Log));
 

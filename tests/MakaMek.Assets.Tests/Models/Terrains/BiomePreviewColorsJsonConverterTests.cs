@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Sanet.MakaMek.Assets.Models.Terrains;
 using Shouldly;
 
@@ -139,5 +140,26 @@ public class BiomePreviewColorsJsonConverterTests
         root.GetProperty("lightWoods").ValueKind.ShouldBe(JsonValueKind.Null);
         root.GetProperty("road").GetString().ShouldBe("#112233");
         root.GetProperty("water").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void Read_WhenOptionsContainOtherConverters_DeserializesWithoutRecursing()
+    {
+        var options = new JsonSerializerOptions
+        {
+            Converters = { new BiomePreviewColorsJsonConverter(), new JsonStringEnumConverter() }
+        };
+        const string json = """
+                             {
+                               "clear": "#AABBCC",
+                               "road": "#112233"
+                             }
+                             """;
+
+        var result = JsonSerializer.Deserialize<BiomePreviewColors?>(json, options);
+
+        result.ShouldNotBeNull();
+        result.Clear.ShouldBe("#AABBCC");
+        result.Road.ShouldBe("#112233");
     }
 }
