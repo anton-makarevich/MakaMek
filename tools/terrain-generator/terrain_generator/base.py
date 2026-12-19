@@ -6,8 +6,8 @@ border colour would make every hex readable as a cell; a stationary texture lets
 variants meet without a visible seam, the same way the reference grassland texture does. The wind
 direction is shared by all variants so streaks stay parallel across hexes.
 
-The tile bleeds only into the neighbours drawn after it (which paint over the excess), so it never
-covers content already drawn in the hexes above, such as their water, roads or cliff bands.
+The tile bleeds across every hex edge. Terrain renders layer by layer, so all base tiles finish
+before water, edges, overlays or roads, and a base's bleed is covered by any later terrain layer.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from PIL import Image
 from .config import BiomeConfig
 from .geometry import (
     HEIGHT,
-    LATER_NEIGHBOUR_DIRECTIONS,
     WIDTH,
     clip_alpha_to_hex,
     edge_distance,
@@ -64,7 +63,7 @@ def _generate_base(config: BiomeConfig, recipe: dict, base_seed: int, variant: i
     pixels = image.load()
     for y in range(HEIGHT):
         for x in range(WIDTH):
-            if not is_inside_bleed(x, y, bleed, LATER_NEIGHBOUR_DIRECTIONS):
+            if not is_inside_bleed(x, y, bleed):
                 continue
             cx, cy = pixel_center(x, y)
             along = cx * cos_w + cy * sin_w
@@ -84,7 +83,7 @@ def _generate_base(config: BiomeConfig, recipe: dict, base_seed: int, variant: i
             pixels[x, y] = (*color, 255)
 
     _add_sparkles(image, colors, rng, sparkle_range, bleed)
-    return clip_alpha_to_hex(image, bleed, LATER_NEIGHBOUR_DIRECTIONS)
+    return clip_alpha_to_hex(image, bleed)
 
 
 def _add_sparkles(image: Image.Image, colors: dict, rng, sparkle_range, bleed: float) -> None:
@@ -108,6 +107,6 @@ def _add_sparkles(image: Image.Image, colors: dict, rng, sparkle_range, bleed: f
             continue
         color = colors["sparkle"] if rng.random() < 0.25 else colors["snowLight"]
         pixels[x, y] = (*color, 255)
-        if rng.random() < 0.28 and is_inside_bleed(x + 1, y, bleed, LATER_NEIGHBOUR_DIRECTIONS):
+        if rng.random() < 0.28 and is_inside_bleed(x + 1, y, bleed):
             pixels[x + 1, y] = (*colors["snowLight"], 255)
         placed += 1
