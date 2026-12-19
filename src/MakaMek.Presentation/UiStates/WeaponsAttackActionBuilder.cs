@@ -18,7 +18,8 @@ public static class WeaponsAttackActionBuilder
         string declareLabel,
         Action skip,
         Action? turnTorso,
-        Action selectTarget)
+        Action selectTarget,
+        IUiState? state = null)
     {
         if (!hasAttacker) return [];
 
@@ -26,8 +27,10 @@ public static class WeaponsAttackActionBuilder
 
         if (step == WeaponsAttackStep.ActionSelection)
         {
-            // Add skip attack action
-            actions.Add(new StateAction(skipLabel, true, skip, IsPrimaryAction: true));
+            if (state?.PrimaryAction() is { } primary)
+                actions.Add(primary);
+            else
+                actions.Add(new StateAction(skipLabel, true, skip, IsPrimaryAction: true));
 
             if (attackerIsImmobile) return actions;
 
@@ -41,18 +44,19 @@ public static class WeaponsAttackActionBuilder
 
             if (canFireWeapons)
             {
-                // Add target selection action
                 actions.Add(new StateAction(selectTargetLabel, true, selectTarget));
             }
         }
         else if (step == WeaponsAttackStep.TargetSelection)
         {
-            // Add confirm weapon selections action
-            actions.Add(new StateAction(
-                hasSelectedWeapons ? declareLabel : skipLabel,
-                true,
-                skip,
-                IsPrimaryAction: true));
+            if (state?.PrimaryAction() is { } primary)
+                actions.Add(primary);
+            else
+                actions.Add(new StateAction(
+                    hasSelectedWeapons ? declareLabel : skipLabel,
+                    true,
+                    skip,
+                    IsPrimaryAction: true));
         }
 
         return actions;

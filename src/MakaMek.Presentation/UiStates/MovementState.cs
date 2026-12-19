@@ -192,6 +192,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
         lock (_stateLock)
         {
+            if (!CanExecutePlayerAction) return;
+
             switch (_session.Step)
             {
                 case MovementStep.ConfirmMovement:
@@ -211,6 +213,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
 
         lock (_stateLock)
         {
+            if (!CanCancelAction) return;
+
             switch (_session.Step)
             {
                 case MovementStep.ConfirmMovement when _session.IsPostStandupMovement:
@@ -245,7 +249,8 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
                 StayProne,
                 HandleMovementTypeSelection,
                 AttemptStandup,
-                HandleProneFacingChange);
+                HandleProneFacingChange,
+                this);
         }
     }
 

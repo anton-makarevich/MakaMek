@@ -280,6 +280,22 @@ public class EndStateTests
     }
 
     [Fact]
+    public void ExecutePlayerAction_DoesNotSendCommand_WhenTheActivePlayerCannotAct()
+    {
+        // Arrange - a locally published command leaves a pending ACK, so the player cannot act.
+        _battleMapViewModel.SelectedUnit = _unit1;
+        _sut.GetAvailableActions().First(a => a.Label == "Shutdown").OnExecute();
+        _game.CanActivePlayerAct.ShouldBeFalse();
+        _commandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.ExecutePlayerAction();
+
+        // Assert
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<TurnEndedCommand>());
+    }
+
+    [Fact]
     public void ExecutePlayerAction_DoesNotSendCommand_WhenGameIsNull()
     {
         // Arrange

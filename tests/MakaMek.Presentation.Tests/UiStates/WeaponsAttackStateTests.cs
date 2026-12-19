@@ -2940,4 +2940,47 @@ public class WeaponsAttackStateTests
         _sut.SelectedTarget.ShouldBeNull();
         attacker.WeaponAttackState.WeaponTargets.ShouldBeEmpty();
     }
+
+    [Fact]
+    public void ExecutePlayerAction_DoesNotSubmit_WhenTheActivePlayerCannotAct()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+
+        var attackerPosition = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var targetPosition = new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom);
+
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(attackerPosition, null);
+        attacker.AssignPilot(_pilot);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+
+        var target = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        target.Deploy(targetPosition, null);
+
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
+        _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
+
+        var weaponVm = _sut.WeaponSelectionItems.First(vm => vm.Weapon is MediumLaser);
+        weaponVm.IsSelected = true;
+
+        _game.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = _game.Players.First(p => p.Id != _player.Id).Id,
+            UnitsToPlay = 1
+        });
+        _sut.CanExecutePlayerAction.ShouldBeFalse();
+        _commandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.ExecutePlayerAction();
+
+        // Assert
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
+        _sut.SelectedTarget.ShouldBe(target);
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
+    }
 }

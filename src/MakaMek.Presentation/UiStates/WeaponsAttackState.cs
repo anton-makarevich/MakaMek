@@ -58,7 +58,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
 
     public void ExecutePlayerAction()
     {
-        if (!this.CanHumanPlayerAct()) return;
+        if (!CanExecutePlayerAction) return;
         if (CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection)
         {
             ConfirmWeaponSelections();
@@ -68,7 +68,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
     /// <inheritdoc />
     public void CancelAction()
     {
-        if (!this.CanHumanPlayerAct()) return;
+        if (!CanCancelAction) return;
 
         switch (CurrentStep)
         {
@@ -317,6 +317,8 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         if (Attacker is not { } attacker)
             return [];
 
+        var capturedAttacker = attacker;
+        var capturedStep = CurrentStep;
         return WeaponsAttackActionBuilder.Build(
             CurrentStep,
             hasAttacker: true,
@@ -332,19 +334,24 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
             // callback so a stale button cannot move the workflow to a phase the player cannot see.
             turnTorso: () =>
             {
-                if (IsPresentationCatchingUp) return;
-                _configuration.GetTorsoRotationAction(attacker, () =>
+                if (IsPresentationCatchingUp || !this.CanHumanPlayerAct()) return;
+                if (CurrentStep != capturedStep || !ReferenceEquals(Attacker, capturedAttacker)) return;
+                _configuration.GetTorsoRotationAction(capturedAttacker, () =>
                 {
+                    if (IsPresentationCatchingUp || !this.CanHumanPlayerAct()) return;
+                    if (CurrentStep != capturedStep || !ReferenceEquals(Attacker, capturedAttacker)) return;
                     CurrentStep = WeaponsAttackStep.WeaponsConfiguration;
                     _viewModel.NotifyStateChanged();
                 })?.Invoke();
             },
             selectTarget: () =>
             {
-                if (IsPresentationCatchingUp) return;
+                if (IsPresentationCatchingUp || !this.CanHumanPlayerAct()) return;
+                if (CurrentStep != capturedStep || !ReferenceEquals(Attacker, capturedAttacker)) return;
                 CurrentStep = WeaponsAttackStep.TargetSelection;
                 _viewModel.NotifyStateChanged();
-            });
+            },
+            this);
     }
 
     private void HighlightWeaponRanges()
@@ -426,7 +433,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         // A retained action button can still be on screen when the catch-up starts, and the overlay
         // calls this directly instead of going through ExecutePlayerAction. Refuse it like every
         // other input so the attack cannot be submitted for a phase the player cannot see yet.
-        if (IsPresentationCatchingUp)
+        if (!CanExecutePlayerAction)
             return;
 
         if (Attacker is not { } attacker)
