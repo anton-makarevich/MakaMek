@@ -127,7 +127,7 @@ Unit/terrain art in `data/` comes from the MegaMek Data Repository (CC BY-NC-SA 
 
 ## Skills
 
-Repo-local skills in `skills/` (installed to `.agents/skills` via `mise run install-skills`): `sanet-mvvm` (MVVM framework patterns — consult even for small ViewModel/navigation changes), `style-avalonia-app`, `coverage-check`, `generate-unit-tests`, `navigate-docs` (efficient documentation discovery — read before searching docs).
+Repo-local skills in `skills/` (installed to `.agents/skills` via `mise run install-skills`): `sanet-mvvm` (MVVM framework patterns — consult even for small ViewModel/navigation changes), `style-avalonia-app`, `avalonia-screenshot-evidence` (required for any Avalonia UI task — render AppTests screenshots and publish them on the PR), `coverage-check`, `generate-unit-tests`, `navigate-docs` (efficient documentation discovery — read before searching docs).
 
 OpenCode-native skills live under `.opencode/skills/` and are discovered without an install step. The vendored `code-review` skill is the checklist used by the `PR Review` workflow; keep it in sync with its upstream source deliberately, in its own change.
 
