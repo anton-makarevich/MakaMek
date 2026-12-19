@@ -163,7 +163,7 @@ Rules that follow from the current code:
 
 ## 8. `HexRenderControl` renders terrain layer by layer — the hard part of level ordering
 
-`HexRenderControl` overrides `Control.Render(DrawingContext)` and draws the terrain layer by layer across all hexes. The canonical order is declared by `HexTerrainLayer`: `Ground` (base biome), `WaterSurface` (rotated water), `ElevationEdges` (cliff top/bottom, over water), `Overlays` (terrain overlays), `RoadSurface` (road/bridge combined asset), `BridgeDeck` (reserved), `OutlineAndHighlights` (per-hex outline and highlight fills/strokes), `Labels` (coordinate, terrain info and highlight labels), then `BoundaryOutlines` as the last pass. `Render()` dispatches each layer in `HexTerrainLayer` declaration order. Within each layer hexes are visited in (V, H) order. `HexTerrainScene` maintains draw-ordered indexes for all entries plus the water, edge, overlay and road layers, updated incrementally as entries change, so a layer pass only visits hexes that have content in that layer instead of rescanning the whole board.
+`HexRenderControl` overrides `Control.Render(DrawingContext)` and draws the terrain layer by layer across all hexes. The canonical order is declared by `HexTerrainLayer`: `Ground` (base biome), `WaterSurface` (rotated water), `ElevationEdges` (cliff top/bottom, over water), `Overlays` (terrain overlays), `RoadSurface` (road/bridge combined asset), `BridgeDeck` (reserved), `OutlineAndHighlights` (per-hex outline and highlight fills/strokes), `Labels` (coordinate, terrain info and highlight labels), then `BoundaryOutlines` as the last pass. `Render()` dispatches each layer in `HexTerrainLayer` declaration order. Within each layer hexes are visited in (V, H) order. `HexTerrainScene` maintains draw-ordered indexes for all entries plus the water, edge, overlay and road layers, updated incrementally as entries change, so a layer pass only visits hexes that have content in that layer instead of rescanning the whole board. Image, label and boundary passes draw at absolute coordinates instead of pushing a per-hex transform; only outline/highlight geometry and rotated water/road tiles push a transform.
 
 Consequences for level-based ordering:
 
@@ -248,16 +248,18 @@ Interpretation:
 
 ### Render layer benchmark (24×24 board, 100×100 viewport, labels on/off)
 
-Measured on the same host with the per-layer indexes in `HexTerrainScene` vs the first
-layer-by-layer implementation (all layers scanning every hex):
+Run with the same benchmark sources on `main` (single-pass renderer) and this branch (per-layer
+indexes + absolute-coordinate drawing), on the same host:
 
-| Method | ShowLabels | Before | After | Allocated before | Allocated after |
+| Method | ShowLabels | `main` | This branch | Allocated (`main`) | Allocated (branch) |
 |---|---:|---:|---:|---:|---:|
-| `Render_SparseBoard` | false | 754 µs | 385 µs | 492 KB | 298 KB |
-| `Render_LayeredBoard` | false | 1,451 µs | 1,169 µs | 1,140 KB | 1,110 KB |
-| `Render_SparseBoard` | true | 3.13 ms | 2.95 ms | 1.87 MB | 1.67 MB |
-| `Render_LayeredBoard` | true | 5.79 ms | 5.70 ms | 3.44 MB | 3.39 MB |
+| `Render_SparseBoard` | false | 519 µs | 391 µs | 455 KB | 266 KB |
+| `Render_LayeredBoard` | false | 1,298 µs | 1,214 µs | 1,104 KB | 1,097 KB |
+| `Render_SparseBoard` | true | 3.41 ms | 3.29 ms | 1.83 MB | 1.64 MB |
+| `Render_LayeredBoard` | true | 6.53 ms | 6.38 ms | 3.44 MB | 3.42 MB |
 
-The sparse no-label case isolates the per-layer loop and lookup overhead: the indexes cut it by
-~49% and managed allocations by ~39%. Dense/labelled boards are dominated by Skia drawing and text
-shaping, so the loop savings are small there. `EmptyBoard` is ~1.4 µs and is the harness floor.
+The sparse no-label case isolates the per-layer loop and lookup overhead: it is clearly faster than
+the single-pass `main` renderer and allocates less. Dense/labelled boards are dominated by Skia
+drawing and text shaping; the branch is at parity or slightly ahead there within benchmark
+variance. Relative to the first layer-by-layer split without indexes, the sparse no-label case was
+754 µs → 391 µs. `EmptyBoard` is ~1.5 µs and is the harness floor.
