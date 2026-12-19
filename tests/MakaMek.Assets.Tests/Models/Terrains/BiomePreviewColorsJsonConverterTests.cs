@@ -23,6 +23,19 @@ public class BiomePreviewColorsJsonConverterTests
     }
 
     [Fact]
+    public void Read_WhenTokenIsNull_UsingDirectConverter_ShouldReturnNull()
+    {
+        const string json = "null";
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+        reader.Read().ShouldBeTrue();
+
+        var converter = new BiomePreviewColorsJsonConverter();
+        var result = converter.Read(ref reader, typeof(BiomePreviewColors), new JsonSerializerOptions());
+
+        result.ShouldBeNull();
+    }
+
+    [Fact]
     public void Read_WhenTokenIsNotObject_ShouldSkipValueAndReturnNull()
     {
         const string json = "[1,2]";
@@ -73,6 +86,26 @@ public class BiomePreviewColorsJsonConverterTests
         result.ShouldNotBeNull();
         result.Clear.ShouldBe("#010203");
         result.ElevationBelow.ShouldBe("#445566");
+    }
+
+    [Fact]
+    public void Read_WhenObjectContainsDisallowedUnknownProperty_ShouldReturnNull()
+    {
+        var options = new JsonSerializerOptions
+        {
+            UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+            Converters = { new BiomePreviewColorsJsonConverter() }
+        };
+        const string json = """
+                             {
+                               "clear": "#AABBCC",
+                               "unknown": "value"
+                             }
+                             """;
+
+        var result = JsonSerializer.Deserialize<BiomePreviewColors?>(json, options);
+
+        result.ShouldBeNull();
     }
 
     [Fact]
