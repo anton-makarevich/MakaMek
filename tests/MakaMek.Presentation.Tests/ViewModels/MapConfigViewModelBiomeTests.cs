@@ -742,6 +742,293 @@ public class MapConfigViewModelBiomeTests
         sut.SelectedMap.PreviewImage.ShouldBeSameAs(initialPreview);
     }
 
+    [Fact]
+    public async Task SelectedMapBiomeOverride_WhenSwitchingAlternativeBiome_DisposesPreviousOverridePreview()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"), (Desert, "Desert"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var selectedOriginal = new BattleMap(5, 5, Grasslands);
+        var snowMap = new BattleMap(5, 5, Snow);
+        var desertMap = new BattleMap(5, 5, Desert);
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(snowMap);
+        _mapFactory.CreateWithBiome(selectedOriginal, Desert).Returns(desertMap);
+
+        var originalPreview = Substitute.For<IDisposable>();
+        var snowPreview = Substitute.For<IDisposable>();
+        var desertPreview = Substitute.For<IDisposable>();
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(originalPreview));
+        _previewRenderer.GeneratePreview(snowMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(snowPreview));
+        _previewRenderer.GeneratePreview(desertMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(desertPreview));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps);
+        var selected = sut.SelectedMap.ShouldNotBeNull();
+        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, originalPreview));
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, snowPreview));
+
+        // Act - switch to another alternative biome without disabling the override
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Desert);
+        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, desertPreview));
+
+        // Assert
+        snowPreview.Received(1).Dispose();
+        originalPreview.DidNotReceive().Dispose();
+        sut.Map.ShouldBeSameAs(desertMap);
+
+        sut.IsBiomeOverrideEnabled = false;
+        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, originalPreview));
+        desertPreview.Received(1).Dispose();
+        originalPreview.DidNotReceive().Dispose();
+        sut.Map.ShouldBeSameAs(selectedOriginal);
+    }
+
+    [Fact]
+    public async Task SelectedMapBiomeOverride_WhenSelectionClearedWhilePreviewQueued_DiscardsStalePreview()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var selectedOriginal = new BattleMap(5, 5, Grasslands);
+        var snowMap = new BattleMap(5, 5, Snow);
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(snowMap);
+
+        var originalPreview = new object();
+        var overridePreview = Substitute.For<IDisposable>();
+        var renderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var renderGate = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(originalPreview));
+        _previewRenderer.GeneratePreview(snowMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                renderStarted.TrySetResult();
+                return renderGate.Task;
+            });
+
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps);
+        var selected = sut.SelectedMap.ShouldNotBeNull();
+        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, originalPreview));
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        await WaitUntilAsync(() => renderStarted.Task.IsCompleted);
+
+        dispatcher.Defer = true;
+        renderGate.TrySetResult(overridePreview);
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+
+        // Act - clear the selected biome while the preview UI callback is queued
+        sut.SelectedBiome = null;
+        dispatcher.Drain();
+
+        // Assert
+        overridePreview.Received(1).Dispose();
+        selected.PreviewImage.ShouldBeSameAs(originalPreview);
+        sut.Map.ShouldBeSameAs(selectedOriginal);
+    }
+
+    [Fact]
+    public async Task SelectedMapBiomeOverride_WhenDisabledWhilePreviewQueued_DiscardsNonDisposableStalePreview()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var selectedOriginal = new BattleMap(5, 5, Grasslands);
+        var snowMap = new BattleMap(5, 5, Snow);
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(snowMap);
+
+        var originalPreview = new object();
+        var stalePreview = new object();
+        var renderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var renderGate = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(originalPreview));
+        _previewRenderer.GeneratePreview(snowMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                renderStarted.TrySetResult();
+                return renderGate.Task;
+            });
+
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps);
+        var selected = sut.SelectedMap.ShouldNotBeNull();
+        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, originalPreview));
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        await WaitUntilAsync(() => renderStarted.Task.IsCompleted);
+
+        dispatcher.Defer = true;
+        renderGate.TrySetResult(stalePreview);
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+
+        // Act - disable the override while the preview UI callback is still queued
+        sut.IsBiomeOverrideEnabled = false;
+        dispatcher.Drain();
+
+        // Assert
+        selected.PreviewImage.ShouldBeSameAs(originalPreview);
+        sut.Map.ShouldBeSameAs(selectedOriginal);
+        sut.IsBiomeOverrideEnabled.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SelectedMapBiomeOverride_WhenRendererReusesOriginalPreview_DoesNotDisposeIt()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var selectedOriginal = new BattleMap(5, 5, Grasslands);
+        var overridden = new BattleMap(5, 5, Snow);
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(overridden);
+        var sharedPreview = Substitute.For<IDisposable>();
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(sharedPreview));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps);
+        var selected = sut.SelectedMap.ShouldNotBeNull();
+        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, sharedPreview));
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        await sut.LastSelectedPreviewTask;
+
+        sut.Map.ShouldBeSameAs(overridden);
+
+        sut.IsBiomeOverrideEnabled = false;
+        await WaitUntilAsync(() => ReferenceEquals(sut.Map, selectedOriginal));
+
+        selected.PreviewImage.ShouldBeSameAs(sharedPreview);
+        sharedPreview.DidNotReceive().Dispose();
+    }
+
+    [Fact]
+    public async Task GenerateTab_WhenMapGenerationReturnsNull_ClearsMapAndSkipsPreview()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns((BattleMap)null!);
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps && sut.SelectedMap != null);
+        sut.Map.ShouldNotBeNull();
+        _previewRenderer.ClearReceivedCalls();
+
+        // Act - switch to Generate tab without a generated map, then regenerate another null map
+        sut.SelectedTabIndex = 1;
+        sut.Map.ShouldBeNull();
+        await sut.LastGeneratedPreviewTask;
+        sut.MapHeight = 20;
+        await WaitUntilAsync(() => !sut.IsGenerating);
+
+        // Assert
+        sut.Map.ShouldBeNull();
+        await _previewRenderer.DidNotReceive().GeneratePreview(
+            Arg.Any<BattleMap>(),
+            Arg.Any<int>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GeneratedPreview_WhenStalePreviewIsNotDisposable_IsDiscardedWithoutThrowing()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        var generatedPreview = new object();
+        var stalePreview = new object();
+        var newestPreview = new object();
+        var useNewestForGenerated = false;
+        var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var overrideRenderCount = 0;
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var map = callInfo.ArgAt<BattleMap>(0);
+                if (map.Biome == Snow)
+                {
+                    return Interlocked.Increment(ref overrideRenderCount) == 1
+                        ? staleRender.Task
+                        : Task.FromResult<object?>(newestPreview);
+                }
+
+                return Task.FromResult<object?>(useNewestForGenerated ? newestPreview : generatedPreview);
+            });
+
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        await WaitForGeneratingToFinish(sut);
+        sut.SelectedTabIndex = 1;
+        sut.PreviewImage.ShouldBeSameAs(generatedPreview);
+        sut.IsBiomeOverrideEnabled = true;
+
+        dispatcher.Defer = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(option => option.Id == Snow);
+        dispatcher.Drain();
+        await WaitUntilAsync(() => overrideRenderCount == 1);
+
+        staleRender.TrySetResult(stalePreview);
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+
+        dispatcher.Defer = false;
+        useNewestForGenerated = true;
+        sut.IsBiomeOverrideEnabled = false;
+        await WaitUntilAsync(() => ReferenceEquals(sut.PreviewImage, newestPreview));
+
+        dispatcher.Drain();
+
+        sut.PreviewImage.ShouldBeSameAs(newestPreview);
+    }
+
+    [Fact]
+    public async Task Dispose_WhileMapUpdateAwaitsUiThread_CancelsBeforePreviewRender()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps);
+        await WaitForGeneratingToFinish(sut);
+        dispatcher.Defer = true;
+        _previewRenderer.ClearReceivedCalls();
+
+        sut.MapHeight = 20;
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+
+        sut.Dispose();
+        dispatcher.Drain();
+        await Task.Delay(100);
+
+        await _previewRenderer.DidNotReceive().GeneratePreview(
+            Arg.Any<BattleMap>(),
+            Arg.Any<int>(),
+            Arg.Any<CancellationToken>());
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200; attempt++)
