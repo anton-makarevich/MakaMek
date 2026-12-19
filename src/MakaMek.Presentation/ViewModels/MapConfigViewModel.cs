@@ -450,6 +450,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
     internal async Task LoadAvailableMaps()
     {
         IsLoadingMaps = true;
+        CancelSelectedPreviewRequest();
+        RestoreSelectedOverridePreview();
         ClearAvailableMaps();
         try
         {
@@ -837,7 +839,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
             {
                 newPreview = await _mapGeneration.RenderPreviewAsync(map, token);
                 if (newPreview == null) return;
-                if (IsStaleSelectedPreview(requestId, selected, map.Biome, token))
+                if (IsStaleSelectedPreviewRequest(requestId, token))
                 {
                     (newPreview as IDisposable)?.Dispose();
                     return;
@@ -857,10 +859,15 @@ public class MapConfigViewModel : BindableBase, IDisposable
         });
     }
 
-    private bool IsStaleSelectedPreview(int requestId, MapPreviewItem selected, string biomeId, CancellationToken token)
+    private bool IsStaleSelectedPreviewRequest(int requestId, CancellationToken token)
     {
         return token.IsCancellationRequested
-            || requestId != _selectedPreviewRequestId
+            || requestId != Volatile.Read(ref _selectedPreviewRequestId);
+    }
+
+    private bool IsStaleSelectedPreview(int requestId, MapPreviewItem selected, string biomeId, CancellationToken token)
+    {
+        return IsStaleSelectedPreviewRequest(requestId, token)
             || !ReferenceEquals(SelectedMap, selected)
             || !(_isBiomeOverrideEnabled && _selectedBiome?.Id == biomeId);
     }
@@ -974,6 +981,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
         {
             (item.PreviewImage as IDisposable)?.Dispose();
         }
+        _overridePreviewItem = null;
+        _overridePreviewOriginal = null;
         _pendingInitialPreviews.Clear();
         AvailableMaps.Clear();
     }

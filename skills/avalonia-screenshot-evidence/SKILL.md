@@ -77,9 +77,11 @@ Good references to copy from:
 
 ### 2. Run and inspect
 
-Run the new test directly, then the full AppTests project when practical:
+Clear stale screenshots from earlier runs, then run the new test directly and the full AppTests
+project when practical:
 
 ```bash
+rm -rf "artifacts/app-tests/<feature>"
 dotnet test tests/MakaMek.Avalonia.AppTests/MakaMek.Avalonia.AppTests.csproj \
   --filter "FullyQualifiedName~<TestClass>"
 ```
@@ -98,9 +100,10 @@ Do not commit `artifacts/`. Publish the generated PNGs to the PR with `gh pr com
 (requires gh 2.99+) so GitHub hosts the images and keeps them inline:
 
 ```bash
-marker='<!-- avalonia-screenshot-evidence -->'
+feature="<feature>"
+feature_dir="artifacts/app-tests/$feature"
+marker="<!-- avalonia-screenshot-evidence:$feature -->"
 pr=$(gh pr view --json number --jq .number)
-feature_dir="artifacts/app-tests/<feature>"
 
 # 1. Build the evidence body referencing the local PNGs; --attach rewrites these paths to URLs.
 {
@@ -120,19 +123,21 @@ for png in "$feature_dir"/*.png; do
   attach_args+=(--attach "$png")
 done
 
-# 3. Replace this PR's previous evidence comment, identified by its unique marker.
+# 3. Post the replacement evidence, then remove this feature's previous comment.
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 comment_id=$(gh api "repos/$repo/issues/$pr/comments" --paginate \
   --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)
-if [ -n "$comment_id" ]; then
-  gh api --method DELETE "repos/$repo/issues/comments/$comment_id"
+if gh pr comment "$pr" --body-file pr-ui-evidence.md "${attach_args[@]}"; then
+  if [ -n "$comment_id" ]; then
+    gh api --method DELETE "repos/$repo/issues/comments/$comment_id"
+  fi
 fi
-gh pr comment "$pr" --body-file pr-ui-evidence.md "${attach_args[@]}"
 ```
 
-Each run starts a new comment only after removing this PR's prior evidence comment found by the
-marker, so the PR keeps a single screenshot comment without relying on `--edit-last`. Include the
-test command and a one-line caption per image explaining the state being proven.
+Each run posts its replacement comment and deletes the previous comment for the same feature only
+after the post succeeds, so each feature keeps a single screenshot comment on the PR without
+relying on `--edit-last`, and a failed post keeps the earlier evidence. Include the test command
+and a one-line caption per image explaining the state being proven.
 
 ## Checklist before handing back
 
