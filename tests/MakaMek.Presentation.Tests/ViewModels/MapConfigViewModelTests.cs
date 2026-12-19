@@ -1,16 +1,18 @@
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
-using Sanet.MakaMek.Core.Services;
 using Sanet.Localization;
+using Sanet.MakaMek.Assets.Models.Terrains;
+using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Maps;
-using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Services;
 using Shouldly;
 
@@ -1347,5 +1349,589 @@ public class MapConfigViewModelTests
             Arg.Any<object>(),
             exception,
             Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task BiomeOverride_WhenEnabledOnGenerateTab_UsesSelectedBiomeForGeneratedMap()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var generatedMap = new BattleMap(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = new BattleMap(15, 17, "makamek.biomes.desert");
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(generatedMap);
+        _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        var i = 0;
+        while (sut.IsGenerating)
+        {
+            await Task.Delay(10);
+            i++;
+            if (i > 100) throw new TimeoutException("Initial generation timed out");
+        }
+
+        sut.SelectedTabIndex = 1;
+        sut.IsBiomeOverrideVisible.ShouldBeTrue();
+        sut.GeneratedMapBiomeName.ShouldBe("Grasslands");
+
+        // Act
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+
+        await Task.Delay(50);
+
+        // Assert
+        sut.Map.ShouldBe(overriddenMap);
+        _mapFactory.Received(1).CreateWithBiome(generatedMap, "makamek.biomes.desert");
+    }
+
+    [Fact]
+    public async Task BiomeOverride_WhenDisabled_RestoresOriginalGeneratedMap()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var generatedMap = new BattleMap(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = new BattleMap(15, 17, "makamek.biomes.desert");
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(generatedMap);
+        _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        var i = 0;
+        while (sut.IsGenerating)
+        {
+            await Task.Delay(10);
+            i++;
+            if (i > 100) throw new TimeoutException("Initial generation timed out");
+        }
+
+        sut.SelectedTabIndex = 1;
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+        await Task.Delay(20);
+        sut.Map.ShouldBe(overriddenMap);
+
+        // Act
+        sut.IsBiomeOverrideEnabled = false;
+
+        // Assert
+        sut.Map.ShouldBe(generatedMap);
+    }
+
+    [Fact]
+    public async Task BiomeOverride_WhenEnabledWithNoSelectedMapOnSelectTab_DoesNotThrow()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        var i = 0;
+        while (sut.IsGenerating)
+        {
+            await Task.Delay(10);
+            i++;
+            if (i > 100) throw new TimeoutException("Initial generation timed out");
+        }
+
+        sut.SelectedTabIndex.ShouldBe(0);
+        sut.SelectedMap.ShouldBeNull();
+
+        // Act
+        sut.IsBiomeOverrideEnabled = true;
+
+        // Assert
+        sut.Map.ShouldBeNull();
+        sut.IsGenerating.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SelectedMapBiomeOverride_WhenEnabled_RendersOverridePreviewAndRestoresOnDisable()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var mapData = CreateSingleMapData();
+        _mapResourceProvider.GetAvailableMapsAsync()
+            .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
+        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
+        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
+
+        var originalPreview = Substitute.For<IDisposable>();
+        var overridePreview = Substitute.For<IDisposable>();
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(originalPreview));
+        _previewRenderer.GeneratePreview(overridden, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(overridePreview));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        await sut.LoadAvailableMaps();
+        var selected = sut.SelectedMap!;
+        selected.PreviewImage.ShouldBe(originalPreview);
+
+        // Act - enable override
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+        var timeout = 0;
+        while (!ReferenceEquals(selected.PreviewImage, overridePreview) && timeout < 100)
+        {
+            await Task.Delay(10);
+            timeout++;
+        }
+
+        // Assert override applied
+        selected.PreviewImage.ShouldBe(overridePreview);
+        sut.Map.ShouldBe(overridden);
+
+        // Act - disable override restores original preview
+        sut.IsBiomeOverrideEnabled = false;
+        await Task.Delay(20);
+
+        selected.PreviewImage.ShouldBe(originalPreview);
+        sut.Map.ShouldBe(selectedOriginal);
+        overridePreview.Received().Dispose();
+    }
+
+    [Fact]
+    public async Task SelectedMapBiomeOverride_WhenPreviewRenderFails_LogsError()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var mapData = CreateSingleMapData();
+        _mapResourceProvider.GetAvailableMapsAsync()
+            .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
+        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
+        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
+
+        var originalPreview = new object();
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(originalPreview));
+        var previewException = new InvalidOperationException("preview failed");
+        _previewRenderer.GeneratePreview(overridden, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<object?>(previewException));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        await sut.LoadAvailableMaps();
+
+        // Act
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+        await Task.Delay(50);
+
+        // Assert
+        sut.SelectedMap!.PreviewImage.ShouldBe(originalPreview);
+        _logger.Received().Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            previewException,
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task SelectedMapBiomeOverride_WhenPreviewRenderCanceled_DisposesPreviewAndKeepsOriginal()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var mapData = CreateSingleMapData();
+        _mapResourceProvider.GetAvailableMapsAsync()
+            .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
+        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
+        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
+
+        var originalPreview = new object();
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(originalPreview));
+        _previewRenderer.GeneratePreview(overridden, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => Task.FromCanceled<object?>(callInfo.ArgAt<CancellationToken>(2)));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        await sut.LoadAvailableMaps();
+
+        // Act
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+        await Task.Delay(50);
+
+        // Assert - canceled preview should not replace original
+        sut.SelectedMap!.PreviewImage.ShouldBe(originalPreview);
+    }
+
+    [Fact]
+    public async Task GeneratedPreview_WhenOverrideRenderFails_LogsErrorFromBackgroundRequest()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var generatedMap = new BattleMap(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = new BattleMap(15, 17, "makamek.biomes.desert");
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(generatedMap);
+        _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
+
+        _previewRenderer.GeneratePreview(generatedMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        var previewException = new InvalidOperationException("background preview failed");
+        _previewRenderer.GeneratePreview(overriddenMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<object?>(previewException));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        var i = 0;
+        while (sut.IsGenerating)
+        {
+            await Task.Delay(10);
+            i++;
+            if (i > 100) throw new TimeoutException("Initial generation timed out");
+        }
+
+        sut.SelectedTabIndex = 1;
+
+        // Act
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+        await Task.Delay(50);
+
+        // Assert
+        _logger.Received().Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            previewException,
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task GeneratedPreview_WhenOverrideRenderCanceled_DoesNotLogError()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var generatedMap = new BattleMap(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = new BattleMap(15, 17, "makamek.biomes.desert");
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(generatedMap);
+        _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
+
+        _previewRenderer.GeneratePreview(generatedMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(overriddenMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => Task.FromCanceled<object?>(callInfo.ArgAt<CancellationToken>(2)));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        var i = 0;
+        while (sut.IsGenerating)
+        {
+            await Task.Delay(10);
+            i++;
+            if (i > 100) throw new TimeoutException("Initial generation timed out");
+        }
+
+        sut.SelectedTabIndex = 1;
+
+        // Act
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+        await Task.Delay(50);
+
+        // Assert - cancellation is expected and should not crash the view model
+        sut.PreviewImage.ShouldNotBeNull();
+        _logger.DidNotReceive().Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            Arg.Is<InvalidOperationException>(ex => ex.Message == "override preview failed"),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task GeneratedPreview_WhenOverrideRenderFails_LogsError()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var generatedMap = new BattleMap(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = new BattleMap(15, 17, "makamek.biomes.desert");
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(generatedMap);
+        _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
+
+        _previewRenderer.GeneratePreview(generatedMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        var previewException = new InvalidOperationException("override preview failed");
+        _previewRenderer.GeneratePreview(overriddenMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<object?>(previewException));
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        var i = 0;
+        while (sut.IsGenerating)
+        {
+            await Task.Delay(10);
+            i++;
+            if (i > 100) throw new TimeoutException("Initial generation timed out");
+        }
+
+        sut.SelectedTabIndex = 1;
+
+        // Act
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+        await Task.Delay(50);
+
+        // Assert
+        _logger.Received().Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            previewException,
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task GeneratedPreview_WhenOverrideRequestBecomesStale_DisposesStalePreview()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var generatedMap = new BattleMap(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = new BattleMap(15, 17, "makamek.biomes.desert");
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(generatedMap);
+        _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
+
+        var initialPreview = new object();
+        var stalePreview = Substitute.For<IDisposable>();
+        var freshPreview = new object();
+        var staleTcs = new TaskCompletionSource<object?>();
+        var overriddenCallCount = 0;
+        _previewRenderer.GeneratePreview(generatedMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(initialPreview));
+        _previewRenderer.GeneratePreview(overriddenMap, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                overriddenCallCount++;
+                return overriddenCallCount == 1 ? staleTcs.Task : Task.FromResult<object?>(freshPreview);
+            });
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        var i = 0;
+        while (sut.IsGenerating)
+        {
+            await Task.Delay(10);
+            i++;
+            if (i > 100) throw new TimeoutException("Initial generation timed out");
+        }
+
+        sut.SelectedTabIndex = 1;
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+
+        await Task.Delay(20);
+        overriddenCallCount.ShouldBe(1);
+
+        // Trigger a newer request so the pending one becomes stale
+        sut.IsBiomeOverrideEnabled = false;
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+
+        staleTcs.TrySetResult(stalePreview);
+        await Task.Delay(50);
+
+        // Assert
+        stalePreview.Received().Dispose();
+        sut.PreviewImage.ShouldBe(freshPreview);
+    }
+
+    [Fact]
+    public async Task SelectedMapBiomeOverride_WhenRequestBecomesStale_DisposesStalePreview()
+    {
+        // Arrange
+        var terrainAssetService = Substitute.For<ITerrainAssetService>();
+        terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+        terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
+            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+
+        var mapData = CreateSingleMapData();
+        _mapResourceProvider.GetAvailableMapsAsync()
+            .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
+        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
+        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
+        _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
+
+        var originalPreview = new object();
+        var stalePreview = Substitute.For<IDisposable>();
+        var staleTcs = new TaskCompletionSource<object?>();
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(new object()));
+        _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object?>(originalPreview));
+        _previewRenderer.GeneratePreview(overridden, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(staleTcs.Task);
+
+        var sut = new MapConfigViewModel(
+            new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
+            new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            _dispatcherService,
+            _logger,
+            _localizationService,
+            terrainAssetService);
+
+        await sut.LoadAvailableMaps();
+        var selected = sut.SelectedMap!;
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
+        await Task.Delay(20);
+
+        // Act - cancel/stale by disabling override before preview completes
+        sut.IsBiomeOverrideEnabled = false;
+        staleTcs.TrySetResult(stalePreview);
+        await Task.Delay(50);
+
+        // Assert
+        stalePreview.Received().Dispose();
+        selected.PreviewImage.ShouldBe(originalPreview);
     }
 }
