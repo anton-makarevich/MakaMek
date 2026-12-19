@@ -55,7 +55,10 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
 - `spriteLibrary`: folder name under `tools/terrain-generator/sprites/` to load sprites from.
 - `manifest`: `id`, `name`, `version` (semver, snow is `1.0.0`), `requiredMakaMekVersion`,
   `description`, `author`, optional `labelsColor` (opaque `#RRGGBB` label/outline color; both
-  shipped configs emit `#000000`) and `provenance`. The writer emits these as `manifest.json`.
+  shipped configs emit `#000000`), optional `previewColors` (map-preview palette with `clear`,
+  `lightWoods`, `heavyWoods`, `rough`, `water`, `road`, `rubble`, `background`,
+  `elevationAbove` and `elevationBelow` as opaque `#RRGGBB` values; the snow config supplies its
+  winter palette) and `provenance`. The writer emits these as `manifest.json`.
 - `seeds`: deterministic integer seeds per tile family (`base`, overlay categories, `water`,
   `road`, `edges`).
 - `palette`:
