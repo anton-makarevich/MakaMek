@@ -21,8 +21,9 @@ public record LineOfSightHexInfo
 
     /// <summary>
     /// The intervening terrain factor this hex contributes to the running total.
-    /// This is 0 when the hex ceiling does not reach <see cref="InterpolatedLosHeight"/>
-    /// (i.e. the terrain is below the LOS line and does not intervene).
+    /// This is 0 when the terrain does not intervene under the LOS predicate
+    /// (the interpolated LOS line plus unit level/adjacency clauses for unit queries,
+    /// or the interpolated LOS line alone for heightless hex queries).
     /// </summary>
     public required int InterveningFactor { get; init; }
 }

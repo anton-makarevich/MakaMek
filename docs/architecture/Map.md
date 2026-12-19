@@ -64,12 +64,13 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 
 ### 6. Line-of-Sight (LOS)
 - **LOS Calculation (`LineOfSightCalculator`):**
-  - Determines if two hexes are mutually visible, considering height interpolation and terrain intervening factors.
+  - Determines if two hexes are mutually visible using the Total Warfare intervening-terrain predicate (p. 100) plus intervening-factor accumulation.
   - Walks the segments produced by `HexCoordinates.LineTo` and evaluates each intervening hex; it never re-implements line interpolation.
   - Uses a line-drawing algorithm on the hex grid, with special handling for ambiguous (divided) segments.
-  - LOS is blocked if intervening height or total terrain factor exceeds thresholds.
-  - Optional attacker and target base levels let an airborne position (a pending DFA approach) supply its absolute endpoint level instead of the surface standing level; such an endpoint is never treated as submerged. The path cache still keys on coordinates only.
-  - LOS paths are cached per coordinate pair in `LineOfSightCache`.
+  - Intervening terrain/feature at `level` intervenes when it reaches the interpolated LOS line, is at/above both unit LOS levels, is adjacent to the attacker and at/above the attacker's LOS level, or is adjacent to the target and at/above the target's LOS level. Intervening hills (hex base level) block LOS with `Elevation`; intervening terrain features add their factor and block at total factor >= 3 with `InterveningTerrain`. Heightless empty-hex queries use only the interpolated LOS line.
+  - `InterpolatedLosHeight` is recorded on each path entry as the geometric LOS line; the intervening predicate combines it with the TW both-units and endpoint-adjacency clauses. Heightless empty-hex queries carry an explicit query mode (for example from `WeaponRangeAnalyzer`).
+  - Optional attacker and target base levels let an airborne position (a pending DFA approach) supply its absolute endpoint level instead of the surface standing level; such an endpoint is never treated as submerged. The path cache keys on coordinates plus endpoint LOS levels and query mode, so divided-line choices are reused only in the same endpoint context.
+  - LOS paths are cached in `LineOfSightCache`.
 - **LOS Hex Listing:** every `LineOfSightResult` carries `HexPath`, the resolved hexes from the attacker toward the target with their individual intervening factors. Full evaluations never contain the attacker: an unblocked result ends with the target hex, while a blocked result stops at and includes the blocking hex. For adjacent or same-hex pairs there are no intervening hexes, so `HexPath` holds only the target. Early failures — an endpoint off the map or missing from the grid, and a partial water submersion — return an empty `HexPath` even for adjacent endpoints, so their `BlockingHexCoordinates` has no matching path entry. Entries are traversal context, not a list of intervening terrain only.
 - **Boundary Validation:** `IsOnMap` method provides efficient boundary checking for coordinate validation.
 

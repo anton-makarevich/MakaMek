@@ -221,7 +221,8 @@ public class WeaponRangeAnalyzerTests
                 AttackerPosition.Surface,
                 null,
                 AttackerPosition.AirborneLevel,
-                null)
+                null,
+                isHeightlessQuery: true)
             .Returns(result);
 
     private void StubLineOfSightToUnit(

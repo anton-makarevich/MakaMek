@@ -146,12 +146,12 @@ public class ToHitCalculatorTests
     [Fact]
     public void GetModifierBreakdown_UsesTheStoredAirborneLevelForEveryShooter()
     {
-        // Arrange - two hills block a grounded target in the middle, but not an airborne one
-        var map = BattleMapFactory.GenerateMap(1, 5,
-            new SingleTerrainGenerator(1, 5, new ClearTerrain()));
-        map.GetHex(new HexCoordinates(1, 2))!.WithLevel(3);
-        map.GetHex(new HexCoordinates(1, 4))!.WithLevel(3);
-        var groundedTarget = new HexPosition(new HexCoordinates(1, 3), HexDirection.Top);
+        // Arrange - two non-adjacent hills block a grounded target in the middle, but not an airborne one
+        var map = BattleMapFactory.GenerateMap(1, 7,
+            new SingleTerrainGenerator(1, 7, new ClearTerrain()));
+        map.GetHex(new HexCoordinates(1, 3))!.WithLevel(3);
+        map.GetHex(new HexCoordinates(1, 5))!.WithLevel(3);
+        var groundedTarget = new HexPosition(new HexCoordinates(1, 4), HexDirection.Top);
         var airborneTarget = groundedTarget with { AirborneLevel = 6 };
 
         AttackScenario Scenario(HexCoordinates shooter, HexPosition target) =>
@@ -171,26 +171,26 @@ public class ToHitCalculatorTests
         _sut.GetModifierBreakdown(Scenario(new HexCoordinates(1, 1), airborneTarget), _weapon, map)
             .HasLineOfSight.ShouldBeTrue("the stored airborne level clears the hill");
 
-        _sut.GetModifierBreakdown(Scenario(new HexCoordinates(1, 5), groundedTarget), _weapon, map)
+        _sut.GetModifierBreakdown(Scenario(new HexCoordinates(1, 7), groundedTarget), _weapon, map)
             .HasLineOfSight.ShouldBeFalse("the same hill blocks the other shooter");
-        _sut.GetModifierBreakdown(Scenario(new HexCoordinates(1, 5), airborneTarget), _weapon, map)
+        _sut.GetModifierBreakdown(Scenario(new HexCoordinates(1, 7), airborneTarget), _weapon, map)
             .HasLineOfSight.ShouldBeTrue("every shooter uses the target's stored level");
     }
 
     [Fact]
     public void GetModifierBreakdown_AirborneDfaApproach_IsVisibleBehindAHillThatBlocksAGroundedUnit()
     {
-        // Arrange - the shooter is at (1,5), the DFA waits at (1,3), its declared target hex is
-        // (1,2) at level 3, and a level-3 hill sits at (1,4) between the shooter and the approach.
-        var map = BattleMapFactory.GenerateMap(1, 5,
-            new SingleTerrainGenerator(1, 5, new ClearTerrain()));
+        // Arrange - the shooter is at (1,6), the DFA waits at (1,3), its declared target hex is
+        // (1,2) at level 3, and a non-adjacent level-3 hill sits at (1,4) between the shooter and the approach.
+        var map = BattleMapFactory.GenerateMap(1, 6,
+            new SingleTerrainGenerator(1, 6, new ClearTerrain()));
         map.GetHex(new HexCoordinates(1, 4))!.WithLevel(3);
         map.GetHex(new HexCoordinates(1, 2))!.WithLevel(3);
 
         var approach = new HexPosition(new HexCoordinates(1, 3), HexDirection.Top,
             AirborneLevel: 5); // max(reference(1,2)=3, reference(1,3)=0) + 2 mid-air
         var grounded = new HexPosition(new HexCoordinates(1, 3), HexDirection.Top);
-        var shooter = new HexPosition(new HexCoordinates(1, 5), HexDirection.Top);
+        var shooter = new HexPosition(new HexCoordinates(1, 6), HexDirection.Top);
 
         AttackScenario Scenario(HexPosition attackerPosition, HexPosition targetPosition,
             int targetHexesMoved = 0) =>
