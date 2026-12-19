@@ -30,11 +30,14 @@ public static class MovementActionBuilder
         Action stayProne,
         Action<MovementType> selectMovementType,
         Action<MovementType> attemptStandup,
-        Action<Mech> changeFacing)
+        Action<Mech> changeFacing,
+        IUiState? state = null)
     {
         if (step == MovementStep.ConfirmMovementAttack)
         {
-            return [new StateAction(confirmAttackLabel(), true, executePlayerAction, IsPrimaryAction: true)];
+            return state?.PrimaryAction() is { } primary
+                ? [primary]
+                : [new StateAction(confirmAttackLabel(), true, executePlayerAction, IsPrimaryAction: true)];
         }
 
         if (step != MovementStep.SelectingMovementType || unit == null) return [];

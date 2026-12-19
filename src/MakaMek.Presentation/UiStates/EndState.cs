@@ -204,13 +204,15 @@ public class EndState : IUiState
     /// </summary>
     public void ExecutePlayerAction()
     {
+        if (IsPresentationCatchingUp) return;
+
         if (_viewModel.IsGameOver)
         {
             _viewModel.NavigateToEndGame().SafeFireAndForget(ex => Game?.Logger.LogErrorNavigatingToEndGame(ex));
             return;
         }
 
-        if (!IsActivePlayer || _viewModel.Game?.PhaseStepState?.ActivePlayer == null) return;
+        if (!IsActivePlayer || !CanActivePlayerAct || _viewModel.Game?.PhaseStepState?.ActivePlayer == null) return;
 
         var command = new TurnEndedCommand
         {

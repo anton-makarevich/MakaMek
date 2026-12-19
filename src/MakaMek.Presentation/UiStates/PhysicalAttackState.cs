@@ -189,10 +189,13 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
 
     public void ExecutePlayerAction()
     {
-        if (!this.CanHumanPlayerAct()) return;
+        if (IsPresentationCatchingUp) return;
 
         lock (_stateLock)
         {
+            if (!this.CanHumanPlayerAct() || _currentStep is not (PhysicalAttackStep.TargetSelection or PhysicalAttackStep.Declaration))
+                return;
+
             switch (_currentStep)
             {
                 case PhysicalAttackStep.TargetSelection:
@@ -208,10 +211,13 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
     /// <inheritdoc />
     public void CancelAction()
     {
-        if (!this.CanHumanPlayerAct()) return;
+        if (IsPresentationCatchingUp) return;
 
         lock (_stateLock)
         {
+            if (!this.CanHumanPlayerAct() || _currentStep is not (PhysicalAttackStep.TargetSelection or PhysicalAttackStep.Declaration))
+                return;
+
             switch (_currentStep)
             {
                 case PhysicalAttackStep.TargetSelection:
@@ -333,7 +339,8 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
                 GetString("Action_SkipAttack"),
                 GetString("Action_DeclareAttack"),
                 Skip,
-                ConfirmDeclaration);
+                ConfirmDeclaration,
+                this);
         }
     }
 
