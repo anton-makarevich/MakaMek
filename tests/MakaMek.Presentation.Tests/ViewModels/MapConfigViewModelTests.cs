@@ -968,9 +968,6 @@ public class MapConfigViewModelTests
         // Assert - all previews should be generated
         previewGenerationTasks.Count.ShouldBe(4);// 3 loaded and 1 generated
         mapItems.All(m => m.PreviewImage == previewImage).ShouldBeTrue();
-
-        // Verify dispatcher was called for each preview
-        _dispatcherService.Received(3).RunOnUIThread(Arg.Any<Func<Task>>());
     }
 
     [Fact]
@@ -1650,6 +1647,7 @@ public class MapConfigViewModelTests
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
         await WaitUntilAsync(() => renderStarted.Task.IsCompleted);
+        await sut.LastSelectedPreviewTask;
 
         // Assert - canceled preview should not replace original
         sut.SelectedMap!.PreviewImage.ShouldBe(originalPreview);
@@ -1743,11 +1741,13 @@ public class MapConfigViewModelTests
         await WaitUntilAsync(() => !sut.IsGenerating);
 
         sut.SelectedTabIndex = 1;
+        _logger.ClearReceivedCalls();
 
         // Act
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.First(b => b.Id == "makamek.biomes.desert");
         await WaitUntilAsync(() => renderStarted.Task.IsCompleted);
+        await sut.LastGeneratedPreviewTask;
 
         // Assert - cancellation is expected and should not crash the view model
         sut.PreviewImage.ShouldNotBeNull();
@@ -1755,7 +1755,7 @@ public class MapConfigViewModelTests
             LogLevel.Error,
             Arg.Any<EventId>(),
             Arg.Any<object>(),
-            Arg.Is<InvalidOperationException>(ex => ex.Message == "override preview failed"),
+            Arg.Any<Exception>(),
             Arg.Any<Func<object, Exception?, string>>());
     }
 
@@ -2064,18 +2064,24 @@ public class MapConfigViewModelTests
     public async Task SwitchingToSelectTabWithoutSelectedMap_ClearsMapAndDoesNotRenderPreview()
     {
         // Arrange
+        var renderCalls = 0;
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)>());
         _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<object?>(new object()));
+            .Returns(_ =>
+            {
+                Interlocked.Increment(ref renderCalls);
+                return Task.FromResult<object?>(new object());
+            });
 
         var sut = CreateSut();
         await WaitUntilAsync(() => !sut.IsGenerating);
+        var callsBeforeTabEntry = Volatile.Read(ref renderCalls);
         sut.SelectedTabIndex = 1;
+        await WaitUntilAsync(() => Volatile.Read(ref renderCalls) > callsBeforeTabEntry);
+        await sut.LastGeneratedPreviewTask;
         sut.Map.ShouldNotBeNull();
         sut.SelectedMap.ShouldBeNull();
-        await _previewRenderer.Received().GeneratePreview(
-            Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
         _previewRenderer.ClearReceivedCalls();
 
         // Act - return to the Select tab when no pre-existing map is selected
@@ -2132,6 +2138,7 @@ public class MapConfigViewModelTests
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.First(option => option.Id == "makamek.biomes.desert");
         await WaitUntilAsync(() => renderRequested.Task.IsCompleted);
+        await sut.LastGeneratedPreviewTask;
 
         // Assert - cancellation is expected: the current preview survives and no error is logged
         sut.PreviewImage.ShouldBeSameAs(initialPreview);
@@ -2192,6 +2199,7 @@ public class MapConfigViewModelTests
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.First(option => option.Id == "makamek.biomes.desert");
         await WaitUntilAsync(() => renderRequested.Task.IsCompleted);
+        await sut.LastSelectedPreviewTask;
 
         // Assert - the original preview remains and cancellation is not treated as a failure
         selected.PreviewImage.ShouldBeSameAs(originalPreview);

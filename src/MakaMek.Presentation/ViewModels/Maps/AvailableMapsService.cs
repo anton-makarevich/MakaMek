@@ -73,7 +73,7 @@ public sealed class AvailableMapsService
         try
         {
             var preview = await _previewRenderer.GeneratePreview(item.Map!);
-            _dispatcherService.RunOnUIThread(() => item.PreviewImage = preview);
+            await _dispatcherService.InvokeOnUIThread(() => item.PreviewImage = preview);
         }
         catch (Exception ex)
         {
