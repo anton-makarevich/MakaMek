@@ -695,6 +695,18 @@ public class PhysicalAttackStateTests
     }
 
     [Fact]
+    public void CancelAction_DoesNothing_WhenSelectingAnAttacker()
+    {
+        DeployPair();
+
+        _sut.CancelAction();
+
+        _sut.CurrentStep.ShouldBe(PhysicalAttackStep.SelectingUnit);
+        _sut.Attacker.ShouldBeNull();
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<PhysicalAttackCommand>());
+    }
+
+    [Fact]
     public void CloseDeclaration_ReturnsToTargetSelectionAndKeepsTheAttacker()
     {
         OpenDialog();
