@@ -88,32 +88,51 @@ Confirm the PNG files exist under `artifacts/app-tests/<feature>/`, are non-empt
 intended UI states. If the frame is blank, check that `AppHarness` still uses `UseSkia()` and
 `UseHeadlessDrawing = false`.
 
-When the test verifies a reported UI defect, add a row to
-`tests/MakaMek.Avalonia.AppTests/EVIDENCE.md` quoting the reported symptom and what the test
-proved.
+Every AppTests use adds a row to `tests/MakaMek.Avalonia.AppTests/EVIDENCE.md`, including
+new-feature tests and tests that find no defect. Record what the existing tests said, what the test
+checked, and what it proved, following that file's format and rules.
 
 ### 3. Put the screenshots on the PR
 
-Do not commit `artifacts/`. Publish the generated PNGs to the PR with `gh` so they are visible
-inline:
+Do not commit `artifacts/`. Publish the generated PNGs to the PR with `gh pr comment --attach`
+(requires gh 2.99+) so GitHub hosts the images and keeps them inline:
 
 ```bash
-# 1. Upload the screenshots to a (secret) gist and capture its id
-gist_url=$(gh gist create -d "UI screenshot evidence: <feature>" artifacts/app-tests/<feature>/*.png)
-gist_id=${gist_url##*/}
-
-# 2. Collect raw URLs for markdown image embeds
-gh api "gists/${gist_id}" --jq '.files | to_entries[] | "### \(.key)\n\n![\(.key)](\(.value.raw_url))"' > pr-ui-evidence.md
-
-# 3. Post the evidence on the PR (or edit the last evidence comment on re-runs)
+marker='<!-- avalonia-screenshot-evidence -->'
 pr=$(gh pr view --json number --jq .number)
-gh pr comment "$pr" --body-file pr-ui-evidence.md
+feature_dir="artifacts/app-tests/<feature>"
+
+# 1. Build the evidence body referencing the local PNGs; --attach rewrites these paths to URLs.
+{
+  echo "$marker"
+  echo 'Test command: `dotnet test tests/MakaMek.Avalonia.AppTests/MakaMek.Avalonia.AppTests.csproj --filter ...`'
+  for png in "$feature_dir"/*.png; do
+    echo
+    echo "### $(basename "$png")"
+    echo "Caption explaining the state being proven."
+    echo "![$(basename "$png")]($png)"
+  done
+} > pr-ui-evidence.md
+
+# 2. Attach every PNG.
+attach_args=()
+for png in "$feature_dir"/*.png; do
+  attach_args+=(--attach "$png")
+done
+
+# 3. Replace this PR's previous evidence comment, identified by its unique marker.
+repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+comment_id=$(gh api "repos/$repo/issues/$pr/comments" --paginate \
+  --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)
+if [ -n "$comment_id" ]; then
+  gh api --method DELETE "repos/$repo/issues/comments/$comment_id"
+fi
+gh pr comment "$pr" --body-file pr-ui-evidence.md "${attach_args[@]}"
 ```
 
-For re-runs, prefer updating your previous evidence comment (`gh pr comment "$pr" --edit-last
---create-if-none --body-file pr-ui-evidence.md`) so the PR does not accumulate duplicate
-screenshot comments. Include the test command and a one-line caption per image explaining the
-state being proven.
+Each run starts a new comment only after removing this PR's prior evidence comment found by the
+marker, so the PR keeps a single screenshot comment without relying on `--edit-last`. Include the
+test command and a one-line caption per image explaining the state being proven.
 
 ## Checklist before handing back
 

@@ -248,6 +248,8 @@ public class MapConfigViewModelBiomeTests
 
         dispatcher.ActionCount.ShouldBe(1);
         dispatcher.Drain();
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0 || !sut.IsGenerating);
+        dispatcher.Drain();
         await WaitForGeneratingToFinish(sut);
         sut.SelectedBiome!.Id.ShouldBe(Snow);
         sut.Map!.Biome.ShouldBe(Snow);

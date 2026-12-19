@@ -29,6 +29,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private MapPreviewItem? _overridePreviewItem;
     private object? _overridePreviewOriginal;
     private readonly List<MapPreviewItem> _pendingInitialPreviews = [];
+    private bool _isDisposed;
     private readonly MapGenerationService _mapGeneration;
     private readonly AvailableMapsService _availableMaps;
     private readonly ITerrainAssetService? _terrainAssetService;
@@ -732,6 +733,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private CancellationToken BeginGeneratedPreviewRequest(out int requestId)
     {
         var cts = new CancellationTokenSource();
+        var token = cts.Token;
         CancellationTokenSource? previous;
         lock (_previewRequestSync)
         {
@@ -742,8 +744,12 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
         previous?.Cancel();
         previous?.Dispose();
-        return cts.Token;
+        return token;
     }
+
+    internal Task LastGeneratedPreviewTask { get; private set; } = Task.CompletedTask;
+
+    internal Task LastSelectedPreviewTask { get; private set; } = Task.CompletedTask;
 
     private void RequestGeneratedPreview()
     {
@@ -752,7 +758,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
         var token = BeginGeneratedPreviewRequest(out var requestId);
 
-        _ = Task.Run(async () =>
+        LastGeneratedPreviewTask = Task.Run(async () =>
         {
             try
             {
@@ -799,7 +805,9 @@ public class MapConfigViewModel : BindableBase, IDisposable
         await _dispatcherService.InvokeOnUIThread(() =>
         {
             _pendingInitialPreviews.Remove(item);
-            if (ReferenceEquals(SelectedMap, item))
+            if (!_isDisposed
+                && SelectedTabIndex == 0
+                && ReferenceEquals(SelectedMap, item))
             {
                 RequestSelectedMapPreview();
             }
@@ -822,12 +830,13 @@ public class MapConfigViewModel : BindableBase, IDisposable
         var requestId = Interlocked.Increment(ref _selectedPreviewRequestId);
         var token = cts.Token;
 
-        _ = Task.Run(async () =>
+        LastSelectedPreviewTask = Task.Run(async () =>
         {
             object? newPreview = null;
             try
             {
                 newPreview = await _mapGeneration.RenderPreviewAsync(map, token);
+                if (newPreview == null) return;
                 if (IsStaleSelectedPreview(requestId, selected, map.Biome, token))
                 {
                     (newPreview as IDisposable)?.Dispose();
@@ -911,7 +920,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
             return;
         }
 
-        _dispatcherService.RunOnUIThread(() => ApplyGeneratedPreview(newPreview, requestId, token));
+        await _dispatcherService.InvokeOnUIThread(() => ApplyGeneratedPreview(newPreview, requestId, token));
     }
 
     private void ApplyGeneratedPreview(object newPreview, int requestId, CancellationToken token)
@@ -945,6 +954,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
     public void Dispose()
     {
+        _isDisposed = true;
         _updateCts?.Cancel();
         _updateCts?.Dispose();
         _updateCts = null;

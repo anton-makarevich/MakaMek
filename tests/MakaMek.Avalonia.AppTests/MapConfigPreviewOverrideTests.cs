@@ -97,15 +97,19 @@ public class MapConfigPreviewOverrideTests
 
             viewModel.IsBiomeOverrideEnabled.ShouldBeFalse("switching tabs resets the override");
 
+            var defaultGeneratedPreview = viewModel.PreviewImage.ShouldBeOfType<Bitmap>();
+            ContainsPixel(defaultGeneratedPreview, 0xE0, 0xE0, 0xE0)
+                .ShouldBeTrue("the default generated preview uses the fallback background color");
+            ContainsPixel(defaultGeneratedPreview, 0xC2, 0xD5, 0xE1)
+                .ShouldBeFalse("the default generated preview should not use the snow palette");
+            SaveBitmap(defaultGeneratedPreview, "03-generated-preview-grasslands.png");
+
             checkbox.IsChecked = true;
             Settle(window);
             viewModel.IsBiomeOverrideEnabled.ShouldBeTrue();
             comboBox.SelectedItem = snowOption;
             Settle(window);
             viewModel.SelectedBiome.ShouldBe(snowOption);
-
-            var defaultGeneratedPreview = viewModel.PreviewImage.ShouldBeOfType<Bitmap>();
-            SaveBitmap(defaultGeneratedPreview, "03-generated-preview-grasslands.png");
 
             await WaitUntilAsync(window, () =>
                     viewModel.Map?.Biome == SnowBiome
