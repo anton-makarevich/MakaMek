@@ -690,6 +690,55 @@ public class MapConfigViewModelBiomeTests
         sut.PreviewImage.ShouldBeSameAs(newestPreview);
     }
 
+    [Fact]
+    public async Task SelectedMapPreview_WhenRequestBecomesStaleBeforeUiCallback_DisposesStalePreview()
+    {
+        SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
+        SetupAvailableMaps(("Map1", Grasslands));
+        var initialPreview = new object();
+        var stalePreview = Substitute.For<IDisposable>();
+        var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var overrideRenderCount = 0;
+        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var map = callInfo.ArgAt<BattleMap>(0);
+                if (map.Biome == Snow)
+                {
+                    return Interlocked.Increment(ref overrideRenderCount) == 1
+                        ? staleRender.Task
+                        : Task.FromResult<object?>(new object());
+                }
+
+                return Task.FromResult<object?>(initialPreview);
+            });
+
+        var dispatcher = new ToggleDispatcher();
+        var sut = CreateSut(dispatcher);
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps);
+        await WaitUntilAsync(() => ReferenceEquals(sut.SelectedMap?.PreviewImage, initialPreview));
+        sut.IsBiomeOverrideEnabled = true;
+
+        dispatcher.Defer = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
+        dispatcher.Drain();
+        await WaitUntilAsync(() => overrideRenderCount == 1);
+
+        staleRender.TrySetResult(stalePreview);
+        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+
+        dispatcher.Defer = false;
+        sut.IsBiomeOverrideEnabled = false;
+        await WaitUntilAsync(() => ReferenceEquals(sut.SelectedMap?.PreviewImage, initialPreview));
+
+        dispatcher.Drain();
+
+        stalePreview.Received(1).Dispose();
+        sut.SelectedMap.ShouldNotBeNull();
+        sut.SelectedMap.PreviewImage.ShouldBeSameAs(initialPreview);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200; attempt++)
