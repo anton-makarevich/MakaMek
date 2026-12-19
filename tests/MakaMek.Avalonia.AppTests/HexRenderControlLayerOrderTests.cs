@@ -12,7 +12,9 @@ using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Shouldly;
 using SkiaSharp;
 
@@ -186,6 +188,29 @@ public class HexRenderControlLayerOrderTests
             // (90, 120) lies inside the lower hex and inside the upper hex's bitmap rect.
             PixelAt(pixels, 90, 120).ShouldBe(PixelFromPng(Png(RedPng), 0, 0),
                 "all bases must draw before any overlay");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Render_BoundaryOutlines_SkipsHexesOutsideTheScene() => HarnessSession.Run(async () =>
+    {
+        var renderer = CreateRenderer(Substitute.For<ITerrainAssetService>());
+        renderer.SetBoundaryOutlines(new Dictionary<HexCoordinates, HighlightBoundaryOutline>
+        {
+            [new HexCoordinates(0, 0)] = new(
+                0b111111, new AttackReachableHighlight(["PPC"]), 4)
+        });
+
+        var window = ShowInWindow(renderer);
+        try
+        {
+            var pixels = RenderPixels(renderer);
+            for (var i = 3; i < pixels.Length; i += 4)
+                pixels[i].ShouldBe((byte)0, "boundary outlines outside the scene must not draw");
         }
         finally
         {

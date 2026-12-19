@@ -97,7 +97,11 @@ public sealed class HexTerrainScene : IDisposable
         {
             if (_hexData.TryGetValue(coordinates, out var existing))
             {
-                if (SameRenderData(existing, item)) continue;
+                if (SameRenderData(existing, item))
+                {
+                    UpdateLayerIndexes(existing);
+                    continue;
+                }
                 Update(coordinates, item);
             }
             else
