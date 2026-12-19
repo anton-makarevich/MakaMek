@@ -22,11 +22,20 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private int _forestCoverage = 20;
     private object? _previewImage;
     private CancellationTokenSource? _updateCts;
+    private CancellationTokenSource? _previewCts;
+    private int _previewRequestId;
+    private CancellationTokenSource? _selectedPreviewCts;
+    private int _selectedPreviewRequestId;
+    private MapPreviewItem? _overridePreviewItem;
+    private object? _overridePreviewOriginal;
+    private readonly List<MapPreviewItem> _pendingInitialPreviews = [];
+    private bool _isDisposed;
     private readonly MapGenerationService _mapGeneration;
     private readonly AvailableMapsService _availableMaps;
     private readonly ITerrainAssetService? _terrainAssetService;
     private readonly MapUpdateDebouncer _mapUpdateDebouncer;
     private readonly IDispatcherService _dispatcherService;
+    private readonly Lock _previewRequestSync = new();
     private readonly ILogger<MapConfigViewModel> _logger;
     private readonly ILocalizationService _localizationService;
     private readonly List<BiomeOption> _availableBiomes = [];
@@ -115,6 +124,11 @@ public class MapConfigViewModel : BindableBase, IDisposable
         set
         {
             if (field == value) return;
+            if (field == 0)
+            {
+                RestoreSelectedOverridePreview();
+                CancelSelectedPreviewRequest();
+            }
             field = value;
             NotifyPropertyChanged();
             ResetBiomeOverride();
@@ -387,6 +401,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
         {
             map.IsSelected = map == item;
         }
+        if (ReferenceEquals(item, SelectedMap)) return;
+        RestoreSelectedOverridePreview();
         SelectedMap = item;
     }
 
@@ -434,6 +450,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
     internal async Task LoadAvailableMaps()
     {
         IsLoadingMaps = true;
+        CancelSelectedPreviewRequest();
+        RestoreSelectedOverridePreview();
         ClearAvailableMaps();
         try
         {
@@ -444,9 +462,10 @@ public class MapConfigViewModel : BindableBase, IDisposable
             {
                 item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
                 AvailableMaps.Add(item);
+                _pendingInitialPreviews.Add(item);
 
                 // Create preview generation task
-                tasks.Add(_availableMaps.RenderPreviewAsync(item));
+                tasks.Add(RenderAvailablePreviewAsync(item));
             }
 
             // Execute all preview generation in parallel
@@ -519,7 +538,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
         _dispatcherService.RunOnUIThread(() => ApplyBiomeSelection(resetOverride));
     }
 
-    private void ApplyBiomeSelection(bool resetOverride)
+    private void ApplyBiomeSelection(bool resetOverride, bool requestPreview = true)
     {
         var originalMap = ActiveOriginalMap;
         var defaultBiome = originalMap?.Biome;
@@ -557,7 +576,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
             ? string.Empty
             : ResolveBiomeName(GeneratedMap.Biome);
 
-        SetEffectiveMap(effectiveMap);
+        SetEffectiveMap(effectiveMap, requestPreview);
     }
 
     private bool BiomeOptionsChanged(List<BiomeOption> options)
@@ -621,11 +640,22 @@ public class MapConfigViewModel : BindableBase, IDisposable
         return original;
     }
 
-    private void SetEffectiveMap(BattleMap? effective)
+    private void SetEffectiveMap(BattleMap? effective, bool requestPreview = true)
     {
         if (ReferenceEquals(_effectiveMap, effective)) return;
         _effectiveMap = effective;
         NotifyPropertyChanged(nameof(Map));
+        if (SelectedTabIndex == 1)
+        {
+            if (requestPreview)
+            {
+                RequestGeneratedPreview();
+            }
+        }
+        else
+        {
+            RequestSelectedMapPreview();
+        }
     }
 
     private async Task UpdateMap()
@@ -639,12 +669,16 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
         _updateCts = new CancellationTokenSource();
         var token = _updateCts.Token;
+        CancelGeneratedPreviewRequest();
 
         try
         {
             var generatedMap = _mapGeneration.Generate(CreateGenerationSettings());
             if (token.IsCancellationRequested) return;
 
+            BattleMap? previewTarget = null;
+            var previewRequestId = 0;
+            var previewToken = CancellationToken.None;
             await _dispatcherService.InvokeOnUIThread(() =>
             {
                 if (token.IsCancellationRequested) return;
@@ -652,30 +686,23 @@ public class MapConfigViewModel : BindableBase, IDisposable
                 GeneratedMap = generatedMap;
                 if (SelectedTabIndex == 1)
                 {
-                    ApplyBiomeSelection(resetOverride: false);
-                }
-            });
-
-            if (token.IsCancellationRequested) return;
-
-            // Update preview image based on the generated map
-            var oldPreview = _previewImage as IDisposable;
-            if (generatedMap != null)
-            {
-                var newPreview = await _mapGeneration.RenderPreviewAsync(generatedMap, token);
-
-                // Only update if not canceled and preview was generated
-                if (!token.IsCancellationRequested && newPreview != null)
-                {
-                    PreviewImage = newPreview;
-                    oldPreview?.Dispose();
+                    ApplyBiomeSelection(resetOverride: false, requestPreview: false);
+                    previewTarget = _effectiveMap ?? generatedMap;
                 }
                 else
                 {
-                    // Dispose the new preview if we got one but were canceled
-                    (newPreview as IDisposable)?.Dispose();
+                    previewTarget = generatedMap;
                 }
-            }
+
+                if (previewTarget != null)
+                {
+                    previewToken = BeginGeneratedPreviewRequest(out previewRequestId);
+                }
+            });
+
+            if (token.IsCancellationRequested || previewTarget == null) return;
+
+            await RenderGeneratedPreviewAsync(previewTarget, previewRequestId, previewToken);
         }
         catch (OperationCanceledException)
         {
@@ -688,6 +715,234 @@ public class MapConfigViewModel : BindableBase, IDisposable
             {
                 IsGenerating = false;
             }
+        }
+    }
+
+    private void CancelGeneratedPreviewRequest()
+    {
+        CancellationTokenSource? previous;
+        lock (_previewRequestSync)
+        {
+            previous = _previewCts;
+            _previewCts = null;
+            Interlocked.Increment(ref _previewRequestId);
+        }
+
+        previous?.Cancel();
+        previous?.Dispose();
+    }
+
+    private CancellationToken BeginGeneratedPreviewRequest(out int requestId)
+    {
+        var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        CancellationTokenSource? previous;
+        lock (_previewRequestSync)
+        {
+            previous = _previewCts;
+            _previewCts = cts;
+            requestId = Interlocked.Increment(ref _previewRequestId);
+        }
+
+        previous?.Cancel();
+        previous?.Dispose();
+        return token;
+    }
+
+    internal Task LastGeneratedPreviewTask { get; private set; } = Task.CompletedTask;
+
+    internal Task LastSelectedPreviewTask { get; private set; } = Task.CompletedTask;
+
+    private void RequestGeneratedPreview()
+    {
+        var map = _effectiveMap ?? GeneratedMap;
+        if (map == null) return;
+
+        var token = BeginGeneratedPreviewRequest(out var requestId);
+
+        LastGeneratedPreviewTask = Task.Run(async () =>
+        {
+            try
+            {
+                await RenderGeneratedPreviewAsync(map, requestId, token);
+            }
+            catch (OperationCanceledException)
+            {
+                // expected
+            }
+            catch (Exception ex)
+            {
+                _logger.LogErrorUpdatingMap(ex);
+            }
+        });
+    }
+
+    private void RequestSelectedMapPreview()
+    {
+        var selected = SelectedMap;
+        if (selected == null)
+        {
+            RestoreSelectedOverridePreview();
+            return;
+        }
+
+        if (!ShouldOverrideSelectedMap(selected))
+        {
+            CancelSelectedPreviewRequest();
+            RestoreSelectedOverridePreview();
+            return;
+        }
+
+        if (_pendingInitialPreviews.Contains(selected))
+        {
+            return;
+        }
+
+        StartSelectedMapPreviewRender(selected, _effectiveMap!);
+    }
+
+    private async Task RenderAvailablePreviewAsync(MapPreviewItem item)
+    {
+        await _availableMaps.RenderPreviewAsync(item);
+        await _dispatcherService.InvokeOnUIThread(() =>
+        {
+            _pendingInitialPreviews.Remove(item);
+            if (!_isDisposed
+                && SelectedTabIndex == 0
+                && ReferenceEquals(SelectedMap, item))
+            {
+                RequestSelectedMapPreview();
+            }
+        });
+    }
+
+    private bool ShouldOverrideSelectedMap(MapPreviewItem selected)
+    {
+        return _isBiomeOverrideEnabled
+            && _selectedBiome is { IsAvailable: true }
+            && _selectedBiome.Id != selected.Map.Biome
+            && _effectiveMap != null;
+    }
+
+    private void StartSelectedMapPreviewRender(MapPreviewItem selected, BattleMap map)
+    {
+        CancelSelectedPreviewRequest();
+        var cts = new CancellationTokenSource();
+        _selectedPreviewCts = cts;
+        var requestId = Interlocked.Increment(ref _selectedPreviewRequestId);
+        var token = cts.Token;
+
+        LastSelectedPreviewTask = Task.Run(async () =>
+        {
+            object? newPreview = null;
+            try
+            {
+                newPreview = await _mapGeneration.RenderPreviewAsync(map, token);
+                if (newPreview == null) return;
+                if (IsStaleSelectedPreviewRequest(requestId, token))
+                {
+                    (newPreview as IDisposable)?.Dispose();
+                    return;
+                }
+
+                _dispatcherService.RunOnUIThread(() => ApplySelectedMapPreview(selected, map.Biome, newPreview, requestId, token));
+            }
+            catch (OperationCanceledException)
+            {
+                (newPreview as IDisposable)?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                (newPreview as IDisposable)?.Dispose();
+                _logger.LogErrorUpdatingMap(ex);
+            }
+        });
+    }
+
+    private bool IsStaleSelectedPreviewRequest(int requestId, CancellationToken token)
+    {
+        return token.IsCancellationRequested
+            || requestId != Volatile.Read(ref _selectedPreviewRequestId);
+    }
+
+    private bool IsStaleSelectedPreview(int requestId, MapPreviewItem selected, string biomeId, CancellationToken token)
+    {
+        return IsStaleSelectedPreviewRequest(requestId, token)
+            || !ReferenceEquals(SelectedMap, selected)
+            || !(_isBiomeOverrideEnabled && _selectedBiome?.Id == biomeId);
+    }
+
+    private void ApplySelectedMapPreview(MapPreviewItem selected, string biomeId, object? newPreview, int requestId, CancellationToken token)
+    {
+        if (IsStaleSelectedPreview(requestId, selected, biomeId, token))
+        {
+            (newPreview as IDisposable)?.Dispose();
+            return;
+        }
+
+        if (!ReferenceEquals(_overridePreviewItem, selected))
+        {
+            RestoreSelectedOverridePreview();
+            _overridePreviewItem = selected;
+            _overridePreviewOriginal = selected.PreviewImage;
+        }
+
+        var oldDisplayed = selected.PreviewImage as IDisposable;
+        selected.PreviewImage = newPreview;
+        if (!ReferenceEquals(oldDisplayed, newPreview) && !ReferenceEquals(oldDisplayed, _overridePreviewOriginal))
+        {
+            oldDisplayed?.Dispose();
+        }
+    }
+
+    private void CancelSelectedPreviewRequest()
+    {
+        if (_selectedPreviewCts == null) return;
+        _selectedPreviewCts.Cancel();
+        _selectedPreviewCts.Dispose();
+        _selectedPreviewCts = null;
+    }
+
+    private void RestoreSelectedOverridePreview()
+    {
+        if (_overridePreviewItem == null) return;
+        var current = _overridePreviewItem.PreviewImage as IDisposable;
+        _overridePreviewItem.PreviewImage = _overridePreviewOriginal;
+        if (!ReferenceEquals(current, _overridePreviewOriginal))
+        {
+            current?.Dispose();
+        }
+        _overridePreviewItem = null;
+        _overridePreviewOriginal = null;
+    }
+
+    private async Task RenderGeneratedPreviewAsync(BattleMap map, int requestId, CancellationToken token)
+    {
+        var newPreview = await _mapGeneration.RenderPreviewAsync(map, token);
+        if (newPreview == null) return;
+
+        if (token.IsCancellationRequested || requestId != Volatile.Read(ref _previewRequestId))
+        {
+            (newPreview as IDisposable)?.Dispose();
+            return;
+        }
+
+        await _dispatcherService.InvokeOnUIThread(() => ApplyGeneratedPreview(newPreview, requestId, token));
+    }
+
+    private void ApplyGeneratedPreview(object newPreview, int requestId, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || requestId != Volatile.Read(ref _previewRequestId))
+        {
+            (newPreview as IDisposable)?.Dispose();
+            return;
+        }
+
+        var oldPreview = _previewImage as IDisposable;
+        PreviewImage = newPreview;
+        if (!ReferenceEquals(oldPreview, newPreview))
+        {
+            oldPreview?.Dispose();
         }
     }
 
@@ -706,9 +961,13 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
     public void Dispose()
     {
+        _isDisposed = true;
         _updateCts?.Cancel();
         _updateCts?.Dispose();
         _updateCts = null;
+        CancelGeneratedPreviewRequest();
+        CancelSelectedPreviewRequest();
+        RestoreSelectedOverridePreview();
 
         (_previewImage as IDisposable)?.Dispose();
         ClearAvailableMaps();
@@ -722,6 +981,9 @@ public class MapConfigViewModel : BindableBase, IDisposable
         {
             (item.PreviewImage as IDisposable)?.Dispose();
         }
+        _overridePreviewItem = null;
+        _overridePreviewOriginal = null;
+        _pendingInitialPreviews.Clear();
         AvailableMaps.Clear();
     }
 }

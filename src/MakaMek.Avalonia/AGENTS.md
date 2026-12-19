@@ -11,3 +11,7 @@ Why: Avalonia markup fails silently at runtime when written from stale memory (b
 ## Motion and animation
 
 Before adding, changing or debugging motion in this folder — animations, transitions, springs, pulses, selection/highlight rings, damage numbers, panel reveals, hover/press states, `DispatcherTimer`-driven UI motion, or a `RenderTransform` used for effect — load the `presto-animation` skill with the `skill` tool and follow it.
+
+## Screenshot evidence on the PR
+
+Before finishing any task that changes or fixes Avalonia UI — views, AXAML, controls, styles, themes, bindings, dialogs, navigation, previews or other user-visible behavior — load and follow the `avalonia-screenshot-evidence` skill. Every such task must leave a rendered `MakaMek.Avalonia.AppTests` screenshot test and post the screenshots inline on the PR as evidence.

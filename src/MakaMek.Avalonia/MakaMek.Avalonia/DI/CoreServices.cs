@@ -91,7 +91,9 @@ public static class CoreServices
         services.AddSingleton<TerrainPackageLoader>();
 
         // Terrain caching service — same lazy pattern as units above.
-        services.AddSingleton<ITerrainAssetService>(sp =>
+        // TryAdd lets a host (e.g. the headless test harness) pre-register its own
+        // ITerrainAssetService for this registration to defer to.
+        services.TryAddSingleton<ITerrainAssetService>(sp =>
         {
             var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
             var configProvider = sp.GetRequiredService<IAssetProviderConfigurationProvider>();
