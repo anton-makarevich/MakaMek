@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MakaMek.Avalonia.Tests" />
+    <InternalsVisibleTo Include="MakaMek.Avalonia.AppTests" />
   </ItemGroup>
 
   <ItemGroup>

@@ -42,7 +42,8 @@ artifacts/
         └── validation-report.json
 ```
 
-The package path defaults to `artifacts/hexes/biomes/snow.mmtx`. Regenerating with the same config
+The package path defaults to `artifacts/hexes/biomes/snow.mmtx`; copy the generated archive to
+`data/hexes/biomes/snow.mmtx` when updating the bundled package. Regenerating with the same config
 and sprites produces a byte-identical `.mmtx` (fixed ZIP timestamps and sorted entries).
 
 ## Validate

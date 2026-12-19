@@ -3,6 +3,7 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.Terrains;
 
 namespace Sanet.MakaMek.Avalonia.Controls.Services;
 
@@ -20,6 +21,11 @@ public sealed class HexTerrainScene : IDisposable
     private readonly Dictionary<HexCoordinates, HexRenderData> _hexData = [];
     private readonly Dictionary<HexCoordinates, IDisposable> _subscriptions = [];
     private readonly List<HexCoordinates> _sortedCoordinates = [];
+    private readonly List<HexRenderData> _sortedEntries = [];
+    private readonly List<HexRenderData> _waterEntries = [];
+    private readonly List<HexRenderData> _edgeEntries = [];
+    private readonly List<HexRenderData> _overlayEntries = [];
+    private readonly List<HexRenderData> _roadEntries = [];
     private Func<HexCoordinates, HexRenderData?>? _recreate;
     private bool _suspended;
     private bool _disposed;
@@ -35,6 +41,21 @@ public sealed class HexTerrainScene : IDisposable
 
     /// <summary>Coordinates in back-to-front draw order.</summary>
     public IReadOnlyList<HexCoordinates> SortedCoordinates => _sortedCoordinates;
+
+    /// <summary>All render entries in back-to-front draw order.</summary>
+    public IReadOnlyList<HexRenderData> SortedEntries => _sortedEntries;
+
+    /// <summary>Entries that need the water layer, in draw order.</summary>
+    public IReadOnlyList<HexRenderData> WaterEntries => _waterEntries;
+
+    /// <summary>Entries that need the elevation edge layer, in draw order.</summary>
+    public IReadOnlyList<HexRenderData> EdgeEntries => _edgeEntries;
+
+    /// <summary>Entries that need the overlay layer, in draw order.</summary>
+    public IReadOnlyList<HexRenderData> OverlayEntries => _overlayEntries;
+
+    /// <summary>Entries that need the road layer, in draw order.</summary>
+    public IReadOnlyList<HexRenderData> RoadEntries => _roadEntries;
 
     /// <summary>Raised when an entry was added or changed, including changes only visible through the live hex.</summary>
     public event Action<HexCoordinates>? HexUpdated;
@@ -76,7 +97,11 @@ public sealed class HexTerrainScene : IDisposable
         {
             if (_hexData.TryGetValue(coordinates, out var existing))
             {
-                if (SameRenderData(existing, item)) continue;
+                if (SameRenderData(existing, item))
+                {
+                    UpdateLayerIndexes(existing);
+                    continue;
+                }
                 Update(coordinates, item);
             }
             else
@@ -154,6 +179,9 @@ public sealed class HexTerrainScene : IDisposable
             }
         }
 
+        foreach (var item in _hexData.Values)
+            UpdateLayerIndexes(item);
+
         _suspended = false;
         DisposeSubscriptions();
         foreach (var (coordinates, item) in _hexData)
@@ -172,6 +200,8 @@ public sealed class HexTerrainScene : IDisposable
         var index = _sortedCoordinates.BinarySearch(coordinates, HexRenderOrderComparer.Instance);
         if (index < 0) index = ~index;
         _sortedCoordinates.Insert(index, coordinates);
+        InsertSorted(_sortedEntries, item);
+        UpdateLayerIndexes(item);
 
         HexUpdated?.Invoke(coordinates);
     }
@@ -180,6 +210,8 @@ public sealed class HexTerrainScene : IDisposable
     {
         var previousHex = _hexData[coordinates].Hex;
         _hexData[coordinates] = item;
+        ReplaceSorted(_sortedEntries, item);
+        UpdateLayerIndexes(item);
 
         if (!ReferenceEquals(previousHex, item.Hex))
         {
@@ -197,6 +229,11 @@ public sealed class HexTerrainScene : IDisposable
         if (_subscriptions.Remove(coordinates, out var subscription))
             subscription.Dispose();
         _sortedCoordinates.Remove(coordinates);
+        RemoveSorted(_sortedEntries, coordinates);
+        RemoveFromLayer(_waterEntries, coordinates);
+        RemoveFromLayer(_edgeEntries, coordinates);
+        RemoveFromLayer(_overlayEntries, coordinates);
+        RemoveFromLayer(_roadEntries, coordinates);
         HexRemoved?.Invoke(coordinates);
     }
 
@@ -221,6 +258,8 @@ public sealed class HexTerrainScene : IDisposable
     {
         if (_recreate == null)
         {
+            if (_hexData.TryGetValue(coordinates, out var item))
+                UpdateLayerIndexes(item);
             HexUpdated?.Invoke(coordinates);
             _invalidate();
             return;
@@ -263,9 +302,105 @@ public sealed class HexTerrainScene : IDisposable
         DisposeSubscriptions();
         _hexData.Clear();
         _sortedCoordinates.Clear();
+        _sortedEntries.Clear();
+        _waterEntries.Clear();
+        _edgeEntries.Clear();
+        _overlayEntries.Clear();
+        _roadEntries.Clear();
     }
 
-    private sealed class HexRenderOrderComparer : IComparer<HexCoordinates>
+    private static void InsertSorted(List<HexRenderData> entries, HexRenderData item)
+    {
+        var lo = 0;
+        var hi = entries.Count;
+        while (lo < hi)
+        {
+            var mid = lo + ((hi - lo) >> 1);
+            if (HexRenderOrderComparer.Instance.Compare(entries[mid].Hex.Coordinates, item.Hex.Coordinates) < 0)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        entries.Insert(lo, item);
+    }
+
+    private static int FindIndex(List<HexRenderData> entries, HexCoordinates coordinates)
+    {
+        var lo = 0;
+        var hi = entries.Count - 1;
+        while (lo <= hi)
+        {
+            var mid = lo + ((hi - lo) >> 1);
+            var comparison = HexRenderOrderComparer.Instance.Compare(
+                entries[mid].Hex.Coordinates, coordinates);
+            if (comparison == 0) return mid;
+            if (comparison < 0) lo = mid + 1;
+            else hi = mid - 1;
+        }
+        return -1;
+    }
+
+    private static void ReplaceSorted(List<HexRenderData> entries, HexRenderData item)
+    {
+        var index = FindIndex(entries, item.Hex.Coordinates);
+        if (index >= 0) entries[index] = item;
+        else InsertSorted(entries, item);
+    }
+
+    private static void RemoveSorted(List<HexRenderData> entries, HexCoordinates coordinates)
+    {
+        var index = FindIndex(entries, coordinates);
+        if (index >= 0) entries.RemoveAt(index);
+    }
+
+    private static void UpdateLayerIndex(List<HexRenderData> entries, HexRenderData item, bool hasContent)
+    {
+        var index = FindIndex(entries, item.Hex.Coordinates);
+        if (hasContent)
+        {
+            if (index >= 0) entries[index] = item;
+            else InsertSorted(entries, item);
+        }
+        else if (index >= 0)
+        {
+            entries.RemoveAt(index);
+        }
+    }
+
+    private static void RemoveFromLayer(List<HexRenderData> entries, HexCoordinates coordinates)
+    {
+        var index = FindIndex(entries, coordinates);
+        if (index >= 0) entries.RemoveAt(index);
+    }
+
+    private void UpdateLayerIndexes(HexRenderData item)
+    {
+        UpdateLayerIndex(_waterEntries, item, item.WaterBitmask != null);
+        UpdateLayerIndex(_edgeEntries, item, HasElevationEdges(item));
+        UpdateLayerIndex(_overlayEntries, item, HasOverlays(item));
+        UpdateLayerIndex(_roadEntries, item,
+            item.RoadBitmask != null && !item.Hex.HasTerrain(MakaMekTerrains.Rubble));
+    }
+
+    private static bool HasElevationEdges(HexRenderData item)
+    {
+        foreach (var edge in item.Edges)
+        {
+            if (edge.ElevationDifference != 0) return true;
+        }
+        return false;
+    }
+
+    private static bool HasOverlays(HexRenderData item)
+    {
+        foreach (var terrain in item.Hex.GetTerrains())
+        {
+            if (terrain.Id != MakaMekTerrains.Clear) return true;
+        }
+        return false;
+    }
+
+    internal sealed class HexRenderOrderComparer : IComparer<HexCoordinates>
     {
         public static readonly HexRenderOrderComparer Instance = new();
 

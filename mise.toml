@@ -1,5 +1,5 @@
 [tools]
-"gh" = "2.96.0"
+"gh" = "2.108.0"
 "pulumi" = "3.259.0"
 "uv" = "0.12.0"
 
@@ -70,5 +70,5 @@ description = "Runs the ArchUnitNET architecture test suite"
 run = "dotnet test tests/MakaMek.Architecture.Tests/MakaMek.Architecture.Tests.csproj"
 
 [tasks.benchmarks]
-description = "Runs the BenchmarkDotNet board-refresh benchmarks (Release; pass BenchmarkDotNet args after --)"
+description = "Runs the BenchmarkDotNet board-refresh benchmarks (Release; pass BenchmarkDotNet args after --, or -- --scene / -- --render for the scene / per-layer render suites)"
 run = "dotnet run -c Release --project tests/MakaMek.Avalonia.Benchmarks --"

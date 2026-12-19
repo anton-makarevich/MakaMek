@@ -1,9 +1,12 @@
 using Avalonia.Media.Imaging;
+using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Assets.Models.Terrains;
+using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Core.Services;
-using Sanet.MakaMek.Map.Services;
-using SkiaSharp;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Map.Services;
+using SkiaSharp;
 
 namespace Sanet.MakaMek.Avalonia.Controls.Services;
 
@@ -29,15 +32,25 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
     ];
 
     private readonly ITerrainBitmaskService _bitmaskService;
+    private readonly ITerrainAssetService? _terrainAssetService;
+    private readonly ILogger<SkiaMapPreviewRenderer>? _logger;
 
-    public SkiaMapPreviewRenderer(ITerrainBitmaskService bitmaskService)
+    public SkiaMapPreviewRenderer(
+        ITerrainBitmaskService bitmaskService,
+        ITerrainAssetService? terrainAssetService = null,
+        ILogger<SkiaMapPreviewRenderer>? logger = null)
     {
         _bitmaskService = bitmaskService;
+        _terrainAssetService = terrainAssetService;
+        _logger = logger;
     }
 
     public async Task<object?> GeneratePreview(BattleMap map, int previewWidth = 300, CancellationToken cancellationToken = default)
     {
         if (previewWidth <= 0) throw new ArgumentOutOfRangeException(nameof(previewWidth));
+
+        var manifest = await ResolveManifestAsync(map.Biome, cancellationToken);
+        var palette = PreviewPalette.FromManifest(manifest?.PreviewColors);
 
         return await Task.Run<object?>(() =>
         {
@@ -60,7 +73,7 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
             using var surface = SKSurface.Create(imageInfo);
             if (surface == null) return null;
             var canvas = surface.Canvas;
-            canvas.Clear(BackgroundColor);
+            canvas.Clear(palette.Background);
 
             using var paint = new SKPaint();
             paint.IsAntialias = true;
@@ -75,7 +88,7 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
             roadPaint.IsAntialias = true;
             roadPaint.Style = SKPaintStyle.Stroke;
             roadPaint.StrokeWidth = dotDiameter * 0.2f;
-            roadPaint.Color = RoadColor;
+            roadPaint.Color = palette.Road;
 
             using var rubbleDotPaint = new SKPaint();
             rubbleDotPaint.IsAntialias = true;
@@ -93,7 +106,7 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
                     var hex = map.GetHex(coordinates);
                     if (hex == null) continue;
 
-                    paint.Color = GetTerrainColor(hex);
+                    paint.Color = GetTerrainColor(hex, palette);
 
                     var x = (float)((coordinates.H - hexWidth * 0.35) * scale);
                     var y = (float)(coordinates.V * scale);
@@ -125,7 +138,7 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
 
                     if (hex.Level==0) continue;
 
-                    var ringColor = GetElevationRingColor(hex);
+                    var ringColor = GetElevationRingColor(hex, palette);
                     strokePaint.Color = ringColor;
                     canvas.DrawCircle(x, y, dotDiameter / 2 * 0.85f, strokePaint);
                 }
@@ -138,7 +151,7 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
         }, cancellationToken);
     }
 
-    private static SKColor GetTerrainColor(Hex hex)
+    private static SKColor GetTerrainColor(Hex hex, PreviewPalette palette)
     {
         var terrain = hex.GetTerrains().FirstOrDefault(t => t.Id
             is MakaMekTerrains.Clear
@@ -149,33 +162,99 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
             or MakaMekTerrains.Rubble);
 
         if (terrain == null)
-            return ClearTerrainColor;
+            return palette.Clear;
 
         return terrain.Id switch
         {
-            MakaMekTerrains.Clear => ClearTerrainColor,
-            MakaMekTerrains.LightWoods => LightWoodsColor,
-            MakaMekTerrains.HeavyWoods => HeavyWoodsColor,
-            MakaMekTerrains.Rough => RoughColor,
-            MakaMekTerrains.Water => WaterColor,
-            MakaMekTerrains.Rubble => RubbleColor,
-            _ => ClearTerrainColor
+            MakaMekTerrains.Clear => palette.Clear,
+            MakaMekTerrains.LightWoods => palette.LightWoods,
+            MakaMekTerrains.HeavyWoods => palette.HeavyWoods,
+            MakaMekTerrains.Rough => palette.Rough,
+            MakaMekTerrains.Water => palette.Water,
+            MakaMekTerrains.Rubble => palette.Rubble,
+            _ => palette.Clear
         };
     }
 
-    private static SKColor GetElevationRingColor(Hex hex)
+    private static SKColor GetElevationRingColor(Hex hex, PreviewPalette palette)
     {
         if (hex.Level > 0)
         {
+            if (palette.ElevationAbove.HasValue)
+                return palette.ElevationAbove.Value;
             var darkValue = 0x77L - hex.Level * 0x22L;
             var dark = (byte)Math.Clamp(darkValue, 0x10L, 0x77L);
             return new SKColor(dark, dark, dark);
         }
 
+        if (palette.ElevationBelow.HasValue)
+            return palette.ElevationBelow.Value;
         var absLevel = Math.Abs((long)hex.Level);
         var lightValue = 0x88L + absLevel * 0x22L;
         var light = (byte)Math.Clamp(lightValue, 0x88L, 0xFFL);
         return new SKColor(light, light, light, 0xDD);
+    }
+
+    private async Task<BiomeManifest?> ResolveManifestAsync(string? biomeId, CancellationToken cancellationToken)
+    {
+        if (_terrainAssetService == null || string.IsNullOrWhiteSpace(biomeId))
+            return null;
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return await _terrainAssetService.GetBiomeManifest(biomeId);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex,
+                "Failed to resolve biome manifest for '{BiomeId}'; using default preview palette.",
+                biomeId);
+            return null;
+        }
+    }
+
+    private sealed record PreviewPalette(
+        SKColor Clear,
+        SKColor LightWoods,
+        SKColor HeavyWoods,
+        SKColor Rough,
+        SKColor Water,
+        SKColor Road,
+        SKColor Rubble,
+        SKColor Background,
+        SKColor? ElevationAbove,
+        SKColor? ElevationBelow)
+    {
+        public static PreviewPalette FromManifest(BiomePreviewColors? colors) => new(
+            Parse(colors?.Clear, ClearTerrainColor),
+            Parse(colors?.LightWoods, LightWoodsColor),
+            Parse(colors?.HeavyWoods, HeavyWoodsColor),
+            Parse(colors?.Rough, RoughColor),
+            Parse(colors?.Water, WaterColor),
+            Parse(colors?.Road, RoadColor),
+            Parse(colors?.Rubble, RubbleColor),
+            Parse(colors?.Background, BackgroundColor),
+            ParseNullable(colors?.ElevationAbove),
+            ParseNullable(colors?.ElevationBelow));
+
+        private static SKColor Parse(string? value, SKColor fallback)
+        {
+            return ParseNullable(value) ?? fallback;
+        }
+
+        private static SKColor? ParseNullable(string? value)
+        {
+            if (value is not { Length: 7 } || value[0] != '#') return null;
+            if (!byte.TryParse(value.AsSpan(1, 2), System.Globalization.NumberStyles.HexNumber, null, out var r)) return null;
+            if (!byte.TryParse(value.AsSpan(3, 2), System.Globalization.NumberStyles.HexNumber, null, out var g)) return null;
+            if (!byte.TryParse(value.AsSpan(5, 2), System.Globalization.NumberStyles.HexNumber, null, out var b)) return null;
+            return new SKColor(r, g, b);
+        }
     }
 
     private static (float OffsetX, float OffsetY, float Radius)[] GenerateRubbleDots(HexCoordinates coordinates, float hexRadius)
