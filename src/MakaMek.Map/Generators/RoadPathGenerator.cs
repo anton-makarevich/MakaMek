@@ -9,20 +9,14 @@ namespace Sanet.MakaMek.Map.Generators;
 /// that favors continuing straight, producing organic forks and junctions.
 /// Roads cannot cross elevation changes greater than 1 level.
 /// </summary>
-public class RoadPathGenerator
+public class RoadPathGenerator : PathGeneratorBase
 {
     private const int StraightProbability = 85;
     private const int AdjacentProbability = 10;
     private const int OtherProbability = 5;
     private const int MaxPassableLevelDifference = 1;
 
-    private readonly int _width;
-    private readonly int _height;
-    private readonly Random _random;
     private readonly HashSet<HexCoordinates> _existingRoadHexes = [];
-    private readonly HashSet<HexCoordinates>? _existingWaterHexes;
-    private readonly Func<HexCoordinates, int>? _levelLookup;
-    private readonly PathWalker _pathWalker;
 
     public RoadPathGenerator(
         int width,
@@ -30,46 +24,27 @@ public class RoadPathGenerator
         Random? random = null,
         HashSet<HexCoordinates>? existingWaterHexes = null,
         Func<HexCoordinates, int>? levelLookup = null)
+        : base(width, height, random, existingWaterHexes, levelLookup)
     {
-        MapDimensionValidator.Validate(width, height);
-
-        _width = width;
-        _height = height;
-        _random = random ?? new Random();
-        _existingWaterHexes = existingWaterHexes;
-        _levelLookup = levelLookup;
-        _pathWalker = new PathWalker(width, height);
     }
 
     public Dictionary<HexCoordinates, int> GenerateRoads(int roadCount)
     {
-        if (roadCount < 0)
-            throw new ArgumentOutOfRangeException(nameof(roadCount), "Road count must be non-negative.");
-
-        var result = new Dictionary<HexCoordinates, int>();
-
-        for (var i = 0; i < roadCount; i++)
-        {
-            var road = GenerateSingleRoad();
-            foreach (var hex in road)
-                result[hex] = 0;
-        }
-
-        return result;
+        return GeneratePaths(roadCount, nameof(roadCount), "Road", _ => GenerateSingleRoad());
     }
 
     private HashSet<HexCoordinates> GenerateSingleRoad()
     {
-        var startHex = PickRandomEdgeStart();
+        var startHex = PickRandomEdgeStart("Road");
         _existingRoadHexes.Add(startHex);
 
         // Direction each hex was entered by; the next hex prefers continuing straight.
         var straightDirections = new Dictionary<HexCoordinates, HexDirection>
         {
-            [startHex] = startHex.GetDirectionToward(GetCenterHexCoordinate(), _random)
+            [startHex] = startHex.GetDirectionToward(GetCenterHexCoordinate(), Random)
         };
 
-        return _pathWalker.Flood(
+        return Flood(
             startHex,
             (current, candidate) => TryExtendRoad(current, candidate, straightDirections));
     }
@@ -86,13 +61,13 @@ public class RoadPathGenerator
         if (_existingRoadHexes.Contains(candidate))
             return false;
 
-        var hexLevel = _levelLookup?.Invoke(current);
-        if (hexLevel != null && Math.Abs(_levelLookup!(candidate) - hexLevel.Value) > MaxPassableLevelDifference)
+        var hexLevel = LevelLookup?.Invoke(current);
+        if (hexLevel != null && Math.Abs(LevelLookup!(candidate) - hexLevel.Value) > MaxPassableLevelDifference)
             return false;
 
         var direction = current.GetDirectionToNeighbour(candidate);
         var probability = GetProbabilityForDirection(direction, straightDirections[current]);
-        if (_random.Next(100) >= probability)
+        if (Random.Next(100) >= probability)
             return false;
 
         _existingRoadHexes.Add(candidate);
@@ -108,49 +83,5 @@ public class RoadPathGenerator
             1 => AdjacentProbability,   // one rotation away (±1)
             _ => OtherProbability       // two or three rotations away
         };
-    }
-
-    private HexCoordinates PickRandomEdgeStart()
-    {
-        var edgeHexes = new List<HexCoordinates>();
-
-        for (var q = 1; q <= _width; q++)
-        {
-            edgeHexes.Add(new HexCoordinates(q, 1));
-        }
-
-        if (_height > 1)
-        {
-            for (var q = 1; q <= _width; q++)
-            {
-                edgeHexes.Add(new HexCoordinates(q, _height));
-            }
-        }
-
-        for (var r = 2; r < _height; r++)
-        {
-            edgeHexes.Add(new HexCoordinates(1, r));
-        }
-
-        if (_width > 1)
-        {
-            for (var r = 2; r < _height; r++)
-            {
-                edgeHexes.Add(new HexCoordinates(_width, r));
-            }
-        }
-
-        if (_existingWaterHexes is { Count: > 0 })
-            edgeHexes.RemoveAll(h => _existingWaterHexes.Contains(h));
-
-        if (edgeHexes.Count == 0)
-            throw new InvalidOperationException(
-                "No valid edge hexes available for road generation (all edges are water).");
-        return edgeHexes[_random.Next(edgeHexes.Count)];
-    }
-
-    private HexCoordinates GetCenterHexCoordinate()
-    {
-        return new HexCoordinates((_width + 1) / 2, (_height + 1) / 2);
     }
 }
