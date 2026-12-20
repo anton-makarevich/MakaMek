@@ -1,7 +1,7 @@
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Shouldly;
 
 namespace Sanet.MakaMek.Presentation.Tests.Models;

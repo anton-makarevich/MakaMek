@@ -1,5 +1,4 @@
 using System.Reactive.Concurrency;
-using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
@@ -62,9 +61,6 @@ public sealed class HexTerrainScene : IDisposable
 
     /// <summary>Raised when an entry was removed.</summary>
     public event Action<HexCoordinates>? HexRemoved;
-
-    /// <summary>Raised when the highlights of an entry changed without a data change.</summary>
-    public event Action<HexCoordinates>? HighlightsChanged;
 
     /// <summary>
     /// Replaces the data set. Entries for the same hex with the same edge/mask data are left
@@ -239,19 +235,9 @@ public sealed class HexTerrainScene : IDisposable
 
     private IDisposable Subscribe(HexCoordinates coordinates, Hex hex)
     {
-        var highlights = hex.HighlightsChanged
-            .ObserveOn(_scheduler)
-            .Subscribe(_ =>
-            {
-                HighlightsChanged?.Invoke(coordinates);
-                _invalidate();
-            });
-
-        var terrains = hex.TerrainsChanged
+        return hex.TerrainsChanged
             .ObserveOn(_scheduler)
             .Subscribe(_ => OnTerrainsChanged(coordinates));
-
-        return new CompositeDisposable(highlights, terrains);
     }
 
     private void OnTerrainsChanged(HexCoordinates coordinates)

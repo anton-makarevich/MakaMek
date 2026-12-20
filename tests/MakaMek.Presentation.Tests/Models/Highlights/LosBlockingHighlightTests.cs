@@ -1,10 +1,10 @@
 using Sanet.Localization;
 using Sanet.MakaMek.TestHelpers;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Shouldly;
 
-namespace Sanet.MakaMek.Map.Tests.Models.Highlights;
+namespace Sanet.MakaMek.Presentation.Tests.Models.Highlights;
 
 public class LosBlockingHighlightTests
 {

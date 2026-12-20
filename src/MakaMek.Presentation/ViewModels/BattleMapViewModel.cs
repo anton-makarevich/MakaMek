@@ -17,7 +17,6 @@ using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.Localization;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Highlights;
@@ -42,6 +41,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly WeaponAttackIndicatorsViewModel _weaponAttackIndicators;
     private readonly PhysicalAttackIndicatorsViewModel _physicalAttackIndicators;
     private readonly HighlightBoundaryOutlineTracker _boundaryOutlineTracker;
+    private readonly HexHighlightStore _highlights = new();
     /// <summary>
     /// Owns the phase-animation scheduler, the presented snapshot and the deferred command/state
     /// queue, so the view model only reacts to the orchestration instead of implementing it.
@@ -108,6 +108,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     public IReadOnlyDictionary<HexCoordinates, HighlightBoundaryOutline> HighlightBoundaryOutlines =>
         _boundaryOutlineTracker.Outlines;
+
+    /// <summary>
+    /// Per-coordinate highlight overlay consumed by the map renderer. Highlights are ephemeral
+    /// presentation state rather than gameplay map state.
+    /// </summary>
+    public HexHighlightStore Highlights => _highlights;
 
     public AimedShotLocationSelectorViewModel? UnitPartSelector
     {
@@ -819,14 +825,13 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// <param name="highlightType">The type of highlight to add</param>
     internal void HighlightCoordinates(IReadOnlySet<HexCoordinates> coordinates, IHexHighlightType highlightType)
     {
-        var hexesToHighlight = Game?.BattleMap?.GetHexes().Where(h => coordinates.Contains(h.Coordinates)).ToList();
-        if (hexesToHighlight == null) return;
+        if (Game?.BattleMap is not { } battleMap) return;
+
         if (_boundaryOutlineTracker.UpdateFor(coordinates, highlightType))
             NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
-        foreach (var hex in hexesToHighlight)
-        {
-            hex.AddHighlight(highlightType);
-        }
+
+        var mapCoordinates = battleMap.GetHexes().Select(h => h.Coordinates).ToHashSet();
+        _highlights.Add(coordinates.Where(mapCoordinates.Contains), highlightType);
     }
 
     internal void HighlightRegions(
@@ -837,14 +842,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         if (_boundaryOutlineTracker.BuildForRegions(perHexHighlights))
             NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
 
-        // Apply per-hex highlights
-        if (Game?.BattleMap == null) return;
-        var hexMap = Game.BattleMap.GetHexes().ToDictionary(h => h.Coordinates);
-        foreach (var (coord, highlight) in perHexHighlights)
-        {
-            if (hexMap.TryGetValue(coord, out var hex))
-                hex.AddHighlight(highlight);
-        }
+        if (Game?.BattleMap is not { } battleMap) return;
+
+        var mapCoordinates = battleMap.GetHexes().Select(h => h.Coordinates).ToHashSet();
+        _highlights.Add(perHexHighlights
+            .Where(pair => mapCoordinates.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value));
     }
 
     /// <summary>
@@ -854,12 +857,9 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// <typeparam name="T">The type of highlight to remove</typeparam>
     internal void RemoveHighlight<T>(IReadOnlySet<HexCoordinates> coordinates) where T : IHexHighlightType
     {
-        var hexesToUnhighlight = Game?.BattleMap?.GetHexes().Where(h => coordinates.Contains(h.Coordinates)).ToList();
-        if (hexesToUnhighlight == null) return;
-        foreach (var hex in hexesToUnhighlight)
-        {
-            hex.RemoveHighlight<T>();
-        }
+        if (Game?.BattleMap == null) return;
+
+        _highlights.Remove<T>(coordinates);
 
         if (_boundaryOutlineTracker.RemoveFor(coordinates))
             NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
@@ -870,12 +870,9 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// </summary>
     internal void ClearHighlights()
     {
-        var hexes = Game?.BattleMap?.GetHexes().ToList();
-        if (hexes == null) return;
-        foreach (var hex in hexes)
-        {
-            hex.ClearHighlights();
-        }
+        if (Game?.BattleMap == null) return;
+
+        _highlights.Clear();
 
         if (_boundaryOutlineTracker.Clear())
             NotifyPropertyChanged(nameof(HighlightBoundaryOutlines));
@@ -1281,6 +1278,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _presentation.Detach();
         ResetPresentation();
         _playbackStreams.Dispose();
+        _highlights.Dispose();
         if (Game is { IsDisposed: false })
         {
             Game.Dispose();

@@ -35,7 +35,7 @@ using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
@@ -1993,8 +1993,8 @@ public class BattleMapViewModelTests
         viewModel.HighlightBoundaryOutlines[centerCoords].EdgeMask.ShouldBe((byte)0b111110);
         viewModel.HighlightBoundaryOutlines[topCoords].EdgeMask.ShouldBe((byte)0b110111);
         viewModel.HighlightBoundaryOutlines[centerCoords].HighlightType.ShouldBeOfType<MovementReachableHighlight>();
-        game.BattleMap!.GetHex(centerCoords)!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
-        game.BattleMap.GetHex(topCoords)!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(centerCoords).ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(topCoords).ShouldBeTrue();
     }
 
     [Fact]
@@ -2042,9 +2042,9 @@ public class BattleMapViewModelTests
         viewModel.HighlightBoundaryOutlines[movementCoords].HighlightType.ShouldBeOfType<MovementReachableHighlight>();
         viewModel.HighlightBoundaryOutlines[attackCoords].HighlightType.ShouldBeOfType<AttackReachableHighlight>();
         viewModel.HighlightBoundaryOutlines[attackTopCoords].HighlightType.ShouldBeOfType<AttackReachableHighlight>();
-        game.BattleMap!.GetHex(movementCoords)!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
-        game.BattleMap.GetHex(attackCoords)!.HasHighlight<AttackReachableHighlight>().ShouldBeTrue();
-        game.BattleMap.GetHex(attackTopCoords)!.HasHighlight<AttackReachableHighlight>().ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(movementCoords).ShouldBeTrue();
+        viewModel.Highlights.Has<AttackReachableHighlight>(attackCoords).ShouldBeTrue();
+        viewModel.Highlights.Has<AttackReachableHighlight>(attackTopCoords).ShouldBeTrue();
     }
 
     [Fact]
@@ -2074,9 +2074,9 @@ public class BattleMapViewModelTests
         viewModel.HighlightBoundaryOutlines[movementCoords].HighlightType.ShouldBeOfType<MovementReachableHighlight>();
         viewModel.HighlightBoundaryOutlines[attackCoords].HighlightType.ShouldBeOfType<AttackReachableHighlight>();
         viewModel.HighlightBoundaryOutlines[attackNeighbour].HighlightType.ShouldBeOfType<AttackReachableHighlight>();
-        game.BattleMap!.GetHex(movementCoords)!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
-        game.BattleMap.GetHex(attackCoords)!.HasHighlight<AttackReachableHighlight>().ShouldBeTrue();
-        game.BattleMap.GetHex(attackNeighbour)!.HasHighlight<AttackReachableHighlight>().ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(movementCoords).ShouldBeTrue();
+        viewModel.Highlights.Has<AttackReachableHighlight>(attackCoords).ShouldBeTrue();
+        viewModel.Highlights.Has<AttackReachableHighlight>(attackNeighbour).ShouldBeTrue();
     }
 
     [Fact]
@@ -2097,7 +2097,7 @@ public class BattleMapViewModelTests
 
         // Assert
         viewModel.HighlightBoundaryOutlines.ShouldNotBeEmpty();
-        game.BattleMap!.GetHex(new HexCoordinates(1, 1))!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(new HexCoordinates(1, 1)).ShouldBeTrue();
     }
 
     [Fact]
@@ -2118,7 +2118,7 @@ public class BattleMapViewModelTests
 
         // Assert
         viewModel.HighlightBoundaryOutlines.ShouldBeEmpty();
-        game.BattleMap!.GetHex(new HexCoordinates(1, 1))!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(new HexCoordinates(1, 1)).ShouldBeTrue();
     }
 
     [Fact]
@@ -2140,7 +2140,7 @@ public class BattleMapViewModelTests
 
         // Assert
         viewModel.HighlightBoundaryOutlines.ShouldBeEmpty();
-        game.BattleMap!.GetHex(new HexCoordinates(1, 1))!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(new HexCoordinates(1, 1)).ShouldBeTrue();
     }
 
     [Fact]
@@ -2165,8 +2165,8 @@ public class BattleMapViewModelTests
         viewModel.HighlightBoundaryOutlines.Count.ShouldBe(1);
         viewModel.HighlightBoundaryOutlines.ContainsKey(coords1).ShouldBeFalse();
         viewModel.HighlightBoundaryOutlines.ContainsKey(coords2).ShouldBeTrue();
-        game.BattleMap!.GetHex(coords1)!.HasHighlight<MovementReachableHighlight>().ShouldBeFalse();
-        game.BattleMap.GetHex(coords2)!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(coords1).ShouldBeFalse();
+        viewModel.Highlights.Has<MovementReachableHighlight>(coords2).ShouldBeTrue();
     }
 
     [Fact]
@@ -2191,7 +2191,7 @@ public class BattleMapViewModelTests
 
         // Assert
         viewModel.HighlightBoundaryOutlines.Count.ShouldBe(1);
-        game.BattleMap!.GetHex(coords)!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
+        viewModel.Highlights.Has<MovementReachableHighlight>(coords).ShouldBeTrue();
     }
 
     [Fact]
@@ -4932,7 +4932,7 @@ public class BattleMapViewModelTests
         game.HandleCommand(standUpCommand);
 
         // Assert
-        var highlightedHexes = game.BattleMap!.GetHexes().Where(h => h.HasHighlight<MovementReachableHighlight>()).ToList();
+        var highlightedHexes = game.BattleMap!.GetHexes().Where(h => _sut.Highlights.Has<MovementReachableHighlight>(h.Coordinates)).ToList();
         highlightedHexes.ShouldNotBeEmpty();
     }
 

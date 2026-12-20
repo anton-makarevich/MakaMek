@@ -1,6 +1,6 @@
 using Sanet.Localization;
 
-namespace Sanet.MakaMek.Map.Models.Highlights;
+namespace Sanet.MakaMek.Presentation.Models.Highlights;
 
 /// <summary>
 /// Interface for different types of hex highlights.

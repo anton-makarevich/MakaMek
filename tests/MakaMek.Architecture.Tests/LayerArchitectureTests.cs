@@ -4,6 +4,7 @@ using ArchUnitNET.xUnit;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MVVM.Core.ViewModels;
+using Shouldly;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using ArchModel = ArchUnitNET.Domain.Architecture;
 
@@ -41,6 +42,23 @@ public class LayerArchitectureTests
             .Should().NotDependOnAny(ArchitectureSetup.AvaloniaLayer)
             .Because("presentation logic must stay UI-framework agnostic and unit-testable");
 
+        rule.Check(Architecture);
+    }
+
+    [Fact]
+    public void PresentationHighlightTypes_ShouldNotDependOnAvalonia()
+    {
+        IObjectProvider<IType> highlightTypes = Types().That()
+            .ResideInNamespaceMatching("^Sanet\\.MakaMek\\.Presentation\\.Models\\.Highlights($|\\.)")
+            .As("presentation highlight types");
+
+        highlightTypes.GetObjects(Architecture).ShouldNotBeEmpty(
+            "the guard must match the moved highlight types");
+
+        IArchRule rule = Types().That()
+            .ResideInNamespaceMatching("^Sanet\\.MakaMek\\.Presentation\\.Models\\.Highlights($|\\.)")
+            .Should().NotDependOnAny(ArchitectureSetup.AvaloniaLayer)
+            .Because("highlight contracts and state are owned by Presentation, not the UI framework");
         rule.Check(Architecture);
     }
 

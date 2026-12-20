@@ -32,7 +32,7 @@ using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.UiStates;
@@ -839,8 +839,8 @@ public class MovementStateTests
 
         // Assert
         // The hex behind the unit (at 1,2) should be reachable
-        var hexBehind = _game.BattleMap!.GetHex(new HexCoordinates(1, 9));
-        hexBehind!.HasHighlight<MovementReachableHighlight>().ShouldBeTrue();
+        
+        _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(new HexCoordinates(1, 9)).ShouldBeTrue();
     }
 
     [Fact]
@@ -856,8 +856,8 @@ public class MovementStateTests
 
         // Assert
         // The hex behind the unit (at 1,11) should not be reachable (12 running MP are not enough to reach it)
-        var hexBehind = _game.BattleMap!.GetHex(new HexCoordinates(1, 11));
-        hexBehind!.HasHighlight<MovementReachableHighlight>().ShouldBeFalse();
+        
+        _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(new HexCoordinates(1, 11)).ShouldBeFalse();
     }
 
     [Fact]
@@ -939,13 +939,13 @@ public class MovementStateTests
 
         // Assert
         var reachableHexes = _game.BattleMap!.GetHexes()
-            .Count(h => h.HasHighlight<MovementReachableHighlight>());
+            .Count(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates));
         reachableHexes.ShouldBeGreaterThan(0, "Should highlight reachable hexes");
 
         // Verify only hexes within jump rangeBracket are highlighted
         foreach (var hex in _game.BattleMap.GetHexes())
         {
-            if (hex.HasHighlight<MovementReachableHighlight>())
+            if (_battleMapViewModel.Highlights.Has<MovementReachableHighlight>(hex.Coordinates))
             {
                 hex.Coordinates.DistanceTo(position.Coordinates)
                     .ShouldBeLessThanOrEqualTo(_unit1.GetMovementPoints(MovementType.Jump),
@@ -1002,7 +1002,7 @@ public class MovementStateTests
 
         // Assert
         var reachableHexes = _battleMapViewModel.Game!.BattleMap!.GetHexes()
-            .Where(h => h.HasHighlight<MovementReachableHighlight>())
+            .Where(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .Select(h => h.Coordinates)
             .ToList();
         reachableHexes.ShouldContain(position.Coordinates);
@@ -1046,7 +1046,7 @@ public class MovementStateTests
         _battleMapViewModel.SelectedUnit.ShouldBeNull(); // Selection should be reset
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit); // Back to an initial step
         _battleMapViewModel.Game.BattleMap.GetHexes()
-            .Any(h => h.HasHighlight<MovementReachableHighlight>())
+            .Any(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ShouldBeFalse(); // No highlighted hexes
     }
 
@@ -1082,7 +1082,7 @@ public class MovementStateTests
         // Assert
         _battleMapViewModel.SelectedUnit.ShouldBe(proneMech); // Selection should not be reset
         _battleMapViewModel.Game.BattleMap.GetHexes()
-            .Any(h => h.HasHighlight<MovementReachableHighlight>())
+            .Any(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ShouldBeTrue();
     }
 
@@ -1112,7 +1112,7 @@ public class MovementStateTests
         _battleMapViewModel.SelectedUnit.ShouldBeNull(); // Selection should be reset
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit); // Back to initial step
         _battleMapViewModel.Game.BattleMap.GetHexes()
-            .Any(h => h.HasHighlight<MovementReachableHighlight>())
+            .Any(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ShouldBeFalse(); // No highlighted hexes
     }
 
@@ -1154,7 +1154,7 @@ public class MovementStateTests
         // Assert
         _battleMapViewModel.SelectedUnit.ShouldBe(proneMech); // Selection should NOT be reset
         _battleMapViewModel.Game.BattleMap.GetHexes()
-            .Any(h => h.HasHighlight<MovementReachableHighlight>())
+            .Any(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ShouldBeTrue(); // Hexes should still be highlighted
     }
 
@@ -1484,7 +1484,7 @@ public class MovementStateTests
         _sut.IsActionRequired.ShouldBeFalse();
         foreach (var hex in _battleMapViewModel.Game!.BattleMap!.GetHexes())
         {
-            hex.HasHighlight<MovementReachableHighlight>().ShouldBeFalse();
+            _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(hex.Coordinates).ShouldBeFalse();
         }
     }
 
@@ -1989,7 +1989,7 @@ public class MovementStateTests
 
         // Assert
         var reachableHexes = _battleMapViewModel.Game!.BattleMap!.GetHexes()
-            .Where(h => h.HasHighlight<MovementReachableHighlight>())
+            .Where(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ToList();
         reachableHexes.ShouldNotBeEmpty();
     }
@@ -2018,7 +2018,7 @@ public class MovementStateTests
 
         // Assert
         var reachableHexes = _battleMapViewModel.Game!.BattleMap!.GetHexes()
-            .Where(h => h.HasHighlight<MovementReachableHighlight>())
+            .Where(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ToList();
         reachableHexes.ShouldBeEmpty();
     }
@@ -2051,7 +2051,7 @@ public class MovementStateTests
 
         // Assert
         var reachableHexes = _battleMapViewModel.Game!.BattleMap!.GetHexes()
-            .Where(h => h.HasHighlight<MovementReachableHighlight>())
+            .Where(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ToList();
         reachableHexes.ShouldBeEmpty();
     }
@@ -2223,7 +2223,7 @@ public class MovementStateTests
         _battleMapViewModel.SelectedUnit.ShouldBeNull();
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
         _battleMapViewModel.Game.BattleMap.GetHexes()
-            .Any(h => h.HasHighlight<MovementReachableHighlight>())
+            .Any(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ShouldBeFalse();
     }
 
@@ -2321,7 +2321,7 @@ public class MovementStateTests
         // Assert
         _battleMapViewModel.SelectedUnit.ShouldBe(proneMech); // Selection should NOT be reset
         _battleMapViewModel.Game.BattleMap.GetHexes()
-            .Any(h => h.HasHighlight<MovementReachableHighlight>())
+            .Any(h => _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(h.Coordinates))
             .ShouldBeTrue(); // Hexes should still be highlighted
     }
     [Fact]
@@ -3405,7 +3405,7 @@ public class MovementStateTests
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
 
         // Assert
-        _game.BattleMap!.GetHex(targetPosition.Coordinates)!.HasHighlight<AttackReachableHighlight>()
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(targetPosition.Coordinates)
             .ShouldBeTrue();
         _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovementAttack);
         _sut.IsDeclarationOpen.ShouldBeTrue();
@@ -3541,7 +3541,7 @@ public class MovementStateTests
         _battleMapViewModel.IsPhysicalAttackDeclarationVisible.ShouldBeFalse();
         _battleMapViewModel.SelectedUnit.ShouldBe(_unit1);
         _sut.CanExecutePlayerAction.ShouldBeFalse();
-        _game.BattleMap!.GetHex(targetPosition.Coordinates)!.HasHighlight<AttackReachableHighlight>()
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(targetPosition.Coordinates)
             .ShouldBeTrue();
     }
 
@@ -3573,7 +3573,7 @@ public class MovementStateTests
         _battleMapViewModel.IsDirectionSelectorVisible.ShouldBeTrue();
         _battleMapViewModel.AvailableDirections.ShouldNotBeNull();
         _battleMapViewModel.AvailableDirections!.ShouldContain(HexDirection.Top);
-        _game.BattleMap!.GetHex(targetPosition.Coordinates)!.HasHighlight<AttackReachableHighlight>()
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(targetPosition.Coordinates)
             .ShouldBeTrue();
 
         // The confirm action still completes the partial move.
@@ -3627,7 +3627,7 @@ public class MovementStateTests
         var targetPosition = DeployChargePair();
         _game.PhysicalAttackCalculator.Returns(new PhysicalAttackCalculator(_rulesProvider));
         SelectAttackerAndMovementType(MovementType.Jump);
-        _game.BattleMap!.GetHex(targetPosition.Coordinates)!.HasHighlight<AttackReachableHighlight>()
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(targetPosition.Coordinates)
             .ShouldBeTrue();
 
         // Act: a jump is a single leg, so reachability is not recomputed from the landing hex.
@@ -3636,7 +3636,7 @@ public class MovementStateTests
 
         // Assert
         _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
-        _game.BattleMap!.GetHex(targetPosition.Coordinates)!.HasHighlight<AttackReachableHighlight>()
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(targetPosition.Coordinates)
             .ShouldBeFalse();
         _sut.IsDeclarationOpen.ShouldBeFalse();
     }
@@ -3660,7 +3660,7 @@ public class MovementStateTests
         _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
         _battleMapViewModel.SelectedUnit.ShouldBe(_unit1);
         _sut.IsDeclarationOpen.ShouldBeFalse();
-        _game.BattleMap!.GetHex(targetPosition.Coordinates)!.HasHighlight<AttackReachableHighlight>()
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(targetPosition.Coordinates)
             .ShouldBeFalse();
     }
 
@@ -3773,7 +3773,7 @@ public class MovementStateTests
         freshState.HandleMovementTypeSelection(MovementType.Walk);
 
         // Assert: the target's own hex is excluded from the prohibited set, so the charge stays legal.
-        _game.BattleMap!.GetHex(targetPosition.Coordinates)!.HasHighlight<AttackReachableHighlight>()
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(targetPosition.Coordinates)
             .ShouldBeTrue();
         freshState.HandleHexSelection(new Hex(targetPosition.Coordinates));
         freshState.DeclarationTarget.ShouldBe(_unit2);
@@ -3823,7 +3823,7 @@ public class MovementStateTests
         _battleMapViewModel.HighlightCoordinates(
             new HashSet<HexCoordinates> { coordinates },
             new AttackReachableHighlight(["Charge"]));
-        _game.BattleMap!.GetHex(coordinates)!.HasHighlight<AttackReachableHighlight>().ShouldBeTrue();
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(coordinates).ShouldBeTrue();
 
         var candidate = new MovementAttackCandidate(
             _unit2,
@@ -3840,7 +3840,7 @@ public class MovementStateTests
             .ClearHighlights(new Dictionary<IUnit, MovementAttackCandidate> { [_unit2] = candidate });
 
         // Assert
-        _game.BattleMap!.GetHex(coordinates)!.HasHighlight<AttackReachableHighlight>().ShouldBeFalse();
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(coordinates).ShouldBeFalse();
     }
 
     [Fact]
