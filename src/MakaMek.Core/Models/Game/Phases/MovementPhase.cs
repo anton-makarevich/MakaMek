@@ -170,12 +170,12 @@ public class MovementPhase(
         }
 
         // Normal completion — no interrupt fired
-        Game.OnMoveUnit(moveCommand);
         var fullBroadcastCommand = moveCommand with
         {
             GameOriginId = Game.Id,
             IsCompleted = true
         };
+        Game.OnMoveUnit(fullBroadcastCommand);
         Game.CommandPublisher.PublishCommand(fullBroadcastCommand);
 
         // Jump landing: evaluate landing hex hazards
