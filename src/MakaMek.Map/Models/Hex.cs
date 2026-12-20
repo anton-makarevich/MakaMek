@@ -98,13 +98,11 @@ public class Hex : IDisposable
     {
         var hexEntry = new HexEnterMovementCost { Value = 1 };
 
-        var fromTerrain = fromHex.GetRoadOrPavedTerrain();
-        var toTerrain = this.GetRoadOrPavedTerrain();
+        var toRoad = this.GetRoadSurfaceTerrain(toSurface);
 
-        if (IsRoadSurface(fromTerrain, fromSurface) && IsRoadSurface(toTerrain, toSurface))
+        if (fromHex.GetRoadSurfaceTerrain(fromSurface) is not null && toRoad is not null)
         {
             // Road-to-road: total cost = 1 (entry only, no additional terrain cost)
-            var toRoad = toTerrain!;
             var terrainCost = new TerrainMovementCost
             {
                 TerrainId = toRoad.Id, Value = toRoad.MovementCost, Depth = this.GetWaterDepth()
@@ -113,7 +111,7 @@ public class Hex : IDisposable
         }
 
         var terrainCosts = _terrains.Values
-            .Where(t => AppliesToSurface(t.Id, toSurface))
+            .Where(t => t.AppliesToSurface(toSurface))
             .Select(t => new TerrainMovementCost
             {
                 TerrainId = t.Id,
@@ -122,21 +120,6 @@ public class Hex : IDisposable
             }).ToList();
 
         return [hexEntry, ..terrainCosts];
-
-        bool IsRoadSurface(Terrain? terrain, HexSurface surface) => (terrain?.Id, surface) switch
-        {
-            (MakaMekTerrains.Road, HexSurface.Ground) => true,
-            (MakaMekTerrains.Pavement, HexSurface.Ground) => true,
-            (MakaMekTerrains.Bridge, HexSurface.Bridge) => true,
-            _ => false
-        };
-
-        static bool AppliesToSurface(MakaMekTerrains terrainId, HexSurface surface) => (terrainId, surface) switch
-        {
-            (MakaMekTerrains.Water, HexSurface.Bridge) => false,
-            (MakaMekTerrains.Bridge, HexSurface.Ground) => false,
-            _ => true
-        };
     }
 
     /// <summary>
