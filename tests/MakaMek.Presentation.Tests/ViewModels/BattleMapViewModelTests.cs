@@ -4747,7 +4747,25 @@ public class BattleMapViewModelTests
         state.GetAvailableActions().Returns([cancelable, secondary]);
         SetCurrentState(_sut, state);
 
-        _sut.AvailableActions.ShouldBe([secondary]);
+        var actions = _sut.AvailableActions.ToList();
+        actions.Count.ShouldBe(1);
+        actions[0].Label.ShouldBe("Turn Torso");
+        actions[0].IsPrimaryAction.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AvailableActions_IgnoreRetainedActionAfterStateReplacement()
+    {
+        var executed = false;
+        var state = Substitute.For<IUiState>();
+        state.GetAvailableActions().Returns([new StateAction("Turn Torso", true, () => executed = true)]);
+        SetCurrentState(_sut, state);
+        var retainedAction = _sut.AvailableActions.Single();
+
+        SetCurrentState(_sut, Substitute.For<IUiState>());
+        retainedAction.OnExecute();
+
+        executed.ShouldBeFalse();
     }
 
     [Fact]

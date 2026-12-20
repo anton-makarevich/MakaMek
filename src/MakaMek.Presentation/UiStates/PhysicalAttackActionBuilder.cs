@@ -9,27 +9,11 @@ public static class PhysicalAttackActionBuilder
     public static IEnumerable<StateAction> Build(
         PhysicalAttackStep step,
         bool hasAttacker,
-        bool hasSelectedAttackType,
-        string skipLabel,
-        string declareLabel,
-        Action skip,
-        Action confirmDeclaration)
+        IUiState state)
     {
-        if (!hasAttacker) return [];
+        if (!hasAttacker 
+            || step is not (PhysicalAttackStep.TargetSelection or PhysicalAttackStep.Declaration)) return [];
 
-        return step switch
-        {
-            PhysicalAttackStep.TargetSelection =>
-                [new StateAction(skipLabel, true, skip, IsPrimaryAction: true)],
-            PhysicalAttackStep.Declaration =>
-            [
-                new StateAction(
-                    hasSelectedAttackType ? declareLabel : skipLabel,
-                    true,
-                    confirmDeclaration,
-                    IsPrimaryAction: true)
-            ],
-            _ => []
-        };
+        return state.PrimaryAction() is { } primary ? [primary] : [];
     }
 }

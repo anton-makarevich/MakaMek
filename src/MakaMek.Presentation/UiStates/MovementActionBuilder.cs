@@ -25,16 +25,15 @@ public static class MovementActionBuilder
         ILocalizationService localization,
         IUnit? unit,
         IClientGame? game,
-        Func<string> confirmAttackLabel,
-        Action executePlayerAction,
         Action stayProne,
         Action<MovementType> selectMovementType,
         Action<MovementType> attemptStandup,
-        Action<Mech> changeFacing)
+        Action<Mech> changeFacing,
+        IUiState state)
     {
         if (step == MovementStep.ConfirmMovementAttack)
         {
-            return [new StateAction(confirmAttackLabel(), true, executePlayerAction, IsPrimaryAction: true)];
+            return state.PrimaryAction() is { } primary ? [primary] : [];
         }
 
         if (step != MovementStep.SelectingMovementType || unit == null) return [];
