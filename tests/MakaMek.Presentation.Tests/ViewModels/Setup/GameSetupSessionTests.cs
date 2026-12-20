@@ -38,7 +38,8 @@ public class GameSetupSessionTests
                 Substitute.For<IMechFactory>(),
                 Substitute.For<IBattleValueCalculator>(),
                 tint => new ColorPickerViewModel(tint)),
-            new LocalPlayerCommands(Substitute.For<IBotManager>()));
+            new LocalPlayerCommands(Substitute.For<IBotManager>()),
+            new RandomUnitSelector());
     }
 
     [Fact]

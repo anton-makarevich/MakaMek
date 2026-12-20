@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Bots.Models;
-using Sanet.MakaMek.Bots.Services;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Players;
 using Sanet.MakaMek.Core.Data.Units;
@@ -9,7 +8,6 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Players;
-using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
@@ -33,8 +31,13 @@ public sealed class GameSetupSession
     private readonly DefaultPlayerStore _defaultPlayerStore;
     private readonly GameSetupDialogService _dialogs;
     private readonly LocalPlayerCommands _localPlayerCommands;
-    private List<UnitData> _availableUnits = [];
+    private readonly RandomUnitSelector _randomUnitSelector;
+    private IReadOnlyList<UnitData> _availableUnits = [];
     private GameServerConfig _serverConfig = GameServerConfig.Unlimited;
+    private int _availableUnitsLoadsInProgress;
+    private readonly object _availableUnitsPublishLock = new();
+    private long _availableUnitsLoadVersion;
+    private long _publishedAvailableUnitsLoadVersion;
 
     public GameSetupSession(
         IUnitsLoader unitsLoader,
@@ -45,7 +48,8 @@ public sealed class GameSetupSession
         IBotManager botManager,
         DefaultPlayerStore defaultPlayerStore,
         GameSetupDialogService dialogs,
-        LocalPlayerCommands localPlayerCommands)
+        LocalPlayerCommands localPlayerCommands,
+        RandomUnitSelector randomUnitSelector)
     {
         _unitsLoader = unitsLoader;
         Dispatcher = dispatcherService;
@@ -56,6 +60,7 @@ public sealed class GameSetupSession
         _defaultPlayerStore = defaultPlayerStore;
         _dialogs = dialogs;
         _localPlayerCommands = localPlayerCommands;
+        _randomUnitSelector = randomUnitSelector;
     }
 
     /// <summary>
@@ -72,9 +77,14 @@ public sealed class GameSetupSession
     /// <summary>
     /// The last catalogue read, projected for the available-units dialog.
     /// </summary>
-    public IReadOnlyList<UnitData> AvailableUnits => _availableUnits;
+    public IReadOnlyList<UnitData> AvailableUnits => Volatile.Read(ref _availableUnits);
 
     public int? MaxBattleValuePerPlayer => _serverConfig.MaxBattleValuePerPlayer;
+
+    /// <summary>
+    /// Whether the catalogue read is still pending; random assembly is unavailable until it finishes.
+    /// </summary>
+    public bool IsAvailableUnitsLoading => Volatile.Read(ref _availableUnitsLoadsInProgress) > 0;
 
     /// <summary>
     /// Calculates the design Battle Value for a unit data entry through the real factory and calculator.
@@ -100,6 +110,10 @@ public sealed class GameSetupSession
 
     internal GameSetupDialogService Dialogs => _dialogs;
 
+    internal IGameFactory GameFactory => _gameFactory;
+
+    internal IBotManager BotManager => _botManager;
+
     /// <summary>
     /// Whether a player has joined or is ready. Such a lobby must not be re-created.
     /// </summary>
@@ -115,8 +129,88 @@ public sealed class GameSetupSession
     /// <summary>
     /// Reads the unit catalogue, replacing the previous snapshot.
     /// </summary>
-    public async Task LoadAvailableUnitsAsync() =>
-        _availableUnits = await _unitsLoader.LoadUnits();
+    public async Task LoadAvailableUnitsAsync()
+    {
+        var loadVersion = Interlocked.Increment(ref _availableUnitsLoadVersion);
+        if (Interlocked.Increment(ref _availableUnitsLoadsInProgress) == 1)
+        {
+            this.RefreshPlayersRandomAddStateOnUiThread();
+        }
+        try
+        {
+            var units = await _unitsLoader.LoadUnits();
+            PublishAvailableUnits(loadVersion, units);
+        }
+        finally
+        {
+            if (Interlocked.Decrement(ref _availableUnitsLoadsInProgress) == 0)
+            {
+                this.RefreshPlayersRandomAddStateOnUiThread();
+            }
+        }
+    }
+
+    private void PublishAvailableUnits(long loadVersion, IReadOnlyList<UnitData> units)
+    {
+        lock (_availableUnitsPublishLock)
+        {
+            if (loadVersion <= _publishedAvailableUnitsLoadVersion) return;
+
+            Volatile.Write(ref _availableUnits, units);
+            _publishedAvailableUnitsLoadVersion = loadVersion;
+        }
+    }
+
+    /// <summary>
+    /// Whether random assembly may be offered to this player right now. Every check is repeated when
+    /// the command executes, because the lobby can change while the button is being clicked.
+    /// </summary>
+    public bool CanAddRandomUnits(PlayerViewModel? playerVm) =>
+        playerVm is { IsLocalPlayer: true }
+        && playerVm.Status == PlayerStatus.NotJoined
+        && MaxBattleValuePerPlayer.HasValue
+        && !IsAvailableUnitsLoading
+        && AvailableUnits.Count > 0
+        && (playerVm.RemainingBattleValue ?? 0) > 0;
+
+    /// <summary>
+    /// Fills the player's remaining design-BV budget with randomly selected units. Staged units are
+    /// preserved and every addition goes through <see cref="PlayerViewModel.AddUnit"/> so pilots,
+    /// notifications and the eventual join payload stay on the normal setup path.
+    /// </summary>
+    /// <returns><c>false</c> when no positive-BV unit fits the remaining budget.</returns>
+    public async Task<bool> AddRandomUnitsAsync(PlayerViewModel? playerVm)
+    {
+        if (!CanAddRandomUnits(playerVm)) return false;
+
+        var catalogue = AvailableUnits;
+        var remainingBudget = playerVm!.RemainingBattleValue!.Value;
+        var selections = await Task.Run(
+            () => _randomUnitSelector.SelectUnits(catalogue, CalculateDesignBattleValue, remainingBudget));
+        if (selections.Count == 0) return false;
+
+        var addedAny = false;
+        foreach (var selection in selections)
+        {
+            if (!CanAddRandomUnits(playerVm)) break;
+
+            var remainingBattleValue = playerVm.RemainingBattleValue ?? 0;
+            if (selection.BattleValue <= 0 || selection.BattleValue > remainingBattleValue) break;
+
+            await playerVm.AddUnit(selection.Unit, battleValue: selection.BattleValue);
+            addedAny = true;
+        }
+
+        return addedAny;
+    }
+
+    internal void RefreshPlayersRandomAddState()
+    {
+        foreach (var player in Players)
+        {
+            player.RefreshRandomAddState();
+        }
+    }
 
     /// <summary>
     /// Adds a player to the lobby, building the view model through the derived screen's factory.
@@ -193,26 +287,6 @@ public sealed class GameSetupSession
         if (LocalGame == null) return;
 
         LocalGame.PublishSetReady(playerVm);
-    }
-
-    /// <summary>
-    /// Creates the local <see cref="ClientGame"/> via <see cref="IGameFactory"/>, constructs a
-    /// <see cref="DecisionEngineProvider"/> for it, and initializes the <see cref="IBotManager"/>.
-    /// Any previously created local game is disposed first so the setup is safe to run repeatedly.
-    /// </summary>
-    public ClientGame CreateAndInitializeLocalGame(
-        ICommandPublisher publisher,
-        Guid? serverGameId = null)
-    {
-        if (LocalGame != null)
-        {
-            LocalGame.Dispose();
-            LocalGame = null;
-        }
-
-        LocalGame = _gameFactory.CreateClientGame(publisher, serverGameId);
-        _botManager.Initialize(LocalGame, new DecisionEngineProvider(LocalGame));
-        return LocalGame;
     }
 
 }
