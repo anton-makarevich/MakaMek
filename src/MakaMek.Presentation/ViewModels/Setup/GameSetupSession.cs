@@ -8,7 +8,6 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Players;
-using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
@@ -33,9 +32,12 @@ public sealed class GameSetupSession
     private readonly GameSetupDialogService _dialogs;
     private readonly LocalPlayerCommands _localPlayerCommands;
     private readonly RandomUnitSelector _randomUnitSelector;
-    private List<UnitData> _availableUnits = [];
+    private IReadOnlyList<UnitData> _availableUnits = [];
     private GameServerConfig _serverConfig = GameServerConfig.Unlimited;
     private int _availableUnitsLoadsInProgress;
+    private readonly object _availableUnitsPublishLock = new();
+    private long _availableUnitsLoadVersion;
+    private long _publishedAvailableUnitsLoadVersion;
 
     public GameSetupSession(
         IUnitsLoader unitsLoader,
@@ -75,7 +77,7 @@ public sealed class GameSetupSession
     /// <summary>
     /// The last catalogue read, projected for the available-units dialog.
     /// </summary>
-    public IReadOnlyList<UnitData> AvailableUnits => _availableUnits;
+    public IReadOnlyList<UnitData> AvailableUnits => Volatile.Read(ref _availableUnits);
 
     public int? MaxBattleValuePerPlayer => _serverConfig.MaxBattleValuePerPlayer;
 
@@ -108,6 +110,10 @@ public sealed class GameSetupSession
 
     internal GameSetupDialogService Dialogs => _dialogs;
 
+    internal IGameFactory GameFactory => _gameFactory;
+
+    internal IBotManager BotManager => _botManager;
+
     /// <summary>
     /// Whether a player has joined or is ready. Such a lobby must not be re-created.
     /// </summary>
@@ -125,13 +131,15 @@ public sealed class GameSetupSession
     /// </summary>
     public async Task LoadAvailableUnitsAsync()
     {
+        var loadVersion = Interlocked.Increment(ref _availableUnitsLoadVersion);
         if (Interlocked.Increment(ref _availableUnitsLoadsInProgress) == 1)
         {
             this.RefreshPlayersRandomAddStateOnUiThread();
         }
         try
         {
-            _availableUnits = await _unitsLoader.LoadUnits();
+            var units = await _unitsLoader.LoadUnits();
+            PublishAvailableUnits(loadVersion, units);
         }
         finally
         {
@@ -139,6 +147,17 @@ public sealed class GameSetupSession
             {
                 this.RefreshPlayersRandomAddStateOnUiThread();
             }
+        }
+    }
+
+    private void PublishAvailableUnits(long loadVersion, IReadOnlyList<UnitData> units)
+    {
+        lock (_availableUnitsPublishLock)
+        {
+            if (loadVersion <= _publishedAvailableUnitsLoadVersion) return;
+
+            Volatile.Write(ref _availableUnits, units);
+            _publishedAvailableUnitsLoadVersion = loadVersion;
         }
     }
 
@@ -164,22 +183,21 @@ public sealed class GameSetupSession
     {
         if (!CanAddRandomUnits(playerVm)) return false;
 
-        var units = _randomUnitSelector.SelectUnits(
-            AvailableUnits,
-            CalculateDesignBattleValue,
-            playerVm!.RemainingBattleValue!.Value);
-        if (units.Count == 0) return false;
+        var catalogue = AvailableUnits;
+        var remainingBudget = playerVm!.RemainingBattleValue!.Value;
+        var selections = await Task.Run(
+            () => _randomUnitSelector.SelectUnits(catalogue, CalculateDesignBattleValue, remainingBudget));
+        if (selections.Count == 0) return false;
 
         var addedAny = false;
-        foreach (var unit in units)
+        foreach (var selection in selections)
         {
             if (!CanAddRandomUnits(playerVm)) break;
 
             var remainingBattleValue = playerVm.RemainingBattleValue ?? 0;
-            var battleValue = CalculateDesignBattleValue(unit);
-            if (battleValue <= 0 || battleValue > remainingBattleValue) break;
+            if (selection.BattleValue <= 0 || selection.BattleValue > remainingBattleValue) break;
 
-            await playerVm.AddUnit(unit);
+            await playerVm.AddUnit(selection.Unit, battleValue: selection.BattleValue);
             addedAny = true;
         }
 
@@ -269,25 +287,6 @@ public sealed class GameSetupSession
         if (LocalGame == null) return;
 
         LocalGame.PublishSetReady(playerVm);
-    }
-
-    /// <summary>
-    /// Creates the local <see cref="ClientGame"/> via <see cref="IGameFactory"/> and initializes its
-    /// bots. Any previously created local game is disposed first so the setup is safe to repeat.
-    /// </summary>
-    public ClientGame CreateAndInitializeLocalGame(
-        ICommandPublisher publisher,
-        Guid? serverGameId = null)
-    {
-        if (LocalGame != null)
-        {
-            LocalGame.Dispose();
-            LocalGame = null;
-        }
-
-        LocalGame = _gameFactory.CreateClientGame(publisher, serverGameId);
-        LocalGame.InitializeBots(_botManager);
-        return LocalGame;
     }
 
 }
