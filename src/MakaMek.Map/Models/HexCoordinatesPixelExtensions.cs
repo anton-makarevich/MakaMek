@@ -73,23 +73,18 @@ public static class HexCoordinatesPixelExtensions
                 return false;
             }
 
-            // Flat-topped hex corners
-            (double x, double y)[] points =
-            [
-                (cx - size, cy),
-                (cx - size / 2, cy - halfHeight),
-                (cx + size / 2, cy - halfHeight),
-                (cx + size, cy),
-                (cx + size / 2, cy + halfHeight),
-                (cx - size / 2, cy + halfHeight)
-            ];
+            var corners = HexagonGeometry.GetCorners();
 
-            var side0 = GetGeometricRelationship(x0, y0, x1, y1, points[0].x, points[0].y);
+            var side0 = GetGeometricRelationship(
+                x0, y0, x1, y1,
+                cx + (corners[0].X - size), cy + (corners[0].Y - halfHeight));
             if (side0 == PointRelationship.Colinear) return true;
 
-            for (var i = 1; i < 6; i++)
+            for (var i = 1; i < corners.Length; i++)
             {
-                var sideI = GetGeometricRelationship(x0, y0, x1, y1, points[i].x, points[i].y);
+                var sideI = GetGeometricRelationship(
+                    x0, y0, x1, y1,
+                    cx + (corners[i].X - size), cy + (corners[i].Y - halfHeight));
                 if (sideI == PointRelationship.Colinear || sideI != side0)
                 {
                     return true;

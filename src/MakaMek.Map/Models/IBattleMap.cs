@@ -2,7 +2,7 @@
 
 namespace Sanet.MakaMek.Map.Models;
 
-public interface IBattleMap
+public interface IBattleMap : IHexMapReader
 {
     int Width { get; }
     int Height { get; }
@@ -12,8 +12,6 @@ public interface IBattleMap
     /// Adds a hex to the map. Throws HexOutsideOfMapBoundariesException if hex coordinates are outside map boundaries
     /// </summary>
     void AddHex(Hex hex);
-
-    Hex? GetHex(HexCoordinates coordinates);
 
     /// <summary>
     /// Finds a path between two positions, considering facing direction and movement costs
@@ -119,13 +117,6 @@ public interface IBattleMap
     void ClearLosCache();
 
     bool IsOnMap(HexCoordinates coordinates);
-
-    /// <summary>
-    /// Gets the edge information for all 6 edges of a hex
-    /// </summary>
-    /// <param name="coordinates">The coordinates of the hex</param>
-    /// <returns>A list of HexEdge objects for all 6 directions. Returns empty list if hex doesn't exist.</returns>
-    IReadOnlyList<HexEdge> GetHexEdges(HexCoordinates coordinates);
 
     /// <summary>
     /// Returns the hex at <paramref name="changedCoord"/> and all of its neighbors that are on the map.

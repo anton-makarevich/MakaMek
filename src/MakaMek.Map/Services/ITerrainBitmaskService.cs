@@ -21,7 +21,7 @@ public interface ITerrainBitmaskService
     /// Optional predicate evaluated against (currentHex, neighborHex).
     /// When non-null, a direction bit is only set if the filter returns true.
     /// </param>
-    byte ComputeRawBitmask(IBattleMap map, HexCoordinates coordinates, MakaMekTerrains terrainType, Func<Hex, Hex, bool>? neighborFilter = null);
+    byte ComputeRawBitmask(IHexMapReader map, HexCoordinates coordinates, MakaMekTerrains terrainType, Func<Hex, Hex, bool>? neighborFilter = null);
 
     /// <summary>
     /// Computes the 6-bit boundary mask for a hex within a set of coordinates.
@@ -43,7 +43,7 @@ public interface ITerrainBitmaskService
     /// Optional predicate evaluated against (currentHex, neighborHex).
     /// When non-null, a direction bit is only set if the filter returns true.
     /// </param>
-    CanonicalBitmaskResult ComputeCanonicalBitmask(IBattleMap map, HexCoordinates coordinates, MakaMekTerrains terrainType, Func<Hex, Hex, bool>? neighborFilter = null);
+    CanonicalBitmaskResult ComputeCanonicalBitmask(IHexMapReader map, HexCoordinates coordinates, MakaMekTerrains terrainType, Func<Hex, Hex, bool>? neighborFilter = null);
 
     /// <summary>
     /// Canonicalizes a precomputed 6-bit raw bitmask by rotating across all 6 possible 60° orientations,
@@ -56,12 +56,12 @@ public interface ITerrainBitmaskService
     /// Road and bridge neighbours both count, and a direction only connects when the two road
     /// surfaces are less than two levels apart.
     /// </summary>
-    byte ComputeRoadConnectivityMask(IBattleMap map, HexCoordinates coordinates);
+    byte ComputeRoadConnectivityMask(IHexMapReader map, HexCoordinates coordinates);
 
     /// <summary>
     /// Computes a <see cref="HexRenderData"/> for the hex at <paramref name="coordinates"/>,
     /// including edge data, water bitmask, and road/bridge bitmask.
     /// </summary>
     /// <exception cref="ArgumentException">Thrown when no hex exists at <paramref name="coordinates"/>.</exception>
-    HexRenderData CreateHexRenderData(IBattleMap map, HexCoordinates coordinates);
+    HexRenderData CreateHexRenderData(IHexMapReader map, HexCoordinates coordinates);
 }

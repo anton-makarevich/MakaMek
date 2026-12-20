@@ -136,4 +136,44 @@ public class HexCoordinatesPixelExtensionsTests
         var result = HexCoordinatesPixelExtensions.FromPixel(-25, 86.60254037844386);
         result.ShouldBe(new HexCoordinates(-1, 1));
     }
+
+    [Theory]
+    [InlineData(0, 0, -2, 0, 2, 0)]
+    [InlineData(0, 0, -2, -2, 2, 2)]
+    [InlineData(0, 0, 1, 0, 0, 0)]
+    [InlineData(1, 0, -2, 0, 2, 0)]
+    public void IsIntersectedBy_LineCrossesHex_ReturnsTrue(
+        int hexQ, int hexR, int startQ, int startR, int endQ, int endR)
+    {
+        var hex = new HexCoordinates(hexQ, hexR);
+        var lineStart = new HexCoordinates(startQ, startR);
+        var lineEnd = new HexCoordinates(endQ, endR);
+
+        hex.IsIntersectedBy(lineStart, lineEnd).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(0, 0, -2, 1, 2, 1)]
+    [InlineData(0, 0, 0, 2, 0, 3)]
+    [InlineData(0, 0, -2, 0, -1, 0)]
+    [InlineData(0, 1, -2, 0, 2, 0)]
+    public void IsIntersectedBy_LineMissesHex_ReturnsFalse(
+        int hexQ, int hexR, int startQ, int startR, int endQ, int endR)
+    {
+        var hex = new HexCoordinates(hexQ, hexR);
+        var lineStart = new HexCoordinates(startQ, startR);
+        var lineEnd = new HexCoordinates(endQ, endR);
+
+        hex.IsIntersectedBy(lineStart, lineEnd).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsIntersectedBy_LinePassingBoundingBoxButMissingHex_ReturnsFalse()
+    {
+        var hex = new HexCoordinates(0, 0);
+        var lineStart = new HexCoordinates(-2, 0);
+        var lineEnd = new HexCoordinates(0, 1);
+
+        hex.IsIntersectedBy(lineStart, lineEnd).ShouldBeFalse();
+    }
 }

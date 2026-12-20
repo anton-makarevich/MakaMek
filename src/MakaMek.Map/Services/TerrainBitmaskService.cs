@@ -4,30 +4,20 @@ using Sanet.MakaMek.Map.Models.Terrains;
 
 namespace Sanet.MakaMek.Map.Services;
 
-// Note: BattleMap.GetHexEdges() and HexagonGeometry.GetCorners() are candidates for
-// future refactoring to use this same bitmask infrastructure
 /// <inheritdoc />
 public class TerrainBitmaskService : ITerrainBitmaskService
 {
     /// <inheritdoc />
-    public byte ComputeRawBitmask(IBattleMap map, HexCoordinates coordinates, MakaMekTerrains terrainType, Func<Hex, Hex, bool>? neighborFilter = null)
+    public byte ComputeRawBitmask(IHexMapReader map, HexCoordinates coordinates, MakaMekTerrains terrainType, Func<Hex, Hex, bool>? neighborFilter = null)
     {
-        byte mask = 0;
-        var directions = HexDirectionExtensions.AllDirections;
         var currentHex = map.GetHex(coordinates);
-
-        for (var i = 0; i < directions.Length; i++)
+        return ComputeMask(coordinates, neighborCoords =>
         {
-            var neighborCoords = coordinates.GetNeighbour(directions[i]);
             var neighborHex = map.GetHex(neighborCoords);
-            if (neighborHex != null && neighborHex.HasTerrain(terrainType)
-                                     && (neighborFilter == null || (currentHex != null && neighborFilter(currentHex, neighborHex))))
-            {
-                mask |= (byte)(1 << i);
-            }
-        }
-
-        return mask;
+            if (neighborHex == null || !neighborHex.HasTerrain(terrainType)) return false;
+            if (neighborFilter == null) return true;
+            return currentHex != null && neighborFilter(currentHex, neighborHex);
+        });
     }
 
     /// <inheritdoc />
@@ -39,13 +29,18 @@ public class TerrainBitmaskService : ITerrainBitmaskService
     /// <inheritdoc />
     public byte ComputeBoundaryMask(HexCoordinates coordinates, Func<HexCoordinates, bool> containsCoordinate)
     {
+        return ComputeMask(coordinates, neighborCoords => !containsCoordinate(neighborCoords));
+    }
+
+    private static byte ComputeMask(HexCoordinates coordinates, Func<HexCoordinates, bool> includesNeighbor)
+    {
         byte mask = 0;
         var directions = HexDirectionExtensions.AllDirections;
 
         for (var i = 0; i < directions.Length; i++)
         {
             var neighborCoords = coordinates.GetNeighbour(directions[i]);
-            if (!containsCoordinate(neighborCoords))
+            if (includesNeighbor(neighborCoords))
             {
                 mask |= (byte)(1 << i);
             }
@@ -55,7 +50,7 @@ public class TerrainBitmaskService : ITerrainBitmaskService
     }
 
     /// <inheritdoc />
-    public CanonicalBitmaskResult ComputeCanonicalBitmask(IBattleMap map, HexCoordinates coordinates, MakaMekTerrains terrainType, Func<Hex, Hex, bool>? neighborFilter = null)
+    public CanonicalBitmaskResult ComputeCanonicalBitmask(IHexMapReader map, HexCoordinates coordinates, MakaMekTerrains terrainType, Func<Hex, Hex, bool>? neighborFilter = null)
     {
         var raw = ComputeRawBitmask(map, coordinates, terrainType, neighborFilter);
         return Canonicalize(raw);
@@ -99,7 +94,7 @@ public class TerrainBitmaskService : ITerrainBitmaskService
     }
 
     /// <inheritdoc />
-    public HexRenderData CreateHexRenderData(IBattleMap map, HexCoordinates coordinates)
+    public HexRenderData CreateHexRenderData(IHexMapReader map, HexCoordinates coordinates)
     {
         var hex = map.GetHex(coordinates)
             ?? throw new ArgumentException($"No hex found at {coordinates}.", nameof(coordinates));
@@ -121,12 +116,16 @@ public class TerrainBitmaskService : ITerrainBitmaskService
     }
 
     /// <inheritdoc />
-    public byte ComputeRoadConnectivityMask(IBattleMap map, HexCoordinates coordinates)
+    public byte ComputeRoadConnectivityMask(IHexMapReader map, HexCoordinates coordinates)
     {
-        var rawRoad = ComputeRawBitmask(map, coordinates, MakaMekTerrains.Road,
-            (current, neighbor) => current.CanRoadConnectTo(neighbor));
-        var rawBridge = ComputeRawBitmask(map, coordinates, MakaMekTerrains.Bridge,
-            (current, neighbor) => current.CanRoadConnectTo(neighbor));
-        return (byte)(rawRoad | rawBridge);
+        var currentHex = map.GetHex(coordinates);
+        return ComputeMask(coordinates, neighborCoords =>
+        {
+            var neighborHex = map.GetHex(neighborCoords);
+            if (neighborHex == null || currentHex == null) return false;
+            if (!neighborHex.HasTerrain(MakaMekTerrains.Road) && !neighborHex.HasTerrain(MakaMekTerrains.Bridge))
+                return false;
+            return currentHex.CanRoadConnectTo(neighborHex);
+        });
     }
 }
