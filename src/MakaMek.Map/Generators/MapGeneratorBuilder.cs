@@ -95,6 +95,7 @@ public class MapGeneratorBuilder
         {
             var patches = new PatchGenerator(_width, _height, rng).GeneratePatches(coverage);
             context.LakeHexes.UnionWith(patches.Keys);
+            context.WaterHexes.UnionWith(patches.Keys);
             return new BuiltOverlay(
                 patches,
                 (_, distance, _) =>
@@ -126,6 +127,7 @@ public class MapGeneratorBuilder
                 context.LevelProvider.GetLevel);
             var rivers = generator.GenerateRivers(riverCount);
             context.RiverHexes.UnionWith(rivers.Keys);
+            context.WaterHexes.UnionWith(rivers.Keys);
             return new BuiltOverlay(
                 rivers,
                 (_, _, _) => new WaterTerrain(-1),
@@ -158,7 +160,7 @@ public class MapGeneratorBuilder
             var roads = generator.GenerateRoads(roadCount);
             return new BuiltOverlay(
                 roads,
-                (coords, _, _) => context.ContainsWater(coords)
+                (coords, _, _) => waterHexes.Contains(coords)
                     ? new BridgeTerrain(0, 40)
                     : new RoadTerrain(),
                 true);
