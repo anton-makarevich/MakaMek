@@ -17,6 +17,23 @@ internal sealed class OverlayBuildContext(ILevelProvider levelProvider)
 
     public HashSet<HexCoordinates> WaterHexes { get; } = [];
 
+    public void AddLake(IEnumerable<HexCoordinates> coordinates)
+    {
+        LakeHexes.UnionWith(coordinates);
+        WaterHexes.UnionWith(coordinates);
+    }
+
+    public void AddRiver(IEnumerable<HexCoordinates> coordinates)
+    {
+        RiverHexes.UnionWith(coordinates);
+        WaterHexes.UnionWith(coordinates);
+    }
+
+    public void AddWater(IEnumerable<HexCoordinates> coordinates)
+    {
+        WaterHexes.UnionWith(coordinates);
+    }
+
     public void ClearWater(IEnumerable<HexCoordinates> coordinates)
     {
         foreach (var coordinate in coordinates)

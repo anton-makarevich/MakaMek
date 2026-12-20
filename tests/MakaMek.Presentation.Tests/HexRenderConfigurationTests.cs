@@ -1,7 +1,6 @@
-﻿using Sanet.MakaMek.Map.Data;
-using Shouldly;
+﻿using Shouldly;
 
-namespace Sanet.MakaMek.Map.Tests.Data;
+namespace Sanet.MakaMek.Presentation.Tests;
 
 public class HexRenderConfigurationTests
 {

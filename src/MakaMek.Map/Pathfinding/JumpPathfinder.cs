@@ -169,7 +169,7 @@ public class JumpPathfinder(IHexGrid grid, IHexJumpRules jumpRules)
             var facing = i == lastIndex
                 ? target.Facing
                 : route[i - 1].GetDirectionToNeighbour(coordinates);
-            var surface = hex.GetBridgeHeight() != null ? HexSurface.Bridge : HexSurface.Ground;
+            var surface = jumpRules.GetSurface(hex);
             positions.Add(new HexPosition(coordinates, facing, surface, levels[i]));
         }
 
@@ -182,7 +182,7 @@ public class JumpPathfinder(IHexGrid grid, IHexJumpRules jumpRules)
                 positions[i],
                 positions[i + 1],
                 [new JumpMovementCost { Value = 1 }],
-                ElevationChange: toHex.GetGroundElevationChange(fromHex)));
+                ElevationChange: jumpRules.GetGroundElevationChange(fromHex, toHex)));
         }
 
         return new MovementPath(segments, MovementType.Jump);

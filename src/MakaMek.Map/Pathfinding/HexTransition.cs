@@ -20,8 +20,10 @@ public readonly record struct HexTransition(
 {
     /// <summary>
     /// Total movement cost of the transition: the entry cost breakdown plus the elevation cost.
+    /// Accumulated as a <see cref="long"/> so rule-supplied costs cannot overflow before the
+    /// traversal budget check.
     /// </summary>
-    public int MovementCost => EnterCosts.Sum(cost => cost.Value) + LevelCost;
+    public long MovementCost => EnterCosts.Sum(cost => (long)cost.Value) + LevelCost;
 
     /// <summary>
     /// Returns a transition that owns an independent copy of its entry costs. The search calls

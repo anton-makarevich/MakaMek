@@ -53,7 +53,7 @@ public abstract class PathGeneratorBase
         return result;
     }
 
-    protected HexCoordinates PickRandomEdgeStart(string pathName)
+    protected HexCoordinates PickRandomEdgeStart(string pathName, Func<HexCoordinates, bool>? isExcluded = null)
     {
         var edgeHexes = new List<HexCoordinates>();
 
@@ -85,6 +85,9 @@ public abstract class PathGeneratorBase
 
         if (ExistingWaterHexes is { Count: > 0 })
             edgeHexes.RemoveAll(ExistingWaterHexes.Contains);
+
+        if (isExcluded is not null)
+            edgeHexes.RemoveAll(coordinate => isExcluded(coordinate));
 
         if (edgeHexes.Count == 0)
             throw new InvalidOperationException(

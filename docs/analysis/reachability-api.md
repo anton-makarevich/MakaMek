@@ -8,10 +8,10 @@
 | 1.2 — `cost` computed but unused | ✅ Resolved — kept: the surface selector displays it (§1.2) |
 | 1.3 — API split across assemblies | ❌ Open |
 | 1.4 — Hardcoded `maxLevelChange` | ✅ Fixed — moved to `IUnit` model properties |
-| 2.1 — `FindShortestPath`/`FindLongestPath` duplication | ✅ Fixed — unified into `FindPathCore(PathFindingMode)` |
+| 2.1 — `FindShortestPath`/`FindLongestPath` duplication | ✅ Fixed — unified into `HexPathfinder.Find(PathRequest, MovementPathCache)` |
 | 2.2 — Two separate cache instances | ✅ Fixed — single `MovementPathCache` keyed by `PathFindingMode` and complete request inputs |
 | 2.3 — Consumer pattern repetition | ❌ Open |
-| 3.1 — O(n) `Any()` lookups in `ReachabilityData` | ✅ Fixed — now `HashSet`-backed |
+| 3.1 — O(n) `Any()` lookups in `ReachableArea` | ✅ Fixed — now `HashSet`-backed |
 | 3.2 — `AllReachableCoordinates` allocates on every access | ✅ Fixed — now `Lazy<HashSet>` cached |
 | 4.3 — Extract level-change rules | ✅ Fixed — as `IUnit` properties (better than const) |
 | 4.5 — Remove `cost` from return type | ✅ Resolved — kept: the surface selector displays it (§4.5) |
@@ -24,9 +24,9 @@ The reachability API spans three layers:
 
 | Layer | File | Purpose |
 |-------|------|---------|
-| **Low-level** | [BattleMap.cs](../../src/MakaMek.Map/Models/BattleMap.cs) | `GetReachableHexes`, `GetJumpReachableHexes`, `FindPath` |
-| **Mid-level** | [BattleMapExtensions.cs](file:///c:/Users/Anton/source/repos/MakaMek/src/MakaMek.Core/Models/Map/BattleMapExtensions.cs) | `GetReachableHexesForUnit`, `GetReachableHexesForPosition`, `GetPathsToHexWithAllFacings` |
-| **Data** | [ReachabilityData.cs](file:///c:/Users/Anton/source/repos/MakaMek/src/MakaMek.Map/Data/ReachabilityData.cs) | Forward/backward reachable hex storage |
+| **Low-level** | [BattleMap.cs](../../src/MakaMek.Map/Models/BattleMap.cs) façade delegating to [HexPathfinder.cs](../../src/MakaMek.Map/Pathfinding/HexPathfinder.cs), [JumpPathfinder.cs](../../src/MakaMek.Map/Pathfinding/JumpPathfinder.cs) and [HexReachabilityCalculator.cs](../../src/MakaMek.Map/Pathfinding/HexReachabilityCalculator.cs) | `GetReachableHexes`, `GetJumpReachableHexes`, `FindPath` |
+| **Mid-level** | [BattleMapExtensions.cs](../../src/MakaMek.Core/Models/Map/BattleMapExtensions.cs) | `GetReachableHexesForUnit`, `GetReachableHexesForPosition`, `GetPathsToHexWithAllFacings` |
+| **Models** | [ReachableArea.cs](../../src/MakaMek.Map/Models/ReachableArea.cs), [HexReachabilityData.cs](../../src/MakaMek.Map/Models/HexReachabilityData.cs) | Forward/backward reachable hex storage and landing-state entries |
 
 ```mermaid
 graph TD
@@ -49,7 +49,7 @@ graph TD
     end
 
     subgraph Data
-        RD["ReachabilityData"]
+        RD["ReachableArea"]
     end
 
     MS --> GRHP --> GRH
@@ -74,7 +74,7 @@ graph TD
 > [!NOTE]
 > Both methods now return `IReadOnlyList<HexReachabilityData>`, a unified record struct with `Coordinates`, `Surface`, and `Cost`. Issue #2040 aligned the result contract in §1.5.
 
-Both low-level methods return the **same materialized result type** — [`IReadOnlyList<HexReachabilityData>`](../../src/MakaMek.Map/Data/HexReachabilityData.cs) — with the same start-hex and surface-policy rules.
+Both low-level methods return the **same materialized result type** — [`IReadOnlyList<HexReachabilityData>`](../../src/MakaMek.Map/Models/HexReachabilityData.cs) — with the same start-hex and surface-policy rules.
 
 ### 1.2 `cost` field is computed but unused ✅ Resolved (kept)
 
@@ -86,7 +86,7 @@ The `IBattleMap` interface exposes low-level methods (`GetReachableHexes`, `GetJ
 
 This means:
 - The interface declares methods nobody calls directly except the extensions
-- The extensions are in `Core` but the data types (`ReachabilityData`) are in `Map.Data` — a dependency inversion oddity
+- The extensions are in `Core` but the result models (`ReachableArea` / `HexReachabilityData`) live in `Map.Models` — a dependency inversion oddity
 - You cannot mock the high-level API for testing without also mocking the low-level methods
 
 ### 1.4 Hardcoded BattleMech-specific rules in generic code ✅ Fixed
@@ -112,21 +112,21 @@ The hardcoded `maxLevelChange: 2` / `maxLevelChange: 0` have been removed from t
 
 ### 2.1 Massive code duplication between `FindShortestPath` and `FindLongestPath` ✅ Fixed
 
-`FindShortestPath` and `FindLongestPath` have been unified into a single [`FindPathCore(PathFindingMode mode, …)`](file:///c:/Users/Anton/source/repos/MakaMek/src/MakaMek.Map/Models/BattleMap.cs#L137-L291) method. The `PathFindingMode` enum (`Shortest`/`Longest`) controls the differing behaviors via branching inside the single method body.
+`FindShortestPath` and `FindLongestPath` have been unified into a single [`HexPathfinder.Find(PathRequest, MovementPathCache)`](../../src/MakaMek.Map/Pathfinding/HexPathfinder.cs) search (originally `BattleMap.FindPathCore`, now extracted from the map façade). The `PathFindingMode` enum (`Shortest`/`Longest`) controls the differing behaviors via branching inside the single search body, and `BattleMap.FindPath` builds the `PathRequest` and delegates to it.
 
 ### 2.2 Two separate `MovementPathCache` instances ✅ Fixed
 
-`BattleMap` now owns a single `MovementPathCache`, and the cache key includes `PathFindingMode`, `MovementType`, `MaxMovementPoints`, positions, height and level constraints so shortest and longest entries cannot collide.
+`BattleMapFactory` assembles and injects a single per-map `MovementPathCache`, and the cache key includes `PathFindingMode`, `MovementType`, `MaxMovementPoints`, positions, height and level constraints so shortest and longest entries cannot collide.
 
 ### 2.3 Reachability is recomputed in `GetPathsToHexWithAllFacings` callers ❌ Open
 
 All three consumers follow the exact same pattern:
 
-`GetPathsToHexWithAllFacings` uses `ReachabilityData` only to check `IsForwardReachable` / `IsBackwardReachable`, which just scans a `List` via `.Any()`. This is O(n) per call on an uncached list.
+`GetPathsToHexWithAllFacings` uses `ReachableArea` only to check `IsForwardReachable` / `IsBackwardReachable`. This is O(n) per call on an uncached list.
 
 ---
 
-## 3. Performance Issues in `ReachabilityData`
+## 3. Performance Issues in `ReachableArea`
 
 ### 3.1 O(n) lookups on every query ✅ Fixed
 
@@ -171,7 +171,7 @@ Both methods now return `IReadOnlyList<HexReachabilityData>` with the shared con
 
 Extracted as `IUnit.MaxLevelChangeForward` / `MaxLevelChangeBackward` model properties — better than standalone constants since it allows per-unit-type customization.
 
-### 4.4 Cache lookup structures in `ReachabilityData` ✅ Done
+### 4.4 Cache lookup structures in `ReachableArea` ✅ Done
 
 Add `Lazy<HashSet>` backing for `IsForwardReachable` / `IsBackwardReachable` / `AllReachableCoordinates` to avoid linear scans and repeated allocations.
 
@@ -192,5 +192,5 @@ Add `Lazy<HashSet>` backing for `IsForwardReachable` / `IsBackwardReachable` / `
 | 2.1 | Redundancy | ~90% duplicate code in shortest vs longest pathfinding | High | ✅ Fixed |
 | 2.2 | Redundancy | Two identical cache instances | Low | ✅ Fixed |
 | 2.3 | Redundancy | Same consumer pattern repeated 3 times | Low | ❌ Open |
-| 3.1 | Performance | O(n) linear scans in `ReachabilityData` lookups | Medium | ✅ Fixed |
+| 3.1 | Performance | O(n) linear scans in `ReachableArea` lookups | Medium | ✅ Fixed |
 | 3.2 | Performance | `AllReachableCoordinates` allocates on every access | Medium | ✅ Fixed |

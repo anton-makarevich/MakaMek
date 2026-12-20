@@ -1,7 +1,7 @@
-﻿using Sanet.MakaMek.Map.Data;
+﻿using Sanet.MakaMek.Map.Generators;
 using Shouldly;
 
-namespace Sanet.MakaMek.Map.Tests.Data;
+namespace Sanet.MakaMek.Map.Tests.Generators;
 
 public class LevelConfigurationTests
 {

@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 
@@ -53,14 +52,14 @@ public interface ITerrainBitmaskService
 
     /// <summary>
     /// Computes the raw 6-bit road connectivity mask for the hex at <paramref name="coordinates"/>.
-    /// Road and bridge neighbours both count, and a direction only connects when the two road
-    /// surfaces are less than two levels apart.
+    /// Road, pavement and bridge surfaces all count, and a direction only connects when the current
+    /// hex and neighbour both have a road surface less than two levels apart.
     /// </summary>
     byte ComputeRoadConnectivityMask(IHexMapReader map, HexCoordinates coordinates);
 
     /// <summary>
     /// Computes a <see cref="HexRenderData"/> for the hex at <paramref name="coordinates"/>,
-    /// including edge data, water bitmask, and road/bridge bitmask.
+    /// including edge data, water bitmask, and road/pavement/bridge bitmask.
     /// </summary>
     /// <exception cref="ArgumentException">Thrown when no hex exists at <paramref name="coordinates"/>.</exception>
     HexRenderData CreateHexRenderData(IHexMapReader map, HexCoordinates coordinates);

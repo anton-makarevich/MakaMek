@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Generators.Levels;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -44,9 +43,11 @@ public class MapGeneratorBuilder
         {
             var patches = CreateFullCoveragePatch();
             context.ClearWater(patches.Keys);
+            Terrain TerrainFor(HexCoordinates coords) => coords.R % 2 == 0 ? evenTerrain : oddTerrain;
+            context.AddWater(patches.Keys.Where(coords => TerrainFor(coords) is WaterTerrain));
             return new BuiltOverlay(
                 patches,
-                (coords, _, _) => coords.R % 2 == 0 ? evenTerrain : oddTerrain,
+                (coords, _, _) => TerrainFor(coords),
                 false);
         });
         return this;
@@ -61,7 +62,9 @@ public class MapGeneratorBuilder
         _overlays.Add((rng, context) =>
         {
             var patches = new PatchGenerator(_width, _height, rng).GeneratePatches(coverage);
-            if (!typeof(WaterTerrain).IsAssignableFrom(typeof(TTerrain)))
+            if (typeof(WaterTerrain).IsAssignableFrom(typeof(TTerrain)))
+                context.AddWater(patches.Keys);
+            else
                 context.ClearWater(patches.Keys);
             return new BuiltOverlay(
                 patches,
@@ -123,8 +126,7 @@ public class MapGeneratorBuilder
         _overlays.Add((rng, context) =>
         {
             var patches = new PatchGenerator(_width, _height, rng).GeneratePatches(coverage);
-            context.LakeHexes.UnionWith(patches.Keys);
-            context.WaterHexes.UnionWith(patches.Keys);
+            context.AddLake(patches.Keys);
             return new BuiltOverlay(
                 patches,
                 (_, distance, _) =>
@@ -152,11 +154,10 @@ public class MapGeneratorBuilder
         {
             var generator = new RiverPathGenerator(
                 _width, _height, rng,
-                context.LakeHexes,
+                context.WaterHexes,
                 context.LevelProvider.GetLevel);
             var rivers = generator.GenerateRivers(riverCount);
-            context.RiverHexes.UnionWith(rivers.Keys);
-            context.WaterHexes.UnionWith(rivers.Keys);
+            context.AddRiver(rivers.Keys);
             return new BuiltOverlay(
                 rivers,
                 (_, _, _) => new WaterTerrain(-1),

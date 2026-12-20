@@ -1,4 +1,4 @@
-namespace Sanet.MakaMek.Map.Data;
+namespace Sanet.MakaMek.Map.Generators;
 
 /// <summary>
 /// Holds the configuration for hill elevation generation.
