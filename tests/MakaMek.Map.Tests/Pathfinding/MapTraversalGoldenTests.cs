@@ -192,6 +192,29 @@ public class MapTraversalGoldenTests
     }
 
     [Fact]
+    public void FindPath_Jump_ReturnsTheGoldenPathAndVerticalProfile()
+    {
+        var sut = TraversalTestMap.BuildGoldenMap();
+
+        var path = sut.FindPath(
+            new HexPosition(new HexCoordinates(2, 2), HexDirection.Top),
+            new HexPosition(new HexCoordinates(5, 4), HexDirection.Top),
+            MovementType.Jump, 3, 1);
+
+        path.ShouldNotBeNull();
+        path.TotalCost.ShouldBe(3);
+        path.HexesTraveled.ShouldBe(3);
+        path.Segments.Select(segment => (segment.To.Coordinates, segment.To.Facing, segment.To.Surface, segment.To.AirborneLevel)).ShouldBe(
+        [
+            (new HexCoordinates(3, 3), HexDirection.BottomRight, HexSurface.Ground, 2),
+            (new HexCoordinates(4, 3), HexDirection.BottomRight, HexSurface.Ground, 2),
+            (new HexCoordinates(5, 4), HexDirection.Top, HexSurface.Bridge, (int?)null)
+        ]);
+        path.Segments.Select(segment => segment.ElevationChange).ShouldBe([0, -1, -1]);
+        path.Segments.Select(segment => segment.Cost).ShouldBe([1, 1, 1]);
+    }
+
+    [Fact]
     public void GetLineOfSight_BlockedByHill_ReturnsTheGoldenPath()
     {
         var sut = TraversalTestMap.BuildGoldenMap();

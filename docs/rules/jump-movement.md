@@ -15,7 +15,8 @@ Total Warfare constrains the outcome but not the intermediate geometry.
 >
 > — Total Warfare p. 53, *Jumping*
 
-Implementation: `BattleMap.FindJumpPath` and `BattleMap.GetJumpReachableHexes` share the rule
+Implementation: `JumpPathfinder` and `HexReachabilityCalculator` both obtain the jump ceiling and
+crossing legality from the shared `IHexJumpRules`/`HexJumpRules` seam, which emits
 
 ```text
 referenceLevel(hex) <= startLevel + availableJumpingMP
@@ -53,14 +54,16 @@ distance. A longer detour around a too-high hex therefore does not make the dest
 | Bridge | the **bridge deck** (`Hex.Level + bridge height`) when it is the top surface |
 | Building | roof level — **deferred** until building terrain exists |
 
-The helper is `HexExtensions.GetReferenceLevel()`. Building roof levels join this helper with the
-building-terrain change.
+The helper is `HexExtensions.GetReferenceLevel()`, exposed to traversal through
+`IHexJumpRules.GetReferenceLevel()` / `IHexJumpRules.CanCross()`. Building roof levels join this
+helper with the building-terrain change.
 
 ### Start level
 
 A unit standing on a bridge starts from the **bridge deck** (`Hex.Level + bridge height`). A unit
 in water starts from the **riverbed** (`Hex.Level - water depth`), not the water surface. This is
-the same standing-level rule used elsewhere in movement and LOS (`Hex.GetStandingLevel`).
+the same standing-level rule used elsewhere in movement and LOS (`HexExtensions.GetStandingLevel`),
+reached through `IHexJumpRules.GetStartLevel()`.
 
 Crossing clearance is unchanged: when a jump passes over a water hex, the level it must clear is
 still the water surface, not the bottom.
