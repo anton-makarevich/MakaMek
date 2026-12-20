@@ -20,6 +20,14 @@ public static class GameSetupSessionExtensions
             session.Dispatcher.RunOnUIThread(async () => await handler(command));
 
         /// <summary>
+        /// Refreshes the random-add bindings on the UI thread after a catalogue load.
+        /// </summary>
+        public void RefreshPlayersRandomAddStateOnUiThread()
+        {
+            session.Dispatcher.RunOnUIThread(session.RefreshPlayersRandomAddState);
+        }
+
+        /// <summary>
         /// Shows the available-units dialog and adds the picked unit to the player.
         /// </summary>
         public async Task ShowAvailableUnitsTableAsync(

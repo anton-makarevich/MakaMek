@@ -127,7 +127,7 @@ public sealed class GameSetupSession
     {
         if (Interlocked.Increment(ref _availableUnitsLoadsInProgress) == 1)
         {
-            RefreshPlayersRandomAddState();
+            this.RefreshPlayersRandomAddStateOnUiThread();
         }
         try
         {
@@ -137,7 +137,7 @@ public sealed class GameSetupSession
         {
             if (Interlocked.Decrement(ref _availableUnitsLoadsInProgress) == 0)
             {
-                RefreshPlayersRandomAddState();
+                this.RefreshPlayersRandomAddStateOnUiThread();
             }
         }
     }
@@ -170,15 +170,23 @@ public sealed class GameSetupSession
             playerVm!.RemainingBattleValue!.Value);
         if (units.Count == 0) return false;
 
+        var addedAny = false;
         foreach (var unit in units)
         {
+            if (!CanAddRandomUnits(playerVm)) break;
+
+            var remainingBattleValue = playerVm.RemainingBattleValue ?? 0;
+            var battleValue = CalculateDesignBattleValue(unit);
+            if (battleValue <= 0 || battleValue > remainingBattleValue) break;
+
             await playerVm.AddUnit(unit);
+            addedAny = true;
         }
 
-        return true;
+        return addedAny;
     }
 
-    private void RefreshPlayersRandomAddState()
+    internal void RefreshPlayersRandomAddState()
     {
         foreach (var player in Players)
         {

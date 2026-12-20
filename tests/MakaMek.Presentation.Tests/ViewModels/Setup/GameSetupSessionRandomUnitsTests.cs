@@ -29,6 +29,7 @@ public class GameSetupSessionRandomUnitsTests
 {
     private readonly IUnitsLoader _unitsLoader = Substitute.For<IUnitsLoader>();
     private readonly IBattleValueCalculator _battleValueCalculator = Substitute.For<IBattleValueCalculator>();
+    private readonly IDispatcherService _dispatcherService = Substitute.For<IDispatcherService>();
     private readonly Dictionary<string, int> _designBattleValues = [];
     private readonly GameSetupSession _session;
 
@@ -42,10 +43,12 @@ public class GameSetupSessionRandomUnitsTests
         factory.Create(Arg.Any<UnitData>()).Returns(call => mechFactory.Create(call.Arg<UnitData>()));
         _battleValueCalculator.CalculateBattleValue(Arg.Any<IUnit>())
             .Returns(call => Breakdown(_designBattleValues[call.Arg<IUnit>().Model]));
+        _dispatcherService.When(x => x.RunOnUIThread(Arg.Any<Action>()))
+            .Do(x => x.Arg<Action>()());
 
         _session = new GameSetupSession(
             _unitsLoader,
-            Substitute.For<IDispatcherService>(),
+            _dispatcherService,
             Substitute.For<IGameFactory>(),
             factory,
             _battleValueCalculator,
@@ -252,12 +255,35 @@ public class GameSetupSessionRandomUnitsTests
         notifications.ShouldContain(nameof(PlayerViewModel.CanAddRandomUnits));
         notifications.ShouldContain(nameof(PlayerViewModel.IsRandomAddVisible));
         playerVm.CanAddRandomUnits.ShouldBeTrue();
+        _dispatcherService.Received().RunOnUIThread(Arg.Any<Action>());
     }
 
-    private async Task<PlayerViewModel> CreatePlayerAsync()
+    [Fact]
+    public async Task AddRandomUnitsAsync_WhenBudgetChangesDuringFill_ShouldStopBeforeOverBudget()
     {
-        var playerVm = CreatePlayer();
-        await _session.AddPlayerAsync(
+        var session = CreateSession(new RandomUnitSelector(_ => 0));
+        var playerVm = await CreatePlayerAsync(session);
+        session.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 200 });
+        await LoadCatalogueAsync(session, ("LightA", 100), ("LightB", 100));
+        playerVm.Units.CollectionChanged += (_, _) =>
+        {
+            if (playerVm.Units.Count == 1)
+                session.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 100 });
+        };
+
+        var added = await session.AddRandomUnitsAsync(playerVm);
+
+        added.ShouldBeTrue();
+        playerVm.Units.Count.ShouldBe(1);
+        playerVm.UsedBattleValue.ShouldBe(100);
+        playerVm.IsOverBattleValueBudget.ShouldBeFalse();
+    }
+
+    private async Task<PlayerViewModel> CreatePlayerAsync(GameSetupSession? session = null)
+    {
+        var targetSession = session ?? _session;
+        var playerVm = CreatePlayer(session: targetSession);
+        await targetSession.AddPlayerAsync(
             null,
             PlayerControlType.Human,
             (_, _) => playerVm,
@@ -265,25 +291,53 @@ public class GameSetupSessionRandomUnitsTests
         return playerVm;
     }
 
-    private PlayerViewModel CreatePlayer(bool isLocalPlayer = true)
+    private PlayerViewModel CreatePlayer(bool isLocalPlayer = true, GameSetupSession? session = null)
     {
+        var targetSession = session ?? _session;
         var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
         return new PlayerViewModel(
             player,
             isLocalPlayer,
             calculateBattleValue: unit => _designBattleValues[unit.Model],
-            canAddRandomUnits: _session.CanAddRandomUnits,
-            addRandomUnits: _session.AddRandomUnitsAsync);
+            canAddRandomUnits: targetSession.CanAddRandomUnits,
+            addRandomUnits: targetSession.AddRandomUnitsAsync);
+    }
+
+    private GameSetupSession CreateSession(RandomUnitSelector selector)
+    {
+        var mechFactory = new MechFactory(
+            new TotalWarfareRulesProvider(),
+            new ClassicBattletechComponentProvider(),
+            Substitute.For<ILocalizationService>());
+        var factory = Substitute.For<IMechFactory>();
+        factory.Create(Arg.Any<UnitData>()).Returns(call => mechFactory.Create(call.Arg<UnitData>()));
+
+        return new GameSetupSession(
+            _unitsLoader,
+            _dispatcherService,
+            Substitute.For<IGameFactory>(),
+            factory,
+            _battleValueCalculator,
+            Substitute.For<IBotManager>(),
+            new DefaultPlayerStore(Substitute.For<IFileCachingService>()),
+            new GameSetupDialogService(factory, _battleValueCalculator, tint => new ColorPickerViewModel(tint)),
+            new LocalPlayerCommands(Substitute.For<IBotManager>()),
+            selector);
     }
 
     private async Task LoadCatalogueAsync(params (string Model, int BattleValue)[] designs)
+    {
+        await LoadCatalogueAsync(_session, designs);
+    }
+
+    private async Task LoadCatalogueAsync(GameSetupSession session, params (string Model, int BattleValue)[] designs)
     {
         foreach (var design in designs)
         {
             _designBattleValues[design.Model] = design.BattleValue;
         }
         _unitsLoader.LoadUnits().Returns(designs.Select(design => CatalogueUnit(design.Model, design.BattleValue)).ToList());
-        await _session.LoadAvailableUnitsAsync();
+        await session.LoadAvailableUnitsAsync();
     }
 
     private UnitData CatalogueUnit(string model, int battleValue)
