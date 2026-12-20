@@ -12,7 +12,6 @@ using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 using Shouldly;
@@ -211,6 +210,56 @@ public class HexRenderControlLayerOrderTests
             var pixels = RenderPixels(renderer);
             for (var i = 3; i < pixels.Length; i += 4)
                 pixels[i].ShouldBe((byte)0, "boundary outlines outside the scene must not draw");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Render_HighlightStore_UpdatesOnChanges_OrdersByRenderOrder_AndClears() => HarnessSession.Run(async () =>
+    {
+        var service = CreateBaseService();
+        var coordinates = new HexCoordinates(0, 0);
+        var hex = new Hex(coordinates);
+        using var store = new HexHighlightStore();
+        var renderer = new HexRenderControl(service, null, Scheduler.Immediate, null)
+        {
+            Width = Width,
+            Height = Height
+        };
+        renderer.SetHighlightStore(store);
+        renderer.SetHexData(
+            [new HexRenderData(hex, [], null, null)],
+            new HexRenderConfiguration(false, false, false));
+        await renderer.PrefetchAllBitmapsAsync();
+        var window = ShowInWindow(renderer);
+        try
+        {
+            byte[] Center() => PixelAt(RenderPixels(renderer), 50, 43);
+
+            var baseline = Center();
+            var attack = new AttackReachableHighlight(["PPC"]);
+            var movement = new MovementReachableHighlight(MovementType.Walk);
+
+            store.Add(coordinates, attack);
+            var attackOnly = Center();
+            attackOnly.ShouldNotBe(baseline, "adding a highlight to the store must redraw the scene");
+
+            // Attack is added first but has the higher RenderOrder, so it draws over movement.
+            store.Add(coordinates, movement);
+            var attackInsertedFirst = Center();
+            attackInsertedFirst.ShouldNotBe(attackOnly,
+                "both simultaneous highlight types must be drawn");
+
+            store.Clear();
+            Center().ShouldBe(baseline, "clearing the store must remove the highlight visuals");
+
+            store.Add(coordinates, movement);
+            store.Add(coordinates, attack);
+            Center().ShouldBe(attackInsertedFirst,
+                "draw order is RenderOrder, independent of insertion order");
         }
         finally
         {

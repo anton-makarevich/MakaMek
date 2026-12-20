@@ -31,7 +31,7 @@ using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Services;
@@ -855,7 +855,7 @@ public class WeaponsAttackStateTests
         _sut.HandleUnitSelectionFromList(_unit1);
 
         // Assert
-        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         highlightedHexes.ShouldNotBeEmpty();
     }
 
@@ -871,12 +871,12 @@ public class WeaponsAttackStateTests
         _sut.HandleUnitSelectionFromList(_unit1);
 
         // Assert — reverse hex → weapon list must match the same rangeBracket data exposed by GetWeaponsInRange
-        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         highlightedHexes.ShouldNotBeEmpty();
 
         foreach (var hex in highlightedHexes)
         {
-            var highlight = hex.Highlights.OfType<AttackReachableHighlight>().Single();
+            var highlight = _battleMapViewModel.Highlights.Get(hex.Coordinates).OfType<AttackReachableHighlight>().Single();
             var expectedNames = _sut.GetWeaponsInRange(hex.Coordinates).Select(w => w.Name).OrderBy(n => n, StringComparer.InvariantCulture).ToList();
             highlight.WeaponNames.OrderBy(n => n, StringComparer.InvariantCulture).ToList().ShouldBe(expectedNames);
         }
@@ -894,7 +894,7 @@ public class WeaponsAttackStateTests
         _sut.HandleUnitSelectionFromList(_unit1);
 
         // Assert
-        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         highlightedHexes.ShouldBeEmpty("No hexes should be highlighted for an immobile unit");
     }
 
@@ -913,14 +913,14 @@ public class WeaponsAttackStateTests
         unit2.Deploy(position2, null);
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h=>h.Coordinates==position1.Coordinates));
         _sut.HandleUnitSelectionFromList(unit1);
-        var firstHighlightedHexes = _game.BattleMap.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var firstHighlightedHexes = _game.BattleMap.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
 
         // Act
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h=>h.Coordinates==position2.Coordinates));
         _sut.HandleUnitSelectionFromList(unit2);
 
         // Assert
-        var secondHighlightedHexes = _game.BattleMap.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var secondHighlightedHexes = _game.BattleMap.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         secondHighlightedHexes.ShouldNotBeEmpty();
         // Check that at least some hexes are different (since units are in different positions)
         secondHighlightedHexes.ShouldNotBe(firstHighlightedHexes);
@@ -941,7 +941,7 @@ public class WeaponsAttackStateTests
         // Get the weapon ranges when both weapons are available
         _sut.HandleUnitSelectionFromList(_unit1);
         var highlightedHexesWithBothWeapons = _game.BattleMap!.GetHexes()
-            .Where(h => h.HasHighlight<AttackReachableHighlight>())
+            .Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates))
             .ToHashSet();
 
         // Reset selection
@@ -957,7 +957,7 @@ public class WeaponsAttackStateTests
 
         // Assert
         var highlightedHexesWithOneWeapon = _game.BattleMap!.GetHexes()
-            .Where(h => h.HasHighlight<AttackReachableHighlight>())
+            .Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates))
             .ToHashSet();
 
         // The destroyed weapon should not contribute to highlighted hexes
@@ -984,9 +984,9 @@ public class WeaponsAttackStateTests
         
         // Act
         _sut.HandleUnitSelectionFromList(_unit1);
-        var firstUnitHighlightedHexes = _game.BattleMap!.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var firstUnitHighlightedHexes = _game.BattleMap!.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         _sut.HandleUnitSelectionFromList(_unit2);
-        var secondUnitHighlightedHexes = _game.BattleMap.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var secondUnitHighlightedHexes = _game.BattleMap.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
 
         // Assert
         firstUnitHighlightedHexes.ShouldNotBeEmpty();
@@ -1002,12 +1002,12 @@ public class WeaponsAttackStateTests
         _unit1.Deploy(position, null);
         _unit1.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(),[1]).ShouldBeTrue();
         _sut.HandleUnitSelectionFromList(_unit1);
-        var firstHighlightedHexes = _game.BattleMap!.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var firstHighlightedHexes = _game.BattleMap!.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         
         // Act
         ((Mech)_unit1).RotateTorso(HexDirection.BottomLeft);
         _sut.HandleTorsoRotation(_unit1.Id);
-        var secondHighlightedHexes = _game.BattleMap.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var secondHighlightedHexes = _game.BattleMap.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
 
         // Assert
         firstHighlightedHexes.ShouldNotBeEmpty();
@@ -1024,12 +1024,12 @@ public class WeaponsAttackStateTests
         _unit1.Deploy(position, null);
         _unit1.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(),[1]).ShouldBeTrue();
         _sut.HandleUnitSelectionFromList(_unit1);
-        var firstHighlightedHexes = _game.BattleMap!.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var firstHighlightedHexes = _game.BattleMap!.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         
         // Act
         ((Mech)_unit1).RotateTorso(HexDirection.BottomLeft);
         _sut.HandleTorsoRotation(Guid.NewGuid()); // Different unit ID
-        var secondHighlightedHexes = _game.BattleMap.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var secondHighlightedHexes = _game.BattleMap.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
 
         // Assert
         firstHighlightedHexes.ShouldNotBeEmpty();
@@ -1057,7 +1057,7 @@ public class WeaponsAttackStateTests
         _sut.HandleUnitSelectionFromList(unitNoWeapons);
 
         // Assert
-        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         highlightedHexes.ShouldBeEmpty();
     }
 
@@ -1107,7 +1107,7 @@ public class WeaponsAttackStateTests
         _sut.HandleUnitSelectionFromList(unit);
 
         // Assert
-        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => h.HasHighlight<AttackReachableHighlight>()).ToList();
+        var highlightedHexes = _game.BattleMap!.GetHexes().Where(h => _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(h.Coordinates)).ToList();
         highlightedHexes.ShouldNotBeEmpty();
     }
 
@@ -1137,10 +1137,9 @@ public class WeaponsAttackStateTests
         _sut.HandleUnitSelectionFromList(attacker);
 
         // Assert — blocked target hex is highlighted, but the blocking hex itself is not
-        blockedTargetHex!.HasHighlight<LosBlockingHighlight>().ShouldBeTrue();
-        blockingHex.HasHighlight<LosBlockingHighlight>().ShouldBeFalse();
-        var blockingLosHighlight = blockedTargetHex
-            .Highlights.First(h=>h is LosBlockingHighlight) as LosBlockingHighlight;
+        _battleMapViewModel.Highlights.Has<LosBlockingHighlight>(blockedTargetHex!.Coordinates).ShouldBeTrue();
+        _battleMapViewModel.Highlights.Has<LosBlockingHighlight>(blockingHex.Coordinates).ShouldBeFalse();
+        var blockingLosHighlight = _battleMapViewModel.Highlights.Get(blockedTargetHex.Coordinates).First(h=>h is LosBlockingHighlight) as LosBlockingHighlight;
         blockingLosHighlight!.BlockingHex.ShouldBe(blockingHexCoords);
         blockingLosHighlight.Reason.ShouldBe(LineOfSightBlockReason.Elevation);
     }
@@ -1168,7 +1167,7 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
         _sut.HandleUnitSelectionFromList(attacker);
         var groundedHex = _game.BattleMap.GetHex(targetPosition.Coordinates)!;
-        groundedHex.HasHighlight<LosBlockingHighlight>().ShouldBeTrue(
+        _battleMapViewModel.Highlights.Has<LosBlockingHighlight>(groundedHex.Coordinates).ShouldBeTrue(
             "the grounded unit is below the hill");
         _sut.GetWeaponsInRange(targetPosition.Coordinates).ShouldBeEmpty();
 
@@ -1176,7 +1175,7 @@ public class WeaponsAttackStateTests
         airborneTarget.Deploy(targetPosition with { AirborneLevel = 7 }, null);
         _battleMapViewModel.ClearHighlights();
         _sut.HandleUnitSelectionFromList(attacker);
-        groundedHex.HasHighlight<LosBlockingHighlight>().ShouldBeFalse(
+        _battleMapViewModel.Highlights.Has<LosBlockingHighlight>(groundedHex.Coordinates).ShouldBeFalse(
             "an airborne occupant makes the hex reachable");
         _sut.GetWeaponsInRange(targetPosition.Coordinates).ShouldNotBeEmpty();
     }

@@ -24,7 +24,7 @@ using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
@@ -358,10 +358,9 @@ public class PhysicalAttackStateTests
 
         SelectAttacker();
 
-        _game.BattleMap.GetHex(punchableHex)!.Highlights.OfType<AttackReachableHighlight>()
+        _viewModel.Highlights.Get(punchableHex).OfType<AttackReachableHighlight>()
             .ShouldNotBeEmpty();
-        var kickOnlyHighlight = _game.BattleMap.GetHex(kickOnlyHex)!
-            .Highlights.OfType<AttackReachableHighlight>().Single();
+        var kickOnlyHighlight = _viewModel.Highlights.Get(kickOnlyHex).OfType<AttackReachableHighlight>().Single();
         kickOnlyHighlight.WeaponNames.ShouldBe(["Kick"]);
     }
 
@@ -380,8 +379,8 @@ public class PhysicalAttackStateTests
 
         // Assert
         _sut.Attacker.ShouldBe(Attacker);
-        _game.BattleMap!.GetHex(dfaHex)!.Highlights.OfType<AttackReachableHighlight>().ShouldBeEmpty();
-        _game.BattleMap!.GetHex(ordinaryHex)!.Highlights.OfType<AttackReachableHighlight>().ShouldNotBeEmpty();
+        _viewModel.Highlights.Get(dfaHex).OfType<AttackReachableHighlight>().ShouldBeEmpty();
+        _viewModel.Highlights.Get(ordinaryHex).OfType<AttackReachableHighlight>().ShouldNotBeEmpty();
 
         // Clicking the DFA performer does not open the declaration panel.
         SelectTarget(Enemy);
@@ -720,8 +719,7 @@ public class PhysicalAttackStateTests
         _sut.SelectedAttackType.ShouldBeNull();
         _sut.Options.ShouldBeEmpty();
         _viewModel.IsPhysicalAttackDeclarationVisible.ShouldBeFalse();
-        _game.BattleMap!.GetHex(Enemy.Position!.Coordinates)!
-            .Highlights.OfType<AttackReachableHighlight>().ShouldNotBeEmpty();
+        _viewModel.Highlights.Get(Enemy.Position!.Coordinates).OfType<AttackReachableHighlight>().ShouldNotBeEmpty();
     }
 
     [Fact]
@@ -1242,15 +1240,13 @@ public class PhysicalAttackStateTests
     {
         OpenDialog();
         var enemyHex = Enemy.Position!.Coordinates;
-        _game.BattleMap!.GetHex(enemyHex)!
-            .Highlights.OfType<AttackReachableHighlight>().ShouldNotBeEmpty();
+        _viewModel.Highlights.Get(enemyHex).OfType<AttackReachableHighlight>().ShouldNotBeEmpty();
 
         Destroy(Enemy);
         _sut.CloseDeclaration();
 
         _sut.CurrentStep.ShouldBe(PhysicalAttackStep.TargetSelection);
-        _game.BattleMap!.GetHex(enemyHex)!
-            .Highlights.OfType<AttackReachableHighlight>().ShouldBeEmpty();
+        _viewModel.Highlights.Get(enemyHex).OfType<AttackReachableHighlight>().ShouldBeEmpty();
     }
 
     [Fact]

@@ -69,6 +69,7 @@ As part of the MakaMek.Presentation layer, UI States serve as an intermediary be
 
 - Each UI state is instantiated and managed by the main ViewModel (e.g., `BattleMapViewModel`), which delegates user input to the current state.
 - UI states interact with the game model, map, and units from MakaMek.Core to determine available actions and handle input.
+- **Highlights:** Ephemeral per-hex highlight state is owned by `BattleMapViewModel`'s Presentation `HexHighlightStore` (keyed by `HexCoordinates`), not by map `Hex` objects. UI states and controllers add/remove/query highlights through the view model; UI layers (Avalonia) read the store and subscribe to its per-coordinate change notifications, while `Hex` stays a gameplay/terrain model.
 - State transitions are triggered by user actions, game events, or completion of required steps.
 - **Piloting Skill Integration:** States can access piloting skill calculations for displaying fall probabilities and PSR requirements.
 - The design supports phase-specific validation, action availability, and feedback, decoupling UI logic from core game rules.

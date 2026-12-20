@@ -24,6 +24,30 @@ public class MapArchitectureTests
             .ResideInNamespaceMatching("^Sanet\\.MakaMek\\.Map\\.Generators($|\\.)")
             .As("map generators");
 
+    private static readonly IObjectProvider<IType> PresentationHighlightTypes =
+        Types().That()
+            .ResideInNamespaceMatching("^Sanet\\.MakaMek\\.Presentation\\.Models\\.Highlights($|\\.)")
+            .As("presentation highlight types");
+
+    [Fact]
+    public void Map_ShouldNotContainHighlightTypesOrDependOnPresentationHighlights()
+    {
+        PresentationHighlightTypes.GetObjects(Architecture).ShouldNotBeEmpty(
+            "the guard must match the Presentation-owned highlight types");
+
+        var mapHighlightTypes = Types().That()
+            .ResideInAssembly(ArchitectureSetup.MapAssembly)
+            .And().ResideInNamespaceMatching("^Sanet\\.MakaMek\\.Map\\.Models\\.Highlights($|\\.)")
+            .GetObjects(Architecture);
+        mapHighlightTypes.ShouldBeEmpty("highlights are presentation state, not map model state");
+
+        Types().That()
+            .ResideInAssembly(ArchitectureSetup.MapAssembly)
+            .Should().NotDependOnAny(PresentationHighlightTypes)
+            .Because("Map must not depend on Presentation highlight contracts")
+            .Check(Architecture);
+    }
+
     [Fact]
     public void Map_ShouldNotDependOnCorePresentationBotsOrAvalonia()
     {

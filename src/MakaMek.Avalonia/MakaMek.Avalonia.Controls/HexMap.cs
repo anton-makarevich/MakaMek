@@ -29,6 +29,9 @@ public class HexMap : Canvas
         AvaloniaProperty.Register<HexMap, IReadOnlyDictionary<HexCoordinates, HighlightBoundaryOutline>?>(
             nameof(BoundaryOutlines));
 
+    public static readonly StyledProperty<HexHighlightStore?> HighlightsProperty =
+        AvaloniaProperty.Register<HexMap, HexHighlightStore?>(nameof(Highlights));
+
     public static readonly StyledProperty<HexRenderConfigurationViewModel?> HexConfigurationProperty =
         AvaloniaProperty.Register<HexMap, HexRenderConfigurationViewModel?>(nameof(HexConfiguration));
 
@@ -52,7 +55,7 @@ public class HexMap : Canvas
     private CancellationTokenSource? _manipulationTokenSource;
     private Point? _clickPosition;
 
-    private readonly Dictionary<IPointer, Point> _activePointers = new();
+    private readonly Dictionary<IPointer, Point> _activePointers = [];
     private bool _suppressCapture;
 
     private HexRenderControl? _hexRenderControl;
@@ -103,6 +106,16 @@ public class HexMap : Canvas
     }
 
     /// <summary>
+    /// Presentation-owned highlight store, bound from the view model. The internal renderer
+    /// reads per-hex highlights from it and subscribes to its change notifications.
+    /// </summary>
+    public HexHighlightStore? Highlights
+    {
+        get => GetValue(HighlightsProperty);
+        set => SetValue(HighlightsProperty, value);
+    }
+
+    /// <summary>
     /// Hex render configuration view model, bound from the view model.
     /// The control subscribes to its changes and updates the internal renderer.
     /// </summary>
@@ -131,6 +144,10 @@ public class HexMap : Canvas
         if (e.Property == BoundaryOutlinesProperty)
         {
             SetBoundaryOutlines(e.GetNewValue<IReadOnlyDictionary<HexCoordinates, HighlightBoundaryOutline>?>());
+        }
+        else if (e.Property == HighlightsProperty)
+        {
+            _hexRenderControl?.SetHighlightStore(e.GetNewValue<HexHighlightStore?>());
         }
         else if (e.Property == HexConfigurationProperty)
         {
@@ -245,6 +262,7 @@ public class HexMap : Canvas
             _hexRenderControl = new HexRenderControl(terrainAssetService, localizationService, scheduler,
                 resourcesLocator ?? ResourcesLocator, _bitmapCache);
             _hexRenderControl.SetBoundaryOutlines(GetValue(BoundaryOutlinesProperty));
+            _hexRenderControl.SetHighlightStore(GetValue(HighlightsProperty));
         }
 
         _hexRenderControl.SetHexData(data, configuration, renderDataFactory);
