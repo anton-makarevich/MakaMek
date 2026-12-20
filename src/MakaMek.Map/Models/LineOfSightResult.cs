@@ -30,8 +30,11 @@ public record LineOfSightResult
     public required bool HasLineOfSight { get; init; }
 
     /// <summary>
-    /// Intervening hexes (excluding attacker and target) along the resolved LOS path, in order.
-    /// Contains all hexes traversed up to and including any blocking hex.
+    /// Resolved LOS hexes in traversal order from the attacker toward the target, each with its
+    /// interpolated LOS height and intervening factor contribution. The attacker hex is never
+    /// included. An unblocked result ends with the target hex; a blocked result stops at and
+    /// includes the blocking hex. Early failures such as an off-map or missing endpoint and water
+    /// submersion return an empty path.
     /// </summary>
     public required IReadOnlyList<LineOfSightHexInfo> HexPath { get; init; }
 
@@ -46,7 +49,8 @@ public record LineOfSightResult
     public LineOfSightBlockReason? BlockReason { get; init; }
 
     /// <summary>
-    /// Total accumulated intervening terrain factor across all hexes on <see cref="HexPath"/>.
+    /// Total accumulated intervening terrain factor across the intervening hexes on
+    /// <see cref="HexPath"/>, excluding the attacker and the target hex.
     /// </summary>
     public required int TotalInterveningFactor { get; init; }
 
@@ -55,7 +59,9 @@ public record LineOfSightResult
     // -------------------------------------------------------------------------
     /// <summary>
     /// Creates a minimal unblocked result. Useful for NSubstitute mock setups and early-exit
-    /// cases where full context is not needed.
+    /// cases where full context is not needed. An unblocked <paramref name="hexPath"/> follows the
+    /// <see cref="HexPath"/> contract and ends with the target hex, which is excluded from
+    /// <see cref="TotalInterveningFactor"/>.
     /// </summary>
     public static LineOfSightResult Unblocked(
         HexCoordinates from,
@@ -64,18 +70,20 @@ public record LineOfSightResult
         int targetLosLevel = 0,
         IReadOnlyList<LineOfSightHexInfo>? hexPath = null) => new()
     {
-        From = from ,
+        From = from,
         To = to,
         AttackerLosLevel = attackerLosLevel,
         TargetLosLevel = targetLosLevel,
         HasLineOfSight = true,
         HexPath = hexPath ?? [],
-        TotalInterveningFactor = hexPath?.Sum(h => h.InterveningFactor) ?? 0
+        TotalInterveningFactor = SumInterveningFactor(hexPath, to)
     };
 
     /// <summary>
     /// Creates a minimal blocked result. Useful for NSubstitute mock setups and early-exit
-    /// cases where full context is not needed.
+    /// cases where full context is not needed. A blocked <paramref name="hexPath"/> follows the
+    /// <see cref="HexPath"/> contract and stops at the blocking hex; any target entry is excluded
+    /// from <see cref="TotalInterveningFactor"/>.
     /// </summary>
     public static LineOfSightResult Blocked(
         HexCoordinates from,
@@ -94,7 +102,10 @@ public record LineOfSightResult
         HexPath = hexPath ?? [],
         BlockingHexCoordinates = blockingHex,
         BlockReason = reason,
-        TotalInterveningFactor = hexPath?.Sum(h => h.InterveningFactor) ?? 0
+        TotalInterveningFactor = SumInterveningFactor(hexPath, to)
     };
+
+    private static int SumInterveningFactor(IReadOnlyList<LineOfSightHexInfo>? hexPath, HexCoordinates to) =>
+        hexPath?.Where(h => h.Hex.Coordinates != to).Sum(h => h.InterveningFactor) ?? 0;
 }
 
