@@ -45,7 +45,8 @@ public sealed class MovementCommandSender(IClientGame game, Random? random = nul
             PlayerId = player.Id,
             UnitId = unit.Id,
             MovementType = path.MovementType,
-            MovementPath = path.ToData()
+            MovementPath = path.ToData(),
+            IsCompleted = true
         };
 
         await game.MoveUnit(command);

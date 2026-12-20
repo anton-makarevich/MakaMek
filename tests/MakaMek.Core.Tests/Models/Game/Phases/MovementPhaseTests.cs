@@ -3736,6 +3736,56 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_WhenChargeTargetMovedByAnIncompleteCommand_ShouldAcceptTheCharge()
+    {
+        // Arrange - a bot-style move command omits IsCompleted (default false). The server applies
+        // and broadcasts the move as completed, so its state must agree with the broadcast: the
+        // target has finished moving and can be charged by the next player.
+        SetMap();
+        var player1 = Game.Players[0];
+        var player2 = Game.Players[1];
+        Game.SetInitiativeOrder([player1, player2]);
+        _sut.Enter();
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player2);
+
+        var target = player2.Units.Single();
+        var targetStart = new HexCoordinates(3, 6);
+        var targetEnd = new HexCoordinates(3, 5);
+        target.Deploy(Position(targetStart), null);
+        _sut.HandleCommand(new MoveUnitCommand
+        {
+            MovementType = MovementType.Walk,
+            GameOriginId = Game.Id,
+            PlayerId = player2.Id,
+            UnitId = target.Id,
+            MovementPath = [ClearStep(Position(targetStart), Position(targetEnd)).ToData()]
+        });
+        target.HasMoved.ShouldBeTrue();
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player1);
+
+        var attacker = (Mech)player1.Units.Single(u => u.Id == _unit1Id);
+        var start = new HexCoordinates(3, 3);
+        var middle = start.GetNeighbour(HexDirection.Bottom);
+        var end = middle.GetNeighbour(HexDirection.Bottom);
+        attacker.Deploy(Position(start), null);
+        CommandPublisher.ClearReceivedCalls();
+        var charge = MoveCommand(
+            player1.Id,
+            [ClearStep(Position(start), Position(middle)), ClearStep(Position(middle), Position(end))],
+            MovementType.Walk,
+            Charge(target.Id),
+            Guid.NewGuid());
+
+        // Act
+        _sut.HandleCommand(charge);
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == attacker.Id && cmd.Declaration != null && cmd.Declaration.HexesMoved == 1));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<ErrorCommand>());
+    }
+
+    [Fact]
     public void HandleCommand_WhenDfaIsValid_ShouldStoreTheDeclarationAndKeepTheAttackerAirborne()
     {
         // Arrange
