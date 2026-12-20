@@ -38,6 +38,7 @@
                             Background="Transparent"
                             ResourcesLocator="{StaticResource IAvaloniaResourcesLocator}"
                             BoundaryOutlines="{Binding HighlightBoundaryOutlines}"
+                            Highlights="{Binding Highlights}"
                             HexConfiguration="{Binding HexConfiguration}">
             <controls:DirectionSelector
                 x:Name="DirectionSelector"

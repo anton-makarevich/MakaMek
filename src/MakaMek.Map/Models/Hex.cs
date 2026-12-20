@@ -2,7 +2,6 @@ using System.Reactive;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Sanet.MakaMek.Map.Data;
-using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
 
@@ -16,12 +15,8 @@ public class Hex : IDisposable
     public HexCoordinates Coordinates { get; }
     public int Level { get; internal set; }
     private readonly Dictionary<MakaMekTerrains, Terrain> _terrains = [];
-    private readonly HashSet<IHexHighlightType> _highlights = [];
-    private readonly Subject<IReadOnlyCollection<IHexHighlightType>> _highlightsSubject = new();
     private readonly Subject<Unit> _terrainsSubject = new();
     private bool _disposed;
-
-    private IReadOnlyCollection<IHexHighlightType> HighlightsSnapshot  => _highlights.ToArray();
 
     /// <summary>
     /// The biome identifier for this hex, inherited from the map when added via BattleMap.AddHex()
@@ -123,64 +118,6 @@ public class Hex : IDisposable
     }
 
     /// <summary>
-    /// Observable that emits when the highlight collection changes
-    /// </summary>
-    public IObservable<IReadOnlyCollection<IHexHighlightType>> HighlightsChanged => _highlightsSubject.AsObservable();
-
-    /// <summary>
-    /// Gets the current highlights on this hex
-    /// </summary>
-    public IReadOnlyCollection<IHexHighlightType> Highlights => HighlightsSnapshot ;
-
-    /// <summary>
-    /// Adds a highlight to this hex if not already present
-    /// </summary>
-    /// <param name="highlight">The highlight type to add</param>
-    public void AddHighlight(IHexHighlightType highlight)
-    {
-        if (_disposed) return;
-        if (_highlights.Add(highlight))
-        {
-            _highlightsSubject.OnNext(HighlightsSnapshot );
-        }
-    }
-
-    /// <summary>
-    /// Removes any highlight of the specified type from this hex
-    /// </summary>
-    /// <typeparam name="T">The type of highlight to remove</typeparam>
-    public void RemoveHighlight<T>() where T : IHexHighlightType
-    {
-        if (_disposed) return;
-        var removed = _highlights.RemoveWhere(h => h is T);
-        if (removed > 0)
-        {
-            _highlightsSubject.OnNext(HighlightsSnapshot );
-        }
-    }
-
-    /// <summary>
-    /// Checks if this hex has a specific highlight type active
-    /// </summary>
-    /// <typeparam name="T">The type of highlight to check for</typeparam>
-    /// <returns>True if the highlight type is active</returns>
-    public bool HasHighlight<T>() where T : IHexHighlightType
-    {
-        return _highlights.OfType<T>().Any();
-    }
-
-    /// <summary>
-    /// Clears all highlights from this hex
-    /// </summary>
-    public void ClearHighlights()
-    {
-        if (_disposed) return;
-        if (_highlights.Count <= 0) return;
-        _highlights.Clear();
-        _highlightsSubject.OnNext(HighlightsSnapshot );
-    }
-
-    /// <summary>
     /// Gets the level difference between this hex and another hex
     /// </summary>
     /// <param name="hex">The other hex to compare with</param>
@@ -206,8 +143,6 @@ public class Hex : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        _highlightsSubject.OnCompleted();
-        _highlightsSubject.Dispose();
         _terrainsSubject.OnCompleted();
         _terrainsSubject.Dispose();
         _disposed = true;

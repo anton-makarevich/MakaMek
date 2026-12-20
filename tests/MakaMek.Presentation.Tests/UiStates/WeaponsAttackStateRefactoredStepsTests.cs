@@ -21,7 +21,7 @@ using Sanet.Localization;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
@@ -47,6 +47,7 @@ public class WeaponsAttackStateRefactoredStepsTests
     private readonly IRulesProvider _rulesProvider = new TotalWarfareRulesProvider();
     private readonly IComponentProvider _componentProvider = new ClassicBattletechComponentProvider();
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
+    private readonly BattleMapViewModel _viewModel;
     private readonly IToHitCalculator _toHitCalculator = Substitute.For<IToHitCalculator>();
 
     private readonly HexPosition _attackerPosition = new(new HexCoordinates(1, 1), HexDirection.Bottom);
@@ -57,7 +58,7 @@ public class WeaponsAttackStateRefactoredStepsTests
     {
         _localizationService.GetString(Arg.Any<string>()).Returns(call => call.Arg<string>());
 
-        var battleMapViewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
+        _viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -119,12 +120,12 @@ public class WeaponsAttackStateRefactoredStepsTests
         _game.CanActivePlayerAct.Returns(true);
         _game.LocalPlayers.Returns([playerId]);
 
-        battleMapViewModel.Game = _game;
-        _sut = new WeaponsAttackState(battleMapViewModel,
-            new WeaponRangeHighlighter(battleMapViewModel),
-            new WeaponSelectionPresenter(battleMapViewModel, _game),
-            new WeaponsConfigurationController(battleMapViewModel, _game));
-        BindViewModelCurrentStateTo(_sut, battleMapViewModel);
+        _viewModel.Game = _game;
+        _sut = new WeaponsAttackState(_viewModel,
+            new WeaponRangeHighlighter(_viewModel),
+            new WeaponSelectionPresenter(_viewModel, _game),
+            new WeaponsConfigurationController(_viewModel, _game));
+        BindViewModelCurrentStateTo(_sut, _viewModel);
     }
 
     [Fact]
@@ -319,8 +320,7 @@ public class WeaponsAttackStateRefactoredStepsTests
         _sut.HandleUnitSelectionFromList(_attacker);
 
         // Assert - the highlight lists each distinct weapon name once, while the range query keeps both
-        var enemyHex = _game.BattleMap!.GetHex(_enemyPosition.Coordinates)!;
-        var highlight = enemyHex.Highlights.OfType<AttackReachableHighlight>().ShouldHaveSingleItem();
+        var highlight = _viewModel.Highlights.Get(_enemyPosition.Coordinates).OfType<AttackReachableHighlight>().ShouldHaveSingleItem();
         _sut.GetWeaponsInRange(_enemyPosition.Coordinates).Count.ShouldBe(2);
         highlight.WeaponNames.ShouldBe(["Medium Laser"]);
     }

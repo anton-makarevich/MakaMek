@@ -6,7 +6,6 @@ using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 using Shouldly;
 

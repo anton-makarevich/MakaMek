@@ -1,10 +1,11 @@
-﻿using Sanet.Localization;
+﻿using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.TestHelpers;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Shouldly;
 
-namespace Sanet.MakaMek.Map.Tests.Models.Highlights;
+namespace Sanet.MakaMek.Presentation.Tests.Models.Highlights;
 
 public class MovementReachableHighlightTests
 {
@@ -40,5 +41,15 @@ public class MovementReachableHighlightTests
         var sut = new MovementReachableHighlight(type);
 
         sut.Render(_localization).ShouldBe(type.ToString());
+    }
+
+    [Fact]
+    public void Render_ShouldResolveLocalizedMovementTypeText()
+    {
+        var localization = Substitute.For<ILocalizationService>();
+        localization.GetString("MovementType_Walk").Returns("Walking");
+        var sut = new MovementReachableHighlight(MovementType.Walk);
+
+        sut.Render(localization).ShouldBe("Walking");
     }
 }
