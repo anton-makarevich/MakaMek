@@ -2,6 +2,7 @@ using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Map.Pathfinding;
 
 namespace Sanet.MakaMek.Map.Factories;
 
@@ -10,12 +11,36 @@ namespace Sanet.MakaMek.Map.Factories;
 /// </summary>
 public class BattleMapFactory : IBattleMapFactory
 {
+    public const string DefaultBiome = "makamek.biomes.grasslands";
+
+    private readonly IHexMovementRules _movementRules;
+    private readonly IHexJumpRules _jumpRules;
+    private readonly BattleMapCollaboratorFactories _collaboratorFactories;
+
+    public BattleMapFactory(
+        IHexMovementRules? movementRules = null,
+        IHexJumpRules? jumpRules = null,
+        BattleMapCollaboratorFactories? collaboratorFactories = null)
+    {
+        _movementRules = movementRules ?? new HexMovementRules();
+        _jumpRules = jumpRules ?? new HexJumpRules();
+        _collaboratorFactories = collaboratorFactories ?? new BattleMapCollaboratorFactories();
+    }
+
+    /// <summary>
+    /// Creates an empty battle map with the requested dimensions and biome.
+    /// </summary>
+    public IBattleMap CreateEmpty(int width, int height, string biome = DefaultBiome)
+    {
+        return CreateMapCore(width, height, biome);
+    }
+
     /// <summary>
     /// Generate a rectangular map with the specified terrain generator
     /// </summary>
     public IBattleMap GenerateMap(int width, int height, ITerrainGenerator generator)
     {
-        var map = new BattleMap(width, height);
+        var map = CreateMapCore(width, height, DefaultBiome);
 
         for (var q = 1; q < width+1; q++)
         {
@@ -37,10 +62,10 @@ public class BattleMapFactory : IBattleMapFactory
     {
         if (mapData.HexData.Count == 0)
         {
-            return new BattleMap(0, 0, mapData.Biome);
+            return CreateMapCore(0, 0, mapData.Biome);
         }
 
-        var map = new BattleMap(
+        var map = CreateMapCore(
             mapData.HexData.Max(h => h.Coordinates.Q),
             mapData.HexData.Max(h => h.Coordinates.R),
             mapData.Biome);
@@ -61,13 +86,35 @@ public class BattleMapFactory : IBattleMapFactory
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var map = new BattleMap(source.Width, source.Height, biome);
+        var map = CreateMapCore(source.Width, source.Height, biome);
         foreach (var hex in source.GetHexes())
         {
             map.AddHex(CreateHex(hex.ToData()));
         }
 
         return map;
+    }
+
+    private BattleMap CreateMapCore(int width, int height, string biome)
+    {
+        var grid = new HexGrid(width, height, biome);
+        var movementPathCache = _collaboratorFactories.CreateMovementPathCache();
+        var losCache = _collaboratorFactories.CreateLineOfSightCache();
+        var terrainChanges = new HexTerrainChangeTracker(movementPathCache, losCache);
+        var pathfinder = _collaboratorFactories.CreatePathfinder(grid, _movementRules);
+        var jumpPathfinder = _collaboratorFactories.CreateJumpPathfinder(grid, _jumpRules);
+        var reachability = _collaboratorFactories.CreateReachability(grid, _movementRules, _jumpRules);
+        var lineOfSight = _collaboratorFactories.CreateLineOfSight(grid, losCache);
+
+        return new BattleMap(
+            grid,
+            movementPathCache,
+            losCache,
+            terrainChanges,
+            pathfinder,
+            jumpPathfinder,
+            reachability,
+            lineOfSight);
     }
 
     private static Hex CreateHex(HexData hexData)

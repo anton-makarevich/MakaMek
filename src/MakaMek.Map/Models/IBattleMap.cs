@@ -1,4 +1,4 @@
-﻿using Sanet.MakaMek.Map.Data;
+using Sanet.MakaMek.Map.Data;
 
 namespace Sanet.MakaMek.Map.Models;
 
@@ -7,11 +7,6 @@ public interface IBattleMap : IHexMapReader
     int Width { get; }
     int Height { get; }
     string Biome { get; }
-
-    /// <summary>
-    /// Adds a hex to the map. Throws HexOutsideOfMapBoundariesException if hex coordinates are outside map boundaries
-    /// </summary>
-    void AddHex(Hex hex);
 
     /// <summary>
     /// Finds a path between two positions, considering facing direction and movement costs
@@ -67,16 +62,16 @@ public interface IBattleMap : IHexMapReader
     /// treated as submerged and its LOS level is the airborne base plus the supplied height.
     /// </summary>
     /// <param name="from">Source position, including its surface and airborne level.</param>
-    /// <param name="to">Target position, including its surface and airborne level.</param>
+    /// <param name="target">Target position, including its surface and airborne level.</param>
     /// <param name="attackHeight">Height of the attacking weapon in levels (added to the base level).</param>
     /// <param name="targetHeight">Height of the target unit in levels (added to the base level).</param>
-    LineOfSightResult GetLineOfSight(HexPosition from, HexPosition to, int attackHeight, int targetHeight = 0);
+    LineOfSightResult GetLineOfSight(HexPosition from, HexPosition target, int attackHeight, int targetHeight = 0);
 
     /// <summary>
     /// Calculates the line of sight between two hexes and returns a result with full context.
     /// </summary>
     /// <param name="from">Source hex coordinates</param>
-    /// <param name="to">Target hex coordinates</param>
+    /// <param name="target">Target hex coordinates</param>
     /// <param name="attackHeight">Height of the attacking weapon in levels (added to hex level).</param>
     /// <param name="targetHeight">Height of the target unit in levels (added to hex level). Defaults to 0 for no target.</param>
     /// <param name="fromSurface">Surface of the attacker endpoint. Defaults to <see cref="HexSurface.Ground"/>,
@@ -96,30 +91,9 @@ public interface IBattleMap : IHexMapReader
     /// A <see cref="LineOfSightResult"/> whose <see cref="LineOfSightResult.HasLineOfSight"/> property
     /// indicates whether LOS exists, with additional details about the blocking hex and reason.
     /// </returns>
-    LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates to, int attackHeight, int targetHeight = 0, HexSurface? fromSurface = HexSurface.Ground, HexSurface? toSurface = HexSurface.Ground, int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = false);
+    LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates target, int attackHeight, int targetHeight = 0, HexSurface? fromSurface = HexSurface.Ground, HexSurface? toSurface = HexSurface.Ground, int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = false);
 
     IEnumerable<Hex> GetHexes();
 
-    /// <summary>
-    /// Converts the battle map to a data object including biome and hex data
-    /// </summary>
-    /// <returns>BattleMapData object representing the map</returns>
-    BattleMapData ToData();
-
-    /// <summary>
-    /// Clears the movement path cache.
-    /// </summary>
-    void ClearMovementCache();
-
-    /// <summary>
-    /// Clears the line of sight cache.
-    /// </summary>
-    void ClearLosCache();
-
     bool IsOnMap(HexCoordinates coordinates);
-
-    /// <summary>
-    /// Returns the hex at <paramref name="changedCoord"/> and all of its neighbors that are on the map.
-    /// </summary>
-    IEnumerable<HexCoordinates> GetAffectedCoordinates(HexCoordinates changedCoord);
 }

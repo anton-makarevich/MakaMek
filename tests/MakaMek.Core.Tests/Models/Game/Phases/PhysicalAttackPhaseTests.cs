@@ -277,7 +277,7 @@ public class PhysicalAttackPhaseTests : GamePhaseTestsBase
         var targetHex = AttackerHex.GetNeighbour(HexDirection.Top);
         var hex = new Hex(targetHex);
         hex.AddTerrain(new WaterTerrain(-2));
-        Game.BattleMap!.AddHex(hex);
+        ((BattleMap)Game.BattleMap!).AddHex(hex);
 
         // Act
         sut.HandleCommand(CreateCommand(_player1Id, _attacker.Id, Punch(PartLocation.LeftArm)));

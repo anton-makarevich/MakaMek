@@ -7,7 +7,7 @@ public class MovementPathCache
 {
     private readonly Dictionary<MovementPathCacheKey, MovementPath> _cache = [];
 
-    public void Add(
+    public virtual void Add(
         MovementPath path,
         int unitHeight,
         int maxMovementPoints = int.MaxValue,
@@ -31,7 +31,7 @@ public class MovementPathCache
         _cache[key] = path;
     }
 
-    public MovementPath? Get(
+    public virtual MovementPath? GetPath(
         HexPosition start,
         HexPosition destination,
         bool isJump,
@@ -52,7 +52,7 @@ public class MovementPathCache
             : null;
     }
 
-    public void Invalidate(HexCoordinates coordinate)
+    public virtual void Invalidate(HexCoordinates coordinate)
     {
         var toRemove = _cache
             .Where(kvp => kvp.Value.Hexes.Contains(coordinate))
@@ -64,7 +64,7 @@ public class MovementPathCache
         }
     }
 
-    public void Clear()
+    public virtual void Clear()
     {
         _cache.Clear();
     }

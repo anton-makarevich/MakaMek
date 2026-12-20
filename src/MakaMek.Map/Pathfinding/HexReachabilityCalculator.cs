@@ -8,7 +8,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// movement. Both traversals run through the shared <see cref="HexBreadthFirstSearch"/>; only the
 /// successor and legality rules differ.
 /// </summary>
-internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules movementRules, IHexJumpRules jumpRules)
+public class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules movementRules, IHexJumpRules jumpRules)
 {
     private static readonly IReadOnlySet<HexCoordinates> NoProhibitedHexes = new HashSet<HexCoordinates>();
 
@@ -19,7 +19,7 @@ internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules
     /// (e.g., both Ground and Bridge on a bridge hex) at its minimum cost. A non-positive budget or
     /// an off-map start returns an empty list.
     /// </summary>
-    public IReadOnlyList<HexReachabilityData> GetReachable(
+    public virtual IReadOnlyList<HexReachabilityData> GetReachable(
         HexPosition start,
         int maxMovementPoints,
         int unitHeight,
@@ -49,7 +49,7 @@ internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules
     /// reported on the hex's highest surface because a jump ignores surface transitions. A
     /// non-positive budget or an off-map start returns an empty list.
     /// </summary>
-    public IReadOnlyList<HexReachabilityData> GetJumpReachable(
+    public virtual IReadOnlyList<HexReachabilityData> GetJumpReachable(
         HexCoordinates start,
         int movementPoints,
         IReadOnlySet<HexCoordinates>? prohibitedHexes,

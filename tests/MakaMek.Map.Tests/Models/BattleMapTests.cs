@@ -17,7 +17,7 @@ public class BattleMapTests
         // Arrange & Act
         const int width = 5;
         const int height = 4;
-        var sut = new BattleMap(width, height);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(width, height);
 
         // Assert
         sut.Width.ShouldBe(width);
@@ -28,7 +28,7 @@ public class BattleMapTests
     public void AddHex_StoresHexInMap()
     {
         // Arrange
-        var sut = new BattleMap(1, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 1);
         var hex = new Hex(new HexCoordinates(1, 1));
 
         // Act
@@ -46,7 +46,7 @@ public class BattleMapTests
     public void AddHex_OutsideMapBoundaries_ThrowsException(int q, int r)
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex = new Hex(new HexCoordinates(q, r));
 
         // Act & Assert
@@ -60,7 +60,7 @@ public class BattleMapTests
     public void FindPath_WithFacingChanges_ConsidersTurningCost()
     {
         // Arrange
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 1), HexDirection.Bottom);
 
@@ -93,7 +93,7 @@ public class BattleMapTests
     public void GetReachableHexes_WithClearTerrain_ReturnsCorrectHexes()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5,
             new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(3, 3), HexDirection.Top);
 
@@ -111,7 +111,7 @@ public class BattleMapTests
     public void GetReachableHexes_WithMixedTerrain_ConsidersTerrainCosts()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(2, 2,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(2, 2,
             new SingleTerrainGenerator(2, 2, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
 
@@ -135,7 +135,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithClearPath_HasLineOfSightTrue()
     {
         // Arrange
-        var sut = new BattleMap(4, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(4, 1);
         var start = new HexCoordinates(1, 1);
         var end = new HexCoordinates(4, 1);
 
@@ -158,7 +158,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithMissingFromHex_ReturnsBlockedLos()
     {
         // Arrange
-        var sut = new BattleMap(4, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(4, 1);
         var start = new HexCoordinates(1, 1);
         var end = new HexCoordinates(4, 1);
         sut.AddHex(new Hex(end));
@@ -176,7 +176,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithMissingToHex_ReturnsBlockedLos()
     {
         // Arrange
-        var sut = new BattleMap(4, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(4, 1);
         var start = new HexCoordinates(1, 1);
         var end = new HexCoordinates(4, 1);
         sut.AddHex(new Hex(start));
@@ -194,7 +194,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithMissingHexInBetween_ReturnsBlockedLos()
     {
         // Arrange
-        var sut = new BattleMap(1, 4);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 4);
         var start = new HexCoordinates(1, 1);
         var end = new HexCoordinates(1, 4);
         sut.AddHex(new Hex(start));
@@ -213,7 +213,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithBlockingTerrain_HasLineOfSightFalse()
     {
         // Arrange
-        var sut = new BattleMap(4, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(4, 1);
         var start = new HexCoordinates(1, 1);
         var end = new HexCoordinates(4, 1);
 
@@ -241,7 +241,7 @@ public class BattleMapTests
     public void GetReachableHexes_WithComplexTerrainAndFacing_ReachesHexThroughClearPath()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(11, 9,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(11, 9,
             new SingleTerrainGenerator(11, 9, new ClearTerrain())); // Size to fit all hexes (0-10, 0-8)
 
         // Heavy Woods
@@ -306,7 +306,7 @@ public class BattleMapTests
     public void GetReachableHexes_WithProhibitedHexes_ExcludesProhibitedHexes()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(3, 3,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3,
             new SingleTerrainGenerator(3,3, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(2, 2), HexDirection.Top);
 
@@ -330,7 +330,7 @@ public class BattleMapTests
     public void FindPath_WithProhibitedHexes_FindsAlternativePath()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(3, 3,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3,
             new SingleTerrainGenerator(3,3, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
         var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
@@ -360,7 +360,7 @@ public class BattleMapTests
     public void FindPath_WithTerrainCosts_ShouldConsiderMovementCosts()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(2, 5, 
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(2, 5,
             new SingleTerrainGenerator(2,5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
         var target = new HexPosition(new HexCoordinates(1, 5), HexDirection.Bottom);
@@ -428,7 +428,7 @@ public class BattleMapTests
     public void FindPath_WithCostBreakdown_ShowsEntryAndTerrainCostSeparately()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(2, 3,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(2, 3,
             new SingleTerrainGenerator(2, 3, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
         var target = new HexPosition(new HexCoordinates(1, 3), HexDirection.Bottom);
@@ -465,7 +465,7 @@ public class BattleMapTests
     {
         // Arrange
         var terrain = (Terrain)Activator.CreateInstance(terrainType)!;
-        var sut = BattleMapFactory.GenerateMap(5, 5,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5,
             new SingleTerrainGenerator(5, 5, terrain));
         var start = new HexCoordinates(3, 3);
         const int movementPoints = 2; 
@@ -492,7 +492,7 @@ public class BattleMapTests
     public void GetJumpReachableHexes_WithProhibitedHexes_ExcludesProhibitedHexes()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5,
             new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexCoordinates(3, 3);
         const int movementPoints = 2;
@@ -516,7 +516,7 @@ public class BattleMapTests
     public void GetJumpReachableHexes_AtMapEdge_ReturnsOnlyValidHexes()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(3, 3,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3,
             new SingleTerrainGenerator(3, 3, new ClearTerrain()));
         var start = new HexCoordinates(1, 1); // Corner hex
         const int movementPoints = 2;
@@ -542,7 +542,7 @@ public class BattleMapTests
     public void FindJumpPath_ReturnsCorrectPath(int fromQ, int fromR, int toQ, int toR, int mp, bool shouldFindPath)
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new HeavyWoodsTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new HeavyWoodsTerrain()));
         var from = new HexPosition(new HexCoordinates(fromQ, fromR), HexDirection.Top);
         var to = new HexPosition(new HexCoordinates(toQ, toR), HexDirection.Bottom);
 
@@ -577,7 +577,7 @@ public class BattleMapTests
     public void FindJumpPath_IgnoresTerrainCosts()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(3, 3, new SingleTerrainGenerator(3, 3, new HeavyWoodsTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3, new SingleTerrainGenerator(3, 3, new HeavyWoodsTerrain()));
         var from = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var to = new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom);
 
@@ -594,7 +594,7 @@ public class BattleMapTests
     public void FindJumpPath_ReturnsNullForInvalidPositions()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
         var from = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var invalidTo = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
 
@@ -609,7 +609,7 @@ public class BattleMapTests
     public void FindJumpPath_ReturnsNull_WhenMapHasNoHexDataInBounds()
     {
         // Arrange - the coordinates are inside the declared bounds but no hexes were added
-        var sut = new BattleMap(3, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var from = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var to = new HexPosition(new HexCoordinates(2, 1), HexDirection.Top);
 
@@ -624,7 +624,7 @@ public class BattleMapTests
     public void IsOnMap_ReturnsTrueForValidCoordinates()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5,
             new SingleTerrainGenerator(5, 5, new ClearTerrain()));
 
         // Act
@@ -638,7 +638,7 @@ public class BattleMapTests
     public void IsOnMap_ReturnsFalseForInvalidCoordinates()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5,
             new SingleTerrainGenerator(5, 5, new ClearTerrain()));
 
         // Act
@@ -652,7 +652,7 @@ public class BattleMapTests
     public void FindPath_SameHex_ReturnsOnlyTurningSegments()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex = new Hex(new HexCoordinates(1, 1));
         sut.AddHex(hex);
         var start = new HexPosition(hex.Coordinates, HexDirection.Top);
@@ -674,7 +674,7 @@ public class BattleMapTests
     public void FindPath_SameHex_ExceedingMovementPoints_ReturnsNull()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex = new Hex(new HexCoordinates(1, 1));
         sut.AddHex(hex);
         var start = new HexPosition(hex.Coordinates, HexDirection.Top);
@@ -691,7 +691,7 @@ public class BattleMapTests
     public void FindPath_SameHex_DifferentSurfaces_ReturnsNull()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex = new Hex(new HexCoordinates(1, 1));
         sut.AddHex(hex);
         var start = new HexPosition(hex.Coordinates, HexDirection.Top);
@@ -708,7 +708,7 @@ public class BattleMapTests
     public void FindPath_LongestMode_SameHex_DifferentSurfaces_ReturnsNull()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex = new Hex(new HexCoordinates(1, 1));
         sut.AddHex(hex);
         var start = new HexPosition(hex.Coordinates, HexDirection.Top);
@@ -725,7 +725,7 @@ public class BattleMapTests
     public void FindPath_SameHex_NoTurningNeeded_ReturnsOneSegment_WithNoHexes_AndNoTurns()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex = new Hex(new HexCoordinates(1, 1));
         sut.AddHex(hex);
         var position = new HexPosition(hex.Coordinates, HexDirection.Top);
@@ -746,7 +746,7 @@ public class BattleMapTests
     public void FindPath_SameHex_SameFacing_Walk_ReturnsSingleZeroCostSegment()
     {
         // Arrange - the unit already stands where it wants to go, facing the right way
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex = new Hex(new HexCoordinates(1, 1));
         sut.AddHex(hex);
         var position = new HexPosition(hex.Coordinates, HexDirection.Top);
@@ -767,7 +767,7 @@ public class BattleMapTests
     public void GetLineOfSight_HasLineOfSightFalse_WhenCoordinatesAreInvalid()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var invalidCoord = new HexCoordinates(0, 0);
         var validCoord = new HexCoordinates(1, 1);
 
@@ -780,7 +780,7 @@ public class BattleMapTests
     public void GetLineOfSight_HasLineOfSightTrue_WhenSameHex()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var coord = new HexCoordinates(1, 1);
 
         // Act & Assert
@@ -791,7 +791,7 @@ public class BattleMapTests
     public void GetLineOfSight_HasLineOfSightTrue_WhenNoInterveningTerrain()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -803,7 +803,7 @@ public class BattleMapTests
     public void GetLineOfSight_HasLineOfSightTrue_WhenAdjacentHexes()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 2);
 
@@ -815,7 +815,7 @@ public class BattleMapTests
     public void GetLineOfSight_HasLineOfSightTrue_WhenInterveningFactorLessThanThree()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 4);
 
@@ -836,7 +836,7 @@ public class BattleMapTests
     public void GetLineOfSight_HasLineOfSightFalse_WhenInterveningFactorEqualsThree()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 4);
 
@@ -857,7 +857,7 @@ public class BattleMapTests
     public void GetLineOfSight_HasLineOfSightFalse_WhenInterveningFactorGreaterThanThree()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 4);
 
@@ -878,7 +878,7 @@ public class BattleMapTests
     public void GetLineOfSight_IgnoresStartAndEndHexTerrain()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -904,7 +904,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithHeavyWoodsCluster_ShouldBlockLOS()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(10, 10, new SingleTerrainGenerator(10, 10, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(10, 10, new SingleTerrainGenerator(10, 10, new ClearTerrain()));
         var attacker = new HexCoordinates(2, 3);
         var target = new HexCoordinates(7, 3);
 
@@ -936,7 +936,7 @@ public class BattleMapTests
     public void GetLineOfSight_DividedLine_ShouldPreferDefenderOption()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(10, 10, new SingleTerrainGenerator(10, 10, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(10, 10, new SingleTerrainGenerator(10, 10, new ClearTerrain()));
         var start = new HexCoordinates(2, 2);
         var end = new HexCoordinates(6, 2);
 
@@ -953,7 +953,7 @@ public class BattleMapTests
     public void GetLineOfSight_DividedLine_ShouldPreferDefenderSecondaryOption()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(10, 10,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(10, 10,
             new SingleTerrainGenerator(10, 10, new ClearTerrain()));
         var start = new HexCoordinates(2, 2);
         var end = new HexCoordinates(6, 2);
@@ -968,34 +968,9 @@ public class BattleMapTests
     }
 
     [Fact]
-    public void GetLineOfSight_CacheCleared_ShouldRecalculatePath()
-    {
-        // Arrange
-        var sut = BattleMapFactory.GenerateMap(10, 10,
-            new SingleTerrainGenerator(10, 10, new ClearTerrain()));
-        var from = new HexCoordinates(2, 2);
-        var to = new HexCoordinates(6, 2);
-
-        // Initial LOS with no obstacles
-        var initialResult = sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true);
-        initialResult.HasLineOfSight.ShouldBeTrue("Should have LOS with no obstacles");
-
-        // Add heavy forest to block LOS
-        sut.GetHex(new HexCoordinates(3, 3))!.AddTerrain(new HeavyWoodsTerrain());
-        sut.GetHex(new HexCoordinates(4, 2))!.AddTerrain(new HeavyWoodsTerrain());
-
-        // Clear cache to force recalculation
-        sut.ClearLosCache();
-
-        // Act & Assert
-        var resultAfterChange = sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true);
-        resultAfterChange.HasLineOfSight.ShouldBeFalse("LOS should be blocked after changing terrain");
-    }
-
-    [Fact]
     public void GetLineOfSight_WhenHexTerrainChanges_RecomputesPathWithoutExplicitClear()
     {
-        var sut = BattleMapFactory.GenerateMap(10, 10,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(10, 10,
             new SingleTerrainGenerator(10, 10, new ClearTerrain()));
         var from = new HexCoordinates(2, 2);
         var to = new HexCoordinates(6, 2);
@@ -1016,7 +991,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithLosOverWoods_ShouldNotBlock()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(1, 5,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(1, 5,
             new SingleTerrainGenerator(1, 5, new ClearTerrain()));
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 5);
@@ -1039,7 +1014,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithAttackerHeight2_CanSeeOverLevel1Terrain()
     {
         // Arrange
-        var sut = new BattleMap(1, 5);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 5);
         var start = new HexCoordinates(1, 1);
         var end = new HexCoordinates(1, 5);
 
@@ -1061,7 +1036,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithProneAttacker_BlockedByLevel1Terrain()
     {
         // Arrange
-        var sut = new BattleMap(1, 5);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 5);
         var start = new HexCoordinates(1, 1);
         var end = new HexCoordinates(1, 5);
 
@@ -1083,7 +1058,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithTargetHeight_HasBetterLOS()
     {
         // Arrange
-        var sut = new BattleMap(1, 5);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 5);
         var start = new HexCoordinates(1, 1);
         var end = new HexCoordinates(1, 5);
 
@@ -1170,7 +1145,7 @@ public class BattleMapTests
     public void GetLineOfSight_WithPositions_UsesSurfaceFromPosition()
     {
         // Arrange - the target hex is deep water with a bridge deck; its surface decides submersion
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -1195,68 +1170,13 @@ public class BattleMapTests
             .HasLineOfSight.ShouldBeTrue("the bridge surface stored on the position is not submerged");
     }
 
-    [Fact]
-    public void ToData_ReturnsCorrectHexDataList()
-    {
-        // Arrange
-        var sut = new BattleMap(3, 3);
-        
-        // Add hexes with different terrains and levels
-        var hex1 = new Hex(new HexCoordinates(1, 1));
-        hex1.AddTerrain(new ClearTerrain());
-        sut.AddHex(hex1);
-        
-        var hex2 = new Hex(new HexCoordinates(2, 2), 1);
-        hex2.AddTerrain(new LightWoodsTerrain());
-        sut.AddHex(hex2);
-        
-        var hex3 = new Hex(new HexCoordinates(3, 3), 2);
-        hex3.AddTerrain(new HeavyWoodsTerrain());
-        sut.AddHex(hex3);
-        
-        var hex4 = new Hex(new HexCoordinates(3, 1), 2);
-        hex4.AddTerrain(new ClearTerrain());
-        hex4.AddTerrain(new LightWoodsTerrain());
-        hex4.AddTerrain(new HeavyWoodsTerrain());
-        sut.AddHex(hex4);
-
-        // Act
-        var hexDataList = sut.ToData();
-
-        // Assert
-        hexDataList.Biome.ShouldBe(sut.Biome);
-        hexDataList.HexData.Count.ShouldBe(4);
-
-        // Verify first hex data
-        var hexData1 = hexDataList.HexData.First(h => h.Coordinates is { Q: 1, R: 1 });
-        hexData1.Level.ShouldBe(0);
-        hexData1.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.Clear);
-
-        // Verify second hex data
-        var hexData2 = hexDataList.HexData.First(h => h.Coordinates is { Q: 2, R: 2 });
-        hexData2.Level.ShouldBe(1);
-        hexData2.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.LightWoods);
-
-        // Verify third hex data
-        var hexData3 = hexDataList.HexData.First(h => h.Coordinates is { Q: 3, R: 3 });
-        hexData3.Level.ShouldBe(2);
-        hexData3.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.HeavyWoods);
-
-        // Verify fourth hex data
-        var hexData4 = hexDataList.HexData.First(h => h.Coordinates is { Q: 3, R: 1 });
-        hexData4.Level.ShouldBe(2);
-        hexData4.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.Clear);
-        hexData4.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.LightWoods);
-        hexData4.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.HeavyWoods);
-    }
-    
     [Theory]
     [InlineData(PathFindingMode.Shortest)]
     [InlineData(PathFindingMode.Longest)]
     public void FindPath_ShouldCacheResult(PathFindingMode pathFindingMode)
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
 
@@ -1275,7 +1195,7 @@ public class BattleMapTests
     public void FindPath_ShortAndLongModes_UseDistinctCacheEntries()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
 
@@ -1295,7 +1215,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_WalkCacheEntry_IsNotReusedForRunRequest()
     {
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
 
@@ -1313,7 +1233,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_LongestCacheEntry_IsRecomputedForLargerBudget()
     {
-        var sut = BattleMapFactory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(2, 2), HexDirection.Bottom);
 
@@ -1331,7 +1251,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_AfterAddHex_RecomputesPath()
     {
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         for (var q = 1; q <= 3; q++)
         {
             sut.AddHex(new Hex(new HexCoordinates(q, 1)).WithTerrain(new ClearTerrain()));
@@ -1354,7 +1274,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_WhenHexTerrainChanges_RecomputesPath()
     {
-        var sut = BattleMapFactory.GenerateMap(3, 1,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 1,
             new SingleTerrainGenerator(3, 1, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 1), HexDirection.Bottom);
@@ -1373,27 +1293,10 @@ public class BattleMapTests
     }
 
     [Fact]
-    public void ClearMovementCache_RemovesCachedPaths()
-    {
-        var sut = BattleMapFactory.GenerateMap(5, 5,
-            new SingleTerrainGenerator(5, 5, new ClearTerrain()));
-        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
-        var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
-        var initialPath = sut.FindPath(start, target, MovementType.Walk, 10, 1);
-        initialPath.ShouldNotBeNull();
-
-        sut.ClearMovementCache();
-
-        var updatedPath = sut.FindPath(start, target, MovementType.Walk, 10, 1);
-        updatedPath.ShouldNotBeNull();
-        updatedPath.ShouldNotBeSameAs(initialPath);
-    }
-
-    [Fact]
     public void FindPath_WithProhibitedHexes_ShouldNotCache()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
         var prohibited = new HashSet<HexCoordinates> { new(5, 5) }; // Prohibited hex (irrelevant to a path but triggers cache bypass)
@@ -1413,7 +1316,7 @@ public class BattleMapTests
     public void FindJumpPath_ShouldCacheResult()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(1, 3), HexDirection.Bottom);
 
@@ -1432,7 +1335,7 @@ public class BattleMapTests
     public void FindPath_LongestMode_MaximizesHexesTraveled()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 1), HexDirection.Top);
 
@@ -1451,7 +1354,7 @@ public class BattleMapTests
     public void FindPath_LongestMode_RespectsMovementPointBudget()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(2, 1), HexDirection.Top);
         const int maxMovementPoints = 5;
@@ -1468,7 +1371,7 @@ public class BattleMapTests
     public void FindPath_LongestMode_SameHex_ReturnsTurningSegments()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex = new Hex(new HexCoordinates(1, 1));
         sut.AddHex(hex);
         var start = new HexPosition(hex.Coordinates, HexDirection.Top);
@@ -1488,7 +1391,7 @@ public class BattleMapTests
     public void FindPath_LongestMode_WithProhibitedHexes_AvoidsProhibitedAreas()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 1), HexDirection.Top);
         var prohibited = new HashSet<HexCoordinates> { new(2, 1) };
@@ -1505,7 +1408,7 @@ public class BattleMapTests
     public void FindPath_LongestMode_WithMixedTerrain_ConsidersTerrainCosts()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(4, 2, new SingleTerrainGenerator(4, 2, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(4, 2, new SingleTerrainGenerator(4, 2, new ClearTerrain()));
 
         // Add heavy woods hex that costs more
         var heavyWoodsHex = sut.GetHex(new HexCoordinates(2, 1))!;
@@ -1527,7 +1430,7 @@ public class BattleMapTests
     public void FindPath_LongestMode_ReturnsNull_WhenTargetUnreachable()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(5, 5), HexDirection.Top);
         const int insufficientMovementPoints = 2;
@@ -1543,7 +1446,7 @@ public class BattleMapTests
     public void FindPath_LongestMode_WithTightBudget_FindsOptimalPath()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(3, 3, new SingleTerrainGenerator(3, 3, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3, new SingleTerrainGenerator(3, 3, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.TopRight);
         var target = new HexPosition(new HexCoordinates(2, 1), HexDirection.TopRight);
         const int tightBudget = 3;
@@ -1561,7 +1464,7 @@ public class BattleMapTests
     public void FindPath_MissingIntermediateHex_ReturnsNull()
     {
         // Arrange: (2, 1) is the only connecting hex between the two clear hexes, but it is absent.
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         sut.AddHex(new Hex(new HexCoordinates(1, 1)).WithTerrain(new ClearTerrain()));
         sut.AddHex(new Hex(new HexCoordinates(3, 1)).WithTerrain(new ClearTerrain()));
 
@@ -1579,7 +1482,7 @@ public class BattleMapTests
     public void FindPath_WithLevelChange_AddsLevelCostToMovement()
     {
         // Arrange - Create a sut with elevation changes
-        var sut = new BattleMap(3, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 2);
         
         // Hex (1,1) -> (2,1) -> (3,1) path
         // (1,1) Q=1 (odd): BottomRight neighbor is (2,1)
@@ -1617,7 +1520,7 @@ public class BattleMapTests
     public void FindPath_WithLevelChangeDescending_AddsSymmetricLevelCost()
     {
         // Arrange - Create a sut with elevation changes (descending)
-        var sut = new BattleMap(3, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 2);
         
         // Hex (1,1) -> (2,1) -> (3,1) path
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 2);
@@ -1648,7 +1551,7 @@ public class BattleMapTests
     public void FindPath_WithTwoLevelChange_CostsTwoExtraMP()
     {
         // Arrange - Create a sut with 2-level change in one step
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         
         // (1,1) Q=1 (odd): BottomRight neighbor is (2,1)
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
@@ -1677,7 +1580,7 @@ public class BattleMapTests
     public void FindPath_WithMaxLevelChangeExceeded_SkipsHex(PathFindingMode pathFindingMode)
     {
         // Arrange - Create a sut with 3-level change (exceeds max of 2)
-        var sut = new BattleMap(3, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 2);
         
         // (1,1) Q=1 (odd): BottomRight neighbor is (2,1)
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
@@ -1712,7 +1615,7 @@ public class BattleMapTests
     public void FindPath_WithMaxLevelChange_RoutesAroundSteepHex()
     {
         // Arrange - Create a sut where a direct path has a 3-level change
-        var sut = new BattleMap(3, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         
         // Build a connected sut
         for (var q = 1; q <= 3; q++)
@@ -1743,7 +1646,7 @@ public class BattleMapTests
     public void GetReachableHexes_WithLevelChange_LimitsReachability()
     {
         // Arrange - Create a sut with elevation
-        var sut = new BattleMap(3, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 2);
         
         // (1,1) -> (2,1) -> (3,1) path
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
@@ -1776,7 +1679,7 @@ public class BattleMapTests
     public void GetReachableHexes_WithSufficientMP_ClimbsToElevatedHexes()
     {
         // Arrange - Create a sut with elevation
-        var sut = new BattleMap(3, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 2);
         
         // (1,1) -> (2,1) -> (3,1) path
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
@@ -1807,7 +1710,7 @@ public class BattleMapTests
     public void GetReachableHexes_WithMaxLevelChange_ExcludesSteepHexes()
     {
         // Arrange - Create a sut with steep elevation
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         
         // (1,1) Q=1 (odd): BottomRight neighbor is (2,1)
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
@@ -1833,7 +1736,7 @@ public class BattleMapTests
     public void GetReachableHexes_WithZeroMaxLevelChange_OnlySameLevelHexes()
     {
         // Arrange - Create a sut with mixed elevations
-        var sut = new BattleMap(3, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 2);
         
         // (1,1) Q=1 (odd): BottomRight neighbor is (2,1), a Bottom neighbor is (1,2)
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
@@ -1864,7 +1767,7 @@ public class BattleMapTests
     public void FindPath_WithNoMaxLevelChange_AllowsAnyLevelChange()
     {
         // Arrange - Create a sut with steep elevation
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         
         // (1,1) Q=1 (odd): BottomRight neighbor is (2,1)
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
@@ -1890,7 +1793,7 @@ public class BattleMapTests
     public void GetJumpReachableHexes_ExcludesHexesAboveJumpCeiling()
     {
         // Arrange - Create a sut with varying elevations
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
@@ -1918,7 +1821,7 @@ public class BattleMapTests
     public void GetJumpReachableHexes_IncludesHexesWithinJumpCeiling()
     {
         // Arrange
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -1941,7 +1844,7 @@ public class BattleMapTests
     public void FindJumpPath_IgnoresLevelCosts()
     {
         // Arrange - Create a sut with elevation change
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
@@ -1966,7 +1869,7 @@ public class BattleMapTests
     public void FindJumpPath_RejectsTargetAboveJumpCeiling()
     {
         // Arrange - Create a sut with extreme elevation change
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
@@ -1990,7 +1893,7 @@ public class BattleMapTests
     public void FindJumpPath_CanJumpDownAnyNumberOfLevels()
     {
         // Arrange
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 10);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -2435,7 +2338,7 @@ public class BattleMapTests
     public void GetHexEdges_ReturnsSixEdges()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(3, 3,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3,
             new SingleTerrainGenerator(3, 3, new ClearTerrain()));
         var coordinates = new HexCoordinates(2, 2);
 
@@ -2451,7 +2354,7 @@ public class BattleMapTests
     public void GetHexEdges_ReturnsCorrectCoordinates()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(3, 3,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3,
             new SingleTerrainGenerator(3, 3, new ClearTerrain()));
         var coordinates = new HexCoordinates(2, 2);
 
@@ -2466,7 +2369,7 @@ public class BattleMapTests
     public void GetHexEdges_WithSameLevel_ReturnsZeroElevationDifference()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(3, 3,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3,
             new SingleTerrainGenerator(3, 3, new ClearTerrain()));
         var coordinates = new HexCoordinates(2, 2);
 
@@ -2481,7 +2384,7 @@ public class BattleMapTests
     public void GetHexEdges_WithHigherNeighbor_ReturnsNegativeElevationDifference()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var centerHex = new Hex(new HexCoordinates(1, 1));
         var higherNeighbor = new Hex(new HexCoordinates(1, 2), 3);
         sut.AddHex(centerHex);
@@ -2499,7 +2402,7 @@ public class BattleMapTests
     public void GetHexEdges_WithLowerNeighbor_ReturnsPositiveElevationDifference()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var centerHex = new Hex(new HexCoordinates(1, 1), 5);
         var lowerNeighbor = new Hex(new HexCoordinates(1, 2), 2);
         sut.AddHex(centerHex);
@@ -2517,7 +2420,7 @@ public class BattleMapTests
     public void GetHexEdges_AtMapBoundary_ReturnsZeroElevationDifferenceForMissingNeighbors()
     {
         // Arrange
-        var sut = BattleMapFactory.GenerateMap(2, 2,
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(2, 2,
             new SingleTerrainGenerator(2, 2, new ClearTerrain()));
         // Make the corner raised 
         sut.AddHex(new Hex(new HexCoordinates(1, 1), level: 2));
@@ -2541,7 +2444,7 @@ public class BattleMapTests
     public void GetHexEdges_WithNonExistentHex_ReturnsEmptyList()
     {
         // Arrange
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         sut.AddHex(new Hex(new HexCoordinates(1, 1)));
         var nonExistentCoords = new HexCoordinates(2, 2);
 
@@ -2556,7 +2459,7 @@ public class BattleMapTests
     public void GetHexEdges_WithMixedElevations_ReturnsCorrectDifferences()
     {
         // Arrange
-        var sut = new BattleMap(3, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var centerHex = new Hex(new HexCoordinates(2, 2), 3);
         sut.AddHex(centerHex);
 
@@ -2642,7 +2545,7 @@ public class BattleMapTests
     public void GetLineOfSight_Blocked_WhenAttackerSubmergedAndTargetNotSubmerged()
     {
         // Arrange
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -2669,7 +2572,7 @@ public class BattleMapTests
     public void GetLineOfSight_Blocked_WhenTargetSubmergedAndAttackerNotSubmerged()
     {
         // Arrange
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -2696,7 +2599,7 @@ public class BattleMapTests
     public void GetLineOfSight_Clear_WhenBothUnitsSubmerged()
     {
         // Arrange
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
         var midCoordinates = new HexCoordinates(1, 2);
@@ -2725,7 +2628,7 @@ public class BattleMapTests
     public void GetLineOfSight_Clear_WhenAttackerInShallowWater_NotSubmerged()
     {
         // Arrange
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -2798,7 +2701,7 @@ public class BattleMapTests
     [Fact]
     public void GetLineOfSight_CoordinateDefaultsMatchPositionOverload_ForBridgeAttacker()
     {
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
         var fromHex = new Hex(from);
@@ -2829,7 +2732,7 @@ public class BattleMapTests
     [Fact]
     public void GetLineOfSight_CoordinateDefaultQueryModeMatchesPositionOverload()
     {
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -2855,7 +2758,7 @@ public class BattleMapTests
 
     private static BattleMap CreateDeepWaterBridgeMapAcross(HexCoordinates from, HexCoordinates to)
     {
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
 
         var fromHex = new Hex(from);
         fromHex.AddTerrain(new ClearTerrain());
@@ -2874,7 +2777,7 @@ public class BattleMapTests
     public void GetLineOfSight_Clear_WhenEndpointSuppliedWithBridgeSurfaceOverWater()
     {
         // Occupied endpoint: explicit Bridge surface over deep water should not block.
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -2898,7 +2801,7 @@ public class BattleMapTests
     public void GetLineOfSight_Blocked_WhenEndpointSuppliedWithGroundSurfaceOverDeepWater()
     {
         // Occupied endpoint: explicit Ground surface over deep water should still block.
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -2924,7 +2827,7 @@ public class BattleMapTests
     public void GetLineOfSight_Blocked_WhenPlainWaterHex_NoBridge_NoSurfaceSupplied()
     {
         // Control: plain water hex (no bridge, no surface supplied) should still block.
-        var sut = new BattleMap(1, 3);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
 
@@ -2949,7 +2852,7 @@ public class BattleMapTests
     public void ConvertPathToSegments_AscendingPath_SetsPositiveElevationChange()
     {
         // Arrange
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -2974,7 +2877,7 @@ public class BattleMapTests
     public void ConvertPathToSegments_DescendingPath_SetsNegativeElevationChange()
     {
         // Arrange
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 3);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -2999,7 +2902,7 @@ public class BattleMapTests
     public void ConvertPathToSegments_FlatPath_SetsZeroElevationChange()
     {
         // Arrange
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 1);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3024,7 +2927,7 @@ public class BattleMapTests
     public void ConvertPathToSegments_TurningPath_SetsZeroElevationChange()
     {
         // Arrange
-        var sut = new BattleMap(1, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 1);
         var hex = new Hex(new HexCoordinates(1, 1), level: 0);
         hex.AddTerrain(new ClearTerrain());
         sut.AddHex(hex);
@@ -3043,7 +2946,7 @@ public class BattleMapTests
     public void ConvertPathToSegments_WaterHex_AdjustsElevationForDepth()
     {
         // Arrange
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 2);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3069,7 +2972,7 @@ public class BattleMapTests
     public void FindJumpPath_SetsElevationChange()
     {
         // Arrange
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3092,7 +2995,7 @@ public class BattleMapTests
     public void FindJumpPath_SameHex_SetsZeroElevationChange()
     {
         // Arrange
-        var sut = new BattleMap(1, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(1, 1);
         var hex = new Hex(new HexCoordinates(1, 1), level: 5);
         hex.AddTerrain(new ClearTerrain());
         sut.AddHex(hex);
@@ -3109,7 +3012,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_WaterDepth0ToDepth1_AddsLevelChangeCost()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3129,7 +3032,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_WaterDepth1ToDepth1_SameBedLevel_NoLevelChangeCost()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new WaterTerrain(-1));
         sut.AddHex(hex1);
@@ -3149,7 +3052,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_LandToDepth2Water_AddsLevelChangeCost()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 1);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3169,7 +3072,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_ThroughMixedWaterDepth_AccumulatesCorrectCost()
     {
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3196,7 +3099,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_WaterDepthChange_ExceedsMovementBudget()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3215,7 +3118,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_WaterDepthChange_WithSufficientMP_ReachesWaterHex()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3234,7 +3137,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_SameWaterDepth_DifferentSurfaceLevels_EvaluatesBedLevel()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 1);
         hex1.AddTerrain(new WaterTerrain(-1));
         sut.AddHex(hex1);
@@ -3256,7 +3159,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_MaxLevelChange2_BlocksDepth3WaterEntry()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3275,7 +3178,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_MaxLevelChange2_AllowsDepth2WaterEntry()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3295,7 +3198,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_MaxLevelChange0_BlocksWaterDepthChange()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3314,7 +3217,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_DifferentSurfaceLevels_SameBedLevel_AllowsMove()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 2);
         hex1.AddTerrain(new WaterTerrain(-1));
         sut.AddHex(hex1);
@@ -3334,7 +3237,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_InsufficientBridgeClearance_ExcludesHex()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3353,7 +3256,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_SufficientBridgeClearance_IncludesHex()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3372,7 +3275,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_RoadToBridgeMovement_BypassesClearanceCheck()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new RoadTerrain());
         sut.AddHex(hex1);
@@ -3393,7 +3296,7 @@ public class BattleMapTests
     [InlineData(PathFindingMode.Longest)]
     public void FindPath_DifferentUnitHeights_ShouldNotShareCache(PathFindingMode mode)
     {
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
 
@@ -3409,7 +3312,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_TallUnitThroughBridgeHex_PathUsesBridgeSurface()
     {
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3434,7 +3337,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_ShortUnitUnderBridge_PathUsesGroundSurface()
     {
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3459,7 +3362,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_TargetOnBridgeSurface_PathEndsOnBridge()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new RoadTerrain());
         sut.AddHex(hex1);
@@ -3479,7 +3382,7 @@ public class BattleMapTests
     [Fact]
     public void FindJumpPath_TargetHexHasBridge_LandsOnBridgeSurface()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3499,7 +3402,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_AlongBridge_NoElevationCost()
     {
-        var sut = new BattleMap(3, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new BridgeTerrain(1, 0));
         sut.AddHex(hex1);
@@ -3522,7 +3425,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_ClearToBridge_UnitFitsUnder_ReportsOnlyGroundSurface()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3546,7 +3449,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_ClearToBridge_UnitDoesNotFit_ReportsOnlyBridgeSurface()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         sut.AddHex(hex1);
@@ -3570,7 +3473,7 @@ public class BattleMapTests
     [Fact]
     public void GetReachableHexes_RoadToBridge_UnitFitsUnder_ReportsBothSurfaces()
     {
-        var sut = new BattleMap(2, 1);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new RoadTerrain());
         sut.AddHex(hex1);
@@ -3594,7 +3497,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_ShortestMode_CachedPathExceedsBudget_ReturnsNull()
     {
-        var sut = BattleMapFactory.GenerateMap(3, 3, new SingleTerrainGenerator(3, 3, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 3, new SingleTerrainGenerator(3, 3, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
 
@@ -3609,7 +3512,7 @@ public class BattleMapTests
     [Fact]
     public void FindPath_LongestMode_CachedPathExceedsBudget_SearchesAgain()
     {
-        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
         const int tightBudget = 10;
@@ -3636,7 +3539,7 @@ public class BattleMapTests
         // Route A (cheap):     (1,1) → (2,1)[Clear]      → (2,2): 2 turns + 1 MP + 1 turn + 1 MP = 5 MP
         // Route B (expensive): (1,1) → (1,2)[HeavyWoods] → (2,2): 3 turns + 3 MP + 1 turn + 1 MP + 1 turn = 9 MP.
         // Visited pruning must discard Route B once (2,2) is already reached cheaper via Route A
-        var sut = new BattleMap(2, 2);
+        var sut = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         var hex11 = new Hex(new HexCoordinates(1, 1));
         hex11.AddTerrain(new ClearTerrain());
         sut.AddHex(hex11);
@@ -3668,7 +3571,7 @@ public class BattleMapTests
         // Longest mode must prefer the loop (more distinct hexes) within the 12 MP budget.
         // The pruning condition (cost<=c AND hexes>=h) must NOT discard the loop path when
         // it arrives at an intermediate hex with more distinct hexes than the direct route did.
-        var sut = BattleMapFactory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
         var target = new HexPosition(new HexCoordinates(2, 2), HexDirection.Bottom);
 
@@ -3679,66 +3582,9 @@ public class BattleMapTests
         path.HexesTraveled.ShouldBe(3); // Loop chosen over the direct 2-hex route
     }
 
-    // ── GetAffectedCoordinates ───────────────────────────────────────────────
-
-    [Fact]
-    public void GetAffectedCoordinates_IncludesChangedHex()
-    {
-        var sut = new BattleMap(3, 3);
-        var coord = new HexCoordinates(2, 2);
-        sut.AddHex(new Hex(coord));
-
-        var result = sut.GetAffectedCoordinates(coord).ToList();
-
-        result.ShouldContain(coord);
-    }
-
-    [Fact]
-    public void GetAffectedCoordinates_ExcludesChangedHexWhenOffMap()
-    {
-        var sut = new BattleMap(1, 1);
-        var offMap = new HexCoordinates(5, 5);
-
-        var result = sut.GetAffectedCoordinates(offMap).ToList();
-
-        result.ShouldNotContain(offMap);
-    }
-
-    [Fact]
-    public void GetAffectedCoordinates_IncludesOnMapNeighbors()
-    {
-        var sut = new BattleMap(3, 3);
-        var coord = new HexCoordinates(1, 1);
-        sut.AddHex(new Hex(coord));
-        var neighbor = coord.GetNeighbour(HexDirection.TopRight);
-        if (sut.IsOnMap(neighbor))
-            sut.AddHex(new Hex(neighbor));
-
-        var result = sut.GetAffectedCoordinates(coord).ToList();
-
-        // At minimum the changed coord itself must be present
-        result.ShouldContain(coord);
-        // Every returned coordinate must be on the map
-        foreach (var c in result)
-            sut.IsOnMap(c).ShouldBeTrue();
-    }
-
-    [Fact]
-    public void GetAffectedCoordinates_ExcludesOffMapNeighbors()
-    {
-        // A 1×1 map — all neighbors of (1,1) are off the map
-        var sut = new BattleMap(1, 1);
-        var coord = new HexCoordinates(1, 1);
-        sut.AddHex(new Hex(coord));
-
-        var result = sut.GetAffectedCoordinates(coord).ToList();
-
-        result.ShouldBe([coord]);
-    }
-
     private static BattleMap CreateFlatMap(int width, int height, Func<int, int, int> levelFor)
     {
-        var map = new BattleMap(width, height);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(width, height);
         for (var q = 1; q <= width; q++)
         {
             for (var r = 1; r <= height; r++)

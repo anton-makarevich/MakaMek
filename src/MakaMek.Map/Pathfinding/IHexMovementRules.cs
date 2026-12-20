@@ -7,7 +7,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// Terrain and elevation rules live behind this collaborator so the traversal algorithms stay
 /// independent of the concrete movement rules.
 /// </summary>
-internal interface IHexMovementRules
+public interface IHexMovementRules
 {
     /// <summary>
     /// Enumerates the surfaces of <paramref name="toHex"/> that can be entered from the given

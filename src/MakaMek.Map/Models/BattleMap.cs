@@ -10,8 +10,6 @@ namespace Sanet.MakaMek.Map.Models;
 /// </summary>
 public class BattleMap : IBattleMap
 {
-    private const string DefaultBiome = "makamek.biomes.grasslands";
-
     private readonly HexGrid _grid;
     private readonly LineOfSightCache _losCache;
     private readonly MovementPathCache _movementPathCache;
@@ -22,20 +20,27 @@ public class BattleMap : IBattleMap
     private readonly LineOfSightCalculator _lineOfSight;
 
     /// <summary>
-    /// Creates a battle map with the default map collaborators.
+    /// Creates a battle map from its complete collaborator graph. The graph is assembled by
+    /// <see cref="Factories.BattleMapFactory"/> so the map owns no construction wiring.
     /// </summary>
-    public BattleMap(int width, int height, string biome = DefaultBiome)
+    internal BattleMap(
+        HexGrid grid,
+        MovementPathCache movementPathCache,
+        LineOfSightCache losCache,
+        HexTerrainChangeTracker terrainChanges,
+        HexPathfinder pathfinder,
+        JumpPathfinder jumpPathfinder,
+        HexReachabilityCalculator reachability,
+        LineOfSightCalculator lineOfSight)
     {
-        _grid = new HexGrid(width, height, biome);
-        _losCache = new LineOfSightCache();
-        _movementPathCache = new MovementPathCache();
-        _terrainChanges = new HexTerrainChangeTracker(_movementPathCache, _losCache);
-        var movementRules = new HexMovementRules();
-        var jumpRules = new HexJumpRules();
-        _pathfinder = new HexPathfinder(_grid, movementRules);
-        _jumpPathfinder = new JumpPathfinder(_grid, jumpRules);
-        _reachability = new HexReachabilityCalculator(_grid, movementRules, jumpRules);
-        _lineOfSight = new LineOfSightCalculator(_grid, _losCache);
+        _grid = grid;
+        _movementPathCache = movementPathCache;
+        _losCache = losCache;
+        _terrainChanges = terrainChanges;
+        _pathfinder = pathfinder;
+        _jumpPathfinder = jumpPathfinder;
+        _reachability = reachability;
+        _lineOfSight = lineOfSight;
     }
 
     public int Width => _grid.Width;
@@ -45,14 +50,14 @@ public class BattleMap : IBattleMap
     public string Biome => _grid.Biome;
 
     /// <summary>
-    /// Adds a hex to the map. Throws HexOutsideOfMapBoundariesException if hex coordinates are outside map boundaries.
-    /// Stamps the map's biome onto the hex.
+    /// Adds or replaces a hex on the map. Throws HexOutsideOfMapBoundariesException if hex coordinates are
+    /// outside map boundaries. Stamps the map's biome onto the hex and invalidates cached traversal results.
     /// </summary>
     public void AddHex(Hex hex)
     {
         _grid.AddHex(hex);
         _terrainChanges.Track(hex);
-        ClearMovementCache();
+        _movementPathCache.Clear();
         _losCache.Clear();
     }
 
@@ -132,23 +137,23 @@ public class BattleMap : IBattleMap
     /// Calculates the line of sight between two positions, taking each position's surface and
     /// airborne level directly from the <see cref="HexPosition"/>.
     /// </summary>
-    public LineOfSightResult GetLineOfSight(HexPosition from, HexPosition to, int attackHeight, int targetHeight = 0)
+    public LineOfSightResult GetLineOfSight(HexPosition from, HexPosition target, int attackHeight, int targetHeight = 0)
         => GetLineOfSight(
             from.Coordinates,
-            to.Coordinates,
+            target.Coordinates,
             attackHeight,
             targetHeight,
             from.Surface,
-            to.Surface,
+            target.Surface,
             from.AirborneLevel,
-            to.AirborneLevel,
+            target.AirborneLevel,
             isHeightlessQuery: false);
 
     /// <summary>
     /// Calculates the line of sight between two hexes and returns a result with full context.
     /// </summary>
     /// <param name="from">Source hex coordinates</param>
-    /// <param name="to">Target hex coordinates</param>
+    /// <param name="target">Target hex coordinates</param>
     /// <param name="attackHeight">Height of the attacking weapon in levels (added to hex level).</param>
     /// <param name="targetHeight">Height of the target unit in levels (added to hex level). Defaults to 0 for no target.</param>
     /// <param name="fromSurface">Surface of the attacker endpoint. Defaults to <see cref="HexSurface.Ground"/>,
@@ -166,51 +171,17 @@ public class BattleMap : IBattleMap
     /// the calculator then uses only the interpolated LOS line. Defaults to false, matching the
     /// <see cref="HexPosition"/> overload and <see cref="Pathfinding.LineOfSightCalculator"/>; empty-hex
     /// callers pass true.</param>
-    public LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates to, int attackHeight,
+    public LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates target, int attackHeight,
         int targetHeight = 0, HexSurface? fromSurface = HexSurface.Ground, HexSurface? toSurface = HexSurface.Ground,
         int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = false)
     {
-        return _lineOfSight.Get(from, to, attackHeight, targetHeight, fromSurface, toSurface,
+        return _lineOfSight.Calculate(from, target, attackHeight, targetHeight, fromSurface, toSurface,
             fromBaseLevel, toBaseLevel, isHeightlessQuery);
     }
 
     public IEnumerable<Hex> GetHexes()
     {
         return _grid.GetHexes();
-    }
-
-    /// <summary>
-    /// Converts the battle map to a data object including biome and hex data
-    /// </summary>
-    /// <returns>BattleMapData object representing the map</returns>
-    public BattleMapData ToData()
-    {
-        return new BattleMapData
-        {
-            Biome = _grid.Biome,
-            HexData = [.. _grid.GetHexes().Select(hex => hex.ToData())]
-        };
-    }
-
-    /// <summary>
-    /// Clears the movement path cache.
-    /// </summary>
-    public void ClearMovementCache()
-    {
-        _movementPathCache.Clear();
-    }
-
-    /// <summary>
-    /// Clears the line of sight cache. Should be called at the end of each turn.
-    /// </summary>
-    public void ClearLosCache()
-    {
-        _losCache.Clear();
-    }
-
-    public IEnumerable<HexCoordinates> GetAffectedCoordinates(HexCoordinates changedCoord)
-    {
-        return _grid.GetAffectedCoordinates(changedCoord);
     }
 
     public bool IsOnMap(HexCoordinates coordinates)

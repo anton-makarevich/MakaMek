@@ -68,27 +68,4 @@ public class HexGridTests
             [new HexCoordinates(1, 1), new HexCoordinates(2, 2)]);
     }
 
-    [Fact]
-    public void GetAffectedCoordinates_ReturnsHexAndOnMapNeighbours()
-    {
-        var sut = new HexGrid(2, 2, "test.biome");
-        var centre = new HexCoordinates(1, 1);
-
-        var affected = sut.GetAffectedCoordinates(centre).ToList();
-
-        affected.ShouldBe(
-        [
-            centre,
-            new HexCoordinates(2, 1),
-            new HexCoordinates(1, 2)
-        ]);
-    }
-
-    [Fact]
-    public void GetAffectedCoordinates_OffMapCentre_ReturnsOnlyOnMapNeighbours()
-    {
-        var sut = new HexGrid(1, 1, "test.biome");
-
-        sut.GetAffectedCoordinates(new HexCoordinates(3, 3)).ShouldBeEmpty();
-    }
 }

@@ -9,7 +9,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// Supports the two <see cref="PathFindingMode"/> strategies: shortest cost and longest travel
 /// within the movement budget.
 /// </summary>
-internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRules)
+public class HexPathfinder(IHexGrid grid, IHexMovementRules movementRules)
 {
     private static readonly IReadOnlySet<HexCoordinates> NoProhibitedHexes = new HashSet<HexCoordinates>();
 
@@ -49,14 +49,14 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
     /// </summary>
     /// <param name="request">Search inputs.</param>
     /// <param name="cache">Cache for the selected path-finding mode.</param>
-    public MovementPath? Find(PathRequest request, MovementPathCache cache)
+    public virtual MovementPath? Find(PathRequest request, MovementPathCache cache)
     {
         var prohibitedHexes = request.ProhibitedHexes ?? NoProhibitedHexes;
         var useCache = prohibitedHexes.Count == 0;
 
         if (useCache)
         {
-            var cachedPath = cache.Get(
+            var cachedPath = cache.GetPath(
                 request.Start,
                 request.Target,
                 request.MovementType == MovementType.Jump,

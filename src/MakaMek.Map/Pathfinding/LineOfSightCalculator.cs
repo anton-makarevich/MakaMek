@@ -7,13 +7,13 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// <see cref="HexCoordinates.LineTo"/> and evaluates each intervening hex for elevation and
 /// terrain obstruction; it never re-implements the line interpolation itself.
 /// </summary>
-internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cache)
+public class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cache)
 {
     /// <summary>
     /// Calculates the line of sight between two hexes and returns a result with full context.
     /// </summary>
     /// <param name="from">Source hex coordinates.</param>
-    /// <param name="to">Target hex coordinates.</param>
+    /// <param name="destination">Target hex coordinates.</param>
     /// <param name="attackHeight">Height of the attacking weapon in levels (added to hex level).</param>
     /// <param name="targetHeight">Height of the target unit in levels (added to hex level).</param>
     /// <param name="fromSurface">Surface of the attacker endpoint; null infers the bridge deck when present.</param>
@@ -21,9 +21,9 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
     /// <param name="fromBaseLevel">Absolute base level of an airborne attacker, overriding the standing level.</param>
     /// <param name="toBaseLevel">Absolute base level of an airborne target, overriding the standing level.</param>
     /// <param name="isHeightlessQuery">True for an empty-hex query whose target has no unit height; such queries use interpolation instead of unit adjacency.</param>
-    public LineOfSightResult Get(
+    public virtual LineOfSightResult Calculate(
         HexCoordinates from,
-        HexCoordinates to,
+        HexCoordinates destination,
         int attackHeight,
         int targetHeight,
         HexSurface? fromSurface,
@@ -33,26 +33,26 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         bool isHeightlessQuery = false)
     {
         var isFromOnMap = grid.IsOnMap(from);
-        var isToOnMap = grid.IsOnMap(to);
+        var isToOnMap = grid.IsOnMap(destination);
 
         if (!isFromOnMap || !isToOnMap)
         {
             return LineOfSightResult.Blocked(
                 from: from,
-                to: to,
-                blockingHex: isFromOnMap ? to : from,
+                to: destination,
+                blockingHex: isFromOnMap ? destination : from,
                 reason: LineOfSightBlockReason.InvalidCoordinates);
         }
 
         var fromHex = grid.GetHex(from);
-        var toHex = grid.GetHex(to);
+        var toHex = grid.GetHex(destination);
 
         if (fromHex == null || toHex == null)
         {
             return LineOfSightResult.Blocked(
                 from: from,
-                to: to,
-                blockingHex: fromHex == null ? from : to);
+                to: destination,
+                blockingHex: fromHex == null ? from : destination);
         }
 
         var attacker = ResolveEndpoint(fromHex, fromSurface, attackHeight, fromBaseLevel);
@@ -62,37 +62,37 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         {
             return LineOfSightResult.Blocked(
                 from: from,
-                to: to,
-                blockingHex: attacker.Submerged ? from : to,
+                to: destination,
+                blockingHex: attacker.Submerged ? from : destination,
                 reason: LineOfSightBlockReason.WaterSubmersion);
         }
 
         // The same hex always has LOS, no intervening path.
-        if (from == to)
+        if (from == destination)
         {
             return LineOfSightResult.Unblocked(
                 from: from,
-                to: to,
+                to: destination,
                 attackerLosLevel: attacker.LosLevel,
                 targetLosLevel: target.LosLevel,
                 hexPath: [CreateTargetHexInfo(toHex, target.LosLevel)]);
         }
 
         // Resolve the divided line segments, then drop the attacker and target positions.
-        var hexLine = ResolveHexesAlongTheLine(from, to, attacker, target, isHeightlessQuery)
+        var hexLine = ResolveHexesAlongTheLine(from, destination, attacker, target, isHeightlessQuery)
             .Skip(1).SkipLast(1).ToList();
 
         if (hexLine.Count == 0)
         {
             return LineOfSightResult.Unblocked(
                 from: from,
-                to: to,
+                to: destination,
                 attackerLosLevel: attacker.LosLevel,
                 targetLosLevel: target.LosLevel,
                 hexPath: [CreateTargetHexInfo(toHex, target.LosLevel)]);
         }
 
-        return EvaluatePath(from, to, hexLine, attacker, target, toHex, isHeightlessQuery);
+        return EvaluatePath(from, destination, hexLine, attacker, target, toHex, isHeightlessQuery);
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
 
     private LineOfSightResult EvaluatePath(
         HexCoordinates from,
-        HexCoordinates to,
+        HexCoordinates destination,
         List<HexCoordinates> hexLine,
         LosEndpoint attacker,
         LosEndpoint target,
@@ -126,12 +126,12 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
             if (hex == null)
             {
                 return CreateBlockedResult(
-                    from, to, attacker, target, accumulator,
+                    from, destination, attacker, target, accumulator,
                     coordinates: coordinates,
                     reason: LineOfSightBlockReason.InvalidCoordinates);
             }
 
-            var blocked = EvaluateHex(from, to, hex, coordinates, attacker, target, totalDistance, accumulator, isHeightlessQuery);
+            var blocked = EvaluateHex(from, destination, hex, coordinates, attacker, target, totalDistance, accumulator, isHeightlessQuery);
             if (blocked != null)
                 return blocked;
         }
@@ -142,7 +142,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         return new LineOfSightResult
         {
             From = from,
-            To = to,
+            To = destination,
             AttackerLosLevel = attacker.LosLevel,
             TargetLosLevel = target.LosLevel,
             HasLineOfSight = true,
@@ -157,7 +157,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
     /// </summary>
     private static LineOfSightResult? EvaluateHex(
         HexCoordinates from,
-        HexCoordinates to,
+        HexCoordinates destination,
         Hex hex,
         HexCoordinates coordinates,
         LosEndpoint attacker,
@@ -173,7 +173,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
             totalDistance);
 
         var isAdjacentToAttacker = coordinates.DistanceTo(from) == 1;
-        var isAdjacentToTarget = coordinates.DistanceTo(to) == 1;
+        var isAdjacentToTarget = coordinates.DistanceTo(destination) == 1;
 
         // Terrain/features intervene when they reach the interpolated LOS line, are at/above
         // both units' LOS levels, or are adjacent to attacker/target and at/above that endpoint's
@@ -199,7 +199,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
                 isAdjacentToAttacker, isAdjacentToTarget, interpolatedLosHeight, isHeightlessQuery))
         {
             return CreateBlockedResult(
-                from, to, attacker, target, accumulator,
+                from, destination, attacker, target, accumulator,
                 coordinates: coordinates,
                 reason: LineOfSightBlockReason.Elevation);
         }
@@ -208,7 +208,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         if (accumulator.TotalInterveningFactor >= 3)
         {
             return CreateBlockedResult(
-                from, to, attacker, target, accumulator,
+                from, destination, attacker, target, accumulator,
                 coordinates: coordinates,
                 reason: LineOfSightBlockReason.InterveningTerrain);
         }
@@ -242,7 +242,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
 
     private static LineOfSightResult CreateBlockedResult(
         HexCoordinates from,
-        HexCoordinates to,
+        HexCoordinates destination,
         LosEndpoint attacker,
         LosEndpoint target,
         LosPathAccumulator accumulator,
@@ -252,7 +252,7 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
         return new LineOfSightResult
         {
             From = from,
-            To = to,
+            To = destination,
             AttackerLosLevel = attacker.LosLevel,
             TargetLosLevel = target.LosLevel,
             HasLineOfSight = false,
@@ -269,31 +269,31 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
     /// </summary>
     private List<HexCoordinates> ResolveHexesAlongTheLine(
         HexCoordinates from,
-        HexCoordinates to,
+        HexCoordinates destination,
         LosEndpoint attacker,
         LosEndpoint target,
         bool isHeightlessQuery)
     {
-        if (cache.TryGetPath(from, to, out var cachedPath,
+        if (cache.TryGetPath(from, destination, out var cachedPath,
                 attacker.LosLevel, target.LosLevel, isHeightlessQuery))
             return cachedPath!;
 
-        var segments = from.LineTo(to);
+        var segments = from.LineTo(destination);
 
         if (segments.All(s => s.SecondOption == null))
         {
             var path = segments.Select(s => s.MainOption).ToList();
-            cache.AddPath(from, to, path, attacker.LosLevel, target.LosLevel, isHeightlessQuery);
+            cache.AddPath(from, destination, path, attacker.LosLevel, target.LosLevel, isHeightlessQuery);
             return path;
         }
 
         var mainPath = ResolveDividedPath(segments, useSecondaryOptions: false);
         var secondaryPath = ResolveDividedPath(segments, useSecondaryOptions: true);
         var useSecondaryOptions = ShouldUseSecondaryOptions(
-            from, to, mainPath, secondaryPath, attacker, target, isHeightlessQuery);
+            from, destination, mainPath, secondaryPath, attacker, target, isHeightlessQuery);
         var resolvedPath = useSecondaryOptions ? secondaryPath : mainPath;
 
-        cache.AddPath(from, to, resolvedPath, attacker.LosLevel, target.LosLevel, isHeightlessQuery);
+        cache.AddPath(from, destination, resolvedPath, attacker.LosLevel, target.LosLevel, isHeightlessQuery);
 
         return resolvedPath;
     }
@@ -312,17 +312,17 @@ internal sealed class LineOfSightCalculator(IHexGrid grid, LineOfSightCache cach
     /// </summary>
     private bool ShouldUseSecondaryOptions(
         HexCoordinates from,
-        HexCoordinates to,
+        HexCoordinates destination,
         List<HexCoordinates> mainPath,
         List<HexCoordinates> secondaryPath,
         LosEndpoint attacker,
         LosEndpoint target,
         bool isHeightlessQuery)
     {
-        var toHex = grid.GetHex(to)!;
-        var mainResult = EvaluatePath(from, to, GetInteriorHexes(mainPath),
+        var toHex = grid.GetHex(destination)!;
+        var mainResult = EvaluatePath(from, destination, GetInteriorHexes(mainPath),
             attacker, target, toHex, isHeightlessQuery);
-        var secondaryResult = EvaluatePath(from, to, GetInteriorHexes(secondaryPath),
+        var secondaryResult = EvaluatePath(from, destination, GetInteriorHexes(secondaryPath),
             attacker, target, toHex, isHeightlessQuery);
 
         if (mainResult.HasLineOfSight != secondaryResult.HasLineOfSight)

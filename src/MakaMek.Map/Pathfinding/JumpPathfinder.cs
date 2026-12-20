@@ -8,21 +8,21 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// the jump ceiling supplied by the injected <see cref="IHexJumpRules"/>; the search picks the
 /// first legal shortest route deterministically and builds its single vertical profile.
 /// </summary>
-internal sealed class JumpPathfinder(IHexGrid grid, IHexJumpRules jumpRules)
+public class JumpPathfinder(IHexGrid grid, IHexJumpRules jumpRules)
 {
-    public MovementPath? Find(
+    public virtual MovementPath? Find(
         HexPosition from,
-        HexPosition to,
+        HexPosition target,
         int movementPoints,
         int approachWaypointOffset,
         MovementPathCache cache)
     {
-        if (!grid.IsOnMap(from.Coordinates) || !grid.IsOnMap(to.Coordinates))
+        if (!grid.IsOnMap(from.Coordinates) || !grid.IsOnMap(target.Coordinates))
             return null;
 
-        var cachedPath = cache.Get(
+        var cachedPath = cache.GetPath(
             from,
-            to,
+            target,
             true,
             unitHeight: 0,
             jumpMovementPoints: movementPoints,
@@ -32,37 +32,37 @@ internal sealed class JumpPathfinder(IHexGrid grid, IHexJumpRules jumpRules)
             return cachedPath;
 
         var startHex = grid.GetHex(from.Coordinates);
-        var targetHex = grid.GetHex(to.Coordinates);
+        var targetHex = grid.GetHex(target.Coordinates);
         if (startHex == null || targetHex == null)
             return null;
 
-        var distance = from.Coordinates.DistanceTo(to.Coordinates);
+        var distance = from.Coordinates.DistanceTo(target.Coordinates);
         if (distance > movementPoints)
             return null;
 
-        if (from.Coordinates == to.Coordinates)
+        if (from.Coordinates == target.Coordinates)
         {
             var sameHexPath = new MovementPath(
-                [new PathSegment(from, to, [], ElevationChange: 0)],
+                [new PathSegment(from, target, [], ElevationChange: 0)],
                 MovementType.Jump);
             cache.Add(sameHexPath, 0, movementPoints,
                 jumpMovementPoints: movementPoints,
-                keyStart: from, keyDestination: to,
+                keyStart: from, keyDestination: target,
                 approachWaypointOffset: approachWaypointOffset);
             return sameHexPath;
         }
 
         var startLevel = jumpRules.GetStartLevel(startHex, from.Surface);
         var ceiling = jumpRules.GetCeiling(startHex, from.Surface, movementPoints);
-        var route = FindFirstLegalRoute(from.Coordinates, to.Coordinates, distance, ceiling);
+        var route = FindFirstLegalRoute(from.Coordinates, target.Coordinates, distance, ceiling);
         if (route == null)
             return null;
 
         var levels = BuildLevels(route, startLevel, ceiling, approachWaypointOffset);
-        var result = BuildPath(from, to, route, levels);
+        var result = BuildPath(from, target, route, levels);
         cache.Add(result, 0, movementPoints,
             jumpMovementPoints: movementPoints,
-            keyStart: from, keyDestination: to,
+            keyStart: from, keyDestination: target,
             approachWaypointOffset: approachWaypointOffset);
         return result;
     }

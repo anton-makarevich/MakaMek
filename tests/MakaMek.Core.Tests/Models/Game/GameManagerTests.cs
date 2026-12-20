@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -404,7 +405,7 @@ public class GameManagerTests : IDisposable
     {
         // Arrange
         await _sut.InitializeLobby(); // Ensure _serverGame is created via factory
-        var battleMap = new BattleMap(10, 10);
+        var battleMap = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
 
         // Act
         _serverGame.BattleMap.ShouldBeNull();
@@ -420,7 +421,7 @@ public class GameManagerTests : IDisposable
     {
         // Arrange
         await _sut.InitializeLobby();
-        var battleMap = new BattleMap(10, 10);
+        var battleMap = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         var playerId = Guid.NewGuid();
 
         // The host player joins and becomes ready so the transition gate is met
@@ -466,7 +467,7 @@ public class GameManagerTests : IDisposable
     {
         // Arrange
         await _sut.InitializeLobby();
-        var battleMap = new BattleMap(10, 10);
+        var battleMap = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         var playerId = Guid.NewGuid();
         _serverGame.HandleCommand(new JoinGameCommand
         {
