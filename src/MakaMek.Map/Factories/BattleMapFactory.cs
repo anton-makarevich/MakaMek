@@ -13,7 +13,7 @@ public class BattleMapFactory : IBattleMapFactory
     /// <summary>
     /// Generate a rectangular map with the specified terrain generator
     /// </summary>
-    public BattleMap GenerateMap(int width, int height, ITerrainGenerator generator)
+    public IBattleMap GenerateMap(int width, int height, ITerrainGenerator generator)
     {
         var map = new BattleMap(width, height);
 
@@ -33,7 +33,7 @@ public class BattleMapFactory : IBattleMapFactory
     /// <summary>
     /// Create a battle map from existing map data (including biome)
     /// </summary>
-    public BattleMap CreateFromData(BattleMapData mapData)
+    public IBattleMap CreateFromData(BattleMapData mapData)
     {
         if (mapData.HexData.Count == 0)
         {
@@ -57,7 +57,7 @@ public class BattleMapFactory : IBattleMapFactory
     /// Creates a separate copy of <paramref name="source"/> with the specified biome, preserving
     /// the source dimensions even when the map has sparse coordinates.
     /// </summary>
-    public BattleMap CreateWithBiome(BattleMap source, string biome)
+    public IBattleMap CreateWithBiome(IBattleMap source, string biome)
     {
         ArgumentNullException.ThrowIfNull(source);
 

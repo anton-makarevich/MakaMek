@@ -23,7 +23,7 @@ public sealed class LobbyMapPreview : IDisposable
         _logger = logger;
     }
 
-    public BattleMap? Map { get; private set; }
+    public IBattleMap? Map { get; private set; }
 
     public object? Image => _previewImage;
 
@@ -34,7 +34,7 @@ public sealed class LobbyMapPreview : IDisposable
     /// <see cref="RenderAsync"/> afterwards to build the new preview; the caller re-raises the bound
     /// properties in between so the cleared image is visible while rendering.
     /// </summary>
-    public void BeginUpdate(BattleMap? map)
+    public void BeginUpdate(IBattleMap? map)
     {
         Map = map;
 

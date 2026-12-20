@@ -10,7 +10,7 @@ namespace Sanet.MakaMek.Map.Tests.Factories;
 
 public class BattleMapFactoryTests
 {
-    private readonly BattleMapFactory _sut = new();
+    private readonly IBattleMapFactory _sut = new BattleMapFactory();
 
     [Fact]
     public void GenerateMap_CreatesCorrectSizedMap()

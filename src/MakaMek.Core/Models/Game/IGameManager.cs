@@ -33,7 +33,7 @@ public interface IGameManager : IDisposable, IAsyncDisposable
     /// Sets the battle map for the game
     /// </summary>
     /// <param name="battleMap">The battle map to use</param>
-    void SetBattleMap(BattleMap battleMap);
+    void SetBattleMap(IBattleMap battleMap);
 
     /// <summary>
     /// Records the host's server configuration: every server game created by a later lobby

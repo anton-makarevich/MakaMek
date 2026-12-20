@@ -141,7 +141,7 @@ public sealed class JoinSetupController : SetupState, IAsyncDisposable
     /// <summary>
     /// The lobby map received from the server, shown as a read-only preview before the game starts.
     /// </summary>
-    public BattleMap? PreviewMap => _preview.Map;
+    public IBattleMap? PreviewMap => _preview.Map;
 
     /// <summary>
     /// Rendered preview image for the lobby map received from the server.

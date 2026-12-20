@@ -41,9 +41,9 @@ public class MapConfigViewModelBiomeTests
             .Returns(ci => new BattleMap(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
             .Returns(ci => _realMapFactory.CreateFromData(ci.Arg<BattleMapData>()));
-        _mapFactory.CreateWithBiome(Arg.Any<BattleMap>(), Arg.Any<string>())
-            .Returns(ci => _realMapFactory.CreateWithBiome(ci.ArgAt<BattleMap>(0), ci.ArgAt<string>(1)));
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _mapFactory.CreateWithBiome(Arg.Any<IBattleMap>(), Arg.Any<string>())
+            .Returns(ci => _realMapFactory.CreateWithBiome(ci.ArgAt<IBattleMap>(0), ci.ArgAt<string>(1)));
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Func<Task>>());
@@ -264,11 +264,11 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        BattleMap? previewedMap = null;
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        IBattleMap? previewedMap = null;
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
-                previewedMap = ci.Arg<BattleMap>();
+                previewedMap = ci.Arg<IBattleMap>();
                 return Task.FromResult<object?>(new object());
             });
 
@@ -295,11 +295,11 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        BattleMap? previewedMap = null;
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        IBattleMap? previewedMap = null;
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
-                previewedMap = ci.Arg<BattleMap>();
+                previewedMap = ci.Arg<IBattleMap>();
                 return Task.FromResult<object?>(new object());
             });
 
@@ -636,7 +636,7 @@ public class MapConfigViewModelBiomeTests
         sut.IsBiomeOverrideEnabled = true;
         await Task.Delay(50);
 
-        await _previewRenderer.DidNotReceive().GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await _previewRenderer.DidNotReceive().GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
         sut.SelectedMap.ShouldBeNull();
     }
 
@@ -651,10 +651,10 @@ public class MapConfigViewModelBiomeTests
         var useNewestForGenerated = false;
         var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var overriddenCallCount = 0;
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
-                var map = callInfo.ArgAt<BattleMap>(0);
+                var map = callInfo.ArgAt<IBattleMap>(0);
                 if (map.Biome == Snow)
                 {
                     return Interlocked.Increment(ref overriddenCallCount) == 1
@@ -702,10 +702,10 @@ public class MapConfigViewModelBiomeTests
         var stalePreview = Substitute.For<IDisposable>();
         var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var overrideRenderCount = 0;
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
-                var map = callInfo.ArgAt<BattleMap>(0);
+                var map = callInfo.ArgAt<IBattleMap>(0);
                 if (map.Biome == Snow)
                 {
                     return Interlocked.Increment(ref overrideRenderCount) == 1
@@ -757,7 +757,7 @@ public class MapConfigViewModelBiomeTests
         var originalPreview = Substitute.For<IDisposable>();
         var snowPreview = Substitute.For<IDisposable>();
         var desertPreview = Substitute.For<IDisposable>();
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -806,7 +806,7 @@ public class MapConfigViewModelBiomeTests
         var overridePreview = Substitute.For<IDisposable>();
         var renderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var renderGate = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -856,7 +856,7 @@ public class MapConfigViewModelBiomeTests
         var stalePreview = new object();
         var renderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var renderGate = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -902,7 +902,7 @@ public class MapConfigViewModelBiomeTests
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(overridden);
         var sharedPreview = Substitute.For<IDisposable>();
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(sharedPreview));
 
         var sut = CreateSut();
@@ -948,7 +948,7 @@ public class MapConfigViewModelBiomeTests
         // Assert
         sut.Map.ShouldBeNull();
         await _previewRenderer.DidNotReceive().GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>());
     }
@@ -963,10 +963,10 @@ public class MapConfigViewModelBiomeTests
         var useNewestForGenerated = false;
         var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var overrideRenderCount = 0;
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
-                var map = callInfo.ArgAt<BattleMap>(0);
+                var map = callInfo.ArgAt<IBattleMap>(0);
                 if (map.Biome == Snow)
                 {
                     return Interlocked.Increment(ref overrideRenderCount) == 1
@@ -1024,7 +1024,7 @@ public class MapConfigViewModelBiomeTests
         await Task.Delay(100);
 
         await _previewRenderer.DidNotReceive().GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>());
     }
