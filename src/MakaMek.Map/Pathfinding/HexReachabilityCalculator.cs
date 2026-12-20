@@ -81,31 +81,18 @@ internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules
         IReadOnlySet<HexCoordinates> prohibitedHexes,
         int? maxLevelChange)
     {
-        var currentHex = grid.GetHex(current.Coordinates);
-        if (currentHex == null) yield break;
-
-        foreach (var neighborCoordinates in current.Coordinates.GetAllNeighbours())
+        foreach (var step in current.ExpandTraversals(
+                     grid,
+                     movementRules,
+                     prohibitedHexes,
+                     unitHeight,
+                     maxLevelChange,
+                     currentCost,
+                     maxMovementPoints))
         {
-            var neighborHex = grid.GetHex(neighborCoordinates);
-            if (neighborHex == null || prohibitedHexes.Contains(neighborCoordinates))
-                continue;
-
-            var requiredFacing = current.Coordinates.GetDirectionToNeighbour(neighborCoordinates);
-            var turningCost = current.GetTurningCost(requiredFacing);
-
-            foreach (var transition in movementRules.GetTransitions(
-                         currentHex,
-                         neighborHex,
-                         current.Surface,
-                         unitHeight,
-                         maxLevelChange))
-            {
-                var totalCost = currentCost + transition.MovementCost + turningCost;
-                if (totalCost > maxMovementPoints)
-                    continue;
-
-                yield return (new HexPosition(neighborCoordinates, requiredFacing, transition.Surface), totalCost);
-            }
+            yield return (
+                new HexPosition(step.ToHex.Coordinates, step.RequiredFacing, step.Transition.Surface),
+                step.TotalCost);
         }
     }
 

@@ -34,44 +34,22 @@ public record HexPosition(
     /// <summary>
     /// Calculates the cost in movement points to turn from current facing to target facing
     /// </summary>
-    public int GetTurningCost(HexDirection targetFacing)
-    {
-        var diff = Math.Abs((int)targetFacing - (int)Facing);
-        return Math.Min(diff, 6 - diff); // Consider both clockwise and counterclockwise turns
-    }
+    public int GetTurningCost(HexDirection targetFacing) =>
+        Facing.ShortestRotationTo(targetFacing);
 
     /// <summary>
     /// Gets a sequence of positions representing the turning steps from current facing to target facing
     /// </summary>
     public IEnumerable<HexPosition> GetTurningSteps(HexDirection targetFacing)
     {
-        if (Facing == targetFacing)
+        var rotation = Facing.SignedRotationTo(targetFacing);
+        if (rotation == 0)
             yield break;
 
-        var currentFacingInt = (int)Facing;
-        var targetFacingInt = (int)targetFacing;
-        
-        var clockwiseSteps = (targetFacingInt - currentFacingInt + 6) % 6;
-        var counterClockwiseSteps = (currentFacingInt - targetFacingInt + 6) % 6;
-
-        // Choose the shorter turning direction
-        if (clockwiseSteps <= counterClockwiseSteps)
+        var increment = Math.Sign(rotation);
+        for (var step = 1; step <= Math.Abs(rotation); step++)
         {
-            // Turn clockwise
-            for (var step = 1; step <= clockwiseSteps; step++)
-            {
-                var intermediateFacing = (HexDirection)((currentFacingInt + step) % 6);
-                yield return this with { Facing = intermediateFacing };
-            }
-        }
-        else
-        {
-            // Turn counterclockwise
-            for (var step = 1; step <= counterClockwiseSteps; step++)
-            {
-                var intermediateFacing = (HexDirection)((currentFacingInt - step + 6) % 6);
-                yield return this with { Facing = intermediateFacing };
-            }
+            yield return this with { Facing = Facing.Rotate(increment * step) };
         }
     }
 

@@ -27,17 +27,26 @@ public static class HexDirectionExtensions
         /// <param name="hexsides">The number of hexsides to rotate (positive for clockwise, negative for counter-clockwise)</param>
         /// <returns>The new direction after rotation</returns>
         public HexDirection Rotate(int hexsides) =>
-            (HexDirection)(((int)direction + hexsides + 6) % 6);
+            (HexDirection)(((int)direction + (hexsides % 6 + 6) % 6) % 6);
 
         /// <summary>
         /// Calculates the minimum number of hexsides between two directions
         /// </summary>
         /// <param name="target">The target direction</param>
         /// <returns>The minimum number of hexsides to rotate (0-3)</returns>
-        public int ShortestRotationTo(HexDirection target)
+        public int ShortestRotationTo(HexDirection target) =>
+            Math.Abs(direction.SignedRotationTo(target));
+
+        /// <summary>
+        /// Calculates the shortest signed number of hexsides to rotate to <paramref name="target"/>
+        /// (positive clockwise, negative counter-clockwise). Opposite directions resolve to 3 clockwise steps.
+        /// </summary>
+        /// <param name="target">The target direction</param>
+        /// <returns>The signed number of hexsides to rotate (-2 to 3)</returns>
+        public int SignedRotationTo(HexDirection target)
         {
-            var diff = Math.Abs((int)target - (int)direction);
-            return Math.Min(diff, 6 - diff);
+            var clockwiseSteps = ((int)target - (int)direction + 6) % 6;
+            return clockwiseSteps <= 3 ? clockwiseSteps : clockwiseSteps - 6;
         }
 
         /// <summary>
