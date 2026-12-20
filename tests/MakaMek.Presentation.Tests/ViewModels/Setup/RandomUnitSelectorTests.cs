@@ -16,7 +16,7 @@ public class RandomUnitSelectorTests
 
         var selected = sut.SelectUnits(catalogue, BattleValues(catalogue), 100);
 
-        selected.Select(u => u.Model).ShouldBe(["Light", "Heavy"]);
+        selected.Select(s => s.Unit.Model).ShouldBe(["Light", "Heavy"]);
         nextIndex.ShouldBeEmpty("the loop stops as soon as the remaining budget cannot afford 60 BV");
     }
 
@@ -28,8 +28,8 @@ public class RandomUnitSelectorTests
 
         var selected = sut.SelectUnits(catalogue, BattleValues(catalogue), 60);
 
-        selected.Select(u => u.Model).ShouldBe(["Light", "Light"]);
-        selected.Sum(u => BattleValues(catalogue)(u)).ShouldBe(60);
+        selected.Select(s => s.Unit.Model).ShouldBe(["Light", "Light"]);
+        selected.Sum(s => s.BattleValue).ShouldBe(60);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class RandomUnitSelectorTests
 
         var selected = sut.SelectUnits(catalogue, BattleValues(catalogue), 50);
 
-        selected.Select(u => u.Model).ShouldBe(["BestFit"]);
+        selected.Select(s => s.Unit.Model).ShouldBe(["BestFit"]);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class RandomUnitSelectorTests
 
         var selected = sut.SelectUnits(catalogue, BattleValues(catalogue), 40);
 
-        selected.Select(u => u.Model).ShouldBe(["First"]);
+        selected.Select(s => s.Unit.Model).ShouldBe(["First"]);
     }
 
     [Fact]
@@ -64,9 +64,10 @@ public class RandomUnitSelectorTests
         var selected = sut.SelectUnits(catalogue, BattleValues(catalogue), 120);
 
         selected.Count.ShouldBe(2);
-        selected.Select(u => u.Model).ShouldAllBe(model => model == "Repeated");
-        selected.Select(u => u.Id).Distinct().Count().ShouldBe(2);
-        selected.ShouldAllBe(u => u.Id != originalId);
+        selected.Select(s => s.Unit.Model).ShouldAllBe(model => model == "Repeated");
+        selected.Select(s => s.Unit.Id).Distinct().Count().ShouldBe(2);
+        selected.ShouldAllBe(s => s.Unit.Id != originalId);
+        selected.ShouldAllBe(s => s.BattleValue == 60);
     }
 
     [Fact]
@@ -94,7 +95,7 @@ public class RandomUnitSelectorTests
 
         var selected = sut.SelectUnits(catalogue, BattleValues(catalogue), 25);
 
-        selected.Select(u => u.Model).ShouldBe(["Positive"]);
+        selected.Select(s => s.Unit.Model).ShouldBe(["Positive"]);
     }
 
     [Fact]

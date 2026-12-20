@@ -136,6 +136,32 @@ public class GameSetupSessionRandomUnitsTests
     }
 
     [Fact]
+    public async Task LoadAvailableUnitsAsync_KeepsTheLatestStartedReadWhenReadsFinishOutOfOrder()
+    {
+        var playerVm = await CreatePlayerAsync();
+        _session.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 200 });
+        var firstRead = new TaskCompletionSource<List<UnitData>>();
+        var secondRead = new TaskCompletionSource<List<UnitData>>();
+        _unitsLoader.LoadUnits().Returns(firstRead.Task, secondRead.Task);
+
+        var firstLoad = _session.LoadAvailableUnitsAsync();
+        var secondLoad = _session.LoadAvailableUnitsAsync();
+        secondRead.SetResult([CatalogueUnit("Medium", 150)]);
+        await secondLoad;
+
+        _session.AvailableUnits.ShouldHaveSingleItem().Model.ShouldBe("Medium");
+        _session.IsAvailableUnitsLoading.ShouldBeTrue();
+
+        firstRead.SetResult([CatalogueUnit("Light", 100)]);
+        await firstLoad;
+
+        _session.AvailableUnits.ShouldHaveSingleItem().Model.ShouldBe("Medium",
+            "an older read must not overwrite the newer snapshot");
+        _session.IsAvailableUnitsLoading.ShouldBeFalse();
+        _session.CanAddRandomUnits(playerVm).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task LoadAvailableUnitsAsync_StopsLoadingWhenTheLastOverlappingReadFails()
     {
         var firstRead = new TaskCompletionSource<List<UnitData>>();
@@ -192,6 +218,21 @@ public class GameSetupSessionRandomUnitsTests
         playerVm.Units.Count.ShouldBe(3);
         playerVm.UsedBattleValue.ShouldBe(250);
         playerVm.RemainingBattleValue.ShouldBe(50);
+    }
+
+    [Fact]
+    public async Task AddRandomUnitsAsync_CalculatesEachDesignBattleValueOnlyOnceForTheFill()
+    {
+        var playerVm = await CreatePlayerAsync();
+        _session.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 300 });
+        await LoadCatalogueAsync(("Light", 100));
+
+        var added = await _session.AddRandomUnitsAsync(playerVm);
+
+        added.ShouldBeTrue();
+        playerVm.Units.Count.ShouldBe(3);
+        playerVm.UsedBattleValue.ShouldBe(300);
+        _battleValueCalculator.Received(1).CalculateBattleValue(Arg.Any<IUnit>());
     }
 
     [Fact]

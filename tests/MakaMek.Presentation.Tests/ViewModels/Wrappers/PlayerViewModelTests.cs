@@ -787,6 +787,30 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task AddRandomUnitsCommand_ShouldRepublishState_WhenFillThrows()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            canAddRandomUnits: _ => true,
+            addRandomUnits: _ => Task.FromException<bool>(new InvalidOperationException("boom")));
+        sut.ApplyBattleValueLimit(200);
+        var notifications = new List<string>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != null) notifications.Add(e.PropertyName);
+        };
+
+        await Should.ThrowAsync<InvalidOperationException>(
+            () => ((IAsyncCommand)sut.AddRandomUnitsCommand).ExecuteAsync());
+
+        sut.CanAddRandomUnits.ShouldBeTrue();
+        sut.HasRandomAddWarning.ShouldBeFalse();
+        notifications.ShouldContain(nameof(PlayerViewModel.CanAddRandomUnits));
+    }
+
+    [Fact]
     public async Task AddRandomUnitsCommand_ShouldNotShowWarning_WhenEligibilityChangesDuringExecution()
     {
         var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);

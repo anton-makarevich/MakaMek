@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Data;
 using Sanet.MakaMek.Avalonia.Converters;
 using Shouldly;
 
@@ -28,9 +29,10 @@ public class BoolToGridRowSpanConverterTests
     }
 
     [Fact]
-    public void ConvertBack_ThrowsNotImplementedException()
+    public void ConvertBack_ReturnsDoNothing()
     {
-        Should.Throw<NotImplementedException>(() =>
-            _sut.ConvertBack(1, typeof(bool), null, CultureInfo.InvariantCulture));
+        var result = _sut.ConvertBack(1, typeof(bool), null, CultureInfo.InvariantCulture);
+
+        result.ShouldBe(BindingOperations.DoNothing);
     }
 }

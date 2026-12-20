@@ -271,18 +271,22 @@ public class PlayerViewModel : BindableBase
 
         _isRandomFillInProgress = true;
         NotifyRandomAddState();
-        bool added;
+        var completed = false;
+        var added = false;
         try
         {
             added = await _addRandomUnits(this);
+            completed = true;
         }
         finally
         {
             _isRandomFillInProgress = false;
+            if (completed)
+            {
+                HasRandomAddWarning = !added && CanAddRandomUnits;
+            }
+            NotifyRandomAddState();
         }
-
-        HasRandomAddWarning = !added && CanAddRandomUnits;
-        NotifyRandomAddState();
     }
 
     private async Task ExecuteShowColorPicker()
@@ -349,15 +353,15 @@ public class PlayerViewModel : BindableBase
         return Task.CompletedTask;
     }
 
-    public Task AddUnit(UnitData unit, PilotData? pilotData = null)
+    public Task AddUnit(UnitData unit, PilotData? pilotData = null, int? battleValue = null)
     {
         if (unit.Id == null || unit.Id == Guid.Empty)
         {
             unit = unit with { Id = Guid.NewGuid() };
         }
         var resolvedPilot = pilotData ?? PilotData.CreateDefaultPilot("MechWarrior","");
-        var battleValue = _calculateBattleValue?.Invoke(unit) ?? 0;
-        Units.Add(new UnitViewModel(unit, resolvedPilot, battleValue: battleValue));
+        var resolvedBattleValue = battleValue ?? _calculateBattleValue?.Invoke(unit) ?? 0;
+        Units.Add(new UnitViewModel(unit, resolvedPilot, battleValue: resolvedBattleValue));
 
         _unitPilots[unit.Id!.Value] = resolvedPilot;
 

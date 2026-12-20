@@ -23,7 +23,7 @@ public sealed class RandomUnitSelector
     /// Chooses units while the remaining budget can afford the most expensive design, then finishes
     /// with the highest-BV design that still fits. Nonpositive design BVs are ignored.
     /// </summary>
-    public IReadOnlyList<UnitData> SelectUnits(
+    public IReadOnlyList<(UnitData Unit, int BattleValue)> SelectUnits(
         IReadOnlyList<UnitData> catalogue,
         Func<UnitData, int> calculateBattleValue,
         int remainingBattleValue)
@@ -41,24 +41,32 @@ public sealed class RandomUnitSelector
         if (candidates.Count == 0) return [];
 
         var maxBattleValue = candidates.Max(candidate => candidate.BattleValue);
-        var selected = new List<UnitData>();
+        var selected = new List<(UnitData Unit, int BattleValue)>();
         var remaining = remainingBattleValue;
 
         while (remaining >= maxBattleValue)
         {
             var candidate = candidates[_nextIndex(candidates.Count)];
-            selected.Add(candidate.Unit with { Id = Guid.NewGuid() });
+            selected.Add((candidate.Unit with { Id = Guid.NewGuid() }, candidate.BattleValue));
             remaining -= candidate.BattleValue;
         }
 
-        var bestFit = candidates
-            .Where(candidate => candidate.BattleValue <= remaining)
-            .OrderByDescending(candidate => candidate.BattleValue)
-            .Select(candidate => (UnitData?)candidate.Unit)
-            .FirstOrDefault();
-        if (bestFit.HasValue)
+        var bestFitIndex = -1;
+        var bestFitBattleValue = 0;
+        for (var i = 0; i < candidates.Count; i++)
         {
-            selected.Add(bestFit.Value with { Id = Guid.NewGuid() });
+            var candidate = candidates[i];
+            if (candidate.BattleValue <= remaining && candidate.BattleValue > bestFitBattleValue)
+            {
+                bestFitIndex = i;
+                bestFitBattleValue = candidate.BattleValue;
+            }
+        }
+
+        if (bestFitIndex >= 0)
+        {
+            var bestFit = candidates[bestFitIndex];
+            selected.Add((bestFit.Unit with { Id = Guid.NewGuid() }, bestFit.BattleValue));
         }
 
         return selected;

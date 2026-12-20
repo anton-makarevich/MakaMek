@@ -61,15 +61,16 @@ budget is owned by the host and stored in the `ServerGame`'s
   fits.
 - With a limit enabled and a catalogue loaded, a player can fill the remaining
   budget with a single random-add action. The picker evaluates each design's BV
-  once, ignores designs with nonpositive BV, and makes uniform random picks
-  while the remaining budget can still afford the most expensive design. It
-  then adds the highest-BV design that fits the residue, breaking ties by
-  catalogue order; a design may be repeated, but every generated unit gets its
+  once off the UI thread, ignores designs with nonpositive BV, and makes uniform
+  random picks while the remaining budget can still afford the most expensive
+  design. It then adds the highest-BV design that fits the residue, breaking ties
+  by catalogue order; a design may be repeated, but every generated unit gets its
   own id and default pilot. Existing units and their pilots are preserved, and
   the force never exceeds the budget. The action is hidden for remote or joined
   players and in unlimited lobbies; its button is disabled while the catalogue
-  is loading or empty or no remaining BV is available. If no positive-BV design
-  fits, the UI shows a warning and the force is unchanged.
+  is loading or empty, while a fill is running, or when no remaining BV is
+  available. When the action cannot add any unit, the UI shows a warning and the
+  force is unchanged.
 
 ## Calculation
 
