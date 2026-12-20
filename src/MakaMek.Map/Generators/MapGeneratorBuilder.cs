@@ -40,10 +40,16 @@ public class MapGeneratorBuilder
         if (coverage is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(coverage), "Coverage must be between 0.0 and 1.0.");
 
-        _overlays.Add((rng, _) => new BuiltOverlay(
-            new PatchGenerator(_width, _height, rng).GeneratePatches(coverage),
-            (_, _, _) => new TTerrain(),
-            false));
+        _overlays.Add((rng, context) =>
+        {
+            var patches = new PatchGenerator(_width, _height, rng).GeneratePatches(coverage);
+            if (!typeof(WaterTerrain).IsAssignableFrom(typeof(TTerrain)))
+                context.ClearWater(patches.Keys);
+            return new BuiltOverlay(
+                patches,
+                (_, _, _) => new TTerrain(),
+                false);
+        });
         return this;
     }
 
@@ -60,10 +66,15 @@ public class MapGeneratorBuilder
                 "Light woods probability must be between 0.0 and 1.0.");
 
         var lp = lightWoodsProbability;
-        _overlays.Add((rng, _) => new BuiltOverlay(
-            new PatchGenerator(_width, _height, rng).GeneratePatches(coverage),
-            (_, _, rng) => rng.NextDouble() < lp ? new LightWoodsTerrain() : new HeavyWoodsTerrain(),
-            false));
+        _overlays.Add((rng, context) =>
+        {
+            var patches = new PatchGenerator(_width, _height, rng).GeneratePatches(coverage);
+            context.ClearWater(patches.Keys);
+            return new BuiltOverlay(
+                patches,
+                (_, _, rng) => rng.NextDouble() < lp ? new LightWoodsTerrain() : new HeavyWoodsTerrain(),
+                false);
+        });
         return this;
     }
 
@@ -125,9 +136,9 @@ public class MapGeneratorBuilder
 
     /// <summary>
     /// Adds road generation. Roads grow as branching networks inward from a random
-    /// map edge. Where a road hex coincides with water (a lake or river hex produced
-    /// by an earlier overlay) a <see cref="BridgeTerrain"/> is placed instead of a
-    /// plain <see cref="RoadTerrain"/>, modelling a bridge spanning the water.
+    /// map edge. Where a road hex coincides with water that survives earlier non-additive
+    /// overlays (a lake or river hex produced by an earlier overlay) a <see cref="BridgeTerrain"/>
+    /// is placed instead of a plain <see cref="RoadTerrain"/>, modelling a bridge spanning the water.
     /// When <see cref="WithHills"/> is enabled, roads also avoid crossing elevation
     /// changes greater than one level. Must be called after <see cref="WithLakes"/>
     /// and <see cref="WithRivers"/> if bridges over those water bodies are desired,
@@ -147,7 +158,7 @@ public class MapGeneratorBuilder
             var roads = generator.GenerateRoads(roadCount);
             return new BuiltOverlay(
                 roads,
-                (coords, _, _) => waterHexes.Contains(coords)
+                (coords, _, _) => context.ContainsWater(coords)
                     ? new BridgeTerrain(0, 40)
                     : new RoadTerrain(),
                 true);

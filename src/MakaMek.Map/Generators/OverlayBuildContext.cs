@@ -16,4 +16,16 @@ internal sealed class OverlayBuildContext(ILevelProvider levelProvider)
     public HashSet<HexCoordinates> RiverHexes { get; } = [];
 
     public HashSet<HexCoordinates> WaterHexes => [.. LakeHexes, .. RiverHexes];
+
+    public bool ContainsWater(HexCoordinates coordinates) =>
+        LakeHexes.Contains(coordinates) || RiverHexes.Contains(coordinates);
+
+    public void ClearWater(IEnumerable<HexCoordinates> coordinates)
+    {
+        foreach (var coordinate in coordinates)
+        {
+            LakeHexes.Remove(coordinate);
+            RiverHexes.Remove(coordinate);
+        }
+    }
 }

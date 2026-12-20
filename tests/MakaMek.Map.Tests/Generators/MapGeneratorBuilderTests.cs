@@ -476,11 +476,16 @@ public class MapGeneratorBuilderTests
 
         var fields = typeof(MapGeneratorBuilder)
             .GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-        var before = fields.Select(field => field.GetValue(builder)).ToArray();
+        var before = fields.Select(field => SnapshotValue(field.GetValue(builder))).ToArray();
 
         builder.Build();
 
-        fields.Select(field => field.GetValue(builder)).ToArray().ShouldBe(before);
+        fields.Select(field => SnapshotValue(field.GetValue(builder))).ToArray().ShouldBe(before);
+
+        static object? SnapshotValue(object? value) =>
+            value is System.Collections.IEnumerable enumerable and not string
+                ? enumerable.Cast<object?>().ToArray()
+                : value;
     }
 
     [Fact]
@@ -504,13 +509,37 @@ public class MapGeneratorBuilderTests
             "road bridges must only appear on lake or river water hexes");
     }
 
+    [Fact]
+    public void WithLakes_ThenTerrainReplacingLake_ThenRoads_DoesNotPlaceBridgeOnDryHex()
+    {
+        var sut = new MapGeneratorBuilder(Width, Height)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithLakes(coverage: 0.5, maxDepth: 2)
+            .WithTerrain<RoughTerrain>(coverage: 0.8)
+            .WithRoads(4)
+            .WithSeed(1)
+            .Build();
+
+        var hexes = AllCoords().Select(sut.Generate).ToList();
+        var bridgeHexes = hexes.Where(h => h.HasTerrain(MakaMekTerrains.Bridge)).ToList();
+
+        hexes.ShouldContain(h => h.HasTerrain(MakaMekTerrains.Road));
+        bridgeHexes.ShouldAllBe(h => h.HasTerrain(MakaMekTerrains.Water),
+            "road bridges must only appear on water that survives the final terrain");
+    }
+
     private static List<string> Snapshot(ITerrainGenerator generator)
     {
         return AllCoords()
             .Select(generator.Generate)
             .Select(hex =>
                 $"{hex.Coordinates.Q},{hex.Coordinates.R}:{hex.Level}:" +
-                string.Join("|", hex.GetTerrains().Select(t => t.ToData().Type).Order()))
+                string.Join("|", hex.GetTerrains()
+                    .Select(t => t.ToData())
+                    .OrderBy(d => d.Type)
+                    .ThenBy(d => d.Height)
+                    .ThenBy(d => d.ConstructionFactor)
+                    .Select(d => $"{d.Type}:{d.Height}:{d.ConstructionFactor}")))
             .ToList();
     }
 }
