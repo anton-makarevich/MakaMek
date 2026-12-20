@@ -8,7 +8,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// movement. Both traversals run through the shared <see cref="HexBreadthFirstSearch"/>; only the
 /// successor and legality rules differ.
 /// </summary>
-internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules movementRules)
+internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules movementRules, IHexJumpRules jumpRules)
 {
     private static readonly IReadOnlySet<HexCoordinates> NoProhibitedHexes = new HashSet<HexCoordinates>();
 
@@ -60,7 +60,7 @@ internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules
             return [];
 
         var blocked = prohibitedHexes ?? NoProhibitedHexes;
-        var ceiling = startHex.GetStandingLevel(startSurface) + movementPoints;
+        var ceiling = jumpRules.GetCeiling(startHex, startSurface, movementPoints);
 
         // A destination is reachable when a legal path of geometric length exists. Prohibited
         // hexes only block destinations: a jump passes over them.
@@ -126,7 +126,7 @@ internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules
             if (!grid.IsOnMap(neighbor)) continue;
 
             var neighborHex = grid.GetHex(neighbor);
-            if (neighborHex == null || neighborHex.GetReferenceLevel() > ceiling) continue;
+            if (neighborHex == null || !jumpRules.CanCross(neighborHex, ceiling)) continue;
 
             yield return (neighbor, currentDistance + 1);
         }
