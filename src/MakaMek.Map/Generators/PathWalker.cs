@@ -11,8 +11,7 @@ internal sealed class PathWalker(int width, int height)
 {
     public bool IsOnMap(HexCoordinates coordinates)
     {
-        return coordinates.Q >= 1 && coordinates.Q <= width &&
-               coordinates.R >= 1 && coordinates.R <= height;
+        return coordinates.IsWithinBounds(width, height);
     }
 
     /// <summary>

@@ -33,4 +33,33 @@ public class CompositeGeneratorTests
         ex.MapWidth.ShouldBe(width);
         ex.MapHeight.ShouldBe(height);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Constructor_WithWidthLessThan1_ThrowsArgumentOutOfRangeException(int width)
+    {
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() => CreateSut(width, 5));
+
+        ex.ParamName.ShouldBe("width");
+        ex.Message.ShouldStartWith("Width must be at least 1.");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Constructor_WithHeightLessThan1_ThrowsArgumentOutOfRangeException(int height)
+    {
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() => CreateSut(5, height));
+
+        ex.ParamName.ShouldBe("height");
+        ex.Message.ShouldStartWith("Height must be at least 1.");
+    }
+
+    private static CompositeGenerator CreateSut(int width, int height)
+    {
+        var levelProvider = Substitute.For<ILevelProvider>();
+        var overlays = new List<(Dictionary<HexCoordinates, int>, Func<HexCoordinates, int, Random, Terrain>, bool)>();
+        return new CompositeGenerator(width, height, new ClearTerrain(), levelProvider, overlays, new Random(42));
+    }
 }

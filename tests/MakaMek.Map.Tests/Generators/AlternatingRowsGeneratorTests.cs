@@ -35,8 +35,12 @@ public class AlternatingRowsGeneratorTests
         }
     }
 
-    [Fact]
-    public void OutOfBounds_ShouldThrow()
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(6, 1)]
+    [InlineData(1, 0)]
+    [InlineData(1, 6)]
+    public void OutOfBounds_ShouldThrow(int q, int r)
     {
         // Arrange
         const int width = 5;
@@ -44,13 +48,37 @@ public class AlternatingRowsGeneratorTests
         var evenTerrain = new ClearTerrain();
         var oddTerrain = new LightWoodsTerrain();
         var generator = new AlternatingRowsGenerator(width, height, evenTerrain, oddTerrain);
-        var coordinates = new HexCoordinates(width + 1, height + 1);
-        
+        var coordinates = new HexCoordinates(q, r);
+
         // Act & Assert
         var ex = Should.Throw<HexOutsideOfMapBoundariesException>(() => generator.Generate(coordinates));
         ex.Coordinates.ShouldBe(coordinates);
         ex.MapWidth.ShouldBe(width);
         ex.MapHeight.ShouldBe(height);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Constructor_WithWidthLessThan1_ThrowsArgumentOutOfRangeException(int width)
+    {
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() =>
+            new AlternatingRowsGenerator(width, 5, new ClearTerrain(), new LightWoodsTerrain()));
+
+        ex.ParamName.ShouldBe("width");
+        ex.Message.ShouldStartWith("Width must be at least 1.");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Constructor_WithHeightLessThan1_ThrowsArgumentOutOfRangeException(int height)
+    {
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() =>
+            new AlternatingRowsGenerator(5, height, new ClearTerrain(), new LightWoodsTerrain()));
+
+        ex.ParamName.ShouldBe("height");
+        ex.Message.ShouldStartWith("Height must be at least 1.");
     }
 
     [Fact]

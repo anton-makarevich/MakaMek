@@ -22,7 +22,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ### 1.1 HexGrid / IHexGrid
 - **Purpose:** Owns hex storage; exposes the narrow read model the traversal algorithms consume.
 - **Responsibilities:**
-  - `HexGrid` (internal) stores hexes by `HexCoordinates`, enforces 1-based map bounds, and stamps the biome onto added hexes.
+  - `HexGrid` (internal) stores hexes by `HexCoordinates`, enforces 1-based map bounds through the shared `HexCoordinates.IsWithinBounds(width, height)` predicate, and stamps the biome onto added hexes.
   - `IHexGrid` (internal) exposes only `GetHex` and `IsOnMap`; `Width` and `Height` stay on `HexGrid` itself, so algorithms never depend on the full `BattleMap` façade.
 
 ### 1.2 IHexMapReader
@@ -83,7 +83,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - LOS paths are cached in `LineOfSightCache`, owned by `BattleMap` alongside the movement cache. The LOS cache stays concurrent for parallel queries; the movement cache remains single-threaded like the rest of the map state. Both are invalidated on map mutation and can be cleared explicitly.
   - Overload defaults match: both the `HexPosition` overload and the coordinate overload default endpoint surfaces to `Ground` and run in unit-query mode. Passing `null` for a coordinate endpoint surface keeps the optimistic Bridge inference for empty-hex queries, and passing `isHeightlessQuery: true` explicitly selects the legacy heightless query mode.
 - **LOS Hex Listing:** every `LineOfSightResult` carries `HexPath`, the resolved hexes from the attacker toward the target with their individual intervening factors. Full evaluations never contain the attacker: an unblocked result ends with the target hex, while a blocked result stops at and includes the blocking hex. For adjacent or same-hex pairs there are no intervening hexes, so `HexPath` holds only the target. Early failures — an endpoint off the map or missing from the grid, and a partial water submersion — return an empty `HexPath` even for adjacent endpoints, so their `BlockingHexCoordinates` has no matching path entry. Entries are traversal context, not a list of intervening terrain only. `TotalInterveningFactor` sums only the intervening hexes on the path and never includes the target entry, including when a result is built through the `Unblocked`/`Blocked` factories.
-- **Boundary Validation:** `IsOnMap` method provides efficient boundary checking for coordinate validation.
+- **Boundary Validation:** the shared `HexCoordinates.IsWithinBounds(width, height)` predicate backs `HexGrid.IsOnMap` and generator bounds checks, using 1-based coordinates.
 
 ### 7. Firing Arcs
 - **FiringArc:** Enum representing forward, left, right, and rear arcs.
@@ -104,8 +104,10 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - Factory methods return the `IBattleMap` abstraction, not the concrete `BattleMap`.
 - **PathWalker (`Generators/`):**
   - Shared traversal primitive for the terrain path generators: a 1-based bounds check (`IsOnMap`) plus a breadth-first `Flood` that grows a set of hexes from a start hex.
+  - `IsOnMap` delegates to the shared `HexCoordinates.IsWithinBounds(width, height)` predicate, so `HexGrid`, `PathWalker`, and the terrain generators share one bounds definition.
   - `PatchGenerator` and `RoadPathGenerator` use `Flood`, each supplying its own per-hex legality predicate, so that walk shape lives here once.
   - `RiverPathGenerator` only reuses the `IsOnMap` bounds check: its `RiverWalk.Run` selects one directed next hex per step and never calls `Flood`.
+  - Every generator constructor validates its dimensions through `MapDimensionValidator` (width and height must be at least 1, throwing `ArgumentOutOfRangeException` with consistent messages).
 
 ---
 

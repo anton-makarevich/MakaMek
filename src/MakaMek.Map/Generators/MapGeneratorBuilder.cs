@@ -30,10 +30,7 @@ public class MapGeneratorBuilder
 
     public MapGeneratorBuilder(int width, int height)
     {
-        if (width < 1)
-            throw new ArgumentOutOfRangeException(nameof(width), "Width must be at least 1.");
-        if (height < 1)
-            throw new ArgumentOutOfRangeException(nameof(height), "Height must be at least 1.");
+        MapDimensionValidator.Validate(width, height);
         _width = width;
         _height = height;
     }
