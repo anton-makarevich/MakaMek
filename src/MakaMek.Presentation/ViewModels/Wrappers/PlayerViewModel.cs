@@ -23,7 +23,10 @@ public class PlayerViewModel : BindableBase
     private readonly Func<PlayerViewModel, Task>? _showColorPicker;
     private readonly Func<bool> _isConnectionAvailable;
     private readonly Func<UnitData, int>? _calculateBattleValue;
+    private readonly Func<PlayerViewModel, bool>? _canAddRandomUnits;
+    private readonly Func<PlayerViewModel, Task<bool>>? _addRandomUnits;
     private int? _battleValueLimit;
+    private bool _hasRandomAddWarning;
     private float _aggressivenessIndex;
 
     public Player Player
@@ -84,6 +87,7 @@ public class PlayerViewModel : BindableBase
         NotifyPropertyChanged(nameof(IsRemovable));
         NotifyPropertyChanged(nameof(CanEditAggressiveness));
         NotifyPropertyChanged(nameof(CanEditTint));
+        NotifyRandomAddState();
     }
 
     public ICommand ShowAvailableUnitsCommand { get; }
@@ -92,6 +96,7 @@ public class PlayerViewModel : BindableBase
     public ICommand JoinGameCommand { get; }
     public ICommand SetReadyCommand { get; }
     public ICommand RemoveUnitCommand { get; }
+    public ICommand AddRandomUnitsCommand { get; }
 
     public string Name => Player.Name;
 
@@ -110,7 +115,9 @@ public class PlayerViewModel : BindableBase
         Func<bool>? isConnectionAvailable = null,
         Func<PlayerViewModel, Task>? showColorPicker = null,
         Func<Player, Task>? onPlayerTintChanged = null,
-        Func<UnitData, int>? calculateBattleValue = null)
+        Func<UnitData, int>? calculateBattleValue = null,
+        Func<PlayerViewModel, bool>? canAddRandomUnits = null,
+        Func<PlayerViewModel, Task<bool>>? addRandomUnits = null)
     {
         Player = player;
         _editableName = player.Name;
@@ -126,6 +133,8 @@ public class PlayerViewModel : BindableBase
         _onPlayerTintChanged = onPlayerTintChanged;
         _showColorPicker = showColorPicker;
         _calculateBattleValue = calculateBattleValue;
+        _canAddRandomUnits = canAddRandomUnits;
+        _addRandomUnits = addRandomUnits;
 
         Units = [];
         //AddUnitCommand = new AsyncCommand();
@@ -135,6 +144,7 @@ public class PlayerViewModel : BindableBase
         ShowUnitInfoCommand = new AsyncCommand<Guid>(ExecuteShowUnitInfo);
         ShowColorPickerCommand = new AsyncCommand(ExecuteShowColorPicker);
         RemoveUnitCommand = new AsyncCommand<Guid>(ExecuteRemoveUnit);
+        AddRandomUnitsCommand = new AsyncCommand(ExecuteAddRandomUnits);
     }
     
     public bool CanJoin => IsLocalPlayer && Units.Count > 0 && Status == PlayerStatus.NotJoined
@@ -156,6 +166,27 @@ public class PlayerViewModel : BindableBase
     public bool CanEditTint => IsLocalPlayer && Status == PlayerStatus.NotJoined;
 
     public bool CanEditAggressiveness => IsBot && Status == PlayerStatus.NotJoined;
+
+    /// <summary>
+    /// Whether the setup session can currently fill this player's remaining budget from the catalogue.
+    /// </summary>
+    public bool CanAddRandomUnits =>
+        CanAddUnit && HasBattleValueLimit && (RemainingBattleValue ?? 0) > 0
+        && (_canAddRandomUnits?.Invoke(this) ?? false);
+
+    /// <summary>
+    /// Random assembly is a budget-only action, so it is only shown to editable players in a limited lobby.
+    /// </summary>
+    public bool IsRandomAddVisible => CanAddUnit && HasBattleValueLimit;
+
+    /// <summary>
+    /// Raised when the catalogue has no positive-BV design that fits the remaining budget.
+    /// </summary>
+    public bool HasRandomAddWarning
+    {
+        get => _hasRandomAddWarning;
+        private set => SetProperty(ref _hasRandomAddWarning, value);
+    }
 
     public int UsedBattleValue => Units.Sum(u => u.BattleValue);
 
@@ -186,6 +217,22 @@ public class PlayerViewModel : BindableBase
         NotifyPropertyChanged(nameof(IsOverBattleValueBudget));
         NotifyPropertyChanged(nameof(OverBattleValueBudget));
         NotifyPropertyChanged(nameof(CanJoin));
+        HasRandomAddWarning = false;
+        NotifyRandomAddState();
+    }
+
+    /// <summary>
+    /// Re-evaluates the random-add binding after lobby-wide state (such as catalogue loading) changes.
+    /// </summary>
+    public void RefreshRandomAddState()
+    {
+        NotifyRandomAddState();
+    }
+
+    private void NotifyRandomAddState()
+    {
+        NotifyPropertyChanged(nameof(CanAddRandomUnits));
+        NotifyPropertyChanged(nameof(IsRandomAddVisible));
     }
 
     private Task ExecuteJoinGame()
@@ -214,6 +261,14 @@ public class PlayerViewModel : BindableBase
         {
             await _showAvailableUnits.Invoke(this);
         }
+    }
+
+    private async Task ExecuteAddRandomUnits()
+    {
+        if (!CanAddRandomUnits || _addRandomUnits == null) return;
+
+        var added = await _addRandomUnits(this);
+        HasRandomAddWarning = !added;
     }
 
     private async Task ExecuteShowColorPicker()
