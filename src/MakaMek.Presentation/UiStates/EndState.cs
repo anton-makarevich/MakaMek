@@ -61,6 +61,9 @@ public class EndState : IUiState
 
     private bool CanActivePlayerAct => _viewModel.Game?.CanActivePlayerAct ?? false;
 
+    private bool CanExecuteEndPhaseAction =>
+        !IsPresentationCatchingUp && IsActivePlayer && CanActivePlayerAct;
+
     public void HandleUnitSelectionFromList(IUnit? unit)
     {
         // In EndState, we allow selecting any unit on the map for viewing
@@ -94,7 +97,7 @@ public class EndState : IUiState
     /// </summary>
     private bool CanShowActionsFor(IUnit? unit)
     {
-        if (_viewModel.IsGameOver || !IsActivePlayer || _viewModel.Game == null) return false;
+        if (_viewModel.IsGameOver || !CanExecuteEndPhaseAction || _viewModel.Game == null) return false;
 
         return unit is { IsOutOfCommission: false } && IsActivePlayersUnit(unit);
     }
@@ -139,20 +142,19 @@ public class EndState : IUiState
 
     private void ExecuteShutdownAction(IUnit unit)
     {
-        if (!IsActivePlayer || _viewModel.Game?.PhaseStepState?.ActivePlayer == null) return;
+        if (_viewModel.Game is not { } game
+            || game.PhaseStepState?.ActivePlayer is not { } activePlayer
+            || !CanExecuteEndPhaseAction) return;
 
         var command = new ShutdownUnitCommand
         {
-            GameOriginId = _viewModel.Game.Id,
-            PlayerId = _viewModel.Game.PhaseStepState.Value.ActivePlayer.Id,
+            GameOriginId = game.Id,
+            PlayerId = activePlayer.Id,
             UnitId = unit.Id,
             Timestamp = DateTime.UtcNow
         };
 
-        if (_viewModel.Game is { } clientGame)
-        {
-            clientGame.ShutdownUnit(command);
-        }
+        game.ShutdownUnit(command);
     }
 
     private (bool canStartup, double probability) CanStartupUnit(Mech mech)
@@ -183,20 +185,19 @@ public class EndState : IUiState
 
     private void ExecuteStartupAction(IUnit unit)
     {
-        if (!IsActivePlayer || _viewModel.Game?.PhaseStepState?.ActivePlayer == null) return;
+        if (_viewModel.Game is not { } game
+            || game.PhaseStepState?.ActivePlayer is not { } activePlayer
+            || !CanExecuteEndPhaseAction) return;
 
         var command = new StartupUnitCommand
         {
-            GameOriginId = _viewModel.Game.Id,
-            PlayerId = _viewModel.Game.PhaseStepState.Value.ActivePlayer.Id,
+            GameOriginId = game.Id,
+            PlayerId = activePlayer.Id,
             UnitId = unit.Id,
             Timestamp = DateTime.UtcNow
         };
 
-        if (_viewModel.Game is { } clientGame)
-        {
-            clientGame.StartupUnit(command);
-        }
+        game.StartupUnit(command);
     }
 
     /// <summary>
@@ -210,19 +211,18 @@ public class EndState : IUiState
             return;
         }
 
-        if (IsPresentationCatchingUp) return;
-        if (!IsActivePlayer || !CanActivePlayerAct || _viewModel.Game?.PhaseStepState?.ActivePlayer == null) return;
+        if (!CanExecuteEndPhaseAction) return;
+
+        if (_viewModel.Game is not { } game
+            || game.PhaseStepState?.ActivePlayer is not { } activePlayer) return;
 
         var command = new TurnEndedCommand
         {
-            GameOriginId = _viewModel.Game.Id,
-            PlayerId = _viewModel.Game.PhaseStepState.Value.ActivePlayer.Id,
+            GameOriginId = game.Id,
+            PlayerId = activePlayer.Id,
             Timestamp = DateTime.UtcNow
         };
 
-        if (_viewModel.Game is { } clientGame)
-        {
-            clientGame.EndTurn(command);
-        }
+        game.EndTurn(command);
     }
 }
