@@ -96,6 +96,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - Each hex may have multiple terrain objects (e.g., woods, clear), each with movement cost, height, and intervening (LOS) factor.
   - Terrain types are extensible via the `Terrains` subdirectory.
   - Terrain affects both movement and LOS calculations.
+  - Road, pavement, and bridge travel surfaces and their surface-specific movement costs are classified in `TerrainExtensions`; `Hex`, `HexExtensions`, and `TerrainBitmaskService` share that classification for movement, water-entry handling, and road rendering bitmasks.
 
 ### 9. Factories & Generators
 - **BattleMapFactory/IBattleMapFactory:**
