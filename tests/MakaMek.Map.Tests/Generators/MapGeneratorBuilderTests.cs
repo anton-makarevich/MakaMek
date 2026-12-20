@@ -1,4 +1,5 @@
 using System.Reflection;
+using Sanet.MakaMek.Map.Exceptions;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -560,5 +561,201 @@ public class MapGeneratorBuilderTests
                     .ThenBy(d => d.ConstructionFactor)
                     .Select(d => $"{d.Type}:{d.Height}:{d.ConstructionFactor}")))
             .ToList();
+    }
+
+    [Fact]
+    public void WithAlternatingRows_GeneratesAlternatingTerrains()
+    {
+        const int width = 5;
+        const int height = 5;
+        var sut = new MapGeneratorBuilder(width, height)
+            .WithAlternatingRows(new ClearTerrain(), new LightWoodsTerrain())
+            .Build();
+
+        for (var r = 1; r < height + 1; r++)
+        {
+            var hex = sut.Generate(new HexCoordinates(2, r));
+            if (r % 2 == 0)
+            {
+                hex.HasTerrain(MakaMekTerrains.Clear).ShouldBeTrue();
+                hex.HasTerrain(MakaMekTerrains.LightWoods).ShouldBeFalse();
+            }
+            else
+            {
+                hex.HasTerrain(MakaMekTerrains.Clear).ShouldBeFalse();
+                hex.HasTerrain(MakaMekTerrains.LightWoods).ShouldBeTrue();
+            }
+        }
+    }
+
+    [Fact]
+    public void WithAlternatingRows_GeneratesConsistentTerrainForSameRow()
+    {
+        const int width = 5;
+        const int height = 5;
+        var sut = new MapGeneratorBuilder(width, height)
+            .WithAlternatingRows(new ClearTerrain(), new LightWoodsTerrain())
+            .Build();
+
+        for (var r = 1; r < height + 1; r++)
+        {
+            var expectedTerrain = r % 2 == 0 ? MakaMekTerrains.Clear : MakaMekTerrains.LightWoods;
+            for (var q = 1; q < width + 1; q++)
+            {
+                sut.Generate(new HexCoordinates(q, r)).HasTerrain(expectedTerrain).ShouldBeTrue();
+            }
+        }
+    }
+
+    [Fact]
+    public void WithAlternatingRows_OutOfBounds_ThrowsHexOutsideOfMapBoundariesException()
+    {
+        const int width = 5;
+        const int height = 5;
+        var sut = new MapGeneratorBuilder(width, height)
+            .WithAlternatingRows(new ClearTerrain(), new LightWoodsTerrain())
+            .Build();
+        var coordinates = new HexCoordinates(width + 1, height + 1);
+
+        var ex = Should.Throw<HexOutsideOfMapBoundariesException>(() => sut.Generate(coordinates));
+        ex.Coordinates.ShouldBe(coordinates);
+        ex.MapWidth.ShouldBe(width);
+        ex.MapHeight.ShouldBe(height);
+    }
+
+    [Fact]
+    public void WithForestPatches_ZeroCoverage_ProducesOnlyClearTerrain()
+    {
+        const int width = 10;
+        const int height = 10;
+        var sut = new MapGeneratorBuilder(width, height)
+            .WithForestPatches(coverage: 0, lightWoodsProbability: 0.6)
+            .Build();
+
+        for (var q = 1; q < width + 1; q++)
+        {
+            for (var r = 1; r < height + 1; r++)
+            {
+                var hex = sut.Generate(new HexCoordinates(q, r));
+                hex.HasTerrain(MakaMekTerrains.Clear).ShouldBeTrue();
+                hex.HasTerrain(MakaMekTerrains.LightWoods).ShouldBeFalse();
+                hex.HasTerrain(MakaMekTerrains.HeavyWoods).ShouldBeFalse();
+            }
+        }
+    }
+
+    [Fact]
+    public void WithForestPatches_FullCoverage_ProducesOnlyLightWoodsTerrain()
+    {
+        const int width = 10;
+        const int height = 10;
+        var sut = new MapGeneratorBuilder(width, height)
+            .WithForestPatches(coverage: 1.0, lightWoodsProbability: 1.0)
+            .Build();
+
+        for (var q = 1; q < width + 1; q++)
+        {
+            for (var r = 1; r < height + 1; r++)
+            {
+                var hex = sut.Generate(new HexCoordinates(q, r));
+                hex.HasTerrain(MakaMekTerrains.Clear).ShouldBeFalse();
+                hex.HasTerrain(MakaMekTerrains.LightWoods).ShouldBeTrue();
+            }
+        }
+    }
+
+    [Fact]
+    public void WithForestPatches_FullCoverage_WithZeroLightWoodsProbability_ProducesOnlyHeavyWoodsTerrain()
+    {
+        const int width = 10;
+        const int height = 10;
+        var sut = new MapGeneratorBuilder(width, height)
+            .WithForestPatches(coverage: 1.0, lightWoodsProbability: 0.0)
+            .Build();
+
+        foreach (var coords in AllCoordsFor(width, height))
+        {
+            var hex = sut.Generate(coords);
+            hex.HasTerrain(MakaMekTerrains.Clear).ShouldBeFalse();
+            hex.HasTerrain(MakaMekTerrains.HeavyWoods).ShouldBeTrue();
+        }
+    }
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(6, 0)]
+    [InlineData(0, -1)]
+    [InlineData(0, 6)]
+    public void WithForestPatches_OutOfBounds_ThrowsHexOutsideOfMapBoundariesException(int q, int r)
+    {
+        const int width = 5;
+        const int height = 5;
+        var sut = new MapGeneratorBuilder(width, height)
+            .WithForestPatches(coverage: 0.2, lightWoodsProbability: 0.6)
+            .Build();
+        var coordinates = new HexCoordinates(q, r);
+
+        var ex = Should.Throw<HexOutsideOfMapBoundariesException>(() => sut.Generate(coordinates));
+        ex.Coordinates.ShouldBe(coordinates);
+        ex.MapWidth.ShouldBe(width);
+        ex.MapHeight.ShouldBe(height);
+    }
+
+    [Fact]
+    public void WithForestPatches_WithPatchSize_ProducesAdjacentWoods()
+    {
+        const int width = 15;
+        const int height = 15;
+        var sut = new MapGeneratorBuilder(width, height)
+            .WithForestPatches(
+                coverage: 0.3,
+                lightWoodsProbability: 0.5,
+                minPatchSize: 3,
+                maxPatchSize: 5)
+            .WithSeed(42)
+            .Build();
+
+        var hexes = AllCoordsFor(width, height).ToDictionary(coords => coords, sut.Generate);
+        bool IsWoods(HexCoordinates coords) =>
+            hexes[coords].HasTerrain(MakaMekTerrains.LightWoods) ||
+            hexes[coords].HasTerrain(MakaMekTerrains.HeavyWoods);
+
+        var woodsHexes = hexes.Keys.Where(IsWoods).ToList();
+        woodsHexes.ShouldNotBeEmpty();
+
+        var hasAdjacentWoods = woodsHexes.Any(woods =>
+            woods.GetAllNeighbours()
+                .Where(neighbor => neighbor.Q is >= 1 and <= width && neighbor.R is >= 1 and <= height)
+                .Any(IsWoods));
+        hasAdjacentWoods.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WithForestPatches_SeededGeneration_IsReproducible()
+    {
+        var gen1 = new MapGeneratorBuilder(Width, Height)
+            .WithForestPatches(coverage: 0.3, lightWoodsProbability: 0.6)
+            .WithSeed(123)
+            .Build();
+
+        var gen2 = new MapGeneratorBuilder(Width, Height)
+            .WithForestPatches(coverage: 0.3, lightWoodsProbability: 0.6)
+            .WithSeed(123)
+            .Build();
+
+        foreach (var coords in AllCoords())
+        {
+            var h1 = gen1.Generate(coords);
+            var h2 = gen2.Generate(coords);
+            h1.GetTerrains().Select(t => t.ToData().Type)
+                .ShouldBe(h2.GetTerrains().Select(t => t.ToData().Type));
+        }
+    }
+
+    private static IEnumerable<HexCoordinates> AllCoordsFor(int width, int height)
+    {
+        for (var q = 1; q <= width; q++)
+        for (var r = 1; r <= height; r++)
+            yield return new HexCoordinates(q, r);
     }
 }

@@ -34,6 +34,24 @@ public class MapGeneratorBuilder
         return this;
     }
 
+    /// <summary>
+    /// Assigns one of two terrains to every hex based on row parity: even R rows get
+    /// <paramref name="evenTerrain"/> and odd R rows get <paramref name="oddTerrain"/>.
+    /// </summary>
+    public MapGeneratorBuilder WithAlternatingRows(Terrain evenTerrain, Terrain oddTerrain)
+    {
+        _overlays.Add((_, context) =>
+        {
+            var patches = CreateFullCoveragePatch();
+            context.ClearWater(patches.Keys);
+            return new BuiltOverlay(
+                patches,
+                (coords, _, _) => coords.R % 2 == 0 ? evenTerrain : oddTerrain,
+                false);
+        });
+        return this;
+    }
+
     /// <summary>Adds a terrain overlay patch covering the given fraction of the map.</summary>
     public MapGeneratorBuilder WithTerrain<TTerrain>(double coverage) where TTerrain : Terrain, new()
     {
@@ -55,9 +73,18 @@ public class MapGeneratorBuilder
 
     /// <summary>
     /// Convenience method for forest generation.
-    /// Produces organic forest patches mixing light and heavy woods.
+    /// Produces organic forest patches mixing light and heavy woods. Coverage of 1.0 covers
+    /// every hex with woods.
     /// </summary>
-    public MapGeneratorBuilder WithForestPatches(double coverage, double lightWoodsProbability)
+    /// <param name="coverage">Fraction of map hexes to cover (0.0–1.0).</param>
+    /// <param name="lightWoodsProbability">Probability that a forest hex is light woods (0.0–1.0).</param>
+    /// <param name="minPatchSize">Minimum patch size; defaults to a map-dimension-based value.</param>
+    /// <param name="maxPatchSize">Maximum patch size; defaults to a map-dimension-based value.</param>
+    public MapGeneratorBuilder WithForestPatches(
+        double coverage,
+        double lightWoodsProbability,
+        int? minPatchSize = null,
+        int? maxPatchSize = null)
     {
         if (coverage is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(coverage), "Coverage must be between 0.0 and 1.0.");
@@ -68,7 +95,9 @@ public class MapGeneratorBuilder
         var lp = lightWoodsProbability;
         _overlays.Add((rng, context) =>
         {
-            var patches = new PatchGenerator(_width, _height, rng).GeneratePatches(coverage);
+            var patches = coverage >= 1.0
+                ? CreateFullCoveragePatch()
+                : new PatchGenerator(_width, _height, rng).GeneratePatches(coverage, minPatchSize, maxPatchSize);
             context.ClearWater(patches.Keys);
             return new BuiltOverlay(
                 patches,
@@ -180,6 +209,15 @@ public class MapGeneratorBuilder
     {
         _seed = seed;
         return this;
+    }
+
+    private Dictionary<HexCoordinates, int> CreateFullCoveragePatch()
+    {
+        var patch = new Dictionary<HexCoordinates, int>(_width * _height);
+        for (var q = 1; q <= _width; q++)
+        for (var r = 1; r <= _height; r++)
+            patch[new HexCoordinates(q, r)] = 0;
+        return patch;
     }
 
     /// <summary>Builds and returns the configured <see cref="ITerrainGenerator"/>.</summary>

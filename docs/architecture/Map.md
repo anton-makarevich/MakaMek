@@ -102,9 +102,13 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 - **BattleMapFactory/IBattleMapFactory:**
   - Abstract map creation logic, enabling custom map generation for different scenarios or tests.
   - Factory methods return the `IBattleMap` abstraction, not the concrete `BattleMap`.
-- **MapGeneratorBuilder (`Generators/`):**
-  - Fluent builder composing base terrain, terrain/forest/lake/river/road overlays and hills into a `CompositeGenerator`.
+- **Terrain generation (`Generators/`):**
+  - `MapGeneratorBuilder` is the single procedural map-generation API. It composes a base terrain plus ordered overlays (`WithTerrain`, `WithForestPatches`, `WithAlternatingRows`, `WithLakes`, `WithRivers`, `WithRoads`) and levels (`WithHills`) into an `ITerrainGenerator` returned by `Build()`. `WithSeed` makes generation reproducible; overlays are materialized at build time with independent RNG streams.
   - Every `Build()` creates a fresh per-build overlay context and level provider, so building is deterministic for a seed and side-effect free with respect to builder configuration. Lake, river and road overlays exchange generated water hexes through that context instead of shared builder fields; non-additive terrain overlays remove water they cover so roads place bridges only where water survives, and the documented order for bridges is `WithLakes` -> `WithRivers` -> `WithRoads`.
+  - The builder's output is the internal `CompositeGenerator`, which applies the base terrain, ordered overlays (last matching overlay wins; additive overlays stack) and the level provider for each generated hex.
+  - Building blocks are `PatchGenerator` (organic patches), `RiverPathGenerator`, `RoadPathGenerator`, `PathWalker`, `PathGeneratorBase` and `ILevelProvider` implementations (`FlatLevelProvider`, `HillLevelProvider`). Forest patches and alternating rows are builder options (`WithForestPatches`, `WithAlternatingRows`) rather than standalone generators.
+  - `SingleTerrainGenerator` is a deliberately minimal uniform-terrain `ITerrainGenerator` retained for test fixtures and trivial maps. It performs no random generation or overlays.
+  - `MapGenerationService` builds gameplay maps through `MapGeneratorBuilder`.
 - **PathWalker (`Generators/`):**
   - Shared traversal primitive for the terrain path generators: a 1-based bounds check (`IsOnMap`) plus a breadth-first `Flood` that grows a set of hexes from a start hex.
   - `IsOnMap` delegates to the shared `HexCoordinates.IsWithinBounds(width, height)` predicate, so `HexGrid`, `PathWalker`, and the terrain generators share one bounds definition.
