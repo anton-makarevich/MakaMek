@@ -757,4 +757,25 @@ public class PlayerViewModelTests
 
         sut.IsRandomAddVisible.ShouldBe(expected);
     }
+
+    [Fact]
+    public async Task AddRandomUnitsCommand_ShouldNotShowWarning_WhenEligibilityChangesDuringExecution()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var canAdd = true;
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            canAddRandomUnits: _ => canAdd,
+            addRandomUnits: _ =>
+            {
+                canAdd = false;
+                return Task.FromResult(false);
+            });
+        sut.ApplyBattleValueLimit(100);
+
+        await ((IAsyncCommand)sut.AddRandomUnitsCommand).ExecuteAsync();
+
+        sut.HasRandomAddWarning.ShouldBeFalse();
+    }
 }

@@ -20,7 +20,7 @@ namespace MakaMek.Avalonia.AppTests;
 /// Drives the real shared players fragment and the random-fill button through the assembled app.
 /// The rendered frames prove that the add-unit action keeps its full card when alone, collapses above
 /// the vertically stacked random-fill card once a BV limit makes random fill available, and that
-/// clicking it stages a force inside the remaining budget.
+/// executing its bound command stages a force inside the remaining budget.
 /// </summary>
 public class RandomForceFillScreenshotTests
 {
@@ -89,7 +89,7 @@ public class RandomForceFillScreenshotTests
             await ((IAsyncCommand)randomButton.Command!).ExecuteAsync();
             Settle(window);
 
-            player.Units.ShouldNotBeEmpty("clicking the real button should stage units");
+            player.Units.ShouldNotBeEmpty("executing the bound command should stage units");
             player.UsedBattleValue.ShouldBeLessThanOrEqualTo(1000);
             (player.RemainingBattleValue ?? 0).ShouldBeGreaterThanOrEqualTo(0);
             player.HasRandomAddWarning.ShouldBeFalse();

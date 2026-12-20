@@ -268,7 +268,7 @@ public class PlayerViewModel : BindableBase
         if (!CanAddRandomUnits || _addRandomUnits == null) return;
 
         var added = await _addRandomUnits(this);
-        HasRandomAddWarning = !added;
+        HasRandomAddWarning = !added && CanAddRandomUnits;
     }
 
     private async Task ExecuteShowColorPicker()
