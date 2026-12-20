@@ -1,5 +1,4 @@
 using Sanet.MakaMek.Map.Data;
-using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Pathfinding;
 
 namespace Sanet.MakaMek.Map.Models;
@@ -18,6 +17,7 @@ public class BattleMap : IBattleMap
     private readonly MovementPathCache _movementPathCache;
     private readonly HexTerrainChangeTracker _terrainChanges;
     private readonly HexPathfinder _pathfinder;
+    private readonly JumpPathfinder _jumpPathfinder;
     private readonly HexReachabilityCalculator _reachability;
     private readonly LineOfSightCalculator _lineOfSight;
 
@@ -31,8 +31,10 @@ public class BattleMap : IBattleMap
         _movementPathCache = new MovementPathCache();
         _terrainChanges = new HexTerrainChangeTracker(_movementPathCache, _losCache);
         var movementRules = new HexMovementRules();
+        var jumpRules = new HexJumpRules();
         _pathfinder = new HexPathfinder(_grid, movementRules);
-        _reachability = new HexReachabilityCalculator(_grid, movementRules);
+        _jumpPathfinder = new JumpPathfinder(_grid, jumpRules);
+        _reachability = new HexReachabilityCalculator(_grid, movementRules, jumpRules);
         _lineOfSight = new LineOfSightCalculator(_grid, _losCache);
     }
 
@@ -74,7 +76,12 @@ public class BattleMap : IBattleMap
     {
         if (movementType == MovementType.Jump)
         {
-            return FindJumpPath(start, target, maxMovementPoints, approachWaypointOffset);
+            return _jumpPathfinder.Find(
+                start,
+                target,
+                maxMovementPoints,
+                approachWaypointOffset,
+                _movementPathCache);
         }
 
         var request = new PathRequest(
@@ -178,186 +185,6 @@ public class BattleMap : IBattleMap
             Biome = _grid.Biome,
             HexData = [.. _grid.GetHexes().Select(hex => hex.ToData())]
         };
-    }
-
-    private MovementPath? FindJumpPath(HexPosition from, HexPosition to, int movementPoints,
-        int approachWaypointOffset)
-    {
-        if (!IsOnMap(from.Coordinates) || !IsOnMap(to.Coordinates))
-            return null;
-
-        var cachedPath = _movementPathCache.Get(
-            from,
-            to,
-            true,
-            unitHeight: 0,
-            jumpMovementPoints: movementPoints,
-            approachWaypointOffset: approachWaypointOffset,
-            maxMovementPoints: movementPoints);
-        if (cachedPath != null)
-            return cachedPath;
-
-        var startHex = GetHex(from.Coordinates);
-        var targetHex = GetHex(to.Coordinates);
-        if (startHex == null || targetHex == null)
-            return null;
-
-        var distance = from.Coordinates.DistanceTo(to.Coordinates);
-        if (distance > movementPoints)
-            return null;
-
-        if (from.Coordinates == to.Coordinates)
-        {
-            var sameHexPath = new MovementPath(
-                [new PathSegment(from, to, [], ElevationChange: 0)],
-                MovementType.Jump);
-            _movementPathCache.Add(sameHexPath, 0, movementPoints,
-                jumpMovementPoints: movementPoints,
-                keyStart: from, keyDestination: to, approachWaypointOffset: approachWaypointOffset);
-            return sameHexPath;
-        }
-
-        // The path must follow a shortest route, and every crossed hex (destination included) must
-        // stay at or below the jump-height ceiling. The start level is the unit's standing level:
-        // a bridge deck when it starts on a bridge, the riverbed when it starts in water. Take the
-        // first legal route: choosing among equally short legal routes has no rules effect here.
-        var startLevel = startHex.GetStandingLevel(from.Surface);
-        var ceiling = startLevel + movementPoints;
-        var route = FindFirstLegalJumpRoute(from.Coordinates, to.Coordinates, distance, ceiling);
-        if (route == null)
-            return null;
-
-        var levels = BuildJumpLevels(route, startLevel, ceiling, approachWaypointOffset);
-        var result = BuildJumpPath(from, to, route, levels);
-        _movementPathCache.Add(result, 0, movementPoints,
-            jumpMovementPoints: movementPoints,
-            keyStart: from, keyDestination: to, approachWaypointOffset: approachWaypointOffset);
-        return result;
-    }
-
-    /// <summary>
-    /// Returns the first shortest route from <paramref name="start"/> to <paramref name="target"/>
-    /// whose crossed hexes all clear the jump ceiling, or <c>null</c> when no such route exists.
-    /// </summary>
-    private List<HexCoordinates>? FindFirstLegalJumpRoute(
-        HexCoordinates start,
-        HexCoordinates target,
-        int distance,
-        int ceiling)
-    {
-        var route = new List<HexCoordinates>(distance + 1) { start };
-        return TryFind(start, distance) ? route : null;
-
-        bool TryFind(HexCoordinates current, int remaining)
-        {
-            if (remaining == 0)
-                return current == target;
-
-            foreach (var neighbor in current.GetAllNeighbours())
-            {
-                // Stay on a shortest route: the remaining straight-line distance drops by one.
-                if (neighbor.DistanceTo(target) != remaining - 1) continue;
-                if (!IsJumpHexLegal(neighbor, ceiling)) continue;
-
-                route.Add(neighbor);
-                if (TryFind(neighbor, remaining - 1))
-                    return true;
-                route.RemoveAt(route.Count - 1);
-            }
-
-            return false;
-        }
-    }
-
-    private bool IsJumpHexLegal(HexCoordinates coordinates, int ceiling)
-    {
-        var hex = GetHex(coordinates);
-        return hex != null && hex.GetReferenceLevel() <= ceiling;
-    }
-
-    /// <summary>
-    /// Builds the single vertical profile for the route. Both endpoints are grounded (<c>null</c>);
-    /// intermediate positions carry their airborne base level. The last translation's <c>From</c> is
-    /// the approach position and is always a hard waypoint at <c>max(reference approach, reference
-    /// destination)</c>, whether or not the jump is a DFA, so DFA LOS can read it directly. An
-    /// adjacent jump has no intermediate position, so its start position carries that waypoint.
-    /// </summary>
-    private int?[] BuildJumpLevels(List<HexCoordinates> route, int startLevel, int ceiling,
-        int approachWaypointOffset)
-    {
-        var lastIndex = route.Count - 1;
-        var levels = new int?[route.Count];
-
-        var referenceLevels = new int[route.Count];
-        for (var i = 0; i <= lastIndex; i++)
-            referenceLevels[i] = GetHex(route[i])!.GetReferenceLevel();
-
-        var approachIndex = lastIndex - 1;
-
-        // The stored waypoint is the airborne base the caller supplied for the approach position:
-        // the higher of the approach and target reference levels plus the caller's rule offset.
-        // It is also the start hex for an adjacent jump. LOS adds the unit height.
-        var approachLevel = Math.Max(referenceLevels[approachIndex], referenceLevels[lastIndex])
-                            + approachWaypointOffset;
-
-        if (lastIndex == 1)
-        {
-            levels[0] = approachLevel;
-            return levels;
-        }
-
-        for (var i = 1; i < approachIndex; i++)
-        {
-            var interpolated = startLevel
-                               + CeilingDivide((approachLevel - startLevel) * i, approachIndex);
-            levels[i] = Math.Clamp(interpolated, referenceLevels[i], ceiling);
-        }
-
-        levels[approachIndex] = approachLevel;
-        return levels;
-    }
-
-    private static int CeilingDivide(int numerator, int denominator)
-    {
-        if (numerator >= 0)
-            return (numerator + denominator - 1) / denominator;
-        return -(-numerator / denominator);
-    }
-
-    private MovementPath BuildJumpPath(
-        HexPosition start,
-        HexPosition target,
-        List<HexCoordinates> route,
-        int?[] levels)
-    {
-        var lastIndex = route.Count - 1;
-        var startPosition = start with { AirborneLevel = levels[0] };
-        var positions = new List<HexPosition>(route.Count) { startPosition };
-
-        for (var i = 1; i <= lastIndex; i++)
-        {
-            var coordinates = route[i];
-            var hex = GetHex(coordinates)!;
-            var facing = i == lastIndex
-                ? target.Facing
-                : route[i - 1].GetDirectionToNeighbour(coordinates);
-            var surface = hex.GetBridgeHeight() != null ? HexSurface.Bridge : HexSurface.Ground;
-            positions.Add(new HexPosition(coordinates, facing, surface, levels[i]));
-        }
-
-        var segments = new List<PathSegment>(lastIndex);
-        for (var i = 0; i < lastIndex; i++)
-        {
-            var fromHex = GetHex(route[i])!;
-            var toHex = GetHex(route[i + 1])!;
-            segments.Add(new PathSegment(
-                positions[i],
-                positions[i + 1],
-                [new JumpMovementCost { Value = 1 }],
-                ElevationChange: toHex.GetGroundElevationChange(fromHex)));
-        }
-
-        return new MovementPath(segments, MovementType.Jump);
     }
 
     /// <summary>

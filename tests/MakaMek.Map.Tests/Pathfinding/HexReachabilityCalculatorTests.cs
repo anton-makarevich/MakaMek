@@ -11,7 +11,7 @@ public class HexReachabilityCalculatorTests
     [Fact]
     public void GetReachable_ClearTerrain_ReportsStartAndBudgetCosts()
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(5, 5), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(5, 5), new HexMovementRules(), new HexJumpRules());
 
         var reachable = sut.GetReachable(
             new HexPosition(new HexCoordinates(3, 3), HexDirection.Top),
@@ -32,7 +32,7 @@ public class HexReachabilityCalculatorTests
     [InlineData(-1)]
     public void GetReachable_NonPositiveMovementPoints_ReturnsEmpty(int movementPoints)
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules(), new HexJumpRules());
 
         sut.GetReachable(
             new HexPosition(new HexCoordinates(1, 1), HexDirection.Top),
@@ -45,7 +45,7 @@ public class HexReachabilityCalculatorTests
     [Fact]
     public void GetReachable_StartOffMap_ReturnsEmpty()
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules(), new HexJumpRules());
 
         sut.GetReachable(
             new HexPosition(new HexCoordinates(9, 9), HexDirection.Top),
@@ -58,7 +58,7 @@ public class HexReachabilityCalculatorTests
     [Fact]
     public void GetReachable_StartInProhibitedHexes_StillReportsStart()
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules(), new HexJumpRules());
         var prohibited = new HashSet<HexCoordinates> { new(1, 1) };
 
         var reachable = sut.GetReachable(
@@ -74,7 +74,7 @@ public class HexReachabilityCalculatorTests
     [Fact]
     public void GetReachable_ProhibitedHex_IsExcluded()
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(5, 5), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(5, 5), new HexMovementRules(), new HexJumpRules());
         var prohibited = new HashSet<HexCoordinates>
         {
             new(2, 1), new(3, 1), new(4, 1), new(1, 2), new(1, 4)
@@ -96,7 +96,7 @@ public class HexReachabilityCalculatorTests
     {
         var grid = TraversalTestMap.BuildClearGrid(2, 2);
         grid.AddHex(TraversalTestMap.CreateHex(2, 1, 1, new ClearTerrain()));
-        var sut = new HexReachabilityCalculator(grid, new HexMovementRules());
+        var sut = new HexReachabilityCalculator(grid, new HexMovementRules(), new HexJumpRules());
 
         var reachable = sut.GetReachable(
             new HexPosition(new HexCoordinates(1, 1), HexDirection.Top),
@@ -112,7 +112,7 @@ public class HexReachabilityCalculatorTests
     [Fact]
     public void GetReachable_UsesInjectedMovementRules()
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new FixedCostMovementRules(7));
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new FixedCostMovementRules(7), new HexJumpRules());
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.BottomRight);
 
         var withBudget = sut.GetReachable(start, 7, 1, null, null).ToList();
@@ -126,7 +126,7 @@ public class HexReachabilityCalculatorTests
     public void GetReachable_HighCostTransition_DoesNotWrapBelowBudget()
     {
         var grid = TraversalTestMap.BuildClearGrid(2, 1);
-        var sut = new HexReachabilityCalculator(grid, new FixedCostMovementRules(int.MaxValue));
+        var sut = new HexReachabilityCalculator(grid, new FixedCostMovementRules(int.MaxValue), new HexJumpRules());
         // One turn plus a step priced at int.MaxValue: the int sum would wrap below the budget.
         var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.TopRight);
 
@@ -139,7 +139,7 @@ public class HexReachabilityCalculatorTests
     [Fact]
     public void GetJumpReachable_FlatMap_ReportsStartAndGeometricDistances()
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules(), new HexJumpRules());
 
         var reachable = sut.GetJumpReachable(new HexCoordinates(1, 1), 2, null, HexSurface.Ground).ToList();
 
@@ -154,7 +154,7 @@ public class HexReachabilityCalculatorTests
     {
         var grid = TraversalTestMap.BuildClearGrid(2, 1);
         grid.AddHex(TraversalTestMap.CreateHex(1, 1, 0, new ClearTerrain(), new BridgeTerrain(2, 0)));
-        var sut = new HexReachabilityCalculator(grid, new HexMovementRules());
+        var sut = new HexReachabilityCalculator(grid, new HexMovementRules(), new HexJumpRules());
 
         var fromDeck = sut.GetJumpReachable(new HexCoordinates(1, 1), 2, null, HexSurface.Bridge).ToList();
         var fromGround = sut.GetJumpReachable(new HexCoordinates(1, 1), 2, null, HexSurface.Ground).ToList();
@@ -168,7 +168,7 @@ public class HexReachabilityCalculatorTests
     [InlineData(-1)]
     public void GetJumpReachable_NonPositiveMovementPoints_ReturnsEmpty(int movementPoints)
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules(), new HexJumpRules());
 
         sut.GetJumpReachable(new HexCoordinates(1, 1), movementPoints, null, HexSurface.Ground).ShouldBeEmpty();
     }
@@ -176,7 +176,7 @@ public class HexReachabilityCalculatorTests
     [Fact]
     public void GetJumpReachable_StartOffMap_ReturnsEmpty()
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules(), new HexJumpRules());
 
         sut.GetJumpReachable(new HexCoordinates(9, 9), 3, null, HexSurface.Ground).ShouldBeEmpty();
     }
@@ -186,7 +186,7 @@ public class HexReachabilityCalculatorTests
     {
         var grid = TraversalTestMap.BuildClearGrid(3, 1);
         grid.AddHex(TraversalTestMap.CreateHex(2, 1, 2, new ClearTerrain()));
-        var sut = new HexReachabilityCalculator(grid, new HexMovementRules());
+        var sut = new HexReachabilityCalculator(grid, new HexMovementRules(), new HexJumpRules());
 
         var reachable = sut.GetJumpReachable(new HexCoordinates(1, 1), 1, null, HexSurface.Ground).ToList();
 
@@ -201,7 +201,7 @@ public class HexReachabilityCalculatorTests
     [Fact]
     public void GetJumpReachable_ProhibitedHex_OnlyBlocksTheDestination()
     {
-        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules());
+        var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules(), new HexJumpRules());
         var prohibited = new HashSet<HexCoordinates> { new(2, 1) };
 
         var reachable = sut.GetJumpReachable(new HexCoordinates(1, 1), 2, prohibited, HexSurface.Ground).ToList();
@@ -216,10 +216,35 @@ public class HexReachabilityCalculatorTests
     {
         var grid = TraversalTestMap.BuildClearGrid(2, 1);
         grid.AddHex(TraversalTestMap.CreateHex(2, 1, 0, new ClearTerrain(), new BridgeTerrain(2, 40)));
-        var sut = new HexReachabilityCalculator(grid, new HexMovementRules());
+        var sut = new HexReachabilityCalculator(grid, new HexMovementRules(), new HexJumpRules());
 
         var reachable = sut.GetJumpReachable(new HexCoordinates(1, 1), 2, null, HexSurface.Ground).ToList();
 
         reachable.ShouldContain(new HexReachabilityData(new HexCoordinates(2, 1), HexSurface.Bridge, 1));
+    }
+
+    [Fact]
+    public void GetJumpReachable_UsesInjectedJumpRules()
+    {
+        var grid = TraversalTestMap.BuildClearGrid(3, 1);
+        var rules = new StubJumpRules
+        {
+            Ceiling = 0,
+            CanCrossPredicate = (hex, _) => hex.Coordinates != new HexCoordinates(3, 1)
+        };
+        var sut = new HexReachabilityCalculator(grid, new HexMovementRules(), rules);
+
+        var reachable = sut.GetJumpReachable(
+            new HexCoordinates(1, 1), 2, null, HexSurface.Bridge).ToList();
+
+        reachable.Count.ShouldBe(2);
+        reachable[0].Coordinates.ShouldBe(new HexCoordinates(1, 1));
+        reachable[0].Cost.ShouldBe(0);
+        reachable[1].Coordinates.ShouldBe(new HexCoordinates(2, 1));
+        reachable[1].Cost.ShouldBe(1);
+        rules.CeilingCalls.ShouldBe(1);
+        rules.LastCeilingSurface.ShouldBe(HexSurface.Bridge);
+        rules.LastCeilingMovementPoints.ShouldBe(2);
+        rules.CanCrossCalls.ShouldBeGreaterThan(0);
     }
 }

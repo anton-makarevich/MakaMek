@@ -16,8 +16,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 - **Responsibilities:**
   - Stores map dimensions and a dictionary of hexes (by coordinates) in `HexGrid`.
   - Adds, retrieves, and iterates over hexes; validates map boundaries.
-  - Delegates pathfinding to `HexPathfinder`, reachability to `HexReachabilityCalculator` and LOS to `LineOfSightCalculator` (see sections 5 and 6).
-  - Handles jump movement (`FindJumpPath` and helpers) and converts resolved paths to `PathSegment`s.
+  - Delegates pathfinding to `HexPathfinder`, jump pathfinding to `JumpPathfinder`, reachability to `HexReachabilityCalculator` and LOS to `LineOfSightCalculator` (see sections 5 and 6).
   - Owns the movement and LOS caches, invalidates both when a hex is added or its terrain changes, and exposes matching clear APIs (`ClearMovementCache` / `ClearLosCache`). Also converts the map to data objects for serialization.
 
 ### 1.1 HexGrid / IHexGrid
@@ -50,10 +49,12 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ### 5. Pathfinding & Reachability
 - **Collaborators:**
   - `HexPathfinder` — ground-movement search over the hex graph with caching and turning-segment construction. `PathFindingMode.Shortest` is A*, with the frontier ordered by path cost plus distance to target. `PathFindingMode.Longest` orders the frontier by hexes traveled (most first), then by distance to target; path cost is only a pruning guard, never a priority. It knows no terrain rules. `BattleMap` owns a single `MovementPathCache` whose key includes both positions (coordinates, facing, surface and airborne level), `MovementType`, `MaxMovementPoints`, `UnitHeight`, `MaxLevelChange`, `PathFindingMode`, and the jump-specific fields, so entries are only reused for the exact request that produced them. Adding a hex clears both caches; a hex terrain change invalidates movement and LOS entries that touch that coordinate.
+  - `JumpPathfinder` — jump shortest-route search, deterministic first-legal-shortest-route selection, vertical profile and path construction. Each crossed hex costs one MP and must clear the jump ceiling supplied by `IHexJumpRules`.
   - `IHexMovementRules` / `HexMovementRules` — supplies the legal surface transitions into adjacent hexes and their entry/elevation cost (`HexTransition`), including bridge clearance, road/pavement access and elevation limits.
+  - `IHexJumpRules` / `HexJumpRules` — supplies the jump ceiling (the unit's standing level in its start hex plus its jumping MP) and the reference-level crossing legality; shared by `JumpPathfinder` and `HexReachabilityCalculator`.
   - `HexPositionExtensions.ExpandTraversals` — shared ground-traversal expansion used by both `HexPathfinder` and `HexReachabilityCalculator`: neighbour and prohibited-hex lookup, required facing, turning cost and overflow-safe accumulated movement cost against the budget.
   - `PathRequest` — immutable inputs for one ground-movement search; `HexTransition` — one legal destination surface with its cost.
-  - `HexReachabilityCalculator` — walk and jump reachability, both built on `HexBreadthFirstSearch` (cheapest cost per discovered node, re-visiting only when a cheaper route arrives).
+  - `HexReachabilityCalculator` — walk and jump reachability, both built on `HexBreadthFirstSearch` (cheapest cost per discovered node, re-visiting only when a cheaper route arrives); jump expansion uses the injected `IHexJumpRules` ceiling and crossing predicate.
 - **Pathfinding:**
   - The map supports both standard (terrain/facing-aware) and jump (distance-only) movement.
   - Standard pathfinding accounts for turning costs, movement costs per terrain, and optionally prohibited hexes.
@@ -62,7 +63,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 - **Jump profile:** Jump paths carry a single vertical profile on `HexPosition.AirborneLevel`. The destination is grounded (`null`); the start is grounded except for an adjacent jump, whose start carries the approach waypoint. The last translation's `From` (the approach position, `destination - 1`) is a hard waypoint at `max(referenceLevel(approach), referenceLevel(destination)) + offset`, where the offset is supplied by the rules layer (`IRulesProvider.GetDfaAirborneBaseOffset()`, currently 2 for the DFA mid-air base); the map itself defaults to 0. Line of sight adds the unit height on top. An adjacent jump therefore stores it on the start position. Other intermediate levels are linearly interpolated, rounded up, and clamped between the hex reference level and the jump ceiling. The same values feed path validity and DFA LOS; presentation is flat top-down 2D and does not render a vertical arc. A completed DFA leaves that approach waypoint on the attacker's `Position` (airborne for LOS) until the attack resolves.
 - **Reachability contract:** `GetReachableHexes` and `GetJumpReachableHexes` both return a materialized `IReadOnlyList<HexReachabilityData>` covering every reachable landing state. Both include the start coordinate at cost 0 on the supplied start surface when the start hex exists and the budget is positive; a non-positive budget or off-map start returns empty, and the start hex is never excluded by prohibited or friendly-occupancy rules. Walking reports each independently reachable surface per coordinate at its minimum cost (e.g., both Ground and Bridge), while jumping reports one entry per reachable destination on the hex's highest surface because its terrain-agnostic rules have no surface transitions; the jump start entry still uses the supplied start surface. Prohibited hexes exclude only jump destinations (jumps pass over them). `BattleMapExtensions.GetReachableHexesForPosition` filters friendly-occupied stopping hexes for every movement type while always keeping the unit's own start hex, with no movement-type-specific start workaround.
 - **Reachability:** Efficiently computes all hexes reachable within a movement budget, considering facing, terrain, and prohibited areas.
-- **Jump movement:** Ignores terrain/facing for cost; each crossed hex costs 1 MP. The path must be a shortest route and every crossed hex (destination included) must satisfy `referenceLevel(hex) <= startLevel + availableJumpingMP`, where `startLevel` is the unit's standing level in the start hex (bridge deck when on a bridge, riverbed when in water). Jump pathfinding picks the first legal shortest route deterministically rather than enumerating every route. `GetJumpReachableHexes` runs one breadth-first search through clear hexes and includes a destination only when its legal search distance equals the geometric distance. Prohibited hexes only exclude destinations: a jump passes over them. The jump cache key includes the jump MP budget because the ceiling depends on it.
+- **Jump movement:** Ignores terrain/facing for cost; each crossed hex costs 1 MP. The path must be a shortest route and every crossed hex (destination included) must satisfy `referenceLevel(hex) <= startLevel + availableJumpingMP`, where `startLevel` is the unit's standing level in the start hex (bridge deck when on a bridge, riverbed when in water). Both jump pathfinding and jump reachability take that ceiling and crossing predicate from the shared `IHexJumpRules`/`HexJumpRules` seam. `JumpPathfinder` picks the first legal shortest route deterministically rather than enumerating every route. `GetJumpReachableHexes` runs one breadth-first search through clear hexes and includes a destination only when its legal search distance equals the geometric distance. Prohibited hexes only exclude destinations: a jump passes over them. The jump cache key includes the jump MP budget because the ceiling depends on it.
 
 ### 6. Line-of-Sight (LOS)
 - **LOS Calculation (`LineOfSightCalculator`):**
@@ -100,8 +101,8 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ---
 
 ## Relationships & Data Flow
-- `BattleMap` owns a `HexGrid` and delegates pathfinding, reachability and LOS to `HexPathfinder`, `HexReachabilityCalculator` and `LineOfSightCalculator`.
-- The traversal collaborators depend on `IHexGrid` (storage) and, for movement, `IHexMovementRules` (terrain and elevation rules); both are injectable for tests.
+- `BattleMap` owns a `HexGrid` and delegates pathfinding, jump pathfinding, reachability and LOS to `HexPathfinder`, `JumpPathfinder`, `HexReachabilityCalculator` and `LineOfSightCalculator`.
+- The traversal collaborators depend on `IHexGrid` (storage) and, for movement, `IHexMovementRules` (ground terrain and elevation rules) or `IHexJumpRules` (jump ceiling and crossing rules); both are injectable for tests.
 - Each `Hex` references its `HexCoordinates` and a set of `Terrain` objects.
 - Pathfinding, LOS, and firing arc logic operate on coordinates and hex data.
 - Factories encapsulate map construction logic, supporting extensibility.
@@ -111,7 +112,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ## Extensibility Points
 - **Terrains:** Add new terrain types by extending the base `Terrain` class.
 - **Map Generation:** Implement custom factories for scenario-specific maps.
-- **LOS/Pathfinding:** The algorithms are isolated in `LineOfSightCalculator`, `HexPathfinder` and `HexReachabilityCalculator`, with movement legality behind `IHexMovementRules`, so they can be understood and tested independently of the `BattleMap` façade. These calculators are concrete, sealed implementations that `BattleMap` constructs and keeps in concrete fields; swapping one is a new implementation plus an explicit façade change, not runtime selection. New terrain behaviour is the intended extension point and needs no façade change.
+- **LOS/Pathfinding:** The algorithms are isolated in `LineOfSightCalculator`, `HexPathfinder`, `JumpPathfinder` and `HexReachabilityCalculator`, with ground movement legality behind `IHexMovementRules` and jump ceiling/crossing legality behind `IHexJumpRules`, so they can be understood and tested independently of the `BattleMap` façade. These calculators are concrete, sealed implementations that `BattleMap` constructs and keeps in concrete fields; swapping one is a new implementation plus an explicit façade change, not runtime selection. New terrain behaviour is the intended extension point and needs no façade change.
 
 ---
 

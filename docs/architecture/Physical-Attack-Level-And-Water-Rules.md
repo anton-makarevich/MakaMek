@@ -235,7 +235,7 @@ These rules are recorded for completeness but are **not** implemented or changed
 
 | Item | Status |
 | :--- | :--- |
-| DFA clearance formula does not subtract the start standing level | **Open question.** Compare with the jump ceiling in `BattleMap`; track in Issue C. |
+| DFA clearance formula does not subtract the start standing level | **Open question.** Compare with the jump ceiling in `HexJumpRules`; track in Issue C. |
 | `Unit.IsSubmerged` / `UnitPart.IsSubmerged` (stored `Unit.Hex`, surface-unaware) and the map endpoint can disagree after a hex replacement **or for a unit on a bridge over water** | **Open question.** Affects the jump-jet guard only: a bridge over Depth 2 water can make torso `JumpJets` report `IsSubmerged` even though the map endpoint is not submerged. Track in Issue C. |
 | `AirborneLevel` handling for attack endpoints | **Implemented (D7).** The endpoint uses `Position.AirborneLevel` when present, so a DFA performer is compared at its airborne base level and is never submerged. |
 | Charge/DFA resolution, underwater half damage, hull breach on charge | **Not implemented.** #1503 and the Charge/DFA resolution milestones. |
@@ -266,7 +266,7 @@ These are recorded here for the maintainer to file as separate, reviewable GitHu
 
 - Keep the explicit rejection of a submerged DFA target and comment it with a reference to this document.
 - Rename or comment the attacker-submersion guard as a jump-jet capability check.
-- Investigate whether the DFA clearance formula must subtract the start standing level; compare with the jump ceiling calculation in `BattleMap`.
+- Investigate whether the DFA clearance formula must subtract the start standing level; compare with the jump ceiling calculation in `HexJumpRules`.
 - Investigate whether `Unit.Hex` jet availability and the map-based endpoint can disagree after a hex replacement **or for a unit on a bridge over water**. `UnitPart.IsSubmerged` reads `Unit.Hex.GetWaterDepth()` without the occupied surface, so a bridge over Depth 2 water can mark torso jump jets as submerged and prevent a legal jump even when the hex has not been replaced. Keep the map-replacement case.
 - Report findings before changing any behaviour.
 
