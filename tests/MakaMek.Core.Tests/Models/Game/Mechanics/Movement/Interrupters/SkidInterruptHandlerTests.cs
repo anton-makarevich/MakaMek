@@ -46,7 +46,7 @@ public class SkidInterruptHandlerTests : GamePhaseTestsBase
         var newHex = new Hex(coords, level);
         foreach (var terrain in existingHex!.GetTerrains())
             newHex.AddTerrain(terrain);
-        map.AddHex(newHex);
+        ((BattleMap)map).AddHex(newHex);
     }
 
     private static MoveUnitCommand CreateMoveCommand(Guid unitId, MovementType movementType, params PathSegment[] segments) =>

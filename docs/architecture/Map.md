@@ -3,9 +3,9 @@
 ## Overview
 The Map module implements the core logic for the game's hex-based battle map. It encapsulates the structure, manipulation, and querying of map tiles (hexes), terrain, movement/pathfinding, line-of-sight (LOS), and firing arcs. The design supports extensibility (e.g., new terrain types, custom map generation) and efficient spatial calculations critical for gameplay.
 
-`BattleMap` is a thin hex-store façade with an unchanged public API. Movement and visibility algorithms live in dedicated collaborators under `Pathfinding/`; map serialization lives in `Data/`. The split keeps the public surface stable while allowing each algorithm to be understood, tested, and changed on its own.
+`BattleMap` is a thin hex-store façade that delegates all movement and visibility algorithms to dedicated collaborators under `Pathfinding/`. The public map contract is the single slim `IBattleMap` gameplay/read/traversal surface (with `IHexMapReader` as its narrow read view); map serialization is available through the Map-owned `BattleMapDataExtensions.ToData()` extension seam instead of the interface, and DTOs live in `Data/`.
 
-The façade also carries a coupling budget: it stays below the `CA1506` threshold (40 coupled types), and `MapArchitectureTests` guards the two edges that matter — the Map assembly must not depend on Core, Presentation, Bots or the Avalonia/UI layers, must not contain highlight state/types or depend on the Presentation highlight contracts, and `BattleMap` must not depend on `Generators`. New traversal or query behaviour belongs in a collaborator rather than back on `BattleMap`.
+Map construction goes through `IBattleMapFactory` only. `BattleMap` has an internal constructor that receives its complete collaborator graph, and `BattleMapFactory` is the composition root that assembles the default graph (grid, caches, change tracker, pathfinders, reachability and LOS calculator) per map. The façade also carries a coupling budget: it stays below the `CA1506` threshold (40 coupled types), and `MapArchitectureTests` guards the edges that matter — the Map assembly must not depend on Core, Presentation, Bots or the Avalonia/UI layers, must not contain highlight state/types or depend on the Presentation highlight contracts, `BattleMap` must not depend on `Generators`, `IBattleMap` must not regain serialization/cache-control/dead members, and `BattleMap` must not instantiate its collaborators directly. New traversal or query behaviour belongs in a collaborator rather than back on `BattleMap`.
 
 ---
 
@@ -14,16 +14,20 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ### 1. BattleMap
 - **Purpose:** Public façade for the game map, holding all hexes and delegating traversal work.
 - **Responsibilities:**
-  - Stores map dimensions and a dictionary of hexes (by coordinates) in `HexGrid`.
+  - Stores map dimensions and a dictionary of hexes (by coordinates) in an injected `HexGrid`; the constructor is internal so `IBattleMapFactory` is the only public map-construction path.
+  - Receives the complete collaborator graph (grid, movement/LOS caches, change tracker, `HexPathfinder`, `JumpPathfinder`, `HexReachabilityCalculator`, `LineOfSightCalculator`) through constructor injection and contains no construction wiring of its own.
+  - Exposes the slim `IBattleMap` surface: dimensions/biome, `GetHexes`, `IsOnMap`, inherited `GetHex`/`GetHexEdges`, pathfinding, walk/jump reachability and both LOS overloads. `AddHex` remains a concrete construction/mutation path used by the factory and tests, not part of `IBattleMap`.
   - Adds, retrieves, and iterates over hexes; validates map boundaries.
   - Delegates pathfinding to `HexPathfinder`, jump pathfinding to `JumpPathfinder`, reachability to `HexReachabilityCalculator` and LOS to `LineOfSightCalculator` (see sections 5 and 6).
-  - Owns the movement and LOS caches, invalidates both when a hex is added or its terrain changes, and exposes matching clear APIs (`ClearMovementCache` / `ClearLosCache`). Also converts the map to data objects for serialization.
+  - Keeps cache invalidation automatic: adding/replacing a hex clears both caches, and a tracked hex terrain change invalidates affected entries. `IBattleMap` exposes no cache-clear APIs (`ClearMovementCache` / `ClearLosCache` were removed).
+  - Serialization is a separate Map-owned extension seam, `BattleMapDataExtensions.ToData(this IBattleMap map)`, producing `BattleMapData` from the map's biome and hexes. `ToData()` is not an `IBattleMap` member.
+  - Dead helper `GetAffectedCoordinates` was removed from the map surface.
 
 ### 1.1 HexGrid / IHexGrid
 - **Purpose:** Owns hex storage; exposes the narrow read model the traversal algorithms consume.
 - **Responsibilities:**
   - `HexGrid` (internal) stores hexes by `HexCoordinates`, enforces 1-based map bounds through the shared `HexCoordinates.IsWithinBounds(width, height)` predicate, and stamps the biome onto added hexes.
-  - `IHexGrid` (internal) exposes only `GetHex` and `IsOnMap`; `Width` and `Height` stay on `HexGrid` itself, so algorithms never depend on the full `BattleMap` façade.
+  - `IHexGrid` (public implementation seam) exposes only `GetHex` and `IsOnMap`; `Width` and `Height` stay on `HexGrid` itself, so algorithms never depend on the full `BattleMap` façade. It is a collaborator injection seam for traversal tests/alternatives, not a parallel map API.
 
 ### 1.2 IHexMapReader
 - **Purpose:** Narrow public read surface for callers that only need hex lookup and edge data.
@@ -55,7 +59,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 
 ### 5. Pathfinding & Reachability
 - **Collaborators:**
-  - `HexPathfinder` — ground-movement search over the hex graph with caching and turning-segment construction. `PathFindingMode.Shortest` is A*, with the frontier ordered by path cost plus distance to target. `PathFindingMode.Longest` orders the frontier by hexes traveled (most first), then by distance to target; path cost is only a pruning guard, never a priority. It knows no terrain rules. `BattleMap` owns a single `MovementPathCache` whose key includes both positions (coordinates, facing, surface and airborne level), `MovementType`, `MaxMovementPoints`, `UnitHeight`, `MaxLevelChange`, `PathFindingMode`, and the jump-specific fields, so entries are only reused for the exact request that produced them. Adding a hex clears both caches; a hex terrain change invalidates movement and LOS entries that touch that coordinate.
+  - `HexPathfinder` — ground-movement search over the hex graph with caching and turning-segment construction. `PathFindingMode.Shortest` is A*, with the frontier ordered by path cost plus distance to target. `PathFindingMode.Longest` orders the frontier by hexes traveled (most first), then by distance to target; path cost is only a pruning guard, never a priority. It knows no terrain rules. Each map receives a single per-map `MovementPathCache` from the factory whose key includes both positions (coordinates, facing, surface and airborne level), `MovementType`, `MaxMovementPoints`, `UnitHeight`, `MaxLevelChange`, `PathFindingMode`, and the jump-specific fields, so entries are only reused for the exact request that produced them. Adding a hex clears both caches; a hex terrain change invalidates movement and LOS entries that touch that coordinate.
   - `JumpPathfinder` — jump shortest-route search, deterministic first-legal-shortest-route selection, vertical profile and path construction. Each crossed hex costs one MP and must clear the jump ceiling supplied by `IHexJumpRules`.
   - `IHexMovementRules` / `HexMovementRules` — supplies the legal surface transitions into adjacent hexes and their entry/elevation cost (`HexTransition`), including bridge clearance, road/pavement access and elevation limits.
   - `IHexJumpRules` / `HexJumpRules` — supplies the jump ceiling (the unit's standing level in its start hex plus its jumping MP) and the reference-level crossing legality; shared by `JumpPathfinder` and `HexReachabilityCalculator`.
@@ -80,7 +84,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - Intervening terrain/feature at `level` intervenes when it reaches the interpolated LOS line, is at/above both unit LOS levels, is adjacent to the attacker and at/above the attacker's LOS level, or is adjacent to the target and at/above the target's LOS level. Intervening hills (hex base level) block LOS with `Elevation`; intervening terrain features add their factor and block at total factor >= 3 with `InterveningTerrain`. Heightless empty-hex queries use only the interpolated LOS line.
   - `InterpolatedLosHeight` is recorded on each path entry as the geometric LOS line; the intervening predicate combines it with the TW both-units and endpoint-adjacency clauses. Heightless empty-hex queries carry an explicit query mode (for example from `WeaponRangeAnalyzer`).
   - Optional attacker and target base levels let an airborne position (a pending DFA approach) supply its absolute endpoint level instead of the surface standing level; such an endpoint is never treated as submerged. The path cache keys on coordinates plus endpoint LOS levels and query mode, so divided-line choices are reused only in the same endpoint context.
-  - LOS paths are cached in `LineOfSightCache`, owned by `BattleMap` alongside the movement cache. The LOS cache stays concurrent for parallel queries; the movement cache remains single-threaded like the rest of the map state. Both are invalidated on map mutation and can be cleared explicitly.
+  - LOS paths are cached in a per-map `LineOfSightCache`, injected by the factory alongside the movement cache. The LOS cache stays concurrent for parallel queries; the movement cache remains single-threaded like the rest of the map state. Both are invalidated automatically on map mutation; `IBattleMap` exposes no explicit clear APIs.
   - Overload defaults match: both the `HexPosition` overload and the coordinate overload default endpoint surfaces to `Ground` and run in unit-query mode. Passing `null` for a coordinate endpoint surface keeps the optimistic Bridge inference for empty-hex queries, and passing `isHeightlessQuery: true` explicitly selects the legacy heightless query mode.
 - **LOS Hex Listing:** every `LineOfSightResult` carries `HexPath`, the resolved hexes from the attacker toward the target with their individual intervening factors. Full evaluations never contain the attacker: an unblocked result ends with the target hex, while a blocked result stops at and includes the blocking hex. For adjacent or same-hex pairs there are no intervening hexes, so `HexPath` holds only the target. Early failures — an endpoint off the map or missing from the grid, and a partial water submersion — return an empty `HexPath` even for adjacent endpoints, so their `BlockingHexCoordinates` has no matching path entry. Entries are traversal context, not a list of intervening terrain only. `TotalInterveningFactor` sums only the intervening hexes on the path and never includes the target entry, including when a result is built through the `Unblocked`/`Blocked` factories.
 - **Boundary Validation:** the shared `HexCoordinates.IsWithinBounds(width, height)` predicate backs `HexGrid.IsOnMap` and generator bounds checks, using 1-based coordinates.
@@ -100,8 +104,11 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 
 ### 9. Factories & Generators
 - **BattleMapFactory/IBattleMapFactory:**
-  - Abstract map creation logic, enabling custom map generation for different scenarios or tests.
-  - Factory methods return the `IBattleMap` abstraction, not the concrete `BattleMap`.
+  - `IBattleMapFactory` is the single public map-construction path; `BattleMap` has no public constructor.
+  - Factory methods return the `IBattleMap` abstraction, not the concrete `BattleMap`: `GenerateMap` (terrain generator), `CreateFromData` (deserialises `BattleMapData`), `CreateWithBiome` (copy with biome override) and `CreateEmpty` (basic/test/benchmark maps populated through the concrete mutation path).
+  - `BattleMapFactory` is the composition root. Its constructor accepts injectable `IHexMovementRules`, `IHexJumpRules` and `BattleMapCollaboratorFactories`; defaults are assembled inside the factory for basic use. The Avalonia (`CoreServices`) and BotContainer (`BotContainerServices`) composition roots register the default rule implementations, `BattleMapCollaboratorFactories` and `BattleMapFactory` so DI can supply alternatives.
+  - Per-map collaborator lifetimes: stateless rule implementations (`HexMovementRules`, `HexJumpRules`) are shared singletons; grid, movement/LOS caches, `HexTerrainChangeTracker`, pathfinders, reachability and LOS calculator are created fresh for every map through the injected `BattleMapCollaboratorFactories` delegates and never registered as shared singletons.
+  - Collaborator seams: `IHexMovementRules`/`IHexJumpRules` are public interfaces, `BattleMapCollaboratorFactories` exposes per-map factory delegates, and the pathfinding/reachability/LOS/cache classes are public with virtual entry points so composition roots can supply alternative implementations. These are implementation collaborator seams, not alternate map capability APIs.
 - **Terrain generation (`Generators/`):**
   - `MapGeneratorBuilder` is the single procedural map-generation API. It composes a base terrain plus ordered overlays (`WithTerrain`, `WithForestPatches`, `WithAlternatingRows`, `WithLakes`, `WithRivers`, `WithRoads`) and levels (`WithHills`) into an `ITerrainGenerator` returned by `Build()`. `WithSeed` makes generation reproducible; overlays are materialized at build time with independent RNG streams.
   - Every `Build()` creates a fresh per-build overlay context and level provider, so building is deterministic for a seed and side-effect free with respect to builder configuration. Lake, river and road overlays exchange generated water hexes through that context instead of shared builder fields; non-additive terrain overlays remove water they cover so roads place bridges only where water survives, and the documented order for bridges is `WithLakes` -> `WithRivers` -> `WithRoads`.
@@ -121,8 +128,9 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ---
 
 ## Relationships & Data Flow
-- `BattleMap` owns a `HexGrid` and delegates pathfinding, jump pathfinding, reachability and LOS to `HexPathfinder`, `JumpPathfinder`, `HexReachabilityCalculator` and `LineOfSightCalculator`.
-- The traversal collaborators depend on `IHexGrid` (storage) and, for movement, `IHexMovementRules` (ground terrain and elevation rules) or `IHexJumpRules` (jump ceiling and crossing rules); both are injectable for tests.
+- `BattleMap` receives an injected `HexGrid` and delegates pathfinding, jump pathfinding, reachability and LOS to injected `HexPathfinder`, `JumpPathfinder`, `HexReachabilityCalculator` and `LineOfSightCalculator`.
+- `BattleMapFactory` assembles the graph per map, wiring the traversal collaborators to the map's `IHexGrid` (storage), `IHexMovementRules` (ground terrain and elevation rules) and `IHexJumpRules` (jump ceiling and crossing rules); all seams are injectable for DI and tests.
+- `IBattleMap` serialization goes through the Map-owned `BattleMapDataExtensions.ToData()` extension seam, while map construction remains on `IBattleMapFactory`.
 - Each `Hex` references its `HexCoordinates`, level/biome and a set of `Terrain` objects; it does not own highlight state.
 - Per-coordinate highlights are presentation overlay state held by `HexHighlightStore` in `MakaMek.Presentation`, separate from the gameplay map model.
 - Pathfinding, LOS, and firing arc logic operate on coordinates and hex data.
@@ -133,7 +141,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ## Extensibility Points
 - **Terrains:** Add new terrain types by extending the base `Terrain` class.
 - **Map Generation:** Implement custom factories for scenario-specific maps.
-- **LOS/Pathfinding:** The algorithms are isolated in `LineOfSightCalculator`, `HexPathfinder`, `JumpPathfinder` and `HexReachabilityCalculator`, with ground movement legality behind `IHexMovementRules` and jump ceiling/crossing legality behind `IHexJumpRules`, so they can be understood and tested independently of the `BattleMap` façade. These calculators are concrete, sealed implementations that `BattleMap` constructs and keeps in concrete fields; swapping one is a new implementation plus an explicit façade change, not runtime selection. New terrain behaviour is the intended extension point and needs no façade change.
+- **LOS/Pathfinding:** The algorithms are isolated in `LineOfSightCalculator`, `HexPathfinder`, `JumpPathfinder` and `HexReachabilityCalculator`, with ground movement legality behind `IHexMovementRules` and jump ceiling/crossing legality behind `IHexJumpRules`, so they can be understood and tested independently of the `BattleMap` façade. The factory injects the collaborators into `BattleMap` per map, and `BattleMapCollaboratorFactories` lets composition roots replace pathfinders, reachability or LOS via subclasses or replace rules through their interfaces. New terrain behaviour remains the intended extension point and needs no façade change.
 
 ---
 

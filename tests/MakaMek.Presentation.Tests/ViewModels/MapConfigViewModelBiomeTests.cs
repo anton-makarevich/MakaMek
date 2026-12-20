@@ -38,7 +38,7 @@ public class MapConfigViewModelBiomeTests
     public MapConfigViewModelBiomeTests()
     {
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
-            .Returns(ci => new BattleMap(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
+            .Returns(ci => (BattleMap)new BattleMapFactory().CreateEmpty(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
             .Returns(ci => _realMapFactory.CreateFromData(ci.Arg<BattleMapData>()));
         _mapFactory.CreateWithBiome(Arg.Any<IBattleMap>(), Arg.Any<string>())
@@ -183,7 +183,7 @@ public class MapConfigViewModelBiomeTests
     public async Task SelectingLoadedAlternative_CreatesEffectiveMap_WithoutMutatingSource()
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
-        var source = new BattleMap(8, 7, Grasslands);
+        var source = (BattleMap)new BattleMapFactory().CreateEmpty(8, 7, Grasslands);
         var sourceHex = new Hex(new HexCoordinates(2, 3), 2);
         sourceHex.AddTerrain(new LightWoodsTerrain());
         source.AddHex(sourceHex);
@@ -747,9 +747,9 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"), (Desert, "Desert"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var selectedOriginal = new BattleMap(5, 5, Grasslands);
-        var snowMap = new BattleMap(5, 5, Snow);
-        var desertMap = new BattleMap(5, 5, Desert);
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Grasslands);
+        var snowMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Snow);
+        var desertMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Desert);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(snowMap);
         _mapFactory.CreateWithBiome(selectedOriginal, Desert).Returns(desertMap);
@@ -797,8 +797,8 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var selectedOriginal = new BattleMap(5, 5, Grasslands);
-        var snowMap = new BattleMap(5, 5, Snow);
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Grasslands);
+        var snowMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Snow);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(snowMap);
 
@@ -847,8 +847,8 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var selectedOriginal = new BattleMap(5, 5, Grasslands);
-        var snowMap = new BattleMap(5, 5, Snow);
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Grasslands);
+        var snowMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Snow);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(snowMap);
 
@@ -897,8 +897,8 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var selectedOriginal = new BattleMap(5, 5, Grasslands);
-        var overridden = new BattleMap(5, 5, Snow);
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Grasslands);
+        var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Snow);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(overridden);
         var sharedPreview = Substitute.For<IDisposable>();

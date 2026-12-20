@@ -595,7 +595,7 @@ public class BridgeCollapseInterruptHandlerTests : GamePhaseTestsBase
         // (4,3) is three levels higher, so the chain stops there: occupant1 keeps its new hex,
         // occupant2 stays put and shares it, and both roll their domino PSR.
         Game.BattleMap!.GetHex(new HexCoordinates(2, 2))!.AddTerrain(new BridgeTerrain(2, 10));
-        Game.BattleMap.AddHex(new Hex(new HexCoordinates(4, 3), 3));
+        ((BattleMap)Game.BattleMap).AddHex(new Hex(new HexCoordinates(4, 3), 3));
 
         _occupantMech.Deploy(new HexPosition(2, 2, HexDirection.Top),
             Game.BattleMap.GetHex(new HexCoordinates(2, 2)));

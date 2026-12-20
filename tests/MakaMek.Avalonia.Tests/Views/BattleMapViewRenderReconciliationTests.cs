@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using Avalonia.Controls;
@@ -150,7 +151,7 @@ public class BattleMapViewRenderReconciliationTests
             Game.PhaseChanges.Returns(Observable.Empty<PhaseNames>());
             Game.PhaseStepChanges.Returns(Observable.Empty<PhaseStepState?>());
             Game.TurnPhase.Returns(PhaseNames.Start);
-            Game.BattleMap.Returns(new BattleMap(3, 3));
+            Game.BattleMap.Returns((BattleMap)new BattleMapFactory().CreateEmpty(3, 3));
 
             var spriteService = Substitute.For<IUnitSpriteService<UnitSpriteSet>>();
             var imageService = Substitute.For<IImageService<Bitmap>>();

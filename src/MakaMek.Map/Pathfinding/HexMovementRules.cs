@@ -6,7 +6,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// BattleTech ground-movement rules for hex traversal: bridge clearance, road/pavement access,
 /// terrain entry cost and elevation cost.
 /// </summary>
-internal sealed class HexMovementRules : IHexMovementRules
+public sealed class HexMovementRules : IHexMovementRules
 {
     public IEnumerable<HexTransition> GetTransitions(
         Hex fromHex,

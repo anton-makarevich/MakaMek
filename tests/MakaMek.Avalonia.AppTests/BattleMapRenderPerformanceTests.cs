@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using System.Diagnostics;
 using System.Reactive.Concurrency;
 using Avalonia;
@@ -37,7 +38,7 @@ public class BattleMapRenderPerformanceTests
             LocalGameFixture.CreateLocalTerrainService(
                 services.GetRequiredService<ILoggerFactory>()));
 
-        var map = new BattleMap(BoardSize, BoardSize);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(BoardSize, BoardSize);
         for (var q = 1; q <= BoardSize; q++)
         {
             for (var r = 1; r <= BoardSize; r++)

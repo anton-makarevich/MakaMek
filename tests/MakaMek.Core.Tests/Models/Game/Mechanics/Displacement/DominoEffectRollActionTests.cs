@@ -266,7 +266,7 @@ public class DominoEffectRollActionTests : GamePhaseTestsBase
         SetMap();
         var waterHex = new Hex(new HexCoordinates(1, 2));
         waterHex.AddTerrain(new WaterTerrain(-1));
-        Game.BattleMap!.AddHex(waterHex);
+        ((BattleMap)Game.BattleMap!).AddHex(waterHex);
         MockFallProcessor.ProcessMovementAttempt(
                 _deployedMech, Arg.Is<DominoEffectRollContext>(context => context.WaterDepth == 1), Game,
                 Arg.Any<MovementType>(), Arg.Any<HexPosition?>())

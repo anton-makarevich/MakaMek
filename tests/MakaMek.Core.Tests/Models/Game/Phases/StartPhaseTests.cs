@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Models;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;

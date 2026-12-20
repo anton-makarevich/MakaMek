@@ -10,6 +10,12 @@ namespace Sanet.MakaMek.Map.Factories;
 public interface IBattleMapFactory
 {
     /// <summary>
+    /// Creates an empty battle map with the requested dimensions and biome. Intended for basic use,
+    /// benchmarks and tests that populate hexes explicitly.
+    /// </summary>
+    IBattleMap CreateEmpty(int width, int height, string biome = BattleMapFactory.DefaultBiome);
+
+    /// <summary>
     /// Generate a rectangular map with the specified terrain generator
     /// </summary>
     IBattleMap GenerateMap(int width, int height, ITerrainGenerator generator);

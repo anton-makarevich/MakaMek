@@ -6,7 +6,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// BattleTech jump-movement rules: the jump ceiling is the unit's standing level in its start hex
 /// plus its jumping movement points, and every crossed hex must stay at or below that ceiling.
 /// </summary>
-internal sealed class HexJumpRules : IHexJumpRules
+public sealed class HexJumpRules : IHexJumpRules
 {
     public int GetStartLevel(Hex startHex, HexSurface startSurface)
     {

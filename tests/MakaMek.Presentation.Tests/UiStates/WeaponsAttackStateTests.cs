@@ -1126,7 +1126,7 @@ public class WeaponsAttackStateTests
         
         // Add blocking level
         var blockingHex = new Hex(blockingHexCoords,5);
-        map.AddHex(blockingHex);
+        ((BattleMap)map).AddHex(blockingHex);
 
         var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
         attacker.Deploy(new HexPosition(attackerCoords, HexDirection.Bottom), null);

@@ -63,7 +63,7 @@ public class ChargeDisplacementResolverTests
         var target = CreateMech(new HexPosition(TargetCoordinates, HexDirection.Bottom));
         MoveToChargeApproach(attacker, target.Position!);
         var primaryCoordinates = TargetCoordinates.GetNeighbour(ChargeDirection);
-        map.AddHex(new Hex(primaryCoordinates, -3));
+        ((BattleMap)map).AddHex(new Hex(primaryCoordinates, -3));
 
         // Act
         var result = _sut.ResolveHit(attacker, target, map, [attacker, target], Guid.NewGuid());
@@ -158,7 +158,7 @@ public class ChargeDisplacementResolverTests
         var target = CreateMech(new HexPosition(TargetCoordinates, HexDirection.Bottom));
         MoveToChargeApproach(attacker, target.Position!);
         var primaryCoordinates = TargetCoordinates.GetNeighbour(ChargeDirection);
-        map.AddHex(new Hex(primaryCoordinates, 3));
+        ((BattleMap)map).AddHex(new Hex(primaryCoordinates, 3));
 
         // Act
         var result = _sut.ResolveHit(attacker, target, map, [attacker, target], Guid.NewGuid());
@@ -248,7 +248,7 @@ public class ChargeDisplacementResolverTests
         var map = CreateMap();
         var attacker = CreateMech(new HexPosition(AttackerCoordinates, ChargeDirection));
         var rightCoordinates = AttackerCoordinates.GetNeighbour(ChargeDirection.Rotate(1));
-        map.AddHex(new Hex(rightCoordinates, -1));
+        ((BattleMap)map).AddHex(new Hex(rightCoordinates, -1));
 
         // Act
         var result = ChargeDisplacementResolver.ResolveMiss(attacker, map, [attacker]);
@@ -303,7 +303,7 @@ public class ChargeDisplacementResolverTests
         var map = CreateMap();
         var attacker = CreateMech(new HexPosition(AttackerCoordinates, ChargeDirection));
         var rightCoordinates = AttackerCoordinates.GetNeighbour(ChargeDirection.Rotate(1));
-        map.AddHex(new Hex(rightCoordinates, -3));
+        ((BattleMap)map).AddHex(new Hex(rightCoordinates, -3));
 
         // Act
         var result = ChargeDisplacementResolver.ResolveMiss(attacker, map, [attacker]);
@@ -322,7 +322,7 @@ public class ChargeDisplacementResolverTests
         var map = CreateMap();
         var attacker = CreateMech(new HexPosition(AttackerCoordinates, ChargeDirection));
         var rightCoordinates = AttackerCoordinates.GetNeighbour(ChargeDirection.Rotate(1));
-        map.AddHex(new Hex(rightCoordinates, 3));
+        ((BattleMap)map).AddHex(new Hex(rightCoordinates, 3));
 
         // Act
         var result = ChargeDisplacementResolver.ResolveMiss(attacker, map, [attacker]);
@@ -358,7 +358,7 @@ public class ChargeDisplacementResolverTests
         var primaryCoordinates = TargetCoordinates.GetNeighbour(ChargeDirection);
         var occupant = CreateMech(new HexPosition(primaryCoordinates, HexDirection.Bottom));
         MoveToChargeApproach(attacker, target.Position!);
-        map.AddHex(new Hex(primaryCoordinates.GetNeighbour(ChargeDirection), 3));
+        ((BattleMap)map).AddHex(new Hex(primaryCoordinates.GetNeighbour(ChargeDirection), 3));
 
         // Act
         var result = _sut.ResolveHit(attacker, target, map, [attacker, target, occupant], Guid.NewGuid());

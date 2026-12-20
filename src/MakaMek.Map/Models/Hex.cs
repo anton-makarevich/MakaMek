@@ -19,7 +19,7 @@ public class Hex : IDisposable
     private bool _disposed;
 
     /// <summary>
-    /// The biome identifier for this hex, inherited from the map when added via BattleMap.AddHex()
+    /// The biome identifier for this hex, inherited from the map when added to a battle map
     /// </summary>
     public string Biome { get; internal set; } = string.Empty;
 

@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
@@ -55,7 +56,7 @@ public class MapPreviewRendererTests
     [Fact]
     public Task GeneratePreview_DrawsSixSidedFlatTopHexCells() => HarnessSession.Run(async () =>
     {
-        var map = new BattleMap(1, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(1, 1);
         map.AddHex(new Hex(new HexCoordinates(1, 1)));
         var image = await RenderImage(map);
 
@@ -85,7 +86,7 @@ public class MapPreviewRendererTests
     [Fact]
     public Task GeneratePreview_StaggersColumnsAndPreservesCellColors() => HarnessSession.Run(async () =>
     {
-        var map = new BattleMap(2, 2);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         map.AddHex(new Hex(new HexCoordinates(1, 1)));
         var water = new Hex(new HexCoordinates(2, 1));
         water.AddTerrain(new WaterTerrain(-1));
@@ -147,7 +148,7 @@ public class MapPreviewRendererTests
     [Fact]
     public Task GeneratePreview_DrawsElevationOutlineAroundEveryHexSide() => HarnessSession.Run(async () =>
     {
-        var elevatedMap = new BattleMap(1, 1);
+        var elevatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(1, 1);
         elevatedMap.AddHex(new Hex(new HexCoordinates(1, 1), 1));
         var elevated = await RenderImage(elevatedMap);
 
@@ -166,7 +167,7 @@ public class MapPreviewRendererTests
                 $"elevation outline at side {i}", tolerance: 3);
         }
 
-        var flatMap = new BattleMap(1, 1);
+        var flatMap = (BattleMap)new BattleMapFactory().CreateEmpty(1, 1);
         flatMap.AddHex(new Hex(new HexCoordinates(1, 1)));
         var flat = await RenderImage(flatMap);
         flat.HasApproximateColor(outlineGray, outlineGray, outlineGray, tolerance: 3)
@@ -176,7 +177,7 @@ public class MapPreviewRendererTests
     [Fact]
     public Task GeneratePreview_KeepsRubbleDotsInsideTheirHex() => HarnessSession.Run(async () =>
     {
-        var map = new BattleMap(1, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(1, 1);
         var hex = new Hex(new HexCoordinates(1, 1));
         hex.AddTerrain(new RubbleTerrain());
         map.AddHex(hex);
@@ -235,7 +236,7 @@ public class MapPreviewRendererTests
 
     private static BattleMap CreateMap(Terrain? neighbourTerrain)
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
 
         var road = new Hex(new HexCoordinates(2, 2));
         road.AddTerrain(new RoadTerrain());
@@ -251,7 +252,7 @@ public class MapPreviewRendererTests
 
     private static BattleMap CreateClearMap(int width, int height)
     {
-        var map = new BattleMap(width, height);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(width, height);
         for (var q = 1; q <= width; q++)
         {
             for (var r = 1; r <= height; r++)

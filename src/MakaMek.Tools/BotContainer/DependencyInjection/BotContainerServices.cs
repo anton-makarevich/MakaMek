@@ -21,6 +21,7 @@ using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Localization;
 using Sanet.MakaMek.Map.Factories;
+using Sanet.MakaMek.Map.Pathfinding;
 using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Tools.BotContainer.Configuration;
 using Sanet.MakaMek.Tools.BotContainer.Models.Mcp.Tools;
@@ -113,6 +114,9 @@ public static class BotContainerServices
         services.AddSingleton<IPhaseManager, BattleTechPhaseManager>();
         services.AddSingleton<IWeaponAttackResolver, WeaponAttackResolver>();
         services.AddSingleton<IGameFactory, GameFactory>();
+        services.AddSingleton<IHexMovementRules, HexMovementRules>();
+        services.AddSingleton<IHexJumpRules, HexJumpRules>();
+        services.AddSingleton<BattleMapCollaboratorFactories>();
         services.AddSingleton<IBattleMapFactory, BattleMapFactory>();
         services.AddSingleton<IOnlineStatusForwarder, OnlineStatusForwarder>();
         services.AddSingleton<IGameManager, GameManager>();
