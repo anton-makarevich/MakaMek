@@ -47,7 +47,7 @@ public sealed class MapGenerationService
     /// Generates a map for the supplied parameters, applying every terrain layer that is enabled
     /// (coverage above zero).
     /// </summary>
-    public BattleMap? Generate(MapGenerationSettings settings)
+    public IBattleMap? Generate(MapGenerationSettings settings)
     {
         var builder = new MapGeneratorBuilder(settings.Width, settings.Height)
             .WithBaseTerrain(new ClearTerrain());
@@ -77,14 +77,14 @@ public sealed class MapGenerationService
     /// Renders a preview of <paramref name="map"/> on the current thread; cancellation is the caller's
     /// concern.
     /// </summary>
-    public Task<object?> RenderPreviewAsync(BattleMap map, CancellationToken cancellationToken = default) =>
+    public Task<object?> RenderPreviewAsync(IBattleMap map, CancellationToken cancellationToken = default) =>
         _previewRenderer.GeneratePreview(map, cancellationToken: cancellationToken);
 
     /// <summary>
     /// Creates a separate map copy with <paramref name="biome"/> while preserving the source
     /// dimensions, coordinates, levels and terrain.
     /// </summary>
-    public BattleMap CreateWithBiome(BattleMap source, string biome) =>
+    public IBattleMap CreateWithBiome(IBattleMap source, string biome) =>
         _mapFactory.CreateWithBiome(source, biome);
 
     /// <summary>

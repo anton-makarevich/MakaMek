@@ -11,7 +11,7 @@ public class MapPreviewItem : BindableBase
     private string? _defaultBiomeName;
 
     public required string Name { get; init; }
-    public required BattleMap Map { get; init; }
+    public required IBattleMap Map { get; init; }
 
     public string DefaultBiome => Map.Biome;
 

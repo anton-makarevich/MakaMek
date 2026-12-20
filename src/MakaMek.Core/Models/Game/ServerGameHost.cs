@@ -67,7 +67,7 @@ internal sealed class ServerGameHost
         _logging.Attach(_serverGame);
     }
 
-    public void SetBattleMap(BattleMap battleMap) => _serverGame?.SetBattleMap(battleMap);
+    public void SetBattleMap(IBattleMap battleMap) => _serverGame?.SetBattleMap(battleMap);
 
     /// <summary>
     /// Records the host's configuration for every server game created from now on and applies it

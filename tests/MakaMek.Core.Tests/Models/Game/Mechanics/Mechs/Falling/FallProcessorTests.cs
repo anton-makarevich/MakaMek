@@ -30,7 +30,7 @@ public class FallProcessorTests
 
     private readonly IGame _game = Substitute.For<IGame>();
     private readonly Mech _testMech;
-    private readonly BattleMap _map = new BattleMapFactory().GenerateMap(10, 10,
+    private readonly IBattleMap _map = new BattleMapFactory().GenerateMap(10, 10,
         new SingleTerrainGenerator(10,10, new ClearTerrain()));
     private readonly Guid _gameId = Guid.NewGuid();
 

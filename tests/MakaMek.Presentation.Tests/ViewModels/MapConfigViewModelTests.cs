@@ -505,7 +505,7 @@ public class MapConfigViewModelTests
         // Arrange - setup mock to return a completed task
         var objectImage = new object();
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(objectImage));
             
@@ -523,7 +523,7 @@ public class MapConfigViewModelTests
 
         // Assert - initial preview should be generated
         await _previewRenderer.Received().GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>());
         sut.SelectedTabIndex = 1; // Switch to the Generate tab to access the generated map
@@ -537,7 +537,7 @@ public class MapConfigViewModelTests
         // Arrange
         var mockImage = new object();
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(mockImage));
 
@@ -558,7 +558,7 @@ public class MapConfigViewModelTests
         var mockImage1 = Substitute.For<IDisposable>();
         var mockImage2 = Substitute.For<IDisposable>();
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(
             Task.FromResult<object?>(mockImage1),
@@ -598,7 +598,7 @@ public class MapConfigViewModelTests
     {
         // Arrange
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(null));
 
@@ -635,7 +635,7 @@ public class MapConfigViewModelTests
         
         var previewImage = new object();
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(previewImage));
 
@@ -770,7 +770,7 @@ public class MapConfigViewModelTests
         // Arrange
         var mockDisposable = Substitute.For<IDisposable>();
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(mockDisposable));
         var mapData = CreateSingleMapData();
@@ -942,7 +942,7 @@ public class MapConfigViewModelTests
         var previewGenerationTasks = new List<Task<object?>>();
 
         _previewRenderer.GeneratePreview(
-                Arg.Any<BattleMap>(),
+                Arg.Any<IBattleMap>(),
                 Arg.Any<int>(),
                 Arg.Any<CancellationToken>())
             .Returns(_ =>
@@ -1014,13 +1014,13 @@ public class MapConfigViewModelTests
         _mapFactory.CreateFromData(mapData2).Returns(map2);
         
         _previewRenderer.GeneratePreview(
-            Arg.Is<BattleMap>(x => x.Width == 5 && x.Height == 5),
+            Arg.Is<IBattleMap>(x => x.Width == 5 && x.Height == 5),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>())
             .Returns(Task.FromException<object?>(new InvalidOperationException("Preview failed")));
         
         _previewRenderer.GeneratePreview(
-            Arg.Is<BattleMap>(x => x.Width == 6 && x.Height == 6),
+            Arg.Is<IBattleMap>(x => x.Width == 6 && x.Height == 6),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
@@ -1096,7 +1096,7 @@ public class MapConfigViewModelTests
         var map = new BattleMap(5, 5);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(map);
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(new object()));
 
@@ -1134,7 +1134,7 @@ public class MapConfigViewModelTests
         var existingMap = new BattleMap(5, 5);
         _mapFactory.CreateFromData(Arg.Is<BattleMapData>(d => d == mapData)).Returns(existingMap);
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(new object()));
 
@@ -1165,7 +1165,7 @@ public class MapConfigViewModelTests
         _fileService.OpenFile(Arg.Any<string>()).Returns(Task.FromResult<(string? Name, string? Content)>(("NewMap.json", mapJson)));
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(new BattleMap(2, 2));
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(new object()));
 
@@ -1189,7 +1189,7 @@ public class MapConfigViewModelTests
         var firstCallTcs = new TaskCompletionSource<object?>();
 
         _previewRenderer.GeneratePreview(
-                Arg.Any<BattleMap>(),
+                Arg.Any<IBattleMap>(),
                 Arg.Any<int>(),
                 Arg.Any<CancellationToken>())
             .Returns(callInfo =>
@@ -1230,7 +1230,7 @@ public class MapConfigViewModelTests
         var previewTask = new TaskCompletionSource<object?>();
         CancellationToken capturedToken = CancellationToken.None;
         _previewRenderer.GeneratePreview(
-                Arg.Any<BattleMap>(),
+                Arg.Any<IBattleMap>(),
                 Arg.Any<int>(),
                 Arg.Any<CancellationToken>())
             .Returns(callInfo =>
@@ -1264,7 +1264,7 @@ public class MapConfigViewModelTests
         // Arrange
         var mockImage = new object();
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(mockImage));
 
@@ -1364,7 +1364,7 @@ public class MapConfigViewModelTests
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
 
         var sut = new MapConfigViewModel(
@@ -1414,7 +1414,7 @@ public class MapConfigViewModelTests
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
 
         var sut = new MapConfigViewModel(
@@ -1454,7 +1454,7 @@ public class MapConfigViewModelTests
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
             .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
 
         var sut = new MapConfigViewModel(
@@ -1505,7 +1505,7 @@ public class MapConfigViewModelTests
 
         var originalPreview = Substitute.For<IDisposable>();
         var overridePreview = Substitute.For<IDisposable>();
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -1567,7 +1567,7 @@ public class MapConfigViewModelTests
         _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
 
         var originalPreview = new object();
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -1622,7 +1622,7 @@ public class MapConfigViewModelTests
 
         var originalPreview = new object();
         var renderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -1906,7 +1906,7 @@ public class MapConfigViewModelTests
         var stalePreview = Substitute.For<IDisposable>();
         var staleTcs = new TaskCompletionSource<object?>();
         var staleRenderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -1963,7 +1963,7 @@ public class MapConfigViewModelTests
 
         var originalPreview = new object();
         var overridePreview = Substitute.For<IDisposable>();
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -2018,7 +2018,7 @@ public class MapConfigViewModelTests
         var overridePreview = Substitute.For<IDisposable>();
         var initialPreviewTcs = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var overriddenRenderCalls = 0;
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(initialPreviewTcs.Task);
@@ -2067,7 +2067,7 @@ public class MapConfigViewModelTests
         var renderCalls = 0;
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)>());
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 Interlocked.Increment(ref renderCalls);
@@ -2090,7 +2090,7 @@ public class MapConfigViewModelTests
         // Assert - the generated map is no longer exposed and no preview is requested
         sut.Map.ShouldBeNull();
         await _previewRenderer.DidNotReceive().GeneratePreview(
-            Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+            Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -2171,7 +2171,7 @@ public class MapConfigViewModelTests
 
         var originalPreview = new object();
         var renderRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _previewRenderer.GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _previewRenderer.GeneratePreview(selectedOriginal, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(originalPreview));
@@ -2217,7 +2217,7 @@ public class MapConfigViewModelTests
         // Arrange
         var sharedPreview = Substitute.For<IDisposable>();
         _previewRenderer.GeneratePreview(
-            Arg.Any<BattleMap>(),
+            Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>()).Returns(Task.FromResult<object?>(sharedPreview));
 
