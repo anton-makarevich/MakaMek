@@ -81,20 +81,24 @@ public interface IBattleMap
     /// <param name="to">Target hex coordinates</param>
     /// <param name="attackHeight">Height of the attacking weapon in levels (added to hex level).</param>
     /// <param name="targetHeight">Height of the target unit in levels (added to hex level). Defaults to 0 for no target.</param>
-    /// <param name="fromSurface">Surface of the attacker endpoint. When null, the hex optimistically infers Bridge if a bridge is present.</param>
-    /// <param name="toSurface">Surface of the target endpoint. When null, the hex optimistically infers Bridge if a bridge is present.</param>
+    /// <param name="fromSurface">Surface of the attacker endpoint. Defaults to <see cref="HexSurface.Ground"/>,
+    /// matching the <see cref="HexPosition"/> overload; pass null to optimistically infer Bridge if a
+    /// bridge is present (empty-hex queries).</param>
+    /// <param name="toSurface">Surface of the target endpoint. Defaults to <see cref="HexSurface.Ground"/>,
+    /// matching the <see cref="HexPosition"/> overload; pass null to optimistically infer Bridge if a
+    /// bridge is present (empty-hex queries).</param>
     /// <param name="fromBaseLevel">Absolute base level of the attacker when it is airborne. When supplied,
     /// the LOS level is this base plus <paramref name="attackHeight"/> and the endpoint is never submerged.</param>
     /// <param name="toBaseLevel">Absolute base level of the target when it is airborne. When supplied,
     /// the LOS level is this base plus <paramref name="targetHeight"/> and the endpoint is never submerged.</param>
     /// <param name="isHeightlessQuery">True for an empty-hex query whose target has no unit height;
-    /// the calculator then uses only the interpolated LOS line. Defaults to true to preserve the
-    /// legacy coordinate-overload behavior; unit callers pass false.</param>
+    /// the calculator then uses only the interpolated LOS line. Defaults to false, matching the
+    /// <see cref="HexPosition"/> overload and calculator; empty-hex callers pass true.</param>
     /// <returns>
     /// A <see cref="LineOfSightResult"/> whose <see cref="LineOfSightResult.HasLineOfSight"/> property
     /// indicates whether LOS exists, with additional details about the blocking hex and reason.
     /// </returns>
-    LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates to, int attackHeight, int targetHeight = 0, HexSurface? fromSurface = null, HexSurface? toSurface = null, int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = true);
+    LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates to, int attackHeight, int targetHeight = 0, HexSurface? fromSurface = HexSurface.Ground, HexSurface? toSurface = HexSurface.Ground, int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = false);
 
     IEnumerable<Hex> GetHexes();
 

@@ -243,7 +243,8 @@ public class MapTraversalGoldenTests
 
         var result = sut.GetLineOfSight(
             new HexCoordinates(5, 4), new HexCoordinates(1, 4), 0, 0,
-            HexSurface.Bridge, HexSurface.Ground);
+            HexSurface.Bridge, HexSurface.Ground,
+            isHeightlessQuery: true);
 
         result.HasLineOfSight.ShouldBeTrue();
         result.AttackerLosLevel.ShouldBe(2);

@@ -109,7 +109,8 @@ internal static class WeaponRangeAnalyzerExtensions
             0,
             attackerPosition.Surface,
             null,
-            attackerPosition.AirborneLevel);
+            attackerPosition.AirborneLevel,
+            isHeightlessQuery: true);
     }
 
     private static LineOfSightResult GetLineOfSightToUnit(

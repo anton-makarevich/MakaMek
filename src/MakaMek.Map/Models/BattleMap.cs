@@ -151,19 +151,24 @@ public class BattleMap : IBattleMap
     /// <param name="to">Target hex coordinates</param>
     /// <param name="attackHeight">Height of the attacking weapon in levels (added to hex level).</param>
     /// <param name="targetHeight">Height of the target unit in levels (added to hex level). Defaults to 0 for no target.</param>
-    /// <param name="fromSurface">Surface level of an attacker unit, bull if no attacker (check from the lowest level)</param>
-    /// <param name="toSurface">Surface level of a target unit, null if no unit in a target hex</param>
+    /// <param name="fromSurface">Surface of the attacker endpoint. Defaults to <see cref="HexSurface.Ground"/>,
+    /// matching the <see cref="HexPosition"/> overload; pass null to optimistically infer Bridge when a
+    /// bridge is present (empty-hex queries).</param>
+    /// <param name="toSurface">Surface of the target endpoint. Defaults to <see cref="HexSurface.Ground"/>,
+    /// matching the <see cref="HexPosition"/> overload; pass null to optimistically infer Bridge when a
+    /// bridge is present (empty-hex queries).</param>
     /// <param name="fromBaseLevel">Absolute base level of the attacker when it is airborne (for example a
     /// pending DFA approach position). When supplied, it replaces the surface standing level and the
     /// endpoint is never treated as submerged.</param>
     /// <param name="toBaseLevel">Absolute base level of the target when it is airborne. When supplied,
     /// it replaces the surface standing level and the endpoint is never treated as submerged.</param>
     /// <param name="isHeightlessQuery">True for an empty-hex query whose target has no unit height;
-    /// the calculator then uses only the interpolated LOS line. Defaults to true to preserve the
-    /// legacy coordinate-overload behavior; unit callers pass false.</param>
+    /// the calculator then uses only the interpolated LOS line. Defaults to false, matching the
+    /// <see cref="HexPosition"/> overload and <see cref="Pathfinding.LineOfSightCalculator"/>; empty-hex
+    /// callers pass true.</param>
     public LineOfSightResult GetLineOfSight(HexCoordinates from, HexCoordinates to, int attackHeight,
-        int targetHeight = 0, HexSurface? fromSurface = null, HexSurface? toSurface = null,
-        int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = true)
+        int targetHeight = 0, HexSurface? fromSurface = HexSurface.Ground, HexSurface? toSurface = HexSurface.Ground,
+        int? fromBaseLevel = null, int? toBaseLevel = null, bool isHeightlessQuery = false)
     {
         return _lineOfSight.Get(from, to, attackHeight, targetHeight, fromSurface, toSurface,
             fromBaseLevel, toBaseLevel, isHeightlessQuery);
