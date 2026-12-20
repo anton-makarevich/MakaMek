@@ -44,8 +44,7 @@ internal sealed class HexGrid(int width, int height, string biome) : IHexGrid
 
     public bool IsOnMap(HexCoordinates coordinates)
     {
-        return coordinates.Q >= 1 && coordinates.Q <= Width &&
-               coordinates.R >= 1 && coordinates.R <= Height;
+        return coordinates.IsWithinBounds(Width, Height);
     }
 
     /// <summary>

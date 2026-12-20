@@ -189,6 +189,7 @@ public class MapGeneratorBuilderTests
         // Act & Assert
         var ex = Should.Throw<ArgumentOutOfRangeException>(() => new MapGeneratorBuilder(width, height));
         ex.ParamName.ShouldBe("width");
+        ex.Message.ShouldStartWith("Width must be at least 1.");
     }
 
     [Theory]
@@ -199,6 +200,7 @@ public class MapGeneratorBuilderTests
         // Act & Assert
         var ex = Should.Throw<ArgumentOutOfRangeException>(() => new MapGeneratorBuilder(width, height));
         ex.ParamName.ShouldBe("height");
+        ex.Message.ShouldStartWith("Height must be at least 1.");
     }
 
     [Fact]

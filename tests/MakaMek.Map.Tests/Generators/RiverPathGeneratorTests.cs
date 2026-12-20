@@ -147,18 +147,26 @@ public class RiverPathGeneratorTests
         ex.ParamName.ShouldBe("riverCount");
     }
 
-    [Fact]
-    public void Constructor_WidthLessThan1_ThrowsArgumentOutOfRangeException()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Constructor_WidthLessThan1_ThrowsArgumentOutOfRangeException(int width)
     {
-        var ex = Should.Throw<ArgumentOutOfRangeException>(() => new RiverPathGenerator(0, Height));
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() => new RiverPathGenerator(width, Height));
+
         ex.ParamName.ShouldBe("width");
+        ex.Message.ShouldStartWith("Width must be at least 1.");
     }
 
-    [Fact]
-    public void Constructor_HeightLessThan1_ThrowsArgumentOutOfRangeException()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Constructor_HeightLessThan1_ThrowsArgumentOutOfRangeException(int height)
     {
-        var ex = Should.Throw<ArgumentOutOfRangeException>(() => new RiverPathGenerator(Width, 0));
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() => new RiverPathGenerator(Width, height));
+
         ex.ParamName.ShouldBe("height");
+        ex.Message.ShouldStartWith("Height must be at least 1.");
     }
 
     [Fact]
