@@ -244,8 +244,6 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
                 _session.ViewModel.LocalizationService,
                 _session.SelectedUnit,
                 _session.Game,
-                () => _session.AttackActionLabel,
-                ExecutePlayerAction,
                 StayProne,
                 HandleMovementTypeSelection,
                 AttemptStandup,

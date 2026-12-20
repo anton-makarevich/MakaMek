@@ -11,54 +11,60 @@ public static class WeaponsAttackActionBuilder
         bool hasAttacker,
         bool attackerIsImmobile,
         bool canFireWeapons,
-        bool hasSelectedWeapons,
-        string skipLabel,
         string turnTorsoLabel,
         string selectTargetLabel,
-        string declareLabel,
-        Action skip,
         Action? turnTorso,
         Action selectTarget,
-        IUiState? state = null)
+        IUiState state)
     {
         if (!hasAttacker) return [];
 
+        return step switch
+        {
+            WeaponsAttackStep.ActionSelection => BuildActionSelection(
+                attackerIsImmobile,
+                canFireWeapons,
+                turnTorsoLabel,
+                selectTargetLabel,
+                turnTorso,
+                selectTarget,
+                state),
+            WeaponsAttackStep.TargetSelection => BuildTargetSelection(state),
+            _ => []
+        };
+    }
+
+    private static List<StateAction> BuildActionSelection(
+        bool attackerIsImmobile,
+        bool canFireWeapons,
+        string turnTorsoLabel,
+        string selectTargetLabel,
+        Action? turnTorso,
+        Action selectTarget,
+        IUiState state)
+    {
         var actions = new List<StateAction>();
+        if (state.PrimaryAction() is { } primary)
+            actions.Add(primary);
 
-        if (step == WeaponsAttackStep.ActionSelection)
+        if (attackerIsImmobile) return actions;
+
+        // A unit with a pending Charge or DFA cannot fire, but it may still twist its torso:
+        // charge alignment follows the feet, so a twist does not affect the attack
+        // (Total Warfare, p. 148).
+        if (turnTorso != null)
         {
-            if (state?.PrimaryAction() is { } primary)
-                actions.Add(primary);
-            else
-                actions.Add(new StateAction(skipLabel, true, skip, IsPrimaryAction: true));
-
-            if (attackerIsImmobile) return actions;
-
-            // A unit with a pending Charge or DFA cannot fire, but it may still twist its torso:
-            // charge alignment follows the feet, so a twist does not affect the attack
-            // (Total Warfare, p. 148).
-            if (turnTorso != null)
-            {
-                actions.Add(new StateAction(turnTorsoLabel, true, turnTorso));
-            }
-
-            if (canFireWeapons)
-            {
-                actions.Add(new StateAction(selectTargetLabel, true, selectTarget));
-            }
+            actions.Add(new StateAction(turnTorsoLabel, true, turnTorso));
         }
-        else if (step == WeaponsAttackStep.TargetSelection)
+
+        if (canFireWeapons)
         {
-            if (state?.PrimaryAction() is { } primary)
-                actions.Add(primary);
-            else
-                actions.Add(new StateAction(
-                    hasSelectedWeapons ? declareLabel : skipLabel,
-                    true,
-                    skip,
-                    IsPrimaryAction: true));
+            actions.Add(new StateAction(selectTargetLabel, true, selectTarget));
         }
 
         return actions;
     }
+
+    private static List<StateAction> BuildTargetSelection(IUiState state) =>
+        state.PrimaryAction() is { } primary ? [primary] : [];
 }

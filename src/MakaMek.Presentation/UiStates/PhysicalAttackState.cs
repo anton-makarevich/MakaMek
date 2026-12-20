@@ -335,11 +335,6 @@ public class PhysicalAttackState : IUiState, ICombatSelectionRoles, IPhysicalAtt
             return PhysicalAttackActionBuilder.Build(
                 _currentStep,
                 _attacker != null,
-                _selectedAttackType != null,
-                GetString("Action_SkipAttack"),
-                GetString("Action_DeclareAttack"),
-                Skip,
-                ConfirmDeclaration,
                 this);
         }
     }
