@@ -99,6 +99,11 @@ public interface IBattleMap
     BattleMapData ToData();
 
     /// <summary>
+    /// Clears the movement path cache.
+    /// </summary>
+    void ClearMovementCache();
+
+    /// <summary>
     /// Clears the line of sight cache.
     /// </summary>
     void ClearLosCache();

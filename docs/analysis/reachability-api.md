@@ -9,7 +9,7 @@
 | 1.3 — API split across assemblies | ❌ Open |
 | 1.4 — Hardcoded `maxLevelChange` | ✅ Fixed — moved to `IUnit` model properties |
 | 2.1 — `FindShortestPath`/`FindLongestPath` duplication | ✅ Fixed — unified into `FindPathCore(PathFindingMode)` |
-| 2.2 — Two separate cache instances | ❌ Open |
+| 2.2 — Two separate cache instances | ✅ Fixed — single `MovementPathCache` keyed by `PathFindingMode` and complete request inputs |
 | 2.3 — Consumer pattern repetition | ❌ Open |
 | 3.1 — O(n) `Any()` lookups in `ReachabilityData` | ✅ Fixed — now `HashSet`-backed |
 | 3.2 — `AllReachableCoordinates` allocates on every access | ✅ Fixed — now `Lazy<HashSet>` cached |
@@ -110,14 +110,9 @@ The hardcoded `maxLevelChange: 2` / `maxLevelChange: 0` have been removed from t
 
 `FindShortestPath` and `FindLongestPath` have been unified into a single [`FindPathCore(PathFindingMode mode, …)`](file:///c:/Users/Anton/source/repos/MakaMek/src/MakaMek.Map/Models/BattleMap.cs#L137-L291) method. The `PathFindingMode` enum (`Shortest`/`Longest`) controls the differing behaviors via branching inside the single method body.
 
-### 2.2 Two separate `MovementPathCache` instances ❌ Open
+### 2.2 Two separate `MovementPathCache` instances ✅ Fixed
 
-```csharp
-private readonly MovementPathCache _movementPathCache = new();
-private readonly MovementPathCache _movementLongPathCache = new();
-```
-
-The remaining split is the two cache instances. With `FindPathCore(PathFindingMode)` already in place, this could become a single cache keyed by `PathFindingMode`.
+`BattleMap` now owns a single `MovementPathCache`, and the cache key includes `PathFindingMode`, `MovementType`, `MaxMovementPoints`, positions, height and level constraints so shortest and longest entries cannot collide.
 
 ### 2.3 Reachability is recomputed in `GetPathsToHexWithAllFacings` callers ❌ Open
 
@@ -194,7 +189,7 @@ Since no consumer uses it, removing it simplifies the API. If cost is needed in 
 | 1.3 | Inconsistency | API split across interface + extensions in different assemblies | Medium | ❌ Open |
 | 1.4 | Inconsistency | Hardcoded BattleMech rules in generic code (4 places) | Medium | ✅ Fixed |
 | 2.1 | Redundancy | ~90% duplicate code in shortest vs longest pathfinding | High | ✅ Fixed |
-| 2.2 | Redundancy | Two identical cache instances | Low | ❌ Open |
+| 2.2 | Redundancy | Two identical cache instances | Low | ✅ Fixed |
 | 2.3 | Redundancy | Same consumer pattern repeated 3 times | Low | ❌ Open |
 | 3.1 | Performance | O(n) linear scans in `ReachabilityData` lookups | Medium | ✅ Fixed |
 | 3.2 | Performance | `AllReachableCoordinates` allocates on every access | Medium | ✅ Fixed |

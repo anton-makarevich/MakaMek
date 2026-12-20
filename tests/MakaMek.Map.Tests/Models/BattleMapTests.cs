@@ -989,32 +989,26 @@ public class BattleMapTests
 
         // Act & Assert
         var resultAfterChange = sut.GetLineOfSight(from, to, 2);
-        resultAfterChange.HasLineOfSight.ShouldBeFalse("LOS should be blocked after adding forest and clearing cache");
+        resultAfterChange.HasLineOfSight.ShouldBeFalse("LOS should be blocked after changing terrain");
     }
 
     [Fact]
-    public void GetLineOfSight_CacheNotCleared_ShouldUseCachedPath()
+    public void GetLineOfSight_WhenHexTerrainChanges_RecomputesPathWithoutExplicitClear()
     {
-        // Arrange
         var sut = BattleMapFactory.GenerateMap(10, 10,
             new SingleTerrainGenerator(10, 10, new ClearTerrain()));
         var from = new HexCoordinates(2, 2);
         var to = new HexCoordinates(6, 2);
 
-        // Initial LOS with no obstacles
         var initialResult = sut.GetLineOfSight(from, to, 2);
         initialResult.HasLineOfSight.ShouldBeTrue("Should have LOS with no obstacles");
 
-        // Add heavy forest but don't clear the cache
         sut.GetHex(new HexCoordinates(3, 3))!.AddTerrain(new HeavyWoodsTerrain());
         sut.GetHex(new HexCoordinates(4, 2))!.AddTerrain(new HeavyWoodsTerrain());
 
-        // Act
-        var cachedResult = sut.GetLineOfSight(from, to, 2);
+        var resultAfterChange = sut.GetLineOfSight(from, to, 2);
 
-        // Assert
-        cachedResult.HasLineOfSight.ShouldBeTrue("Should still have LOS when using cached path");
-        cachedResult.HasLineOfSight.ShouldBe(initialResult.HasLineOfSight, "LOS result should not change without cache clear");
+        resultAfterChange.HasLineOfSight.ShouldBeFalse("LOS should be blocked after changing terrain");
     }
     
     [Fact]
@@ -1277,7 +1271,7 @@ public class BattleMapTests
     }
 
     [Fact]
-    public void FindPath_ShortAndLongModes_UseDifferentCaches()
+    public void FindPath_ShortAndLongModes_UseDistinctCacheEntries()
     {
         // Arrange
         var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
@@ -1287,16 +1281,111 @@ public class BattleMapTests
         // Act
         var shortestPath = sut.FindPath(start, target, MovementType.Walk, 10, 1);
         var longestPath = sut.FindPath(start, target, MovementType.Walk, 10, 1, null, PathFindingMode.Longest);
-        
+
         // Assert
         shortestPath.ShouldNotBeNull();
         longestPath.ShouldNotBeNull();
-        
-        // The paths should be different instances since they use different caches
+
         shortestPath.ShouldNotBeSameAs(longestPath);
-        
-        // The longest path should have equal or more hexes traveled
+
         longestPath.HexesTraveled.ShouldBeGreaterThanOrEqualTo(shortestPath.HexesTraveled);
+    }
+
+    [Fact]
+    public void FindPath_WalkCacheEntry_IsNotReusedForRunRequest()
+    {
+        var sut = BattleMapFactory.GenerateMap(5, 5, new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
+
+        var walkPath = sut.FindPath(start, target, MovementType.Walk, 10, 1);
+        walkPath.ShouldNotBeNull();
+        walkPath.MovementType.ShouldBe(MovementType.Walk);
+
+        var runPath = sut.FindPath(start, target, MovementType.Run, 10, 1);
+
+        runPath.ShouldNotBeNull();
+        runPath.MovementType.ShouldBe(MovementType.Run);
+        runPath.ShouldNotBeSameAs(walkPath);
+    }
+
+    [Fact]
+    public void FindPath_LongestCacheEntry_IsRecomputedForLargerBudget()
+    {
+        var sut = BattleMapFactory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(2, 2), HexDirection.Bottom);
+
+        var tightPath = sut.FindPath(start, target, MovementType.Walk, 6, 1, null, PathFindingMode.Longest);
+        tightPath.ShouldNotBeNull();
+        tightPath.HexesTraveled.ShouldBe(2);
+
+        var fullPath = sut.FindPath(start, target, MovementType.Walk, 12, 1, null, PathFindingMode.Longest);
+
+        fullPath.ShouldNotBeNull();
+        fullPath.ShouldNotBeSameAs(tightPath);
+        fullPath.HexesTraveled.ShouldBe(3);
+    }
+
+    [Fact]
+    public void FindPath_AfterAddHex_RecomputesPath()
+    {
+        var sut = new BattleMap(3, 1);
+        for (var q = 1; q <= 3; q++)
+        {
+            sut.AddHex(new Hex(new HexCoordinates(q, 1)).WithTerrain(new ClearTerrain()));
+        }
+
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(3, 1), HexDirection.Bottom);
+        var initialPath = sut.FindPath(start, target, MovementType.Walk, 20, 1);
+        initialPath.ShouldNotBeNull();
+
+        sut.AddHex(new Hex(new HexCoordinates(2, 1)).WithTerrain(new HeavyWoodsTerrain()));
+
+        var updatedPath = sut.FindPath(start, target, MovementType.Walk, 20, 1);
+
+        updatedPath.ShouldNotBeNull();
+        updatedPath.ShouldNotBeSameAs(initialPath);
+        updatedPath.TotalCost.ShouldBeGreaterThan(initialPath.TotalCost);
+    }
+
+    [Fact]
+    public void FindPath_WhenHexTerrainChanges_RecomputesPath()
+    {
+        var sut = BattleMapFactory.GenerateMap(3, 1,
+            new SingleTerrainGenerator(3, 1, new ClearTerrain()));
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(3, 1), HexDirection.Bottom);
+        var initialPath = sut.FindPath(start, target, MovementType.Walk, 20, 1);
+        initialPath.ShouldNotBeNull();
+
+        var middleHex = sut.GetHex(new HexCoordinates(2, 1))!;
+        middleHex.RemoveTerrain(MakaMekTerrains.Clear);
+        middleHex.AddTerrain(new HeavyWoodsTerrain());
+
+        var updatedPath = sut.FindPath(start, target, MovementType.Walk, 20, 1);
+
+        updatedPath.ShouldNotBeNull();
+        updatedPath.ShouldNotBeSameAs(initialPath);
+        updatedPath.TotalCost.ShouldBeGreaterThan(initialPath.TotalCost);
+    }
+
+    [Fact]
+    public void ClearMovementCache_RemovesCachedPaths()
+    {
+        var sut = BattleMapFactory.GenerateMap(5, 5,
+            new SingleTerrainGenerator(5, 5, new ClearTerrain()));
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(3, 3), HexDirection.Bottom);
+        var initialPath = sut.FindPath(start, target, MovementType.Walk, 10, 1);
+        initialPath.ShouldNotBeNull();
+
+        sut.ClearMovementCache();
+
+        var updatedPath = sut.FindPath(start, target, MovementType.Walk, 10, 1);
+        updatedPath.ShouldNotBeNull();
+        updatedPath.ShouldNotBeSameAs(initialPath);
     }
 
     [Fact]
