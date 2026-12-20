@@ -35,6 +35,7 @@ public sealed class GameSetupSession
     private readonly RandomUnitSelector _randomUnitSelector;
     private List<UnitData> _availableUnits = [];
     private GameServerConfig _serverConfig = GameServerConfig.Unlimited;
+    private int _availableUnitsLoadsInProgress;
 
     public GameSetupSession(
         IUnitsLoader unitsLoader,
@@ -81,7 +82,7 @@ public sealed class GameSetupSession
     /// <summary>
     /// Whether the catalogue read is still pending; random assembly is unavailable until it finishes.
     /// </summary>
-    public bool IsAvailableUnitsLoading { get; private set; }
+    public bool IsAvailableUnitsLoading => Volatile.Read(ref _availableUnitsLoadsInProgress) > 0;
 
     /// <summary>
     /// Calculates the design Battle Value for a unit data entry through the real factory and calculator.
@@ -124,16 +125,20 @@ public sealed class GameSetupSession
     /// </summary>
     public async Task LoadAvailableUnitsAsync()
     {
-        IsAvailableUnitsLoading = true;
-        RefreshPlayersRandomAddState();
+        if (Interlocked.Increment(ref _availableUnitsLoadsInProgress) == 1)
+        {
+            RefreshPlayersRandomAddState();
+        }
         try
         {
             _availableUnits = await _unitsLoader.LoadUnits();
         }
         finally
         {
-            IsAvailableUnitsLoading = false;
-            RefreshPlayersRandomAddState();
+            if (Interlocked.Decrement(ref _availableUnitsLoadsInProgress) == 0)
+            {
+                RefreshPlayersRandomAddState();
+            }
         }
     }
 

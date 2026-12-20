@@ -179,7 +179,8 @@
                                               RowSpacing="5"
                                               Width="100"
                                               Height="150"
-                                              VerticalAlignment="Stretch">
+                                              VerticalAlignment="Stretch"
+                                              IsVisible="{Binding CanAddUnit}">
                                             <Border Grid.Row="0"
                                                     Grid.RowSpan="{Binding IsRandomAddVisible, Converter={StaticResource BoolToGridRowSpanConverter}}"
                                                     MaxHeight="120"

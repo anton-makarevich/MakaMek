@@ -108,6 +108,49 @@ public class GameSetupSessionRandomUnitsTests
     }
 
     [Fact]
+    public async Task LoadAvailableUnitsAsync_StaysLoadingUntilAllOverlappingReadsComplete()
+    {
+        var playerVm = await CreatePlayerAsync();
+        _session.ApplyServerConfig(new GameServerConfig { MaxBattleValuePerPlayer = 200 });
+        var firstRead = new TaskCompletionSource<List<UnitData>>();
+        var secondRead = new TaskCompletionSource<List<UnitData>>();
+        _unitsLoader.LoadUnits().Returns(firstRead.Task, secondRead.Task);
+
+        var firstLoad = _session.LoadAvailableUnitsAsync();
+        var secondLoad = _session.LoadAvailableUnitsAsync();
+        firstRead.SetResult([CatalogueUnit("Light", 100)]);
+        await firstLoad;
+
+        _session.IsAvailableUnitsLoading.ShouldBeTrue("another catalogue read is still pending");
+        _session.CanAddRandomUnits(playerVm).ShouldBeFalse();
+
+        secondRead.SetResult([CatalogueUnit("Medium", 150)]);
+        await secondLoad;
+
+        _session.IsAvailableUnitsLoading.ShouldBeFalse();
+        _session.CanAddRandomUnits(playerVm).ShouldBeTrue();
+        _session.AvailableUnits.ShouldHaveSingleItem().Model.ShouldBe("Medium");
+    }
+
+    [Fact]
+    public async Task LoadAvailableUnitsAsync_StopsLoadingWhenTheLastOverlappingReadFails()
+    {
+        var firstRead = new TaskCompletionSource<List<UnitData>>();
+        var secondRead = new TaskCompletionSource<List<UnitData>>();
+        _unitsLoader.LoadUnits().Returns(firstRead.Task, secondRead.Task);
+        var firstLoad = _session.LoadAvailableUnitsAsync();
+        var secondLoad = _session.LoadAvailableUnitsAsync();
+        firstRead.SetResult([CatalogueUnit("Light", 100)]);
+        await firstLoad;
+
+        secondRead.SetException(new InvalidOperationException("catalogue failed"));
+        await Should.ThrowAsync<InvalidOperationException>(secondLoad);
+
+        _session.IsAvailableUnitsLoading.ShouldBeFalse();
+        _session.AvailableUnits.ShouldHaveSingleItem().Model.ShouldBe("Light");
+    }
+
+    [Fact]
     public async Task AddRandomUnitsAsync_PreservesStagedUnitsAndStagesACopyWithItsOwnPilot()
     {
         var playerVm = await CreatePlayerAsync();
