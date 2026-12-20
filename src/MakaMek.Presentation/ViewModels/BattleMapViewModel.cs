@@ -955,10 +955,27 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     /// fixed player action pair already renders. Used to render action buttons near units on desktop
     /// and in a fixed position overlay on mobile.
     /// </summary>
-    public IEnumerable<StateAction> AvailableActions =>
-        IsPresentationCatchingUp
-            ? []
-            : CurrentState.GetAvailableActions().Where(action => !action.IsPrimaryAction);
+    public IEnumerable<StateAction> AvailableActions
+    {
+        get
+        {
+            if (IsPresentationCatchingUp)
+                return [];
+
+            var originatingState = CurrentState;
+            return originatingState.GetAvailableActions()
+                .Where(action => !action.IsPrimaryAction)
+                .Select(action => action with
+                {
+                    OnExecute = () =>
+                    {
+                        if (IsPresentationCatchingUp || !ReferenceEquals(CurrentState, originatingState))
+                            return;
+                        action.OnExecute();
+                    }
+                });
+        }
+    }
 
     public IImageService ImageService { get; }
 
