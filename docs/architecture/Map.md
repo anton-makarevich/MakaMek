@@ -25,6 +25,13 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - `HexGrid` (internal) stores hexes by `HexCoordinates`, enforces 1-based map bounds, and stamps the biome onto added hexes.
   - `IHexGrid` (internal) exposes only `GetHex` and `IsOnMap`; `Width` and `Height` stay on `HexGrid` itself, so algorithms never depend on the full `BattleMap` façade.
 
+### 1.2 IHexMapReader
+- **Purpose:** Narrow public read surface for callers that only need hex lookup and edge data.
+- **Responsibilities:**
+  - Exposes `GetHex` and `GetHexEdges`; `IBattleMap` extends it so a full map satisfies the narrower contract.
+  - `TerrainBitmaskService` consumes `IHexMapReader` instead of the full map façade. Its raw, boundary and road connectivity masks share one 6-direction bit loop, with road connectivity built in a single pass over road/bridge neighbours.
+  - `HexCoordinatesPixelExtensions.IsIntersectedBy` builds its flat-top outline from `HexagonGeometry.GetCorners()`.
+
 ### 2. Hex
 - **Purpose:** Models a single hex tile on the map.
 - **Responsibilities:**

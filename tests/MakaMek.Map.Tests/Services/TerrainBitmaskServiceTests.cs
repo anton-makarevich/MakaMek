@@ -11,7 +11,7 @@ public class TerrainBitmaskServiceTests
     private readonly TerrainBitmaskService _sut = new();
 
     private static void SetupNeighborsByBitmask(
-        IBattleMap map,
+        IHexMapReader map,
         HexCoordinates centerCoords,
         IEnumerable<HexDirection> directions,
         MakaMekTerrains terrain)
@@ -28,7 +28,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_NoNeighborsWithTerrain_ReturnsZero()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -45,7 +45,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_AllNeighborsWithTerrain_ReturnsAllBitsSet()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -110,7 +110,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_SingleNeighborInTopDirection_SetsBit0()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -131,7 +131,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_SingleNeighborInTopLeftDirection_SetsBit5()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -152,7 +152,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_MultipleNeighborsWithTerrain_SetsCorrectBits()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -177,7 +177,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_NullNeighbor_DoesNotSetBit()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -202,7 +202,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_NeighborWithoutRequestedTerrain_DoesNotSetBit()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -219,7 +219,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_DifferentTerrainType_DoesNotSetBits()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -236,7 +236,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_AllBitsZero_ReturnsZeroWithZeroRotation()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -254,7 +254,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_AllBitsSet_ReturnsAllBitsWithZeroRotation()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -272,7 +272,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_SingleBitAlreadyLowest_ReturnsSameMaskWithZeroRotation()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -294,7 +294,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_SingleBitAtPosition2_RotatesToPosition0()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -316,7 +316,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_SingleBitAtTopLeft_RotatesToTop()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -342,7 +342,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_AdjacentPairAlreadyCanonical_ReturnsSameWithZeroRotation()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -368,7 +368,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_AdjacentPairNotCanonical_RotatesToLowest()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -395,7 +395,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_AlternatingPattern_ReturnsCorrectCanonical()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -421,7 +421,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_AlternatingPatternOffset_ReturnsCanonicalFromOffset()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -445,7 +445,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_ThreeConsecutiveBits_ReturnsLowestRotation()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -472,7 +472,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_AllNeighborsNull_ReturnsZero()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(0, 0);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -497,7 +497,7 @@ public class TerrainBitmaskServiceTests
         for (var position = 0; position < 6; position++)
         {
             // Arrange
-            var map = Substitute.For<IBattleMap>();
+            var map = Substitute.For<IHexMapReader>();
             var centerCoords = new HexCoordinates(5, 5);
             var directions = HexDirectionExtensions.AllDirections;
 
@@ -521,7 +521,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_TwoBitsWithGap_ReturnsLowestRotation()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -548,7 +548,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_TwoBitsAdjacentNotCanonical_RotatesCorrectly()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -583,6 +583,7 @@ public class TerrainBitmaskServiceTests
             MakaMekTerrains.Rough => new RoughTerrain(),
             MakaMekTerrains.Water => new WaterTerrain(),
             MakaMekTerrains.Road => new RoadTerrain(),
+            MakaMekTerrains.Bridge => new BridgeTerrain(),
             _ => throw new ArgumentOutOfRangeException(nameof(terrainType))
         };
 
@@ -693,7 +694,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_WithRoadFilter_ConnectedNeighbor_SetsBit()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -722,7 +723,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRawBitmask_WithRoadFilter_LevelDifferenceTooLarge_DoesNotSetBit()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -751,7 +752,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeCanonicalBitmask_WithRoadFilter_ConnectedNeighbor_CanonicalizesCorrectly()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -780,7 +781,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void ComputeRawBitmask_NonRoadTerrain_NullFilter_BehavesSameAsNoFilter()
     {
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -797,7 +798,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void ComputeCanonicalBitmask_NonRoadTerrain_NullFilter_BehavesSameAsNoFilter()
     {
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -812,7 +813,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void ComputeRawBitmask_WithRoadFilter_DefaultParameter_DoesNotFilter()
     {
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
         var directions = HexDirectionExtensions.AllDirections;
 
@@ -855,7 +856,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void ComputeRawBitmask_NullCurrentHexWithFilter_NoBitsSet()
     {
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
 
         // currentHex is null (out of bounds or not found)
@@ -972,7 +973,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRoadConnectivityMask_RoadAndBridgeNeighbors_SetsBothBits()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
 
         var centerHex = CreateHexWithTerrain(MakaMekTerrains.Road);
@@ -1010,7 +1011,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRoadConnectivityMask_NeighborTwoLevelsAway_DoesNotSetBit()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
 
         var centerHex = CreateHexWithTerrain(MakaMekTerrains.Road, level: 2);
@@ -1036,7 +1037,7 @@ public class TerrainBitmaskServiceTests
     public void ComputeRoadConnectivityMask_NoRoadNeighbors_ReturnsZero()
     {
         // Arrange
-        var map = Substitute.For<IBattleMap>();
+        var map = Substitute.For<IHexMapReader>();
         var centerCoords = new HexCoordinates(3, 3);
 
         map.GetHex(centerCoords).Returns(CreateHexWithTerrain(MakaMekTerrains.Road));
@@ -1052,5 +1053,157 @@ public class TerrainBitmaskServiceTests
 
         // Assert
         result.ShouldBe((byte)0);
+    }
+
+    [Theory]
+    [InlineData(HexDirection.Top, 0b000001)]
+    [InlineData(HexDirection.TopRight, 0b000010)]
+    [InlineData(HexDirection.BottomRight, 0b000100)]
+    [InlineData(HexDirection.Bottom, 0b001000)]
+    [InlineData(HexDirection.BottomLeft, 0b010000)]
+    [InlineData(HexDirection.TopLeft, 0b100000)]
+    public void ComputeBoundaryMask_MissingNeighborInDirection_SetsExpectedBit(
+        HexDirection missingDirection, byte expectedMask)
+    {
+        var centerCoords = new HexCoordinates(3, 3);
+
+        var result = _sut.ComputeBoundaryMask(
+            centerCoords,
+            coords => coords != centerCoords.GetNeighbour(missingDirection));
+
+        result.ShouldBe(expectedMask);
+    }
+
+    [Fact]
+    public void ComputeRoadConnectivityMask_MixedRoadBridgeAndClearNeighbors_MapsBitsInDirectionOrder()
+    {
+        var map = Substitute.For<IHexMapReader>();
+        var centerCoords = new HexCoordinates(3, 3);
+        map.GetHex(centerCoords).Returns(CreateHexWithTerrain(MakaMekTerrains.Road));
+
+        foreach (var direction in HexDirectionExtensions.AllDirections)
+        {
+            Hex neighborHex;
+            switch (direction)
+            {
+                case HexDirection.Top:
+                    neighborHex = CreateHexWithTerrain(MakaMekTerrains.Road);
+                    break;
+                case HexDirection.TopRight:
+                    neighborHex = CreateHexWithTerrain(MakaMekTerrains.Bridge);
+                    break;
+                case HexDirection.BottomRight:
+                    neighborHex = CreateHexWithTerrain(MakaMekTerrains.Road);
+                    break;
+                case HexDirection.Bottom:
+                    neighborHex = CreateHexWithTerrain(MakaMekTerrains.Clear);
+                    break;
+                case HexDirection.BottomLeft:
+                    neighborHex = CreateHexWithTerrain(MakaMekTerrains.Road, level: 2);
+                    break;
+                case HexDirection.TopLeft:
+                    neighborHex = CreateHexWithTerrain(MakaMekTerrains.Road);
+                    neighborHex.AddTerrain(new BridgeTerrain());
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(direction), direction, null);
+            }
+
+            map.GetHex(centerCoords.GetNeighbour(direction)).Returns(neighborHex);
+        }
+
+        var result = _sut.ComputeRoadConnectivityMask(map, centerCoords);
+
+        result.ShouldBe((byte)0b100111);
+    }
+
+    [Fact]
+    public void ComputeRoadConnectivityMask_CenterBridgeConnectsToRoadAndBridgeNeighbors()
+    {
+        var map = Substitute.For<IHexMapReader>();
+        var centerCoords = new HexCoordinates(3, 3);
+        map.GetHex(centerCoords).Returns(CreateHexWithTerrain(MakaMekTerrains.Bridge));
+
+        foreach (var direction in HexDirectionExtensions.AllDirections)
+        {
+            var neighborHex = direction switch
+            {
+                HexDirection.Top => CreateHexWithTerrain(MakaMekTerrains.Road),
+                HexDirection.TopRight => CreateHexWithTerrain(MakaMekTerrains.Bridge),
+                _ => CreateHexWithTerrain(MakaMekTerrains.Clear)
+            };
+            map.GetHex(centerCoords.GetNeighbour(direction)).Returns(neighborHex);
+        }
+
+        var result = _sut.ComputeRoadConnectivityMask(map, centerCoords);
+
+        result.ShouldBe((byte)0b000011);
+    }
+
+    [Fact]
+    public void CreateHexRenderData_WithWaterAndRoadNetworks_ComputesCanonicalMasks()
+    {
+        var map = new BattleMap(5, 5);
+        var centerCoords = new HexCoordinates(3, 3);
+
+        var centerHex = new Hex(centerCoords, level: 1);
+        centerHex.AddTerrain(new WaterTerrain());
+        centerHex.AddTerrain(new RoadTerrain());
+        map.AddHex(centerHex);
+
+        foreach (var direction in HexDirectionExtensions.AllDirections)
+        {
+            var neighborCoords = centerCoords.GetNeighbour(direction);
+            var neighborHex = new Hex(neighborCoords, level: 1);
+            switch (direction)
+            {
+                case HexDirection.Top:
+                    neighborHex.AddTerrain(new WaterTerrain());
+                    break;
+                case HexDirection.TopRight:
+                    neighborHex.AddTerrain(new WaterTerrain());
+                    neighborHex.AddTerrain(new BridgeTerrain());
+                    break;
+                case HexDirection.BottomRight:
+                    neighborHex.AddTerrain(new RoadTerrain());
+                    break;
+                case HexDirection.Bottom:
+                    neighborHex.Level = 3;
+                    neighborHex.AddTerrain(new RoadTerrain());
+                    break;
+                case HexDirection.TopLeft:
+                    neighborHex.AddTerrain(new RoadTerrain());
+                    break;
+            }
+            map.AddHex(neighborHex);
+        }
+
+        var result = _sut.CreateHexRenderData(map, centerCoords);
+
+        result.Edges.Count.ShouldBe(6);
+        result.WaterBitmask.ShouldNotBeNull();
+        result.WaterBitmask.CanonicalMask.ShouldBe((byte)0b000011);
+        result.WaterBitmask.RotationSteps.ShouldBe(0);
+        result.RoadBitmask.ShouldNotBeNull();
+        result.RoadBitmask.CanonicalMask.ShouldBe((byte)0b001101);
+        result.RoadBitmask.RotationSteps.ShouldBe(1);
+    }
+
+    [Fact]
+    public void CreateHexRenderData_UsesHexMapReaderForHexAndEdges()
+    {
+        var map = Substitute.For<IHexMapReader>();
+        var coordinates = new HexCoordinates(2, 2);
+        var hex = new Hex(coordinates);
+        IReadOnlyList<HexEdge> edges = [new(coordinates, HexDirection.Top, 0)];
+        map.GetHex(coordinates).Returns(hex);
+        map.GetHexEdges(coordinates).Returns(edges);
+
+        var result = _sut.CreateHexRenderData(map, coordinates);
+
+        result.Hex.ShouldBe(hex);
+        result.Edges.ShouldBe(edges);
+        result.WaterBitmask.ShouldBeNull();
+        result.RoadBitmask.ShouldBeNull();
     }
 }
