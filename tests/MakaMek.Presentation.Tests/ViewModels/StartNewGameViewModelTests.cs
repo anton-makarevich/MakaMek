@@ -1580,7 +1580,8 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             _mechFactory,
             new MechBattleValueCalculator(new TotalWarfareRulesProvider()),
             tint => new ColorPickerViewModel(tint)),
-        new LocalPlayerCommands(_botManager));
+        new LocalPlayerCommands(_botManager),
+        new RandomUnitSelector());
 
     private SetupDependenciesFactory CreateDependenciesFactory(
         IGameManager? gameManager,

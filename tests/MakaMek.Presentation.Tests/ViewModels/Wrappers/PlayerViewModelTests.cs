@@ -740,4 +740,94 @@ public class PlayerViewModelTests
 
         sut.CanJoin.ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData(true, 100, true)]
+    [InlineData(true, null, false)]
+    [InlineData(false, 100, false)]
+    public void IsRandomAddVisible_ShouldDependOnCanAddUnitAndBattleValueLimit(
+        bool isLocalPlayer,
+        int? battleValueLimit,
+        bool expected)
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer);
+
+        sut.ApplyBattleValueLimit(battleValueLimit);
+
+        sut.IsRandomAddVisible.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task AddRandomUnitsCommand_ShouldNotRunAgain_WhileTheFirstExecutionIsPending()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var completion = new TaskCompletionSource<bool>();
+        var executions = 0;
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            canAddRandomUnits: _ => true,
+            addRandomUnits: async _ =>
+            {
+                Interlocked.Increment(ref executions);
+                await completion.Task;
+                return true;
+            });
+        sut.ApplyBattleValueLimit(200);
+        var command = (IAsyncCommand)sut.AddRandomUnitsCommand;
+
+        var first = command.ExecuteAsync();
+        sut.CanAddRandomUnits.ShouldBeFalse("the command is busy");
+        var second = command.ExecuteAsync();
+        completion.SetResult(true);
+        await Task.WhenAll(first, second);
+
+        executions.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AddRandomUnitsCommand_ShouldRepublishState_WhenFillThrows()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            canAddRandomUnits: _ => true,
+            addRandomUnits: _ => Task.FromException<bool>(new InvalidOperationException("boom")));
+        sut.ApplyBattleValueLimit(200);
+        var notifications = new List<string>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != null) notifications.Add(e.PropertyName);
+        };
+
+        await Should.ThrowAsync<InvalidOperationException>(
+            () => ((IAsyncCommand)sut.AddRandomUnitsCommand).ExecuteAsync());
+
+        sut.CanAddRandomUnits.ShouldBeTrue();
+        sut.HasRandomAddWarning.ShouldBeFalse();
+        notifications.ShouldContain(nameof(PlayerViewModel.CanAddRandomUnits));
+    }
+
+    [Fact]
+    public async Task AddRandomUnitsCommand_ShouldNotShowWarning_WhenEligibilityChangesDuringExecution()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var canAdd = true;
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            canAddRandomUnits: _ => canAdd,
+            addRandomUnits: _ =>
+            {
+                canAdd = false;
+                return Task.FromResult(false);
+            });
+        sut.ApplyBattleValueLimit(100);
+
+        await ((IAsyncCommand)sut.AddRandomUnitsCommand).ExecuteAsync();
+
+        sut.HasRandomAddWarning.ShouldBeFalse();
+    }
 }
