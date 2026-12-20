@@ -572,6 +572,24 @@ public class EndStateTests
     }
     
     [Fact]
+    public void ExecuteShutdownAction_ShouldNotPublishShutdownCommand_WhenActivePlayerCannotAct()
+    {
+        // Arrange
+        _battleMapViewModel.SelectedUnit = _unit1;
+        var shutdownAction = _sut.GetAvailableActions().First(a => a.Label == "Shutdown");
+        shutdownAction.OnExecute();
+        _game.CanActivePlayerAct.ShouldBeFalse();
+        _commandPublisher.ClearReceivedCalls();
+
+        // Act - a retained menu action is invoked while a command is still pending.
+        shutdownAction.OnExecute();
+
+        // Assert
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<ShutdownUnitCommand>());
+        _sut.GetAvailableActions().ShouldBeEmpty();
+    }
+
+    [Fact]
     public void ExecuteStartupAction_ShouldPublishStartupCommand()
     {
         // Arrange
@@ -617,6 +635,25 @@ public class EndStateTests
         _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<StartupUnitCommand>());
     }
     
+    [Fact]
+    public void ExecuteStartupAction_ShouldNotPublishStartupCommand_WhenActivePlayerCannotAct()
+    {
+        // Arrange
+        _battleMapViewModel.SelectedUnit = _unit1;
+        _unit1.Shutdown(new ShutdownData { Reason = ShutdownReason.Heat, Turn = _game.Turn - 1 });
+        _heatEffectsCalculator.GetShutdownAvoidNumber(Arg.Any<int>()).Returns(0);
+        var startupAction = _sut.GetAvailableActions().First(a => a.Label == "Startup");
+        startupAction.OnExecute();
+        _game.CanActivePlayerAct.ShouldBeFalse();
+        _commandPublisher.ClearReceivedCalls();
+
+        // Act - a retained menu action is invoked while a command is still pending.
+        startupAction.OnExecute();
+
+        // Assert
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<StartupUnitCommand>());
+    }
+
     [Fact]
     public void GetAvailableActions_ShouldReturnStartupAction_WhenUnitIsShutdownAndCanStartup()
     {
