@@ -27,6 +27,7 @@ public class PlayerViewModel : BindableBase
     private readonly Func<PlayerViewModel, Task<bool>>? _addRandomUnits;
     private int? _battleValueLimit;
     private bool _hasRandomAddWarning;
+    private bool _isRandomFillInProgress;
     private float _aggressivenessIndex;
 
     public Player Player
@@ -172,6 +173,7 @@ public class PlayerViewModel : BindableBase
     /// </summary>
     public bool CanAddRandomUnits =>
         CanAddUnit && HasBattleValueLimit && (RemainingBattleValue ?? 0) > 0
+        && !_isRandomFillInProgress
         && (_canAddRandomUnits?.Invoke(this) ?? false);
 
     /// <summary>
@@ -267,8 +269,20 @@ public class PlayerViewModel : BindableBase
     {
         if (!CanAddRandomUnits || _addRandomUnits == null) return;
 
-        var added = await _addRandomUnits(this);
+        _isRandomFillInProgress = true;
+        NotifyRandomAddState();
+        bool added;
+        try
+        {
+            added = await _addRandomUnits(this);
+        }
+        finally
+        {
+            _isRandomFillInProgress = false;
+        }
+
         HasRandomAddWarning = !added && CanAddRandomUnits;
+        NotifyRandomAddState();
     }
 
     private async Task ExecuteShowColorPicker()
