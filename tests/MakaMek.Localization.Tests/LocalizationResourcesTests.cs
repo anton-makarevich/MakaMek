@@ -1190,6 +1190,8 @@ public class LocalizationResourcesTests
     [InlineData("Players_SaveName", "Save name")]
     [InlineData("Players_RemovePlayer", "Remove player")]
     [InlineData("Players_AddUnit", "Add Unit")]
+    [InlineData("Players_AddRandomUnits", "Random Fill")]
+    [InlineData("Players_AddRandomUnits_NoUnits", "No available unit fits the remaining BV.")]
     [InlineData("Players_JoinGame", "Join Game")]
     [InlineData("Players_SetReady", "Set Ready")]
     [InlineData("Players_Aggressiveness", "Aggressiveness")]

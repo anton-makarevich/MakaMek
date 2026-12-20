@@ -175,29 +175,87 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                         
-                                        <Border Padding="5"
-                                                Width="100"
-                                                Height="120"
-                                                Classes="card"
-                                                IsVisible="{Binding CanAddUnit}">
-                                            <StackPanel Spacing="4">
-                                                <Button Content="+"
-                                                        FontSize="64"
-                                                        FontWeight="Bold"
-                                                        Height="84"
-                                                        Width="84"
-                                                        Command="{Binding ShowAvailableUnitsCommand}"
-                                                        ToolTip.Tip="{extensions:Localize 'Players_AddUnit'}"
-                                                        Classes="cardAction"/>
-                                                <TextBlock Text="{extensions:Localize 'Players_AddUnit'}"
-                                                           Classes="bodySmall"
-                                                           Foreground="{StaticResource TextBrush}"
-                                                           TextAlignment="Center"
-                                                           TextWrapping="Wrap"
-                                                           MaxLines="2"
-                                                           HorizontalAlignment="Center"/>
-                                            </StackPanel>
-                                        </Border>
+                                        <Grid RowDefinitions="*,*"
+                                              RowSpacing="5"
+                                              Width="100"
+                                              Height="150"
+                                              VerticalAlignment="Stretch"
+                                              IsVisible="{Binding CanAddUnit}">
+                                            <Border Grid.Row="0"
+                                                    Grid.RowSpan="{Binding IsRandomAddVisible, Converter={StaticResource BoolToGridRowSpanConverter}}"
+                                                    MaxHeight="120"
+                                                    Padding="5"
+                                                    Classes="card addUnitCard"
+                                                    IsVisible="{Binding CanAddUnit}">
+                                                <Grid RowDefinitions="*,Auto" RowSpacing="4">
+                                                    <Button Grid.Row="0"
+                                                            Width="84"
+                                                            MaxHeight="84"
+                                                            Padding="0"
+                                                            VerticalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Stretch"
+                                                            VerticalContentAlignment="Stretch"
+                                                            Command="{Binding ShowAvailableUnitsCommand}"
+                                                            ToolTip.Tip="{extensions:Localize 'Players_AddUnit'}"
+                                                            Classes="cardAction">
+                                                        <Viewbox Stretch="Uniform"
+                                                                 HorizontalAlignment="Center"
+                                                                 VerticalAlignment="Center"
+                                                                 MaxWidth="64"
+                                                                 MaxHeight="64">
+                                                            <TextBlock Text="&#xf067;"
+                                                                       FontFamily="{StaticResource AwesomeFontSolid}"
+                                                                       FontSize="64"/>
+                                                        </Viewbox>
+                                                    </Button>
+                                                    <TextBlock Grid.Row="1"
+                                                               Text="{extensions:Localize 'Players_AddUnit'}"
+                                                               Classes="bodySmall"
+                                                               Foreground="{StaticResource TextBrush}"
+                                                               TextAlignment="Center"
+                                                               TextWrapping="Wrap"
+                                                               MaxLines="2"
+                                                               HorizontalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+
+                                            <Border Grid.Row="1"
+                                                    Padding="5"
+                                                    Classes="card randomFillCard"
+                                                    IsVisible="{Binding IsRandomAddVisible}">
+                                                <Grid RowDefinitions="*,Auto" RowSpacing="4">
+                                                    <Button Grid.Row="0"
+                                                            Width="84"
+                                                            MaxHeight="84"
+                                                            Padding="0"
+                                                            VerticalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Stretch"
+                                                            VerticalContentAlignment="Stretch"
+                                                            Command="{Binding AddRandomUnitsCommand}"
+                                                            IsEnabled="{Binding CanAddRandomUnits}"
+                                                            ToolTip.Tip="{extensions:Localize 'Players_AddRandomUnits'}"
+                                                            Classes="cardAction">
+                                                        <Viewbox Stretch="Uniform"
+                                                                 HorizontalAlignment="Center"
+                                                                 VerticalAlignment="Center"
+                                                                 MaxWidth="64"
+                                                                 MaxHeight="64">
+                                                            <TextBlock Text="&#xf72b;"
+                                                                       FontFamily="{StaticResource AwesomeFontSolid}"
+                                                                       FontSize="64"/>
+                                                        </Viewbox>
+                                                    </Button>
+                                                    <TextBlock Grid.Row="1"
+                                                               Text="{extensions:Localize 'Players_AddRandomUnits'}"
+                                                               Classes="bodySmall"
+                                                               Foreground="{StaticResource TextBrush}"
+                                                               TextAlignment="Center"
+                                                               TextWrapping="Wrap"
+                                                               MaxLines="2"
+                                                               HorizontalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Border>
@@ -235,6 +293,11 @@
                                                Classes="bodySmall"
                                                Foreground="{StaticResource ErrorBrush}"/>
                                 </StackPanel>
+                                <TextBlock Text="{extensions:Localize 'Players_AddRandomUnits_NoUnits'}"
+                                           Classes="bodySmall"
+                                           Foreground="{StaticResource ErrorBrush}"
+                                           TextWrapping="Wrap"
+                                           IsVisible="{Binding HasRandomAddWarning}"/>
                             </StackPanel>
 
                             <!-- Action Buttons -->
