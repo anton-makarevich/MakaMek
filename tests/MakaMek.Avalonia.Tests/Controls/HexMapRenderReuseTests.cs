@@ -9,6 +9,7 @@ using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 

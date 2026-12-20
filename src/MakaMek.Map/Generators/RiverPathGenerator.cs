@@ -22,7 +22,7 @@ public class RiverPathGenerator : PathGeneratorBase
     internal List<HexCoordinates> GenerateSingleRiver(
         Dictionary<HexCoordinates, int> existingRivers)
     {
-        var startHex = PickRandomEdgeStart("River");
+        var startHex = PickRandomEdgeStart("River", existingRivers.ContainsKey);
         var centerDirection = startHex.GetDirectionToward(GetCenterHexCoordinate(), Random);
 
         return new RiverWalk(this, existingRivers).Run(startHex, centerDirection);

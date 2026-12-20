@@ -51,4 +51,23 @@ public class HexJumpRulesTests
         _sut.CanCross(hex, 2).ShouldBeTrue();
         _sut.CanCross(hex, 1).ShouldBeFalse();
     }
+
+    [Fact]
+    public void GetSurface_UsesBridgeDeckWhenBridgeIsPresent()
+    {
+        var bridgeHex = TraversalTestMap.CreateHex(1, 1, 0, new BridgeTerrain(2, 40));
+        var clearHex = TraversalTestMap.CreateHex(2, 1, 0, new ClearTerrain());
+
+        _sut.GetSurface(bridgeHex).ShouldBe(HexSurface.Bridge);
+        _sut.GetSurface(clearHex).ShouldBe(HexSurface.Ground);
+    }
+
+    [Fact]
+    public void GetGroundElevationChange_UsesBottomLevelsIncludingWaterDepth()
+    {
+        var waterHex = TraversalTestMap.CreateHex(1, 1, 0, new WaterTerrain(-2));
+        var clearHex = TraversalTestMap.CreateHex(2, 1, 1, new ClearTerrain());
+
+        _sut.GetGroundElevationChange(waterHex, clearHex).ShouldBe(3);
+    }
 }
