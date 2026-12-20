@@ -62,7 +62,7 @@ public class EndState : IUiState
     private bool CanActivePlayerAct => _viewModel.Game?.CanActivePlayerAct ?? false;
 
     private bool CanExecuteEndPhaseAction =>
-        !IsPresentationCatchingUp && IsActivePlayer && CanActivePlayerAct;
+        !IsPresentationCatchingUp && !_viewModel.IsGameOver && IsActivePlayer && CanActivePlayerAct;
 
     public void HandleUnitSelectionFromList(IUnit? unit)
     {
@@ -97,7 +97,7 @@ public class EndState : IUiState
     /// </summary>
     private bool CanShowActionsFor(IUnit? unit)
     {
-        if (_viewModel.IsGameOver || !CanExecuteEndPhaseAction || _viewModel.Game == null) return false;
+        if (!CanExecuteEndPhaseAction || _viewModel.Game == null) return false;
 
         return unit is { IsOutOfCommission: false } && IsActivePlayersUnit(unit);
     }
