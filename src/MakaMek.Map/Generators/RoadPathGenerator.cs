@@ -33,9 +33,9 @@ public class RoadPathGenerator : PathGeneratorBase
         return GeneratePaths(roadCount, nameof(roadCount), "Road", _ => GenerateSingleRoad());
     }
 
-    private HashSet<HexCoordinates> GenerateSingleRoad()
+    internal HashSet<HexCoordinates> GenerateSingleRoad()
     {
-        var startHex = PickRandomEdgeStart("Road");
+        var startHex = PickRandomEdgeStart("Road", _existingRoadHexes.Contains);
         _existingRoadHexes.Add(startHex);
 
         // Direction each hex was entered by; the next hex prefers continuing straight.

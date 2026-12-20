@@ -33,13 +33,14 @@ Map construction goes through `IBattleMapFactory` only. `BattleMap` has an inter
 - **Purpose:** Narrow public read surface for callers that only need hex lookup and edge data.
 - **Responsibilities:**
   - Exposes `GetHex` and `GetHexEdges`; `IBattleMap` extends it so a full map satisfies the narrower contract.
-  - `TerrainBitmaskService` consumes `IHexMapReader` instead of the full map façade. Its raw, boundary and road connectivity masks share one 6-direction bit loop, with road connectivity built in a single pass over road/bridge neighbours.
+  - `TerrainBitmaskService` consumes `IHexMapReader` instead of the full map façade. Its raw, boundary and road connectivity masks share one 6-direction bit loop, with road connectivity built in a single pass over road, pavement and bridge neighbours.
   - `HexCoordinatesPixelExtensions.IsIntersectedBy` builds its flat-top outline from `HexagonGeometry.GetCorners()`.
 
 ### 2. Hex
 - **Purpose:** Models a single hex tile on the map.
 - **Responsibilities:**
   - Stores position (`HexCoordinates`), level (height), biome (stamped by the map), and a set of terrain objects supporting addition, removal, and queries.
+  - Raises `TerrainsChanged` when its terrain collection changes and `LevelChanged` when its level changes; `WithLevel` routes through the level setter so tracked map hexes notify cache invalidation.
   - Calculates movement cost (highest terrain cost), ceiling (level plus max terrain height), and terrain types present.
   - Converts itself to a serializable data object.
 - **Presentation separation:** `Hex` is a gameplay/terrain model only. It carries no per-hex highlights, highlight observables, or highlight-rendering logic. Highlight contracts (`IHexHighlightType`, `MovementReachableHighlight`, `AttackReachableHighlight`, `LosBlockingHighlight`, including their localized `Render` text) and the `HexHighlightStore` overlay live in `MakaMek.Presentation` (`Sanet.MakaMek.Presentation.Models.Highlights`), owned by `BattleMapViewModel` and keyed by `HexCoordinates`. Map must not reference those presentation highlight types.
@@ -59,11 +60,11 @@ Map construction goes through `IBattleMapFactory` only. `BattleMap` has an inter
 
 ### 5. Pathfinding & Reachability
 - **Collaborators:**
-  - `HexPathfinder` — ground-movement search over the hex graph with caching and turning-segment construction. `PathFindingMode.Shortest` is A*, with the frontier ordered by path cost plus distance to target. `PathFindingMode.Longest` orders the frontier by hexes traveled (most first), then by distance to target; path cost is only a pruning guard, never a priority. It knows no terrain rules. Each map receives a single per-map `MovementPathCache` from the factory whose key includes both positions (coordinates, facing, surface and airborne level), `MovementType`, `MaxMovementPoints`, `UnitHeight`, `MaxLevelChange`, `PathFindingMode`, and the jump-specific fields, so entries are only reused for the exact request that produced them. Adding a hex clears both caches; a hex terrain change invalidates movement and LOS entries that touch that coordinate.
+  - `HexPathfinder` — ground-movement search over the hex graph with caching and turning-segment construction. `PathFindingMode.Shortest` is A*, with the frontier ordered by path cost plus distance to target. `PathFindingMode.Longest` orders the frontier by hexes traveled (most first), then by distance to target; path cost is only a pruning guard, never a priority. It knows no terrain rules. Each map receives a single per-map `MovementPathCache` from the factory whose key includes both positions (coordinates, facing, surface and airborne level), `MovementType`, `MaxMovementPoints`, `UnitHeight`, `MaxLevelChange`, `PathFindingMode`, and the jump-specific fields, so entries are only reused for the exact request that produced them; same-hex turning paths carry the request's `MaxLevelChange` into the key as well. Adding a hex clears both caches; a tracked hex terrain or level change invalidates movement and LOS entries that touch that coordinate.
   - `JumpPathfinder` — jump shortest-route search, deterministic first-legal-shortest-route selection, vertical profile and path construction. Each crossed hex costs one MP and must clear the jump ceiling supplied by `IHexJumpRules`.
   - `IHexMovementRules` / `HexMovementRules` — supplies the legal surface transitions into adjacent hexes and their entry/elevation cost (`HexTransition`), including bridge clearance, road/pavement access and elevation limits.
-  - `IHexJumpRules` / `HexJumpRules` — supplies the jump ceiling (the unit's standing level in its start hex plus its jumping MP) and the reference-level crossing legality; shared by `JumpPathfinder` and `HexReachabilityCalculator`.
-  - `HexPositionExtensions.ExpandTraversals` — shared ground-traversal expansion used by both `HexPathfinder` and `HexReachabilityCalculator`: neighbour and prohibited-hex lookup, required facing, turning cost and overflow-safe accumulated movement cost against the budget.
+  - `IHexJumpRules` / `HexJumpRules` — supplies the jump ceiling (the unit's standing level in its start hex plus its jumping MP), reference-level crossing legality, path surface choice and ground elevation change; shared by `JumpPathfinder` and `HexReachabilityCalculator` so path construction uses the same seam as crossing rules.
+  - `HexPositionExtensions.ExpandTraversals` — shared ground-traversal expansion used by both `HexPathfinder` and `HexReachabilityCalculator`: neighbour and prohibited-hex lookup, required facing, turning cost and overflow-safe accumulated movement cost against the budget. `HexTransition.MovementCost` widens entry-cost and level-cost accumulation to `long` so rule-supplied near-`int.MaxValue` costs cannot wrap before that guard.
   - `PathRequest` — immutable inputs for one ground-movement search; `HexTransition` — one legal destination surface with its cost.
   - `HexReachabilityCalculator` — walk and jump reachability, both built on `HexBreadthFirstSearch` (cheapest cost per discovered node, re-visiting only when a cheaper route arrives); jump expansion uses the injected `IHexJumpRules` ceiling and crossing predicate.
 - **Pathfinding:**
@@ -102,7 +103,7 @@ Map construction goes through `IBattleMapFactory` only. `BattleMap` has an inter
   - Terrain affects both movement and LOS calculations.
   - Road, pavement, and bridge travel surfaces and their surface-specific movement costs are classified in `TerrainExtensions`; `Hex`, `HexExtensions`, and `TerrainBitmaskService` share that classification for movement, water-entry handling, and road rendering bitmasks.
 
-### 9. Factories & Generators
+### 9. Factories, Generators & Type Placement
 - **BattleMapFactory/IBattleMapFactory:**
   - `IBattleMapFactory` is the single public map-construction path; `BattleMap` has no public constructor.
   - Factory methods return the `IBattleMap` abstraction, not the concrete `BattleMap`: `GenerateMap` (terrain generator), `CreateFromData` (deserialises `BattleMapData`), `CreateWithBiome` (copy with biome override) and `CreateEmpty` (basic/test/benchmark maps populated through the concrete mutation path).
@@ -111,7 +112,7 @@ Map construction goes through `IBattleMapFactory` only. `BattleMap` has an inter
   - Collaborator seams: `IHexMovementRules`/`IHexJumpRules` are public interfaces, `BattleMapCollaboratorFactories` exposes per-map factory delegates, and the pathfinding/reachability/LOS/cache classes are public with virtual entry points so composition roots can supply alternative implementations. These are implementation collaborator seams, not alternate map capability APIs.
 - **Terrain generation (`Generators/`):**
   - `MapGeneratorBuilder` is the single procedural map-generation API. It composes a base terrain plus ordered overlays (`WithTerrain`, `WithForestPatches`, `WithAlternatingRows`, `WithLakes`, `WithRivers`, `WithRoads`) and levels (`WithHills`) into an `ITerrainGenerator` returned by `Build()`. `WithSeed` makes generation reproducible; overlays are materialized at build time with independent RNG streams.
-  - Every `Build()` creates a fresh per-build overlay context and level provider, so building is deterministic for a seed and side-effect free with respect to builder configuration. Lake, river and road overlays exchange generated water hexes through that context instead of shared builder fields; non-additive terrain overlays remove water they cover so roads place bridges only where water survives, and the documented order for bridges is `WithLakes` -> `WithRivers` -> `WithRoads`.
+  - Every `Build()` creates a fresh per-build overlay context and level provider, so building is deterministic for a seed and side-effect free with respect to builder configuration. Water-producing overlays register their covered coordinates in that context consistently: `WithLakes` records lake hexes, `WithRivers` records river hexes, and generic `WithTerrain<WaterTerrain>` plus water rows in `WithAlternatingRows` record water hexes. Non-additive terrain overlays remove water they cover so roads place bridges only where water survives; rivers receive the surviving tracked water set (lakes, earlier rivers and generic water) and terminate before it, and the documented order for bridges is `WithLakes` -> `WithRivers` -> `WithRoads`.
   - The builder's output is the internal `CompositeGenerator`, which applies the base terrain, ordered overlays (last matching overlay wins; additive overlays stack) and the level provider for each generated hex.
   - Building blocks are `PatchGenerator` (organic patches), `RiverPathGenerator`, `RoadPathGenerator`, `PathWalker`, `PathGeneratorBase` and `ILevelProvider` implementations (`FlatLevelProvider`, `HillLevelProvider`). Forest patches and alternating rows are builder options (`WithForestPatches`, `WithAlternatingRows`) rather than standalone generators.
   - `SingleTerrainGenerator` is a deliberately minimal uniform-terrain `ITerrainGenerator` retained for test fixtures and trivial maps. It performs no random generation or overlays.
@@ -121,9 +122,15 @@ Map construction goes through `IBattleMapFactory` only. `BattleMap` has an inter
   - `IsOnMap` delegates to the shared `HexCoordinates.IsWithinBounds(width, height)` predicate, so `HexGrid`, `PathWalker`, and the terrain generators share one bounds definition.
   - `PatchGenerator` and `RoadPathGenerator` use `Flood`, each supplying its own per-hex legality predicate, so that walk shape lives here once.
   - `RiverPathGenerator` only reuses the `IsOnMap` bounds check: its `RiverWalk.Run` selects one directed next hex per step and never calls `Flood`.
-  - Every generator constructor validates its dimensions through `MapDimensionValidator` (width and height must be at least 1, throwing `ArgumentOutOfRangeException` with consistent messages).
+  - Every generator constructor validates its dimensions through `MapDimensionValidator` before any early-return branch (width and height must be at least 1, throwing `ArgumentOutOfRangeException` with consistent messages). `HillLevelProvider` validates even when coverage is zero or full or max elevation is non-positive.
 - **PathGeneratorBase (`Generators/`):**
-  - Shared setup for edge-to-center generators (`RoadPathGenerator`, `RiverPathGenerator`): map dimension validation via `MapDimensionValidator`, random/water/elevation inputs, path result merging, center calculation and edge-start selection that excludes existing water hexes.
+  - Shared setup for edge-to-center generators (`RoadPathGenerator`, `RiverPathGenerator`): map dimension validation via `MapDimensionValidator`, random/water/elevation inputs, path result merging, center calculation and edge-start selection that excludes existing water hexes and previously generated path hexes, so later rivers or roads in one batch cannot start on an existing generated path.
+
+- **Type placement (`Data/` vs `Models/` vs `Generators/`):**
+  - `Sanet.MakaMek.Map.Data` holds only serialization/wire DTOs: `BattleMapData`, `HexData`, `HexCoordinateData`, `HexPositionData`, `PathSegmentData` and `TerrainData`. `MapArchitectureTests` enforces this allowlist so new non-DTO types cannot land in the Data namespace.
+  - Runtime domain/result models such as `HexReachabilityData` and `HexRenderData` live in `Sanet.MakaMek.Map.Models`.
+  - Generator configuration such as `LevelConfiguration` lives in `Sanet.MakaMek.Map.Generators`.
+  - Presentation rendering configuration (`HexRenderConfiguration`) lives in `Sanet.MakaMek.Presentation`; Map does not depend on it.
 
 ---
 
