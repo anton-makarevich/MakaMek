@@ -583,6 +583,7 @@ public class TerrainBitmaskServiceTests
             MakaMekTerrains.Rough => new RoughTerrain(),
             MakaMekTerrains.Water => new WaterTerrain(),
             MakaMekTerrains.Road => new RoadTerrain(),
+            MakaMekTerrains.Pavement => new PavementTerrain(),
             MakaMekTerrains.Bridge => new BridgeTerrain(),
             _ => throw new ArgumentOutOfRangeException(nameof(terrainType))
         };
@@ -959,6 +960,20 @@ public class TerrainBitmaskServiceTests
     }
 
     [Fact]
+    public void CreateHexRenderData_WithPavementTerrain_RoadBitmaskIsNotNull()
+    {
+        var map = new BattleMap(3, 3);
+        var coord = new HexCoordinates(2, 2);
+        var hex = new Hex(coord);
+        hex.AddTerrain(new PavementTerrain());
+        map.AddHex(hex);
+
+        var result = _sut.CreateHexRenderData(map, coord);
+
+        result.RoadBitmask.ShouldNotBeNull();
+    }
+
+    [Fact]
     public void CreateHexRenderData_HexNotOnMap_ThrowsArgumentException()
     {
         var map = new BattleMap(3, 3);
@@ -1005,6 +1020,28 @@ public class TerrainBitmaskServiceTests
 
         // Assert
         result.ShouldBe((byte)0b000011);
+    }
+
+    [Fact]
+    public void ComputeRoadConnectivityMask_PavementNeighbor_SetsBit()
+    {
+        var map = Substitute.For<IBattleMap>();
+        var centerCoords = new HexCoordinates(3, 3);
+
+        map.GetHex(centerCoords).Returns(CreateHexWithTerrain(MakaMekTerrains.Road));
+
+        foreach (var direction in HexDirectionExtensions.AllDirections)
+        {
+            var neighborCoords = centerCoords.GetNeighbour(direction);
+            var neighborHex = direction == HexDirection.Top
+                ? CreateHexWithTerrain(MakaMekTerrains.Pavement)
+                : CreateHexWithTerrain(MakaMekTerrains.Clear);
+            map.GetHex(neighborCoords).Returns(neighborHex);
+        }
+
+        var result = _sut.ComputeRoadConnectivityMask(map, centerCoords);
+
+        result.ShouldBe((byte)0b000001);
     }
 
     [Fact]

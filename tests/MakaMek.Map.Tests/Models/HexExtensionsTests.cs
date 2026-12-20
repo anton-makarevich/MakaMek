@@ -204,8 +204,9 @@ public class HexExtensionsTests
     [InlineData(MakaMekTerrains.Road, MakaMekTerrains.Road, HexSurface.Ground, HexSurface.Ground, true)]
     [InlineData(MakaMekTerrains.Bridge, MakaMekTerrains.Road, HexSurface.Bridge, HexSurface.Ground, true)]
     [InlineData(MakaMekTerrains.Road, MakaMekTerrains.Bridge, HexSurface.Ground, HexSurface.Bridge, true)]
-    [InlineData(MakaMekTerrains.Road, MakaMekTerrains.Pavement, HexSurface.Ground, HexSurface.Ground, false)]
-    [InlineData(MakaMekTerrains.Pavement, MakaMekTerrains.Road, HexSurface.Ground, HexSurface.Ground, false)]
+    [InlineData(MakaMekTerrains.Road, MakaMekTerrains.Pavement, HexSurface.Ground, HexSurface.Ground, true)]
+    [InlineData(MakaMekTerrains.Pavement, MakaMekTerrains.Road, HexSurface.Ground, HexSurface.Ground, true)]
+    [InlineData(MakaMekTerrains.Pavement, MakaMekTerrains.Pavement, HexSurface.Ground, HexSurface.Ground, true)]
     [InlineData(MakaMekTerrains.Water, MakaMekTerrains.Bridge, HexSurface.Bridge, HexSurface.Ground, false)]
     [InlineData(MakaMekTerrains.LightWoods, MakaMekTerrains.Road, HexSurface.Ground, HexSurface.Ground, false)]
     public void IsOnRoadOrBridge_Should_ReturnCorrectValue(MakaMekTerrains fromHexTerrain,

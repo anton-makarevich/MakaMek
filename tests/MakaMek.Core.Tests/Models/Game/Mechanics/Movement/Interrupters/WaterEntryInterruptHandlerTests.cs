@@ -235,4 +235,22 @@ public class WaterEntryInterruptHandlerTests : GamePhaseTestsBase
 
         _sut.Check(CreateContext(moveCommand with { PlayerId = Game.Players[0].Id }, 0)).ShouldBeNull();
     }
+
+    [Fact]
+    public void WaterEntryInterruptHandler_Check_WhenHexesAreConnectedByPavement_ReturnsNull()
+    {
+        var mech = Game.Players[0].Units[0] as Mech;
+        mech!.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        Game.BattleMap!.GetHex(new HexCoordinates(1, 2))!.AddTerrain(new PavementTerrain());
+        Game.BattleMap!.GetHex(new HexCoordinates(2, 2))!.AddTerrain(new PavementTerrain());
+        Game.BattleMap!.GetHex(new HexCoordinates(2, 2))!.AddTerrain(new WaterTerrain(-1));
+
+        var moveCommand = CreateMoveCommand(_unitId, MovementType.Walk,
+            new PathSegment(
+                new HexPosition(new HexCoordinates(1, 2), HexDirection.Top, HexSurface.Ground),
+                new HexPosition(new HexCoordinates(2, 2), HexDirection.Top, HexSurface.Ground),
+                []));
+
+        _sut.Check(CreateContext(moveCommand with { PlayerId = Game.Players[0].Id }, 0)).ShouldBeNull();
+    }
 }

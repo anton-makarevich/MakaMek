@@ -133,18 +133,28 @@ public static class HexExtensions
 
         public bool HasHardPavement()
         {
-            return hex.HasTerrain(MakaMekTerrains.Road) 
-                   || hex.HasTerrain(MakaMekTerrains.Pavement) 
-                   || hex.HasTerrain(MakaMekTerrains.Bridge);
+            return hex.GetRoadOrPavedTerrain() is not null;
         }
 
         public Terrain? GetRoadOrPavedTerrain()
         {
-            var roadTerrain = hex.GetTerrain(MakaMekTerrains.Road);
-            if (roadTerrain != null) return roadTerrain;
-            var pavedTerrain = hex.GetTerrain(MakaMekTerrains.Pavement);
-            if (pavedTerrain != null) return pavedTerrain;
-            return hex.GetTerrain(MakaMekTerrains.Bridge);
+            foreach (var terrainId in TerrainExtensions.RoadSurfaceTerrains)
+            {
+                var terrain = hex.GetTerrain(terrainId);
+                if (terrain != null) return terrain;
+            }
+            return null;
+        }
+
+        public Terrain? GetRoadSurfaceTerrain(HexSurface surface)
+        {
+            var terrain = hex.GetRoadOrPavedTerrain();
+            return terrain?.IsRoadSurface(surface) == true ? terrain : null;
+        }
+
+        public bool IsRoadSurface(HexSurface surface)
+        {
+            return hex.GetRoadSurfaceTerrain(surface) is not null;
         }
 
         public int? GetRoadSurfaceLevel()
@@ -166,17 +176,7 @@ public static class HexExtensions
 
         public bool IsOnRoadOrBridge(Hex fromHex, HexSurface fromSurface, HexSurface toSurface)
         {
-            var toTerrain = hex.GetRoadOrPavedTerrain();
-            var fromTerrain = fromHex.GetRoadOrPavedTerrain();
-
-            return IsAppropriate(fromTerrain, fromSurface) && IsAppropriate(toTerrain, toSurface);
-
-            bool IsAppropriate(Terrain? terrain, HexSurface surface) => (terrain?.Id, surface) switch
-            {
-                (MakaMekTerrains.Road, HexSurface.Ground) => true,
-                (MakaMekTerrains.Bridge, HexSurface.Bridge) => true,
-                _ => false
-            };
+            return fromHex.IsRoadSurface(fromSurface) && hex.IsRoadSurface(toSurface);
         }
     }
 }
