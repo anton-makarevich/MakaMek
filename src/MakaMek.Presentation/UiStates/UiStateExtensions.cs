@@ -23,5 +23,15 @@ public static class UiStateExtensions
         public bool IsActiveHumanPlayer() 
             => state is { IsPresentationCatchingUp: false, Game.PhaseStepState.ActivePlayer: { Id: var playerId, ControlType: PlayerControlType.Human } }
                && state.Game.LocalPlayers.Contains(playerId);
+
+        /// <summary>
+        /// Projects the state's primary player action as a menu entry. The row already renders the
+        /// primary action, so callers keep filtering it out of menus; this makes the state's own
+        /// label and availability the single source of truth for alternate entry points.
+        /// </summary>
+        internal StateAction? PrimaryAction() =>
+            state.CanExecutePlayerAction
+                ? new StateAction(state.PlayerActionLabel, true, state.ExecutePlayerAction, IsPrimaryAction: true)
+                : null;
     }
 }
