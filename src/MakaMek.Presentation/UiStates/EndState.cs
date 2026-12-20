@@ -96,11 +96,11 @@ public class EndState : IUiState
     {
         if (_viewModel.IsGameOver || !IsActivePlayer || _viewModel.Game == null) return false;
 
-        return unit != null && !unit.IsOutOfCommission && IsActivePlayersUnit(unit);
+        return unit is { IsOutOfCommission: false } && IsActivePlayersUnit(unit);
     }
 
     private bool IsActivePlayersUnit(IUnit unit) =>
-        unit.Owner?.Id == _viewModel.Game?.PhaseStepState?.ActivePlayer?.Id;
+        unit.Owner?.Id == _viewModel.Game?.PhaseStepState?.ActivePlayer.Id;
 
     private List<StateAction> BuildUnitActions(IUnit unit)
     {
@@ -204,14 +204,13 @@ public class EndState : IUiState
     /// </summary>
     public void ExecutePlayerAction()
     {
-        if (IsPresentationCatchingUp) return;
-
         if (_viewModel.IsGameOver)
         {
             _viewModel.NavigateToEndGame().SafeFireAndForget(ex => Game?.Logger.LogErrorNavigatingToEndGame(ex));
             return;
         }
 
+        if (IsPresentationCatchingUp) return;
         if (!IsActivePlayer || !CanActivePlayerAct || _viewModel.Game?.PhaseStepState?.ActivePlayer == null) return;
 
         var command = new TurnEndedCommand

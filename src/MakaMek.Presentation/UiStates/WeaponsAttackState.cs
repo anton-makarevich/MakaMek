@@ -56,14 +56,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         }
     }
 
-    public void ExecutePlayerAction()
-    {
-        if (!CanExecutePlayerAction) return;
-        if (CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection)
-        {
-            ConfirmWeaponSelections();
-        }
-    }
+    public void ExecutePlayerAction() => ConfirmWeaponSelections();
 
     /// <inheritdoc />
     public void CancelAction()
@@ -320,38 +313,41 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         var capturedAttacker = attacker;
         var capturedStep = CurrentStep;
         return WeaponsAttackActionBuilder.Build(
-            CurrentStep,
+            capturedStep,
             hasAttacker: true,
             attackerIsImmobile: attacker.IsImmobile,
             canFireWeapons: attacker.CanFireWeapons,
-            hasSelectedWeapons: attacker.WeaponAttackState.SelectedWeapons.Any(),
-            skipLabel: _viewModel.LocalizationService.GetString("Action_SkipAttack"),
             turnTorsoLabel: _viewModel.LocalizationService.GetString("Action_TurnTorso"),
             selectTargetLabel: _viewModel.LocalizationService.GetString("Action_SelectTarget"),
-            declareLabel: _viewModel.LocalizationService.GetString("Action_DeclareAttack"),
-            skip: ConfirmWeaponSelections,
             // A menu can retain the actions it built before the catch-up started; guard each
             // callback so a stale button cannot move the workflow to a phase the player cannot see.
-            turnTorso: () =>
-            {
-                if (IsPresentationCatchingUp || !this.CanHumanPlayerAct()) return;
-                if (CurrentStep != capturedStep || !ReferenceEquals(Attacker, capturedAttacker)) return;
-                _configuration.GetTorsoRotationAction(capturedAttacker, () =>
-                {
-                    if (IsPresentationCatchingUp || !this.CanHumanPlayerAct()) return;
-                    if (CurrentStep != capturedStep || !ReferenceEquals(Attacker, capturedAttacker)) return;
-                    CurrentStep = WeaponsAttackStep.WeaponsConfiguration;
-                    _viewModel.NotifyStateChanged();
-                })?.Invoke();
-            },
-            selectTarget: () =>
-            {
-                if (IsPresentationCatchingUp || !this.CanHumanPlayerAct()) return;
-                if (CurrentStep != capturedStep || !ReferenceEquals(Attacker, capturedAttacker)) return;
-                CurrentStep = WeaponsAttackStep.TargetSelection;
-                _viewModel.NotifyStateChanged();
-            },
-            this);
+            turnTorso: () => OpenTorsoRotationIfEligible(capturedAttacker, capturedStep),
+            selectTarget: () => ChangeStepIfEligible(capturedAttacker, capturedStep, WeaponsAttackStep.TargetSelection),
+            state: this);
+    }
+
+    private bool IsActionStillEligible(IUnit capturedAttacker, WeaponsAttackStep capturedStep) =>
+        this.CanHumanPlayerAct()
+        && CurrentStep == capturedStep
+        && ReferenceEquals(Attacker, capturedAttacker);
+
+    private void OpenTorsoRotationIfEligible(IUnit capturedAttacker, WeaponsAttackStep capturedStep)
+    {
+        if (!IsActionStillEligible(capturedAttacker, capturedStep)) return;
+
+        _configuration.GetTorsoRotationAction(capturedAttacker, () =>
+            ChangeStepIfEligible(capturedAttacker, capturedStep, WeaponsAttackStep.WeaponsConfiguration))?.Invoke();
+    }
+
+    private void ChangeStepIfEligible(
+        IUnit capturedAttacker,
+        WeaponsAttackStep capturedStep,
+        WeaponsAttackStep nextStep)
+    {
+        if (!IsActionStillEligible(capturedAttacker, capturedStep)) return;
+
+        CurrentStep = nextStep;
+        _viewModel.NotifyStateChanged();
     }
 
     private void HighlightWeaponRanges()
