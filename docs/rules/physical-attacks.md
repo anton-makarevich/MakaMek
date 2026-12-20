@@ -265,7 +265,8 @@ pathfinding and the cheapest-path choice, never its own eligibility rule.
 
 1. The player selects a unit and a movement type (Walk/Run for Charge, Jump for DFA).
 2. Reachable hexes are highlighted as usual. In addition, every enemy 'Mech that has completed its
-   movement and can legally be the target is highlighted with `AttackReachableHighlight` and the
+   movement and can legally be the target is highlighted with `AttackReachableHighlight` (from
+   `Sanet.MakaMek.Presentation.Models.Highlights`) and the
    attack-type label. A target is only highlighted when at least one path into its hex passes the
    shared validator.
 3. Clicking a highlighted enemy opens the existing physical attack declaration panel, built from

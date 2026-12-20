@@ -1,5 +1,4 @@
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 

@@ -2,7 +2,7 @@ using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Map;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 
 namespace Sanet.MakaMek.Presentation.UiStates;
 

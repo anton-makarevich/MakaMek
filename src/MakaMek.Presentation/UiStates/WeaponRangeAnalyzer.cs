@@ -1,7 +1,7 @@
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 
 namespace Sanet.MakaMek.Presentation.UiStates;
 

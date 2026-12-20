@@ -23,7 +23,7 @@ using Sanet.Localization;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
+using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
@@ -50,6 +50,7 @@ public class MovementStateRefactoredStepsTests
     private readonly IRulesProvider _rulesProvider = new TotalWarfareRulesProvider();
     private readonly IComponentProvider _componentProvider = new ClassicBattletechComponentProvider();
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
+    private readonly BattleMapViewModel _viewModel;
 
     private readonly HexPosition _attackerPosition = new(new HexCoordinates(1, 2), HexDirection.Bottom);
     private readonly HexPosition _enemyPosition = new(new HexCoordinates(1, 4), HexDirection.Top);
@@ -60,7 +61,7 @@ public class MovementStateRefactoredStepsTests
 
         var dispatcherService = Substitute.For<IDispatcherService>();
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
-        var battleMapViewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
+        _viewModel = TestHelpers.BattleMapViewModelTestFactory.Create(
             Substitute.For<IImageService>(),
             Substitute.For<ITerrainAssetService>(),
             _localizationService,
@@ -101,9 +102,9 @@ public class MovementStateRefactoredStepsTests
         _game.CanActivePlayerAct.Returns(true);
         _game.LocalPlayers.Returns([playerId]);
 
-        battleMapViewModel.Game = _game;
-        _sut = new MovementState(MovementSession.Create(battleMapViewModel, null, new MovementAttackCoordinator(battleMapViewModel)));
-        BindViewModelCurrentStateTo(_sut, battleMapViewModel);
+        _viewModel.Game = _game;
+        _sut = new MovementState(MovementSession.Create(_viewModel, null, new MovementAttackCoordinator(_viewModel)));
+        BindViewModelCurrentStateTo(_sut, _viewModel);
     }
 
     [Fact]
@@ -114,7 +115,7 @@ public class MovementStateRefactoredStepsTests
         SelectAttackerAndWalk();
 
         // Assert
-        EnemyHex().HasHighlight<AttackReachableHighlight>().ShouldBeFalse();
+        _viewModel.Highlights.Has<AttackReachableHighlight>(_enemyPosition.Coordinates).ShouldBeFalse();
     }
 
     [Fact]
@@ -126,7 +127,7 @@ public class MovementStateRefactoredStepsTests
         SelectAttackerAndWalk();
 
         // Assert
-        EnemyHex().HasHighlight<AttackReachableHighlight>().ShouldBeTrue();
+        _viewModel.Highlights.Has<AttackReachableHighlight>(_enemyPosition.Coordinates).ShouldBeTrue();
     }
 
     [Fact]
@@ -140,7 +141,7 @@ public class MovementStateRefactoredStepsTests
         SelectAttackerAndWalk();
 
         // Assert
-        EnemyHex().HasHighlight<AttackReachableHighlight>().ShouldBeTrue();
+        _viewModel.Highlights.Has<AttackReachableHighlight>(_enemyPosition.Coordinates).ShouldBeTrue();
     }
 
     [Fact]
@@ -158,7 +159,7 @@ public class MovementStateRefactoredStepsTests
         SelectAttackerAndWalk();
 
         // Assert
-        EnemyHex().HasHighlight<AttackReachableHighlight>().ShouldBeFalse();
+        _viewModel.Highlights.Has<AttackReachableHighlight>(_enemyPosition.Coordinates).ShouldBeFalse();
     }
 
     [Fact]

@@ -1,7 +1,8 @@
 using System.Globalization;
 using Sanet.Localization;
+using Sanet.MakaMek.Map.Models;
 
-namespace Sanet.MakaMek.Map.Models.Highlights;
+namespace Sanet.MakaMek.Presentation.Models.Highlights;
 
 /// <summary>
 /// Highlight for hexes that are blocked from line of sight during weapon targeting.

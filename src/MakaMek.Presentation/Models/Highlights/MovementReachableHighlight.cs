@@ -1,6 +1,7 @@
 using Sanet.Localization;
+using Sanet.MakaMek.Map.Models;
 
-namespace Sanet.MakaMek.Map.Models.Highlights;
+namespace Sanet.MakaMek.Presentation.Models.Highlights;
 
 /// <summary>
 /// Highlight for hexes reachable during the movement phase.

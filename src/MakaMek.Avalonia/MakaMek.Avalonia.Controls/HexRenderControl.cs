@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reactive.Concurrency;
+using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -12,7 +13,6 @@ using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.Localization;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Map.Models.Highlights;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 
@@ -28,6 +28,9 @@ public class HexRenderControl : Control
     private readonly ITerrainAssetService _terrainAssetService;
     private readonly DecodedBitmapCache _bitmapCache;
     private readonly HexTerrainScene _scene;
+    private readonly IScheduler _scheduler;
+    private HexHighlightStore? _highlightStore;
+    private IDisposable? _highlightsSubscription;
     private readonly ConcurrentDictionary<string, IReadOnlyList<int>> _assetVariants = new();
     private readonly ConcurrentDictionary<string, int> _selectedVariants = new();
     private HexRenderConfiguration _configuration = HexRenderConfiguration.Default;
@@ -66,13 +69,13 @@ public class HexRenderControl : Control
         _localizationService = localizationService;
         _terrainAssetService = terrainAssetService;
         var scheduler1 = scheduler ?? new SynchronizationContextScheduler(SynchronizationContext.Current!);
+        _scheduler = scheduler1;
         // The host owns the decoded-bitmap cache, so detaching or replacing this renderer does
         // not throw away textures the next board refresh can reuse.
         _bitmapCache = bitmapCache ?? new DecodedBitmapCache(terrainAssetService, QueueInvalidate);
         _scene = new HexTerrainScene(scheduler1, QueueInvalidate);
         _scene.HexUpdated += OnHexUpdated;
         _scene.HexRemoved += OnHexRemoved;
-        _scene.HighlightsChanged += OnHexHighlightsChanged;
 
         _whiteOutlinePen = new Pen(FindBrush(resourcesLocator, "WhiteHighlightBrush", Brushes.White));
         _whiteHighlightPen = new Pen(FindBrush(resourcesLocator, "WhiteHighlightBrush", Brushes.White));
@@ -174,6 +177,19 @@ public class HexRenderControl : Control
     /// </summary>
     internal Pen BoundaryPenFor(HighlightBoundaryOutline boundary) =>
         _boundaryPenCache[(boundary.HighlightType.GetType(), boundary.Thickness)];
+
+    /// <summary>
+    /// Sets the Presentation highlight store the renderer reads per-hex highlights from and
+    /// subscribes to its per-coordinate change notifications.
+    /// </summary>
+    public void SetHighlightStore(HexHighlightStore? store)
+    {
+        if (ReferenceEquals(_highlightStore, store)) return;
+        _highlightStore = store;
+        _sortedHighlightsCache.Clear();
+        SubscribeToHighlights();
+        InvalidateVisual();
+    }
 
     public void UpdateConfiguration(HexRenderConfiguration configuration)
     {
@@ -446,9 +462,25 @@ public class HexRenderControl : Control
         }
     }
 
-    private void OnHexHighlightsChanged(HexCoordinates coordinates)
+    private void OnHexHighlightsChanged(IReadOnlyCollection<HexCoordinates> coordinates)
     {
-        _sortedHighlightsCache.Remove(coordinates);
+        foreach (var coordinate in coordinates)
+            _sortedHighlightsCache.Remove(coordinate);
+        QueueInvalidate();
+    }
+
+    private void SubscribeToHighlights()
+    {
+        _highlightsSubscription?.Dispose();
+        _highlightsSubscription = _highlightStore?.Changed
+            .ObserveOn(_scheduler)
+            .Subscribe(OnHexHighlightsChanged);
+    }
+
+    private void UnsubscribeFromHighlights()
+    {
+        _highlightsSubscription?.Dispose();
+        _highlightsSubscription = null;
     }
 
     private string? GetActiveBiome()
@@ -592,6 +624,7 @@ public class HexRenderControl : Control
         _terrainAssetService.LoadProgress -= OnTerrainLoadProgress;
         _terrainAssetService.LoadProgress += OnTerrainLoadProgress;
         _scene.Resume();
+        SubscribeToHighlights();
         ClearCaches();
         RefreshBiomeLabels();
         InvalidateVisual();
@@ -600,6 +633,7 @@ public class HexRenderControl : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _terrainAssetService.LoadProgress -= OnTerrainLoadProgress;
+        UnsubscribeFromHighlights();
         foreach (var tcs in _renderTcs) tcs.TrySetCanceled();
         _renderTcs.Clear();
         // The data and the decoded bitmap cache outlive the attachment; only the live hex
@@ -763,7 +797,7 @@ public class HexRenderControl : Control
         {
             var hex = item.Hex;
             var coords = hex.Coordinates;
-            var highlights = GetSortedHighlights(coords, hex);
+            var highlights = GetSortedHighlights(coords);
             if (!config.ShowOutline && highlights.Count == 0) continue;
 
             using (context.PushTransform(Matrix.CreateTranslation(coords.H, coords.V)))
@@ -791,7 +825,7 @@ public class HexRenderControl : Control
         {
             var hex = item.Hex;
             var coords = hex.Coordinates;
-            var highlights = config.ShowHighlightLabels ? GetSortedHighlights(coords, hex) : null;
+            var highlights = config.ShowHighlightLabels ? GetSortedHighlights(coords) : null;
             if (!config.ShowLabels && (highlights == null || highlights.Count == 0)) continue;
 
             if (config.ShowLabels)
@@ -868,11 +902,13 @@ public class HexRenderControl : Control
         }
     }
 
-    private List<IHexHighlightType> GetSortedHighlights(HexCoordinates coords, Hex hex)
+    private List<IHexHighlightType> GetSortedHighlights(HexCoordinates coords)
     {
         if (!_sortedHighlightsCache.TryGetValue(coords, out var highlights))
         {
-            highlights = [.. hex.Highlights.OrderBy(h => h.RenderOrder)];
+            highlights = _highlightStore is null
+                ? []
+                : [.. _highlightStore.Get(coords).OrderBy(h => h.RenderOrder)];
             _sortedHighlightsCache[coords] = highlights;
         }
 

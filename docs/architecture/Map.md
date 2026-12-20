@@ -5,7 +5,7 @@ The Map module implements the core logic for the game's hex-based battle map. It
 
 `BattleMap` is a thin hex-store façade with an unchanged public API. Movement and visibility algorithms live in dedicated collaborators under `Pathfinding/`; map serialization lives in `Data/`. The split keeps the public surface stable while allowing each algorithm to be understood, tested, and changed on its own.
 
-The façade also carries a coupling budget: it stays below the `CA1506` threshold (40 coupled types), and `MapArchitectureTests` guards the two edges that matter — the Map assembly must not depend on Core, Presentation, Bots or the Avalonia/UI layers, and `BattleMap` must not depend on `Generators`. New traversal or query behaviour belongs in a collaborator rather than back on `BattleMap`.
+The façade also carries a coupling budget: it stays below the `CA1506` threshold (40 coupled types), and `MapArchitectureTests` guards the two edges that matter — the Map assembly must not depend on Core, Presentation, Bots or the Avalonia/UI layers, must not contain highlight state/types or depend on the Presentation highlight contracts, and `BattleMap` must not depend on `Generators`. New traversal or query behaviour belongs in a collaborator rather than back on `BattleMap`.
 
 ---
 
@@ -35,10 +35,10 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ### 2. Hex
 - **Purpose:** Models a single hex tile on the map.
 - **Responsibilities:**
-  - Stores position (`HexCoordinates`), level (height), and an optional theme.
-  - Manages a set of terrain objects, supporting addition, removal, and queries.
+  - Stores position (`HexCoordinates`), level (height), biome (stamped by the map), and a set of terrain objects supporting addition, removal, and queries.
   - Calculates movement cost (highest terrain cost), ceiling (level plus max terrain height), and terrain types present.
   - Converts itself to a serializable data object.
+- **Presentation separation:** `Hex` is a gameplay/terrain model only. It carries no per-hex highlights, highlight observables, or highlight-rendering logic. Highlight contracts (`IHexHighlightType`, `MovementReachableHighlight`, `AttackReachableHighlight`, `LosBlockingHighlight`, including their localized `Render` text) and the `HexHighlightStore` overlay live in `MakaMek.Presentation` (`Sanet.MakaMek.Presentation.Models.Highlights`), owned by `BattleMapViewModel` and keyed by `HexCoordinates`. Map must not reference those presentation highlight types.
 
 ### 3. HexCoordinates
 - **Purpose:** Represents a position in the hex grid using axial and cube coordinates.
@@ -123,7 +123,8 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ## Relationships & Data Flow
 - `BattleMap` owns a `HexGrid` and delegates pathfinding, jump pathfinding, reachability and LOS to `HexPathfinder`, `JumpPathfinder`, `HexReachabilityCalculator` and `LineOfSightCalculator`.
 - The traversal collaborators depend on `IHexGrid` (storage) and, for movement, `IHexMovementRules` (ground terrain and elevation rules) or `IHexJumpRules` (jump ceiling and crossing rules); both are injectable for tests.
-- Each `Hex` references its `HexCoordinates` and a set of `Terrain` objects.
+- Each `Hex` references its `HexCoordinates`, level/biome and a set of `Terrain` objects; it does not own highlight state.
+- Per-coordinate highlights are presentation overlay state held by `HexHighlightStore` in `MakaMek.Presentation`, separate from the gameplay map model.
 - Pathfinding, LOS, and firing arc logic operate on coordinates and hex data.
 - Factories encapsulate map construction logic, supporting extensibility.
 

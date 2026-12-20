@@ -1,5 +1,3 @@
-using Sanet.MakaMek.Map.Models.Highlights;
-
 namespace Sanet.MakaMek.Presentation.Models.Highlights;
 
 /// <summary>
