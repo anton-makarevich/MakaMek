@@ -198,6 +198,30 @@
                                                            HorizontalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
+
+                                        <Border Padding="5"
+                                                Width="100"
+                                                Height="120"
+                                                Classes="card"
+                                                IsVisible="{Binding IsRandomAddVisible}">
+                                            <StackPanel Spacing="4">
+                                                <Button Content="&#xf522;"
+                                                        FontSize="48"
+                                                        Height="84"
+                                                        Width="84"
+                                                        Command="{Binding AddRandomUnitsCommand}"
+                                                        IsEnabled="{Binding CanAddRandomUnits}"
+                                                        ToolTip.Tip="{extensions:Localize 'Players_AddRandomUnits'}"
+                                                        Classes="cardAction"/>
+                                                <TextBlock Text="{extensions:Localize 'Players_AddRandomUnits'}"
+                                                           Classes="bodySmall"
+                                                           Foreground="{StaticResource TextBrush}"
+                                                           TextAlignment="Center"
+                                                           TextWrapping="Wrap"
+                                                           MaxLines="2"
+                                                           HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Border>
@@ -235,6 +259,11 @@
                                                Classes="bodySmall"
                                                Foreground="{StaticResource ErrorBrush}"/>
                                 </StackPanel>
+                                <TextBlock Text="{extensions:Localize 'Players_AddRandomUnits_NoUnits'}"
+                                           Classes="bodySmall"
+                                           Foreground="{StaticResource ErrorBrush}"
+                                           TextWrapping="Wrap"
+                                           IsVisible="{Binding HasRandomAddWarning}"/>
                             </StackPanel>
 
                             <!-- Action Buttons -->
