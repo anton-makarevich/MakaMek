@@ -590,6 +590,22 @@ public class EndStateTests
     }
 
     [Fact]
+    public void ExecuteShutdownAction_ShouldNotPublishShutdownCommand_WhenGameIsOver()
+    {
+        // Arrange
+        _battleMapViewModel.SelectedUnit = _unit1;
+        var shutdownAction = _sut.GetAvailableActions().First(a => a.Label == "Shutdown");
+        _game.HandleCommand(new GameEndedCommand { GameOriginId = Guid.NewGuid(), Reason = GameEndReason.Victory });
+        _commandPublisher.ClearReceivedCalls();
+
+        // Act - a retained menu action is invoked after the game has ended.
+        shutdownAction.OnExecute();
+
+        // Assert
+        _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<ShutdownUnitCommand>());
+    }
+
+    [Fact]
     public void ExecuteStartupAction_ShouldPublishStartupCommand()
     {
         // Arrange
