@@ -18,7 +18,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - Adds, retrieves, and iterates over hexes; validates map boundaries.
   - Delegates pathfinding to `HexPathfinder`, reachability to `HexReachabilityCalculator` and LOS to `LineOfSightCalculator` (see sections 5 and 6).
   - Handles jump movement (`FindJumpPath` and helpers) and converts resolved paths to `PathSegment`s.
-  - Clears the LOS cache and converts the map to data objects for serialization.
+  - Owns the movement and LOS caches, invalidates both when a hex is added or its terrain changes, and exposes matching clear APIs (`ClearMovementCache` / `ClearLosCache`). Also converts the map to data objects for serialization.
 
 ### 1.1 HexGrid / IHexGrid
 - **Purpose:** Owns hex storage; exposes the narrow read model the traversal algorithms consume.
@@ -49,7 +49,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 
 ### 5. Pathfinding & Reachability
 - **Collaborators:**
-  - `HexPathfinder` — ground-movement search over the hex graph with caching and turning-segment construction. `PathFindingMode.Shortest` is A*, with the frontier ordered by path cost plus distance to target. `PathFindingMode.Longest` orders the frontier by hexes traveled (most first), then by distance to target; path cost is only a pruning guard, never a priority. It knows no terrain rules.
+  - `HexPathfinder` — ground-movement search over the hex graph with caching and turning-segment construction. `PathFindingMode.Shortest` is A*, with the frontier ordered by path cost plus distance to target. `PathFindingMode.Longest` orders the frontier by hexes traveled (most first), then by distance to target; path cost is only a pruning guard, never a priority. It knows no terrain rules. `BattleMap` owns a single `MovementPathCache` whose key includes both positions (coordinates, facing, surface and airborne level), `MovementType`, `MaxMovementPoints`, `UnitHeight`, `MaxLevelChange`, `PathFindingMode`, and the jump-specific fields, so entries are only reused for the exact request that produced them. Adding a hex clears both caches; a hex terrain change invalidates movement and LOS entries that touch that coordinate.
   - `IHexMovementRules` / `HexMovementRules` — supplies the legal surface transitions into adjacent hexes and their entry/elevation cost (`HexTransition`), including bridge clearance, road/pavement access and elevation limits.
   - `HexPositionExtensions.ExpandTraversals` — shared ground-traversal expansion used by both `HexPathfinder` and `HexReachabilityCalculator`: neighbour and prohibited-hex lookup, required facing, turning cost and overflow-safe accumulated movement cost against the budget.
   - `PathRequest` — immutable inputs for one ground-movement search; `HexTransition` — one legal destination surface with its cost.
@@ -71,7 +71,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - Intervening terrain/feature at `level` intervenes when it reaches the interpolated LOS line, is at/above both unit LOS levels, is adjacent to the attacker and at/above the attacker's LOS level, or is adjacent to the target and at/above the target's LOS level. Intervening hills (hex base level) block LOS with `Elevation`; intervening terrain features add their factor and block at total factor >= 3 with `InterveningTerrain`. Heightless empty-hex queries use only the interpolated LOS line.
   - `InterpolatedLosHeight` is recorded on each path entry as the geometric LOS line; the intervening predicate combines it with the TW both-units and endpoint-adjacency clauses. Heightless empty-hex queries carry an explicit query mode (for example from `WeaponRangeAnalyzer`).
   - Optional attacker and target base levels let an airborne position (a pending DFA approach) supply its absolute endpoint level instead of the surface standing level; such an endpoint is never treated as submerged. The path cache keys on coordinates plus endpoint LOS levels and query mode, so divided-line choices are reused only in the same endpoint context.
-  - LOS paths are cached in `LineOfSightCache`.
+  - LOS paths are cached in `LineOfSightCache`, owned by `BattleMap` alongside the movement cache. The LOS cache stays concurrent for parallel queries; the movement cache remains single-threaded like the rest of the map state. Both are invalidated on map mutation and can be cleared explicitly.
 - **LOS Hex Listing:** every `LineOfSightResult` carries `HexPath`, the resolved hexes from the attacker toward the target with their individual intervening factors. Full evaluations never contain the attacker: an unblocked result ends with the target hex, while a blocked result stops at and includes the blocking hex. For adjacent or same-hex pairs there are no intervening hexes, so `HexPath` holds only the target. Early failures — an endpoint off the map or missing from the grid, and a partial water submersion — return an empty `HexPath` even for adjacent endpoints, so their `BlockingHexCoordinates` has no matching path entry. Entries are traversal context, not a list of intervening terrain only.
 - **Boundary Validation:** `IsOnMap` method provides efficient boundary checking for coordinate validation.
 

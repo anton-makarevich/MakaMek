@@ -108,4 +108,39 @@ public class LineOfSightCacheTests
         cache.TryGetPath(from, to, out _).ShouldBeFalse();
         cache.TryGetPath(to, from, out _).ShouldBeFalse();
     }
+
+    [Fact]
+    public void Invalidate_RemovesPathsContainingCoordinate_AndKeepsOthers()
+    {
+        var cache = new LineOfSightCache();
+        var affectedFrom = new HexCoordinates(1, 1);
+        var affectedTo = new HexCoordinates(3, 3);
+        var affectedPath = new List<HexCoordinates> { new(1, 1), new(2, 2), new(3, 3) };
+        cache.AddPath(affectedFrom, affectedTo, affectedPath);
+        var otherFrom = new HexCoordinates(1, 5);
+        var otherTo = new HexCoordinates(3, 5);
+        var otherPath = new List<HexCoordinates> { new(1, 5), new(2, 5), new(3, 5) };
+        cache.AddPath(otherFrom, otherTo, otherPath);
+
+        cache.Invalidate(new HexCoordinates(2, 2));
+
+        cache.TryGetPath(affectedFrom, affectedTo, out _).ShouldBeFalse();
+        cache.TryGetPath(otherFrom, otherTo, out var remainingPath).ShouldBeTrue();
+        remainingPath.ShouldBe(otherPath);
+    }
+
+    [Fact]
+    public void Invalidate_RemovesPathsWithCoordinateAsEndpoint()
+    {
+        var cache = new LineOfSightCache();
+        var from = new HexCoordinates(1, 1);
+        var to = new HexCoordinates(3, 3);
+        var path = new List<HexCoordinates> { new(1, 1), new(2, 2), new(3, 3) };
+        cache.AddPath(from, to, path);
+
+        cache.Invalidate(from);
+
+        cache.TryGetPath(from, to, out _).ShouldBeFalse();
+        cache.TryGetPath(to, from, out _).ShouldBeFalse();
+    }
 }
