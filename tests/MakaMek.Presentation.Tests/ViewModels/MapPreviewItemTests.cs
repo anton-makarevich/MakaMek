@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Shouldly;
@@ -13,7 +14,7 @@ public class MapPreviewItemTests
         var sut = new MapPreviewItem
         {
             Name = "Snow Map",
-            Map = new BattleMap(2, 2, biome)
+            Map = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2, biome)
         };
 
         sut.DefaultBiome.ShouldBe(biome);

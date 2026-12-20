@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using System.Reactive.Concurrency;
 using BenchmarkDotNet.Attributes;
 using Sanet.MakaMek.Avalonia.Controls.Services;
@@ -38,7 +39,7 @@ public class BoardRefreshBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _map = new BattleMap(BoardSize, BoardSize);
+        _map = (BattleMap)new BattleMapFactory().CreateEmpty(BoardSize, BoardSize);
         for (var q = 1; q <= BoardSize; q++)
         {
             for (var r = 1; r <= BoardSize; r++)

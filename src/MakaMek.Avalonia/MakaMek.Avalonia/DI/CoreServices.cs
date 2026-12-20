@@ -29,6 +29,7 @@ using Sanet.Transport.SignalR.Client.Relay;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Localization;
 using Sanet.MakaMek.Map.Factories;
+using Sanet.MakaMek.Map.Pathfinding;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Presentation.ViewModels;
@@ -208,6 +209,9 @@ public static class CoreServices
         services.AddSingleton<IPhaseManager, BattleTechPhaseManager>();
         services.AddSingleton<IWeaponAttackResolver, WeaponAttackResolver>();
         services.AddSingleton<IGameFactory, GameFactory>();
+        services.AddSingleton<IHexMovementRules, HexMovementRules>();
+        services.AddSingleton<IHexJumpRules, HexJumpRules>();
+        services.AddSingleton<BattleMapCollaboratorFactories>();
         services.AddSingleton<IBattleMapFactory, BattleMapFactory>();
         services.AddSingleton<ITerrainBitmaskService, TerrainBitmaskService>();
         services.AddSingleton<ITransportFactory, SignalRTransportFactory>();

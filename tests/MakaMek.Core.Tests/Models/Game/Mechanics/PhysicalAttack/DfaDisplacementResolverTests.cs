@@ -72,7 +72,7 @@ public class DfaDisplacementResolverTests
     {
         var map = CreateMap();
         var ideal = new HexCoordinates(5, 6);
-        map.AddHex(new Hex(ideal, 3));
+        ((BattleMap)map).AddHex(new Hex(ideal, 3));
         var attacker = CreateMech(new HexPosition(new HexCoordinates(5, 4), HexDirection.Top));
         var target = CreateMech(new HexPosition(TargetCoordinates, HexDirection.Top));
 
@@ -90,7 +90,7 @@ public class DfaDisplacementResolverTests
     {
         var map = CreateMap();
         var ideal = new HexCoordinates(5, 6);
-        map.AddHex(new Hex(ideal, -3));
+        ((BattleMap)map).AddHex(new Hex(ideal, -3));
         var attacker = CreateMech(new HexPosition(new HexCoordinates(5, 4), HexDirection.Top));
         var target = CreateMech(new HexPosition(TargetCoordinates, HexDirection.Top));
 
@@ -126,7 +126,7 @@ public class DfaDisplacementResolverTests
         var map = CreateMap();
         var ideal = new HexCoordinates(5, 6);
         // The domino's first link would climb three levels, so it cannot vacate the ideal hex.
-        map.AddHex(new Hex(ideal.GetNeighbour(HexDirection.Bottom), 3));
+        ((BattleMap)map).AddHex(new Hex(ideal.GetNeighbour(HexDirection.Bottom), 3));
         var attacker = CreateMech(new HexPosition(new HexCoordinates(5, 4), HexDirection.Top));
         var target = CreateMech(new HexPosition(TargetCoordinates, HexDirection.Top));
         var occupant = CreateMech(new HexPosition(ideal, HexDirection.Top));
@@ -277,7 +277,7 @@ public class DfaDisplacementResolverTests
         var map = CreateMap();
         var target = CreateMech(new HexPosition(TargetCoordinates, HexDirection.Top));
         var deepDrop = new HexCoordinates(5, 6);
-        map.AddHex(new Hex(deepDrop, -3));
+        ((BattleMap)map).AddHex(new Hex(deepDrop, -3));
         var occupants = new List<IUnit> { target };
         foreach (var direction in HexDirectionExtensions.AllDirections)
         {
@@ -403,7 +403,7 @@ public class DfaDisplacementResolverTests
     {
         var map = CreateMap();
         var landing = new HexCoordinates(5, 5);
-        map.AddHex(new Hex(landing, 3));
+        ((BattleMap)map).AddHex(new Hex(landing, 3));
         // The jump into a Level 3 hex is legal with enough Jump MP (Total Warfare p. 149), so the
         // landing is not a forced climb from the Level 0 approach hex.
         var attacker = CreateMech(new HexPosition(new HexCoordinates(5, 4), HexDirection.Top, AirborneLevel: 5));
@@ -428,7 +428,7 @@ public class DfaDisplacementResolverTests
     {
         var map = CreateMap();
         var landing = new HexCoordinates(5, 5);
-        map.AddHex(new Hex(new HexCoordinates(5, 4), 2));
+        ((BattleMap)map).AddHex(new Hex(new HexCoordinates(5, 4), 2));
         // The attacker descends from the air, not from the approach hex's ground level, so a drop of
         // two or more levels is not an accidental fall from above onto the occupant.
         var attacker = CreateMech(new HexPosition(new HexCoordinates(5, 4), HexDirection.Top, AirborneLevel: 4));
@@ -455,7 +455,7 @@ public class DfaDisplacementResolverTests
         // The domino's first link would climb three levels, so it is blocked. A DFA lands in the
         // target hex and has no side-hex fallback (that is the charge miss rule), so the overlap
         // stays unresolved instead of stacking the two units (Total Warfare, p. 150).
-        map.AddHex(new Hex(new HexCoordinates(5, 4), 3));
+        ((BattleMap)map).AddHex(new Hex(new HexCoordinates(5, 4), 3));
 
         var result = _sut.ResolveLanding(
             attacker, attackerPosition, new HexCoordinates(5, 6), map, [attacker, occupant]);

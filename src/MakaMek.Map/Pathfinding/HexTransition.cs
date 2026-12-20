@@ -13,7 +13,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// always agree.
 /// </param>
 /// <param name="LevelCost">Extra cost for the elevation difference between the two surfaces.</param>
-internal readonly record struct HexTransition(
+public readonly record struct HexTransition(
     HexSurface Surface,
     IReadOnlyList<MovementCost> EnterCosts,
     int LevelCost)

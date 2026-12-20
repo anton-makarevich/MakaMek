@@ -1,9 +1,11 @@
-﻿using NSubstitute;
+using NSubstitute;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Map.Pathfinding;
+using Sanet.MakaMek.Map.Tests.Pathfinding;
 using Shouldly;
 
 namespace Sanet.MakaMek.Map.Tests.Factories;
@@ -79,7 +81,7 @@ public class BattleMapFactoryTests
     public void CreateFromData_ShouldCloneHexesCorrectly()
     {
         // Arrange
-        var originalMap = new BattleMap(3, 3);
+        var originalMap = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         // Add hexes with different terrains and levels
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
@@ -121,7 +123,7 @@ public class BattleMapFactoryTests
     public void CreateFromData_ShouldPreserveWaterDepth()
     {
         // Arrange
-        var originalMap = new BattleMap(3, 3);
+        var originalMap = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         
         // Add hexes with water at different depths
         var shallowWaterHex = new Hex(new HexCoordinates(1, 1));
@@ -171,7 +173,7 @@ public class BattleMapFactoryTests
     public void CreateWithBiome_ShouldPreserveSparseDimensionsAndHexData_WithoutMutatingSource()
     {
         // Arrange
-        var source = new BattleMap(8, 7, "makamek.biomes.grasslands");
+        var source = (BattleMap)new BattleMapFactory().CreateEmpty(8, 7, "makamek.biomes.grasslands");
         var sourceHex = new Hex(new HexCoordinates(2, 3), 2);
         sourceHex.AddTerrain(new LightWoodsTerrain());
         sourceHex.AddTerrain(new WaterTerrain(-1));
@@ -242,5 +244,137 @@ public class BattleMapFactoryTests
         result.Height.ShouldBe(0);
         result.Biome.ShouldBe("TestBiome");
         result.GetHexes().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void CreateEmpty_CreatesMapWithRequestedDimensionsAndBiome()
+    {
+        // Act
+        var map = _sut.CreateEmpty(4, 3, "makamek.biomes.desert");
+
+        // Assert
+        map.Width.ShouldBe(4);
+        map.Height.ShouldBe(3);
+        map.Biome.ShouldBe("makamek.biomes.desert");
+        map.GetHexes().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Constructor_UsesInjectedMovementRulesForPathfindingAndReachability()
+    {
+        // Arrange
+        var movementRules = new FixedCostMovementRules(5);
+        var factory = new BattleMapFactory(movementRules, new HexJumpRules());
+        var map = factory.GenerateMap(3, 1, new SingleTerrainGenerator(3, 1, new ClearTerrain()));
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(2, 1), HexDirection.Top);
+
+        // Act
+        var path = map.FindPath(start, target, MovementType.Walk, 4, 1);
+        var reachable = map.GetReachableHexes(start, 4, 1);
+
+        // Assert
+        path.ShouldBeNull("the injected rules charge 5 MP for the adjacent move");
+        reachable.Count.ShouldBe(1);
+        reachable.ShouldContain(r => r.Coordinates == start.Coordinates);
+        movementRules.TransitionCalls.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public void Constructor_UsesInjectedJumpRulesForJumpPathfindingAndReachability()
+    {
+        // Arrange
+        var jumpRules = new StubJumpRules
+        {
+            StartLevel = 0,
+            Ceiling = 10,
+            ReferenceLevel = 0,
+            CanCrossPredicate = (_, _) => false
+        };
+        var factory = new BattleMapFactory(new HexMovementRules(), jumpRules);
+        var map = factory.GenerateMap(3, 1, new SingleTerrainGenerator(3, 1, new ClearTerrain()));
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(3, 1), HexDirection.Top);
+
+        // Act
+        var path = map.FindPath(start, target, MovementType.Jump, 2, 1);
+        var reachable = map.GetJumpReachableHexes(start.Coordinates, 2);
+
+        // Assert
+        path.ShouldBeNull();
+        reachable.Count.ShouldBe(1);
+        reachable[0].Coordinates.ShouldBe(start.Coordinates);
+        jumpRules.CanCrossCalls.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public void Constructor_UsesInjectedCollaboratorFactoriesPerMap()
+    {
+        // Arrange
+        var createCalls = new Dictionary<string, int>();
+        void Count(string name) => createCalls[name] = createCalls.GetValueOrDefault(name) + 1;
+
+        var collaborators = new BattleMapCollaboratorFactories
+        {
+            CreateMovementPathCache = () => { Count(nameof(BattleMapCollaboratorFactories.CreateMovementPathCache)); return new MovementPathCache(); },
+            CreateLineOfSightCache = () => { Count(nameof(BattleMapCollaboratorFactories.CreateLineOfSightCache)); return new LineOfSightCache(); },
+            CreatePathfinder = (grid, rules) => { Count(nameof(BattleMapCollaboratorFactories.CreatePathfinder)); return new NullPathfinder(grid, rules); },
+            CreateJumpPathfinder = (grid, rules) => { Count(nameof(BattleMapCollaboratorFactories.CreateJumpPathfinder)); return new NullJumpPathfinder(grid, rules); },
+            CreateReachability = (grid, movementRules, jumpRules) => { Count(nameof(BattleMapCollaboratorFactories.CreateReachability)); return new EmptyReachability(grid, movementRules, jumpRules); },
+            CreateLineOfSight = (grid, cache) => { Count(nameof(BattleMapCollaboratorFactories.CreateLineOfSight)); return new BlockedLineOfSight(grid, cache); }
+        };
+        var factory = new BattleMapFactory(
+            new FixedCostMovementRules(1),
+            new HexJumpRules(),
+            collaborators);
+
+        // Act
+        var first = factory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
+        var second = factory.GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
+
+        // Assert
+        createCalls.Count.ShouldBe(6);
+        createCalls.Values.ShouldAllBe(count => count == 2);
+
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(2, 2), HexDirection.Top);
+        foreach (var map in new IBattleMap[] { first, second })
+        {
+            map.FindPath(start, target, MovementType.Walk, 10, 1).ShouldBeNull();
+            map.FindPath(start, target, MovementType.Jump, 2, 1).ShouldBeNull();
+            map.GetReachableHexes(start, 10, 1).ShouldBeEmpty();
+            map.GetJumpReachableHexes(new HexCoordinates(1, 1), 2).ShouldBeEmpty();
+            map.GetLineOfSight(new HexCoordinates(1, 1), new HexCoordinates(2, 2), 1)
+                .BlockReason.ShouldBe(LineOfSightBlockReason.WaterSubmersion);
+        }
+    }
+
+    private sealed class NullPathfinder(IHexGrid grid, IHexMovementRules rules) : HexPathfinder(grid, rules)
+    {
+        public override MovementPath? Find(PathRequest request, MovementPathCache cache) => null;
+    }
+
+    private sealed class NullJumpPathfinder(IHexGrid grid, IHexJumpRules rules) : JumpPathfinder(grid, rules)
+    {
+        public override MovementPath? Find(HexPosition from, HexPosition target, int movementPoints,
+            int approachWaypointOffset, MovementPathCache cache) => null;
+    }
+
+    private sealed class EmptyReachability(IHexGrid grid, IHexMovementRules movementRules, IHexJumpRules jumpRules)
+        : HexReachabilityCalculator(grid, movementRules, jumpRules)
+    {
+        public override IReadOnlyList<HexReachabilityData> GetReachable(HexPosition start, int maxMovementPoints,
+            int unitHeight, IReadOnlySet<HexCoordinates>? prohibitedHexes, int? maxLevelChange) => [];
+
+        public override IReadOnlyList<HexReachabilityData> GetJumpReachable(HexCoordinates start, int movementPoints,
+            IReadOnlySet<HexCoordinates>? prohibitedHexes, HexSurface startSurface) => [];
+    }
+
+    private sealed class BlockedLineOfSight(IHexGrid grid, LineOfSightCache cache) : LineOfSightCalculator(grid, cache)
+    {
+        public override LineOfSightResult Calculate(HexCoordinates from, HexCoordinates destination, int attackHeight,
+            int targetHeight, HexSurface? fromSurface, HexSurface? toSurface, int? fromBaseLevel, int? toBaseLevel,
+            bool isHeightlessQuery = false) =>
+            LineOfSightResult.Blocked(from, destination, from, LineOfSightBlockReason.WaterSubmersion);
     }
 }

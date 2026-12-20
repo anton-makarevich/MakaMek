@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using BenchmarkDotNet.Attributes;
@@ -66,7 +67,7 @@ public class MapPreviewRendererBenchmarks
 
     private static BattleMap CreateMap(int size)
     {
-        var map = new BattleMap(size, size);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(size, size);
         for (var q = 1; q <= size; q++)
         {
             for (var r = 1; r <= size; r++)

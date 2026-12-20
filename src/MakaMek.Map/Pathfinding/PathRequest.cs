@@ -13,7 +13,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// <param name="UnitHeight">Height of the moving unit, used for bridge clearance.</param>
 /// <param name="ProhibitedHexes">Hexes that may not be entered, or null for none.</param>
 /// <param name="MaxLevelChange">Maximum allowed elevation change per step, or null for no limit.</param>
-internal sealed record PathRequest(
+public sealed record PathRequest(
     PathFindingMode Mode,
     HexPosition Start,
     HexPosition Target,

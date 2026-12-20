@@ -47,18 +47,4 @@ internal sealed class HexGrid(int width, int height, string biome) : IHexGrid
         return coordinates.IsWithinBounds(Width, Height);
     }
 
-    /// <summary>
-    /// Returns the hex at <paramref name="changedCoord"/> and all of its neighbors that are on the map.
-    /// </summary>
-    public IEnumerable<HexCoordinates> GetAffectedCoordinates(HexCoordinates changedCoord)
-    {
-        if (IsOnMap(changedCoord))
-            yield return changedCoord;
-
-        foreach (var neighbor in changedCoord.GetAllNeighbours())
-        {
-            if (IsOnMap(neighbor))
-                yield return neighbor;
-        }
-    }
 }

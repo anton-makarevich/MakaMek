@@ -352,7 +352,7 @@ public class PhysicalAttackStateTests
         var kickOnlyHex = AttackerHex.GetNeighbour(HexDirection.TopRight);
         var kickOnlyLevel = new Hex(kickOnlyHex, -1);
         kickOnlyLevel.AddTerrain(new ClearTerrain());
-        _game.BattleMap!.AddHex(kickOnlyLevel);
+        ((BattleMap)_game.BattleMap!).AddHex(kickOnlyLevel);
         DeployPair(punchableHex);
         SecondEnemy.Deploy(new HexPosition(kickOnlyHex, HexDirection.Bottom), null);
 
@@ -1131,7 +1131,7 @@ public class PhysicalAttackStateTests
     public void Dialog_ElevationMismatch_DisablesPush()
     {
         DeployPair();
-        _game.BattleMap!.AddHex(new Hex(Enemy.Position!.Coordinates, 1));
+        ((BattleMap)_game.BattleMap!).AddHex(new Hex(Enemy.Position!.Coordinates, 1));
         StubCalculator();
         SelectAttacker();
         SelectTarget(Enemy);

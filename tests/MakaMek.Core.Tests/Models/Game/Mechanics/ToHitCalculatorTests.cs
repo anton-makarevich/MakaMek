@@ -122,8 +122,8 @@ public class ToHitCalculatorTests
 
         if (map != null)
         {
-            map.AddHex(attackerHex);
-            map.AddHex(targetHex);
+            ((BattleMap)map).AddHex(attackerHex);
+            ((BattleMap)map).AddHex(targetHex);
         }
     }
 
@@ -1149,18 +1149,18 @@ public class ToHitCalculatorTests
         // Set up elevated positions for attacker and target (level 2)
         var attackerHex = new Hex(new HexCoordinates(1, 1), 2);
         attackerHex.AddTerrain(new ClearTerrain());
-        sut.AddHex(attackerHex);
+        ((BattleMap)sut).AddHex(attackerHex);
         
         var targetHex = new Hex(new HexCoordinates(1, 4), 2);
         targetHex.AddTerrain(new ClearTerrain());
-        sut.AddHex(targetHex);
+        ((BattleMap)sut).AddHex(targetHex);
         
         // Set up intervening hexes at level 0 with HeavyWoods (ceiling 2, which is below LOS line at height ~4)
         for (var r = 2; r <= 3; r++)
         {
             var newHex = new Hex(new HexCoordinates(1, r)); // Level 0
             newHex.AddTerrain(new HeavyWoodsTerrain()); // Ceiling = 2
-            sut.AddHex(newHex);
+            ((BattleMap)sut).AddHex(newHex);
         }
         
         _rules.GetTerrainToHitModifier(MakaMekTerrains.HeavyWoods).Returns(2);
@@ -1188,21 +1188,21 @@ public class ToHitCalculatorTests
         // Target at level 0
         var targetHex = new Hex(new HexCoordinates(1, 4));
         targetHex.AddTerrain(new ClearTerrain());
-        map.AddHex(targetHex);
+        ((BattleMap)map).AddHex(targetHex);
         
         // Adjacent hex at level 1 to provide partial cover
         var adjacentHex = new Hex(new HexCoordinates(1, 3), 1);
         adjacentHex.AddTerrain(new ClearTerrain());
-        map.AddHex(adjacentHex);
+        ((BattleMap)map).AddHex(adjacentHex);
         
         // Other hexes at level 0
         var attackerHex = new Hex(new HexCoordinates(1, 1));
         attackerHex.AddTerrain(new ClearTerrain());
-        map.AddHex(attackerHex);
+        ((BattleMap)map).AddHex(attackerHex);
         
         var interveningHex = new Hex(new HexCoordinates(1, 2));
         interveningHex.AddTerrain(new ClearTerrain());
-        map.AddHex(interveningHex);
+        ((BattleMap)map).AddHex(interveningHex);
         
         _rules.HasPartialCover(Arg.Any<IUnit>(), Arg.Any<LineOfSightResult>()).Returns(true);
         _rules.GetPartialCoverModifier().Returns(1);

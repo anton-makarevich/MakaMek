@@ -70,13 +70,13 @@ public class PhysicalAttackCalculatorTests
         {
             var attackerHex = new Hex(new HexCoordinates(2, 2));
             attackerHex.AddTerrain(attackerTerrain);
-            map.AddHex(attackerHex);
+            ((BattleMap)map).AddHex(attackerHex);
         }
         if (targetTerrain != null)
         {
             var targetHex = new Hex(new HexCoordinates(2, 3));
             targetHex.AddTerrain(targetTerrain);
-            map.AddHex(targetHex);
+            ((BattleMap)map).AddHex(targetHex);
         }
         return map;
     }

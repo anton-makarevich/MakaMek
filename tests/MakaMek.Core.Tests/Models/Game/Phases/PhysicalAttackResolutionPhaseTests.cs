@@ -154,7 +154,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         // Arrange: the hex behind the target is too high to be pushed into
         SetMap();
-        Game.BattleMap!.AddHex(new Hex(DestinationHex, 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(DestinationHex, 3));
         SetUpCharge(_player1Mech, _player2Mech);
         MockPhysicalAttackResolver.ResolveCharge(Arg.Any<ChargeAttackContext>())
             .Returns(ChargeHit(_player2Mech.Id));
@@ -316,8 +316,8 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         // Arrange: the attacker and target stand three levels above the hex the target is pushed into
         SetMap();
-        Game.BattleMap!.AddHex(new Hex(AttackerHex, 3));
-        Game.BattleMap.AddHex(new Hex(TargetHex, 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(AttackerHex, 3));
+        ((BattleMap)Game.BattleMap).AddHex(new Hex(TargetHex, 3));
         SetUpCharge(_player1Mech, _player2Mech);
         MockPhysicalAttackResolver.ResolveCharge(Arg.Any<ChargeAttackContext>())
             .Returns(ChargeHit(_player2Mech.Id));
@@ -1251,7 +1251,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
         SetMap();
         var waterHex = new Hex(DestinationHex);
         waterHex.AddTerrain(new WaterTerrain(-1));
-        Game.BattleMap!.AddHex(waterHex);
+        ((BattleMap)Game.BattleMap!).AddHex(waterHex);
         Declare(_player1Mech, _player2Mech, PhysicalAttackType.Push, PartLocation.LeftArm, PartLocation.RightArm);
         MockPhysicalAttackResolver.ResolveAttack(Arg.Any<PhysicalAttackContext>())
             .Returns(PushHit());
@@ -1350,7 +1350,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         // Arrange: the destination hex is three levels above the target's standing level
         SetMap();
-        Game.BattleMap!.AddHex(new Hex(DestinationHex, 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(DestinationHex, 3));
         Declare(_player1Mech, _player2Mech, PhysicalAttackType.Push, PartLocation.LeftArm, PartLocation.RightArm);
         MockPhysicalAttackResolver.ResolveAttack(Arg.Any<PhysicalAttackContext>())
             .Returns(PushHit());
@@ -1375,7 +1375,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         // Arrange: a Mech can be displaced up to two levels in one hex
         SetMap();
-        Game.BattleMap!.AddHex(new Hex(DestinationHex, ascent));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(DestinationHex, ascent));
         Declare(_player1Mech, _player2Mech, PhysicalAttackType.Push, PartLocation.LeftArm, PartLocation.RightArm);
         MockPhysicalAttackResolver.ResolveAttack(Arg.Any<PhysicalAttackContext>())
             .Returns(PushHit());
@@ -1484,7 +1484,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
         // Arrange: the chain runs Top; the hex after the second occupant climbs three levels
         SetMap();
         var blockedHex = DestinationHex.GetNeighbour(HexDirection.Top).GetNeighbour(HexDirection.Top);
-        Game.BattleMap!.AddHex(new Hex(blockedHex, 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(blockedHex, 3));
         var player3Id = Guid.NewGuid();
         var player4Id = Guid.NewGuid();
         Game.HandleCommand(CreateJoinCommand(player3Id, "Player 3"));
@@ -1532,7 +1532,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         // Arrange: the chain would climb three levels (above a Mech's two-level climb limit)
         SetMap();
-        Game.BattleMap!.AddHex(new Hex(DestinationHex.GetNeighbour(HexDirection.Top), 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(DestinationHex.GetNeighbour(HexDirection.Top), 3));
         var player3Id = Guid.NewGuid();
         Game.HandleCommand(CreateJoinCommand(player3Id, "Player 3"));
         var occupant = (Mech)Game.Players[2].Units[0];
@@ -1563,7 +1563,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         // Arrange: the chain pushes the occupant over a two-level drop
         SetMap();
-        Game.BattleMap!.AddHex(new Hex(DestinationHex.GetNeighbour(HexDirection.Top), -2));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(DestinationHex.GetNeighbour(HexDirection.Top), -2));
         var player3Id = Guid.NewGuid();
         Game.HandleCommand(CreateJoinCommand(player3Id, "Player 3"));
         var occupant = (Mech)Game.Players[2].Units[0];
@@ -1608,8 +1608,8 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
         // Arrange
         SetMap();
         var targetLevel = levelsFallen;
-        Game.BattleMap!.AddHex(new Hex(AttackerHex, targetLevel));
-        Game.BattleMap.AddHex(new Hex(TargetHex, targetLevel));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(AttackerHex, targetLevel));
+        ((BattleMap)Game.BattleMap).AddHex(new Hex(TargetHex, targetLevel));
         Declare(_player1Mech, _player2Mech, PhysicalAttackType.Push, PartLocation.LeftArm, PartLocation.RightArm);
         MockPhysicalAttackResolver.ResolveAttack(Arg.Any<PhysicalAttackContext>())
             .Returns(PushHit());
@@ -1630,8 +1630,8 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         // Arrange: attacker and target stand at level 3, the destination is at level 0
         SetMap();
-        Game.BattleMap!.AddHex(new Hex(AttackerHex, 3));
-        Game.BattleMap.AddHex(new Hex(TargetHex, 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(AttackerHex, 3));
+        ((BattleMap)Game.BattleMap).AddHex(new Hex(TargetHex, 3));
         Declare(_player1Mech, _player2Mech, PhysicalAttackType.Push, PartLocation.LeftArm, PartLocation.RightArm);
         MockPhysicalAttackResolver.ResolveAttack(Arg.Any<PhysicalAttackContext>())
             .Returns(PushHit());
@@ -2197,7 +2197,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
 
         // The destroyed target keeps its hex and does not count as an occupant. The living occupant
         // is forced out along the jump vector, but a three-level rise blocks the first domino link.
-        Game.BattleMap!.AddHex(new Hex(TargetHex.GetNeighbour(HexDirection.Bottom), 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(TargetHex.GetNeighbour(HexDirection.Bottom), 3));
         var occupant = CreateMech();
         ((Player)Game.Players[0]).AddUnit(occupant);
         occupant.Deploy(new HexPosition(TargetHex, HexDirection.Top), null);
@@ -2243,7 +2243,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
         SetMap();
         SetUpDfa(_player1Mech, _player2Mech);
         foreach (var direction in HexDirectionExtensions.AllDirections)
-            Game.BattleMap!.AddHex(new Hex(TargetHex.GetNeighbour(direction), 3));
+            ((BattleMap)Game.BattleMap!).AddHex(new Hex(TargetHex.GetNeighbour(direction), 3));
         MockDfaAttackResolver.ResolveDfa(Arg.Any<DfaAttackContext>())
             .Returns(DfaHit(_player2Mech.Id));
 
@@ -2264,7 +2264,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
         SetMap();
         SetUpDfa(_player1Mech, _player2Mech);
         foreach (var direction in HexDirectionExtensions.AllDirections)
-            Game.BattleMap!.AddHex(new Hex(TargetHex.GetNeighbour(direction), 3));
+            ((BattleMap)Game.BattleMap!).AddHex(new Hex(TargetHex.GetNeighbour(direction), 3));
         MockDfaAttackResolver.ResolveDfa(Arg.Any<DfaAttackContext>())
             .Returns(DfaHitWithLethalAttackerDamage(_player2Mech.Id, _player1Mech));
 
@@ -2423,7 +2423,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
         // three-level rise, but the side hexes are free. A DFA lands in the committed target hex
         // and has no side-hex fallback, so the attacker has no legal landing. The occupant is
         // friendly, so it cannot become a replacement target.
-        Game.BattleMap!.AddHex(new Hex(declaredTarget.GetNeighbour(HexDirection.Bottom), 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(declaredTarget.GetNeighbour(HexDirection.Bottom), 3));
         var occupantOwner = (Player)Game.Players[0];
         var occupant = CreateMech();
         occupant.Deploy(new HexPosition(declaredTarget, HexDirection.Top), null);
@@ -2479,7 +2479,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
         // The declared target hex is occupied, the domino's first link is blocked by a three-level
         // rise, and both side hexes are occupied, so no legal landing remains. The occupant is
         // friendly, so it cannot become a replacement target.
-        Game.BattleMap!.AddHex(new Hex(declaredTarget.GetNeighbour(HexDirection.Bottom), 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(declaredTarget.GetNeighbour(HexDirection.Bottom), 3));
         var occupantOwner = (Player)Game.Players[0];
         var occupant = CreateMech();
         occupant.Deploy(new HexPosition(declaredTarget, HexDirection.Top), null);
@@ -2536,7 +2536,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         SetMap();
         SetUpDfa(_player1Mech, _player2Mech);
-        Game.BattleMap!.AddHex(new Hex(TargetHex.GetNeighbour(HexDirection.Bottom), -3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(TargetHex.GetNeighbour(HexDirection.Bottom), -3));
         MockDfaAttackResolver.ResolveDfa(Arg.Any<DfaAttackContext>())
             .Returns(DfaMiss(_player2Mech.Id));
         StubDfaFall();
@@ -2569,7 +2569,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     {
         SetMap();
         // The push destination (the attacker's hex) is three levels below the target hex.
-        Game.BattleMap!.AddHex(new Hex(AttackerHex, -3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(AttackerHex, -3));
         SetUpDfa(_player1Mech, _player2Mech);
         MockDfaAttackResolver.ResolveDfa(Arg.Any<DfaAttackContext>())
             .Returns(DfaHit(_player2Mech.Id));
@@ -2605,7 +2605,7 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
         // The attacker grounds in the target's hex, which is Depth 1 water at the same hex level.
         var waterHex = new Hex(TargetHex);
         waterHex.AddTerrain(new WaterTerrain(-1));
-        Game.BattleMap!.AddHex(waterHex);
+        ((BattleMap)Game.BattleMap!).AddHex(waterHex);
         SetUpDfa(_player1Mech, _player2Mech);
         MockDfaAttackResolver.ResolveDfa(Arg.Any<DfaAttackContext>())
             .Returns(DfaHit(_player2Mech.Id));

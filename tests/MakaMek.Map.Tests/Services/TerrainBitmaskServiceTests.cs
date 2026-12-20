@@ -1,4 +1,5 @@
-﻿using NSubstitute;
+using Sanet.MakaMek.Map.Factories;
+using NSubstitute;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
@@ -883,7 +884,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_ReturnsEdgesFromMap()
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var coord = new HexCoordinates(2, 2);
         map.AddHex(new Hex(coord));
 
@@ -896,7 +897,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_NoWaterTerrain_WaterBitmaskIsNull()
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var coord = new HexCoordinates(2, 2);
         map.AddHex(new Hex(coord));
 
@@ -908,7 +909,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_WithWaterTerrain_WaterBitmaskIsNotNull()
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var coord = new HexCoordinates(2, 2);
         var hex = new Hex(coord);
         hex.AddTerrain(new WaterTerrain());
@@ -922,7 +923,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_NoRoadOrBridge_RoadBitmaskIsNull()
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var coord = new HexCoordinates(2, 2);
         map.AddHex(new Hex(coord));
 
@@ -934,7 +935,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_WithRoadTerrain_RoadBitmaskIsNotNull()
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var coord = new HexCoordinates(2, 2);
         var hex = new Hex(coord);
         hex.AddTerrain(new RoadTerrain());
@@ -948,7 +949,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_WithBridgeTerrain_RoadBitmaskIsNotNull()
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var coord = new HexCoordinates(2, 2);
         var hex = new Hex(coord);
         hex.AddTerrain(new BridgeTerrain());
@@ -962,7 +963,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_WithPavementTerrain_RoadBitmaskIsNotNull()
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
         var coord = new HexCoordinates(2, 2);
         var hex = new Hex(coord);
         hex.AddTerrain(new PavementTerrain());
@@ -976,7 +977,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_HexNotOnMap_ThrowsArgumentException()
     {
-        var map = new BattleMap(3, 3);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 3);
 
         Should.Throw<ArgumentException>(() =>
             _sut.CreateHexRenderData(map, new HexCoordinates(2, 2)));
@@ -1180,7 +1181,7 @@ public class TerrainBitmaskServiceTests
     [Fact]
     public void CreateHexRenderData_WithWaterAndRoadNetworks_ComputesCanonicalMasks()
     {
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         var centerCoords = new HexCoordinates(3, 3);
 
         var centerHex = new Hex(centerCoords, level: 1);

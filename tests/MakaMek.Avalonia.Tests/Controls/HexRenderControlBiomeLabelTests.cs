@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using System.Globalization;
 using System.Reactive.Concurrency;
 using Avalonia.Headless;
@@ -53,7 +54,7 @@ public class HexRenderControlBiomeLabelTests
 
     private static Hex CreateHex(string biome)
     {
-        var map = new BattleMap(1, 1, biome);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(1, 1, biome);
         var hex = new Hex(new HexCoordinates(1, 1));
         hex.AddTerrain(new ClearTerrain());
         map.AddHex(hex);

@@ -35,7 +35,7 @@ public class MapConfigViewModelTests
     public MapConfigViewModelTests()
     {
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
-            .Returns(ci => new BattleMap(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
+            .Returns(ci => (BattleMap)new BattleMapFactory().CreateEmpty(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
         
         // Configure the dispatcher to execute actions immediately
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
@@ -630,7 +630,7 @@ public class MapConfigViewModelTests
                 ("Map1", mapData),
                 ("Map2", mapData)
             });
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(map);
         
         var previewImage = new object();
@@ -666,7 +666,7 @@ public class MapConfigViewModelTests
                 ("Map2", mapData)
             });
 
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(map);
 
         var sut = CreateSut();
@@ -693,7 +693,7 @@ public class MapConfigViewModelTests
             {
                 ("TestMap", mapData)
             });
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(map);
 
         var sut = CreateSut();
@@ -779,7 +779,7 @@ public class MapConfigViewModelTests
             {
                 ("TestMap", mapData)
             });
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(map);
 
         var sut = CreateSut();
@@ -826,7 +826,7 @@ public class MapConfigViewModelTests
         const string fileName = "TestMap.json";
         _fileService.OpenFile(Arg.Any<string>()).Returns(Task.FromResult<(string? Name, string? Content)>((fileName, mapJson)));
 
-        var expectedMap = new BattleMap(2, 2);
+        var expectedMap = (BattleMap)new BattleMapFactory().CreateEmpty(2, 2);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(expectedMap);
         
         var sut = CreateSut();
@@ -911,7 +911,7 @@ public class MapConfigViewModelTests
         _fileService.OpenFile(Arg.Any<string>())
             .Returns(Task.FromResult<(string? Name, string? Content)>((null, "{\"HexData\":[{\"Coordinates\":{\"Q\":1,\"R\":1},\"Terrains\":[{\"Type\":0}],\"Level\":0}]}")));
 
-        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(new BattleMap(2, 2));
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns((BattleMap)new BattleMapFactory().CreateEmpty(2, 2));
 
         var sut = CreateSut();
 
@@ -935,7 +935,7 @@ public class MapConfigViewModelTests
         };
         _mapResourceProvider.GetAvailableMapsAsync().Returns(maps);
 
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(map);
 
         var previewImage = new object();
@@ -1007,8 +1007,8 @@ public class MapConfigViewModelTests
                 ("Map2", mapData2)
             });
 
-        var map1 = new BattleMap(5, 5);
-        var map2 = new BattleMap(6, 6);
+        var map1 = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
+        var map2 = (BattleMap)new BattleMapFactory().CreateEmpty(6, 6);
 
         _mapFactory.CreateFromData(mapData1).Returns(map1);
         _mapFactory.CreateFromData(mapData2).Returns(map2);
@@ -1093,7 +1093,7 @@ public class MapConfigViewModelTests
                 ("Map1", mapData),
                 ("Map2", mapData)
             });
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(map);
         _previewRenderer.GeneratePreview(
             Arg.Any<IBattleMap>(),
@@ -1123,7 +1123,7 @@ public class MapConfigViewModelTests
                                }
                                """;
         _fileService.OpenFile(Arg.Any<string>()).Returns(Task.FromResult<(string? Name, string? Content)>(("NewMap.json", mapJson)));
-        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(new BattleMap(2, 2));
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns((BattleMap)new BattleMapFactory().CreateEmpty(2, 2));
 
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
@@ -1131,7 +1131,7 @@ public class MapConfigViewModelTests
             {
                 ("ExistingMap", mapData)
             });
-        var existingMap = new BattleMap(5, 5);
+        var existingMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         _mapFactory.CreateFromData(Arg.Is<BattleMapData>(d => d == mapData)).Returns(existingMap);
         _previewRenderer.GeneratePreview(
             Arg.Any<IBattleMap>(),
@@ -1163,7 +1163,7 @@ public class MapConfigViewModelTests
                                }
                                """;
         _fileService.OpenFile(Arg.Any<string>()).Returns(Task.FromResult<(string? Name, string? Content)>(("NewMap.json", mapJson)));
-        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(new BattleMap(2, 2));
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns((BattleMap)new BattleMapFactory().CreateEmpty(2, 2));
         _previewRenderer.GeneratePreview(
             Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
@@ -1359,8 +1359,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = new BattleMap(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = new BattleMap(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1409,8 +1409,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = new BattleMap(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = new BattleMap(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1498,8 +1498,8 @@ public class MapConfigViewModelTests
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
-        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
-        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.grasslands");
+        var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.desert");
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
 
@@ -1561,8 +1561,8 @@ public class MapConfigViewModelTests
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
-        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
-        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.grasslands");
+        var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.desert");
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
 
@@ -1615,8 +1615,8 @@ public class MapConfigViewModelTests
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
-        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
-        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.grasslands");
+        var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.desert");
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
 
@@ -1664,8 +1664,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = new BattleMap(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = new BattleMap(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1714,8 +1714,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = new BattleMap(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = new BattleMap(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1770,8 +1770,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = new BattleMap(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = new BattleMap(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1820,8 +1820,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = new BattleMap(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = new BattleMap(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1897,8 +1897,8 @@ public class MapConfigViewModelTests
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
-        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
-        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.grasslands");
+        var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.desert");
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
 
@@ -1956,8 +1956,8 @@ public class MapConfigViewModelTests
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
-        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
-        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.grasslands");
+        var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.desert");
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
 
@@ -2009,8 +2009,8 @@ public class MapConfigViewModelTests
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
-        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
-        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.grasslands");
+        var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.desert");
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
 
@@ -2104,8 +2104,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = new BattleMap(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = new BattleMap(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -2164,8 +2164,8 @@ public class MapConfigViewModelTests
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(new List<(string Name, BattleMapData MapData)> { ("Map1", mapData) });
-        var selectedOriginal = new BattleMap(5, 5, "makamek.biomes.grasslands");
-        var overridden = new BattleMap(5, 5, "makamek.biomes.desert");
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.grasslands");
+        var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, "makamek.biomes.desert");
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, "makamek.biomes.desert").Returns(overridden);
 
