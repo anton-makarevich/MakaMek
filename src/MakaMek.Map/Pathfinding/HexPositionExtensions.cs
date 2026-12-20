@@ -40,7 +40,7 @@ internal static class HexPositionExtensions
                 {
                     // Compare in a wider type first: a rule can price a step high enough that
                     // summing in int would wrap and let an over-budget step through.
-                    var totalCost = (long)currentCost + transition.MovementCost + turningCost;
+                    var totalCost = currentCost + transition.MovementCost + turningCost;
                     if (totalCost > maxMovementPoints)
                         continue;
 

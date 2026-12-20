@@ -13,6 +13,7 @@ using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 using Shouldly;
 using SkiaSharp;

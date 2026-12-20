@@ -88,7 +88,12 @@ public class HexPathfinder(IHexGrid grid, IHexMovementRules movementRules)
         if (request.Start.Surface != request.Target.Surface)
             return null;
 
-        var path = CreateTurningPath(request.Start, request.Target, request.MaxMovementPoints, request.MovementType);
+        var path = CreateTurningPath(
+            request.Start,
+            request.Target,
+            request.MaxMovementPoints,
+            request.MovementType,
+            request.MaxLevelChange);
         if (path != null && useCache)
             cache.Add(path, request.UnitHeight, request.MaxMovementPoints, request.Mode);
         return path;
@@ -98,7 +103,8 @@ public class HexPathfinder(IHexGrid grid, IHexMovementRules movementRules)
         HexPosition start,
         HexPosition target,
         int maxMovementPoints,
-        MovementType movementType)
+        MovementType movementType,
+        int? maxLevelChange)
     {
         var turningSteps = start.GetTurningSteps(target.Facing).ToList();
         if (turningSteps.Count > maxMovementPoints)
@@ -124,7 +130,7 @@ public class HexPathfinder(IHexGrid grid, IHexMovementRules movementRules)
             }
         }
 
-        return new MovementPath(segments, movementType);
+        return new MovementPath(segments, movementType, maxLevelChange);
     }
 
     private MovementPath? Search(

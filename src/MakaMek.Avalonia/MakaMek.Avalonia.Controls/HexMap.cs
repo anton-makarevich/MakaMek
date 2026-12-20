@@ -12,8 +12,8 @@ using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.Localization;
-using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 

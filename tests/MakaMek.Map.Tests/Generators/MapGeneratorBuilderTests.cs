@@ -752,6 +752,116 @@ public class MapGeneratorBuilderTests
         }
     }
 
+    [Fact]
+    public void WithTerrainWaterAndRivers_RiversDoNotStartOnOrCrossGenericWater()
+    {
+        const int size = 15;
+        const int seed = 42;
+        const double coverage = 0.4;
+
+        ITerrainGenerator Build(bool withRivers)
+        {
+            var builder = new MapGeneratorBuilder(size, size)
+                .WithBaseTerrain(new ClearTerrain())
+                .WithTerrain<WaterTerrain>(coverage)
+                .WithSeed(seed);
+            if (withRivers)
+                builder.WithRivers(4);
+            return builder.Build();
+        }
+
+        var genericOnly = Build(false);
+        var genericWater = AllCoordsFor(size, size)
+            .Where(coords => genericOnly.Generate(coords).HasTerrain(MakaMekTerrains.Water))
+            .ToHashSet();
+        genericWater.ShouldNotBeEmpty();
+
+        var withRivers = Build(true);
+
+        genericWater
+            .Where(coords => withRivers.Generate(coords).GetTerrain(MakaMekTerrains.Water)!.Height != 0)
+            .ShouldBeEmpty("rivers must not start on or cross generic water");
+        AllCoordsFor(size, size)
+            .Select(withRivers.Generate)
+            .Any(h => h.GetTerrain(MakaMekTerrains.Water)?.Height == -1)
+            .ShouldBeTrue("the river overlay should still generate river hexes");
+    }
+
+    [Fact]
+    public void WithTerrainWaterAndRoads_PlacesBridgesOverGenericWater()
+    {
+        const int size = 15;
+        const int seed = 42;
+        const double coverage = 0.4;
+
+        var genericOnly = new MapGeneratorBuilder(size, size)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithTerrain<WaterTerrain>(coverage)
+            .WithSeed(seed)
+            .Build();
+        var genericWater = AllCoordsFor(size, size)
+            .Where(coords => genericOnly.Generate(coords).HasTerrain(MakaMekTerrains.Water))
+            .ToHashSet();
+        genericWater.ShouldNotBeEmpty();
+
+        var withRoads = new MapGeneratorBuilder(size, size)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithTerrain<WaterTerrain>(coverage)
+            .WithRoads(5)
+            .WithSeed(seed)
+            .Build();
+
+        var roadHexes = AllCoordsFor(size, size)
+            .Select(withRoads.Generate)
+            .Where(h => h.HasTerrain(MakaMekTerrains.Road) || h.HasTerrain(MakaMekTerrains.Bridge))
+            .ToList();
+
+        roadHexes.ShouldNotBeEmpty();
+        roadHexes.Any(h => h.HasTerrain(MakaMekTerrains.Bridge))
+            .ShouldBeTrue("roads crossing generic water should place bridges");
+        roadHexes
+            .Where(h => genericWater.Contains(h.Coordinates) && !h.HasTerrain(MakaMekTerrains.Bridge))
+            .ShouldBeEmpty("every road hex on generic water should place a bridge");
+        roadHexes
+            .Where(h => h.HasTerrain(MakaMekTerrains.Bridge))
+            .ShouldAllBe(h => h.HasTerrain(MakaMekTerrains.Water));
+    }
+
+    [Fact]
+    public void WithAlternatingWaterRowsAndRivers_TreatsWaterRowsAsExistingWater()
+    {
+        var builder = new MapGeneratorBuilder(5, 5)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithAlternatingRows(new WaterTerrain(), new WaterTerrain())
+            .WithRivers(1)
+            .WithSeed(42);
+
+        Should.Throw<InvalidOperationException>(() => builder.Build());
+    }
+
+    [Fact]
+    public void WithAlternatingWaterRowsAndRoads_PlacesBridgesOnWaterRows()
+    {
+        const int size = 10;
+        var generator = new MapGeneratorBuilder(size, size)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithAlternatingRows(new WaterTerrain(), new ClearTerrain())
+            .WithRoads(4)
+            .WithSeed(42)
+            .Build();
+
+        var roadHexes = AllCoordsFor(size, size)
+            .Select(generator.Generate)
+            .Where(h => h.HasTerrain(MakaMekTerrains.Road) || h.HasTerrain(MakaMekTerrains.Bridge))
+            .ToList();
+
+        roadHexes.ShouldNotBeEmpty();
+        roadHexes.Any(h => h.HasTerrain(MakaMekTerrains.Bridge)).ShouldBeTrue();
+        roadHexes
+            .Where(h => h.Coordinates.R % 2 == 0)
+            .ShouldAllBe(h => h.HasTerrain(MakaMekTerrains.Bridge));
+    }
+
     private static IEnumerable<HexCoordinates> AllCoordsFor(int width, int height)
     {
         for (var q = 1; q <= width; q++)

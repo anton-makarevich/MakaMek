@@ -26,6 +26,7 @@ public class HillLevelProvider : ILevelProvider
         int maxElevation,
         Random? random = null)
     {
+        MapDimensionValidator.Validate(width, height);
         _levels = [];
 
         if (hillCoverage <= 0 || maxElevation <= 0)

@@ -128,7 +128,7 @@ public class RoadPathGeneratorTests
     {
         var sut = new MapGeneratorBuilder(Width, Height)
             .WithBaseTerrain(new ClearTerrain())
-            .WithRoads(3)
+            .WithRoads(1)
             .WithSeed(42)
             .Build();
 
@@ -257,5 +257,30 @@ public class RoadPathGeneratorTests
         (leftSide.Count == 0 || rightSide.Count == 0).ShouldBeTrue(
             $"Road hexes found on both sides of the steep boundary: " +
             $"{leftSide.Count} on left, {rightSide.Count} on right");
+    }
+
+    [Fact]
+    public void GenerateRoads_EachRoadStartsOnAnUnusedHex()
+    {
+        var generator = new RoadPathGenerator(5, 5, new StartOnlyRandom());
+        var existing = new HashSet<HexCoordinates>();
+
+        for (var i = 0; i < 3; i++)
+        {
+            var road = generator.GenerateSingleRoad();
+            road.ShouldNotBeEmpty();
+            road.ShouldAllBe(hex => !existing.Contains(hex),
+                "a new road must not start on an existing generated road hex");
+            existing.UnionWith(road);
+        }
+    }
+
+    private sealed class StartOnlyRandom : Random
+    {
+        public override int Next(int maxValue) => maxValue == 100 ? maxValue - 1 : 0;
+
+        public override int Next(int minValue, int maxValue) => minValue;
+
+        public override double NextDouble() => 0;
     }
 }

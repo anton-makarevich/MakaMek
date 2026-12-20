@@ -87,5 +87,33 @@ public class HillLevelProviderTests
             provider1.GetLevel(coords).ShouldBe(provider2.GetLevel(coords));
         }
     }
+
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(-1, 3)]
+    [InlineData(0.5, 3)]
+    [InlineData(1.0, 3)]
+    [InlineData(0.5, 0)]
+    public void Constructor_InvalidWidth_ThrowsRegardlessOfCoverageAndElevation(double coverage, int maxElevation)
+    {
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() =>
+            new HillLevelProvider(0, Height, coverage, maxElevation));
+
+        ex.ParamName.ShouldBe("width");
+    }
+
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(-1, 3)]
+    [InlineData(0.5, 3)]
+    [InlineData(1.0, 3)]
+    [InlineData(0.5, 0)]
+    public void Constructor_InvalidHeight_ThrowsRegardlessOfCoverageAndElevation(double coverage, int maxElevation)
+    {
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() =>
+            new HillLevelProvider(Width, 0, coverage, maxElevation));
+
+        ex.ParamName.ShouldBe("height");
+    }
 }
 
