@@ -56,7 +56,8 @@ public class NewGameViewModelTests
                 Substitute.For<IMechFactory>(),
                 Substitute.For<IBattleValueCalculator>(),
                 tint => new ColorPickerViewModel(tint)),
-            new LocalPlayerCommands(Substitute.For<IBotManager>()));
+            new LocalPlayerCommands(Substitute.For<IBotManager>()),
+            new RandomUnitSelector());
 
         return new TestNewGameViewModel(
             session,
