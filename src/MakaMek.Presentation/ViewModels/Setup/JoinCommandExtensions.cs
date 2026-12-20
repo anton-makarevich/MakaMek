@@ -86,7 +86,7 @@ public static class JoinCommandExtensions
             controller.NotifyExternal(nameof(NewGameViewModel.Players));
         }
 
-        private async Task ApplyLobbyPreview(BattleMap? map)
+        private async Task ApplyLobbyPreview(IBattleMap? map)
         {
             // Publish the new map and clear the stale image before rendering, so the view never
             // shows the previous map's preview while the new one is being generated.

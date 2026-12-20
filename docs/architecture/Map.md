@@ -89,6 +89,7 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
 ### 9. Factories & Generators
 - **BattleMapFactory/IBattleMapFactory:**
   - Abstract map creation logic, enabling custom map generation for different scenarios or tests.
+  - Factory methods return the `IBattleMap` abstraction, not the concrete `BattleMap`.
 - **PathWalker (`Generators/`):**
   - Shared traversal primitive for the terrain path generators: a 1-based bounds check (`IsOnMap`) plus a breadth-first `Flood` that grows a set of hexes from a start hex.
   - `PatchGenerator` and `RoadPathGenerator` use `Flood`, each supplying its own per-hex legality predicate, so that walk shape lives here once.

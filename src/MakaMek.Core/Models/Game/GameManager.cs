@@ -188,7 +188,7 @@ public class GameManager : IGameManager
         await _lan.StopAsync();
     }
 
-    public void SetBattleMap(BattleMap battleMap) => _server.SetBattleMap(battleMap);
+    public void SetBattleMap(IBattleMap battleMap) => _server.SetBattleMap(battleMap);
 
     public void SetServerConfig(GameServerConfig config) => _server.SetServerConfig(config);
 

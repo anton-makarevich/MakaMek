@@ -18,7 +18,7 @@ public sealed class HostingMapBroadcaster : IDisposable
     private readonly IGameManager _gameManager;
     private readonly MapConfigViewModel _mapConfig;
     private readonly ILocalizationService _localizationService;
-    private readonly Subject<BattleMap> _mapChanges = new();
+    private readonly Subject<IBattleMap> _mapChanges = new();
     private IDisposable? _mapChangeSubscription;
 
     public HostingMapBroadcaster(

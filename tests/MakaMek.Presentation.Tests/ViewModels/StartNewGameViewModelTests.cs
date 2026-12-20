@@ -194,7 +194,7 @@ public class StartNewGameViewModelTests
         await ((AsyncCommand)_sut.StartGameCommand).ExecuteAsync();
 
         await _navigationService.Received(1).NavigateToViewModelAsync(_battleMapViewModel);
-        _gameManager.Received(1).SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.Received(1).SetBattleMap(Arg.Any<IBattleMap>());
         _gameManager.Received(1).TryStartGame();
     }
 
@@ -213,14 +213,14 @@ public class StartNewGameViewModelTests
 
         // Wait until LockOnlineRoom is actually invoked, then assert SetBattleMap has not been called
         await invokedTcs.Task;
-        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<IBattleMap>());
 
         // Complete the lock task
         lockTcs.SetResult(true);
         await commandTask;
 
         await _gameManager.Received(1).LockOnlineRoom(Arg.Any<CancellationToken>());
-        _gameManager.Received(1).SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.Received(1).SetBattleMap(Arg.Any<IBattleMap>());
         _gameManager.Received(1).TryStartGame();
     }
 
@@ -240,7 +240,7 @@ public class StartNewGameViewModelTests
         await commandTask;
 
         await _gameManager.Received(1).LockOnlineRoom(Arg.Any<CancellationToken>());
-        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<IBattleMap>());
         _gameManager.DidNotReceive().TryStartGame();
         await _navigationService.DidNotReceive().NavigateToViewModelAsync(Arg.Any<BattleMapViewModel>());
         _sut.HostingError.ShouldNotBeNull();
@@ -256,7 +256,7 @@ public class StartNewGameViewModelTests
         await ((AsyncCommand)_sut.StartGameCommand).ExecuteAsync();
 
         await _gameManager.DidNotReceive().LockOnlineRoom(Arg.Any<CancellationToken>());
-        _gameManager.Received(1).SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.Received(1).SetBattleMap(Arg.Any<IBattleMap>());
         _gameManager.Received(1).TryStartGame();
     }
 
@@ -268,13 +268,13 @@ public class StartNewGameViewModelTests
 
         // Assert - the map is not broadcast immediately
         await Task.Delay(200);
-        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<IBattleMap>());
 
         // Wait for the 5s debounce window to settle
         await Task.Delay(5400);
 
         // Assert - the server received the map exactly once
-        _gameManager.Received(1).SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.Received(1).SetBattleMap(Arg.Any<IBattleMap>());
     }
 
     [Fact]
@@ -290,8 +290,8 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             .Returns(firstMap, secondMap);
 
         // Capture every map the view model broadcasts so we can assert which one won
-        var broadcastMaps = new List<BattleMap>();
-        _gameManager.SetBattleMap(Arg.Do<BattleMap>(broadcastMaps.Add));
+        var broadcastMaps = new List<IBattleMap>();
+        _gameManager.SetBattleMap(Arg.Do<IBattleMap>(broadcastMaps.Add));
 
         // Act - first reselection starts the debounce window
         _sut.MapConfig.SelectedTabIndex = 1;
@@ -304,7 +304,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         await Task.Delay(500);
 
         // Assert - nothing is broadcast while the (restarted) 5s window is still open
-        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<IBattleMap>());
 
         // Wait past the first window's expiry and the restarted window
         await Task.Delay(6000);
@@ -313,7 +313,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         // emissions of firstMap would have left it (or an extra entry) in the list.
         broadcastMaps.Count.ShouldBe(1);
         broadcastMaps[0].ShouldBe(secondMap);
-        _gameManager.Received(1).SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.Received(1).SetBattleMap(Arg.Any<IBattleMap>());
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         await Task.Delay(5400);
 
         // Assert - no delayed SetBattleMap call occurs after the ViewModel leaves
-        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<BattleMap>());
+        _gameManager.DidNotReceive().SetBattleMap(Arg.Any<IBattleMap>());
     }
 
     [Fact]
