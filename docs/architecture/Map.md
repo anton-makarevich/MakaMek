@@ -108,6 +108,8 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - `PatchGenerator` and `RoadPathGenerator` use `Flood`, each supplying its own per-hex legality predicate, so that walk shape lives here once.
   - `RiverPathGenerator` only reuses the `IsOnMap` bounds check: its `RiverWalk.Run` selects one directed next hex per step and never calls `Flood`.
   - Every generator constructor validates its dimensions through `MapDimensionValidator` (width and height must be at least 1, throwing `ArgumentOutOfRangeException` with consistent messages).
+- **PathGeneratorBase (`Generators/`):**
+  - Shared setup for edge-to-center generators (`RoadPathGenerator`, `RiverPathGenerator`): map dimension validation via `MapDimensionValidator`, random/water/elevation inputs, path result merging, center calculation and edge-start selection that excludes existing water hexes.
 
 ---
 
