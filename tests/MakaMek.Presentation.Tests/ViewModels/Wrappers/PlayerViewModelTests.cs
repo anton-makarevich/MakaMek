@@ -740,4 +740,21 @@ public class PlayerViewModelTests
 
         sut.CanJoin.ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData(true, 100, true)]
+    [InlineData(true, null, false)]
+    [InlineData(false, 100, false)]
+    public void IsRandomAddVisible_ShouldDependOnCanAddUnitAndBattleValueLimit(
+        bool isLocalPlayer,
+        int? battleValueLimit,
+        bool expected)
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var sut = new PlayerViewModel(player, isLocalPlayer);
+
+        sut.ApplyBattleValueLimit(battleValueLimit);
+
+        sut.IsRandomAddVisible.ShouldBe(expected);
+    }
 }
