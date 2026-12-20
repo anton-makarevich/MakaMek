@@ -169,6 +169,33 @@ public class HexPositionTests
     }
 
     [Fact]
+    public void TurningPrimitives_AgreeForEveryDirectionPair()
+    {
+        foreach (var from in HexDirectionExtensions.AllDirections)
+        {
+            foreach (var to in HexDirectionExtensions.AllDirections)
+            {
+                var position = new HexPosition(new HexCoordinates(1, 1), from);
+                var steps = position.GetTurningSteps(to).ToList();
+
+                position.GetTurningCost(to).ShouldBe(from.ShortestRotationTo(to));
+                steps.Count.ShouldBe(from.ShortestRotationTo(to));
+                if (steps.Count == 0)
+                    continue;
+
+                steps[^1].Facing.ShouldBe(to);
+                var previousFacing = from;
+                foreach (var step in steps)
+                {
+                    (step.Facing == previousFacing.Rotate(1)
+                     || step.Facing == previousFacing.Rotate(-1)).ShouldBeTrue();
+                    previousFacing = step.Facing;
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void GetTurningSteps_NoTurnNeeded_ReturnsEmptySequence()
     {
         // Arrange

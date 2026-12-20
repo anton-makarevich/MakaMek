@@ -34,6 +34,10 @@ public class HexDirectionTests
     [InlineData(HexDirection.Top, -1, HexDirection.TopLeft)] // Rotate 1 hexside counter-clockwise
     [InlineData(HexDirection.Top, -2, HexDirection.BottomLeft)] // Rotate 3 hexsides counter-clockwise
     [InlineData(HexDirection.Top, -3, HexDirection.Bottom)] // Starting from TopRight, rotate -2
+    [InlineData(HexDirection.Top, -7, HexDirection.TopLeft)] // Should be the same as -1
+    [InlineData(HexDirection.BottomRight, -12, HexDirection.BottomRight)] // Full multiple of 6 below -6
+    [InlineData(HexDirection.Top, -13, HexDirection.TopLeft)] // Should be the same as -1
+    [InlineData(HexDirection.Top, int.MinValue, HexDirection.BottomLeft)] // Extreme negative input
     [InlineData(HexDirection.Top, 7, HexDirection.TopRight)] // Should be the same as 1
     public void Rotate_ReturnsCorrectDirection(HexDirection startDirection, int hexsides, HexDirection expectedDirection)
     {
@@ -62,6 +66,23 @@ public class HexDirectionTests
         HexDirection from, HexDirection to, int expected)
     {
         var result = from.ShortestRotationTo(to);
+
+        result.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(HexDirection.Top, HexDirection.Top, 0)]
+    [InlineData(HexDirection.Top, HexDirection.TopRight, 1)]
+    [InlineData(HexDirection.Top, HexDirection.BottomRight, 2)]
+    [InlineData(HexDirection.Top, HexDirection.Bottom, 3)]
+    [InlineData(HexDirection.Top, HexDirection.BottomLeft, -2)]
+    [InlineData(HexDirection.Top, HexDirection.TopLeft, -1)]
+    [InlineData(HexDirection.TopLeft, HexDirection.Top, 1)]
+    [InlineData(HexDirection.Bottom, HexDirection.TopLeft, 2)]
+    public void SignedRotationTo_ReturnsShortestSignedSteps(
+        HexDirection from, HexDirection to, int expected)
+    {
+        var result = from.SignedRotationTo(to);
 
         result.ShouldBe(expected);
     }

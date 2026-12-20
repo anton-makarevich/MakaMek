@@ -44,13 +44,14 @@ The façade also carries a coupling budget: it stays below the `CA1506` threshol
   - Supports conversion to/from data objects and string representations.
 
 ### 4. HexDirection & HexPosition
-- **HexDirection:** Enum representing the six possible directions in a hex grid (Top, TopRight, BottomRight, Bottom, BottomLeft, TopLeft).
+- **HexDirection:** Enum representing the six possible directions in a hex grid (Top, TopRight, BottomRight, Bottom, BottomLeft, TopLeft). `SignedRotationTo` is the single turn-distance primitive (positive clockwise, negative counter-clockwise); `ShortestRotationTo`, `HexPosition.GetTurningCost` and `HexPosition.GetTurningSteps` all derive from it, and `Rotate` normalizes any integer step count.
 - **HexPosition:** Combines a coordinate and facing direction, used for pathfinding and movement logic.
 
 ### 5. Pathfinding & Reachability
 - **Collaborators:**
   - `HexPathfinder` — ground-movement search over the hex graph with caching and turning-segment construction. `PathFindingMode.Shortest` is A*, with the frontier ordered by path cost plus distance to target. `PathFindingMode.Longest` orders the frontier by hexes traveled (most first), then by distance to target; path cost is only a pruning guard, never a priority. It knows no terrain rules.
   - `IHexMovementRules` / `HexMovementRules` — supplies the legal surface transitions into adjacent hexes and their entry/elevation cost (`HexTransition`), including bridge clearance, road/pavement access and elevation limits.
+  - `HexPositionExtensions.ExpandTraversals` — shared ground-traversal expansion used by both `HexPathfinder` and `HexReachabilityCalculator`: neighbour and prohibited-hex lookup, required facing, turning cost and overflow-safe accumulated movement cost against the budget.
   - `PathRequest` — immutable inputs for one ground-movement search; `HexTransition` — one legal destination surface with its cost.
   - `HexReachabilityCalculator` — walk and jump reachability, both built on `HexBreadthFirstSearch` (cheapest cost per discovered node, re-visiting only when a cheaper route arrives).
 - **Pathfinding:**

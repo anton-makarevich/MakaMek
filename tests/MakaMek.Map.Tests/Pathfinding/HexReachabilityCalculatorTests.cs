@@ -79,6 +79,20 @@ public class HexReachabilityCalculatorTests
     }
 
     [Fact]
+    public void GetReachable_HighCostTransition_DoesNotWrapBelowBudget()
+    {
+        var grid = TraversalTestMap.BuildClearGrid(2, 1);
+        var sut = new HexReachabilityCalculator(grid, new FixedCostMovementRules(int.MaxValue));
+        // One turn plus a step priced at int.MaxValue: the int sum would wrap below the budget.
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.TopRight);
+
+        var reachable = sut.GetReachable(start, 1, 1, null, null).ToList();
+
+        reachable.ShouldContain(new HexReachabilityData(new HexCoordinates(1, 1), HexSurface.Ground, 0));
+        reachable.ShouldNotContain(r => r.Coordinates == new HexCoordinates(2, 1));
+    }
+
+    [Fact]
     public void GetJumpReachable_FlatMap_ReportsGeometricDistances()
     {
         var sut = new HexReachabilityCalculator(TraversalTestMap.BuildClearGrid(3, 1), new HexMovementRules());
