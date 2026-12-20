@@ -15,6 +15,8 @@ public class PatchGenerator
 
     public PatchGenerator(int width, int height, Random? random = null)
     {
+        MapDimensionValidator.Validate(width, height);
+
         _width = width;
         _height = height;
         _random = random ?? new Random();

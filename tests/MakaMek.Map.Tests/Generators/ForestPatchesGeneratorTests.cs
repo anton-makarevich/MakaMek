@@ -58,10 +58,10 @@ public class ForestPatchesGeneratorTests
     }
 
     [Theory]
-    [InlineData(-1, 0)]  // Left of the map
-    [InlineData(6, 0)]   // Right of the map
-    [InlineData(0, -1)]  // Above the map
-    [InlineData(0, 6)]   // Below the map
+    [InlineData(0, 1)]
+    [InlineData(6, 1)]
+    [InlineData(1, 0)]
+    [InlineData(1, 6)]
     public void OutOfBounds_ThrowsException(int q, int r)
     {
         // Arrange
@@ -75,6 +75,28 @@ public class ForestPatchesGeneratorTests
         ex.Coordinates.ShouldBe(coordinates);
         ex.MapWidth.ShouldBe(width);
         ex.MapHeight.ShouldBe(height);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Constructor_WithWidthLessThan1_ThrowsArgumentOutOfRangeException(int width)
+    {
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() => new ForestPatchesGenerator(width, 5));
+
+        ex.ParamName.ShouldBe("width");
+        ex.Message.ShouldStartWith("Width must be at least 1.");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Constructor_WithHeightLessThan1_ThrowsArgumentOutOfRangeException(int height)
+    {
+        var ex = Should.Throw<ArgumentOutOfRangeException>(() => new ForestPatchesGenerator(5, height));
+
+        ex.ParamName.ShouldBe("height");
+        ex.Message.ShouldStartWith("Height must be at least 1.");
     }
 
     [Fact]

@@ -27,6 +27,8 @@ internal class CompositeGenerator : ITerrainGenerator
         List<(Dictionary<HexCoordinates, int> Distances, Func<HexCoordinates, int, Random, Terrain> Selector, bool Additive)> overlays,
         Random random)
     {
+        MapDimensionValidator.Validate(width, height);
+
         _width = width;
         _height = height;
         _baseTerrain = baseTerrain;
@@ -37,8 +39,7 @@ internal class CompositeGenerator : ITerrainGenerator
 
     public Hex Generate(HexCoordinates coordinates)
     {
-        if (coordinates.Q < 1 || coordinates.Q >= _width + 1 ||
-            coordinates.R < 1 || coordinates.R >= _height + 1)
+        if (!coordinates.IsWithinBounds(_width, _height))
         {
             throw new HexOutsideOfMapBoundariesException(coordinates, _width, _height);
         }

@@ -21,6 +21,8 @@ public class ForestPatchesGenerator : ITerrainGenerator
         int? maxPatchSize = null,
         Random? random = null)
     {
+        MapDimensionValidator.Validate(width, height);
+
         _width = width;
         _height = height;
         _lightWoodsProbability = lightWoodsProbability;
@@ -43,8 +45,7 @@ public class ForestPatchesGenerator : ITerrainGenerator
 
     public Hex Generate(HexCoordinates coordinates)
     {
-        if (coordinates.Q < 1 || coordinates.Q >= _width + 1 ||
-            coordinates.R < 1 || coordinates.R >= _height + 1)
+        if (!coordinates.IsWithinBounds(_width, _height))
         {
             throw new HexOutsideOfMapBoundariesException(coordinates, _width, _height);
         }
