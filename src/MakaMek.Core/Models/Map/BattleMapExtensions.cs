@@ -69,7 +69,7 @@ public static class BattleMapExtensions
         /// <param name="unit">The unit to calculate reachable coordinates for</param>
         /// <param name="movementType">The movement type to use</param>
         /// <param name="prohibitedHexes">Hexes that cannot be entered or passed through (e.g., occupied by enemy units)</param>
-        /// <param name="friendlyUnitsCoordinates">Hexes occupied by friendly units (unit can pass but not stop there)</param>
+        /// <param name="friendlyUnitsCoordinates">Hexes occupied by friendly units (unit can pass but not stop there; its own start hex stays reachable)</param>
         /// <returns>List of coordinates that could be reached by a unit using a specified movement type</returns>
         public ReachableArea GetReachableHexesForUnit(
             IUnit unit,
@@ -230,7 +230,7 @@ public static class BattleMapExtensions
         /// <param name="canMoveBackward">If the unit can move backward</param>
         /// <param name="movementType">The movement type to use</param>
         /// <param name="prohibitedHexes">Hexes that cannot be entered or passed through (e.g., occupied by enemy units)</param>
-        /// <param name="friendlyUnitsCoordinates">Hexes occupied by friendly units (unit can pass but not stop there)</param>
+        /// <param name="friendlyUnitsCoordinates">Hexes occupied by friendly units (unit can pass but not stop there; its own start hex stays reachable)</param>
         /// <param name="unitHeight">Unit height in levels</param>
         /// <param name="maxLevelChangeForward">Number of levels a unit can pass when moving forward</param>
         /// <param name="maxLevelChangeBackward">Number of levels a unit can pass when moving backward</param>
@@ -249,6 +249,10 @@ public static class BattleMapExtensions
             if (movementPoints <= 0)
                 return new ReachableArea([], []);
 
+            var startCoordinates = position.Coordinates;
+            bool CanStopAt(HexReachabilityData hex) =>
+                hex.Coordinates == startCoordinates || !friendlyUnitsCoordinates.Contains(hex.Coordinates);
+
             if (movementType == MovementType.Jump)
             {
                 // For jumping, we use the simplified method that ignores terrain and facing
@@ -258,7 +262,7 @@ public static class BattleMapExtensions
                         movementPoints,
                         prohibitedHexes,
                         position.Surface)
-                    .Where(x => !friendlyUnitsCoordinates.Contains(x.Coordinates))
+                    .Where(CanStopAt)
                     .ToList();
 
                 // For jumping, there's no forward/backward distinction
@@ -268,11 +272,8 @@ public static class BattleMapExtensions
             // Get forward reachable hexes
             var forwardReachableHexes = map
                 .GetReachableHexes(position, movementPoints, unitHeight, prohibitedHexes, maxLevelChange: maxLevelChangeForward)
-                .Where(t => !friendlyUnitsCoordinates.Contains(t.Coordinates))
+                .Where(CanStopAt)
                 .ToList();
-
-            if (movementType == MovementType.Walk && forwardReachableHexes.All(t => t.Coordinates != position.Coordinates))
-                forwardReachableHexes.Add(new HexReachabilityData(position.Coordinates, position.Surface, 0));
 
             // Get backward reachable hexes if the unit can move backward
             if (!canMoveBackward)
@@ -280,7 +281,7 @@ public static class BattleMapExtensions
             var oppositePosition = position.GetOppositeDirectionPosition();
             var backwardReachableHexes = map
                 .GetReachableHexes(oppositePosition, movementPoints, unitHeight, prohibitedHexes, maxLevelChange: maxLevelChangeBackward)
-                .Where(t => !friendlyUnitsCoordinates.Contains(t.Coordinates))
+                .Where(CanStopAt)
                 .ToList();
 
             return new ReachableArea(forwardReachableHexes, backwardReachableHexes);

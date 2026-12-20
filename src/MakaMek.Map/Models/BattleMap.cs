@@ -91,11 +91,12 @@ public class BattleMap : IBattleMap
     }
 
     /// <summary>
-    /// Gets all valid hexes that can be reached with given movement points, considering facing.
-    /// Multiple entries may be returned for the same coordinate when both surfaces are
-    /// independently reachable (e.g., both Ground and Bridge surfaces of a bridge hex).
+    /// Gets all reachable landing states with the given movement points, considering facing.
+    /// The result is a materialized snapshot that includes the start hex at cost 0 on its current
+    /// surface (when the start exists and the budget is positive) and every independently
+    /// reachable surface of each other reachable coordinate.
     /// </summary>
-    public IEnumerable<HexReachabilityData> GetReachableHexes(
+    public IReadOnlyList<HexReachabilityData> GetReachableHexes(
         HexPosition start,
         int maxMovementPoints,
         int unitHeight,
@@ -106,10 +107,12 @@ public class BattleMap : IBattleMap
     }
 
     /// <summary>
-    /// Gets all valid hexes that can be reached with jumping movement, where each hex costs 1 MP
-    /// regardless of terrain or facing direction
+    /// Gets all reachable landing states with jumping movement, where each crossed hex costs 1 MP
+    /// regardless of terrain or facing direction. The result is a materialized snapshot that
+    /// includes the start hex at cost 0 on <paramref name="startSurface"/> (when the start exists
+    /// and the budget is positive) and one entry per reachable destination on its highest surface.
     /// </summary>
-    public IEnumerable<HexReachabilityData> GetJumpReachableHexes(
+    public IReadOnlyList<HexReachabilityData> GetJumpReachableHexes(
         HexCoordinates start,
         int movementPoints,
         IReadOnlySet<HexCoordinates>? prohibitedHexes = null,
