@@ -108,7 +108,7 @@ public class TerrainBitmaskService : ITerrainBitmaskService
         }
 
         CanonicalBitmaskResult? roadBitmask = null;
-        if (!hex.HasTerrain(MakaMekTerrains.Road) && !hex.HasTerrain(MakaMekTerrains.Bridge))
+        if (!hex.HasHardPavement())
             return new HexRenderData(hex, edges, waterBitmask, roadBitmask);
         roadBitmask = CanonicalizeRawMask(ComputeRoadConnectivityMask(map, coordinates));
 
@@ -122,9 +122,7 @@ public class TerrainBitmaskService : ITerrainBitmaskService
         return ComputeMask(coordinates, neighborCoords =>
         {
             var neighborHex = map.GetHex(neighborCoords);
-            if (neighborHex == null || currentHex == null) return false;
-            if (!neighborHex.HasTerrain(MakaMekTerrains.Road) && !neighborHex.HasTerrain(MakaMekTerrains.Bridge))
-                return false;
+            if (neighborHex == null || currentHex == null || !neighborHex.HasHardPavement()) return false;
             return currentHex.CanRoadConnectTo(neighborHex);
         });
     }

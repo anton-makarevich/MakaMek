@@ -220,6 +220,42 @@ public class HexTests
     }
 
     [Fact]
+    public void GetEnterMovementCost_RoadToPavement_ReturnsRoadSurfaceTotal1()
+    {
+        var fromHex = new Hex(new HexCoordinates(0, 0));
+        fromHex.AddTerrain(new RoadTerrain());
+        fromHex.AddTerrain(new HeavyWoodsTerrain());
+        var toHex = new Hex(new HexCoordinates(1, 0));
+        toHex.AddTerrain(new PavementTerrain());
+        toHex.AddTerrain(new HeavyWoodsTerrain());
+
+        var costs = toHex.GetEnterMovementCost(fromHex, HexSurface.Ground, HexSurface.Ground).ToList();
+
+        costs.Count.ShouldBe(2);
+        costs.Any(c => c is HexEnterMovementCost && c.Value == 1).ShouldBeTrue();
+        costs.Any(c => c is TerrainMovementCost t && t.TerrainId == MakaMekTerrains.Pavement && t.Value == 0).ShouldBeTrue();
+        costs.Sum(c => c.Value).ShouldBe(1);
+    }
+
+    [Fact]
+    public void GetEnterMovementCost_EnteringGroundUnderBridge_ExcludesBridgeCost()
+    {
+        var fromHex = new Hex(new HexCoordinates(0, 0));
+        fromHex.AddTerrain(new ClearTerrain());
+        var toHex = new Hex(new HexCoordinates(1, 0));
+        toHex.AddTerrain(new ClearTerrain());
+        toHex.AddTerrain(new BridgeTerrain(2, 0));
+
+        var costs = toHex.GetEnterMovementCost(fromHex, HexSurface.Ground, HexSurface.Ground).ToList();
+
+        costs.Count.ShouldBe(2);
+        costs.Any(c => c is HexEnterMovementCost { Value: 1 }).ShouldBeTrue();
+        costs.Any(c => c is TerrainMovementCost { TerrainId: MakaMekTerrains.Clear, Value: 0 }).ShouldBeTrue();
+        costs.Any(c => c is TerrainMovementCost { TerrainId: MakaMekTerrains.Bridge }).ShouldBeFalse();
+        costs.Sum(c => c.Value).ShouldBe(1);
+    }
+
+    [Fact]
     public void GetEnterMovementCost_EnteringBridgeSurfaceOverWater_ExcludesWaterCost()
     {
         var fromHex = new Hex(new HexCoordinates(0, 0));
