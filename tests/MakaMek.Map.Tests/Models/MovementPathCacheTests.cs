@@ -193,6 +193,47 @@ public class MovementPathCacheTests
     }
 
     [Fact]
+    public void Cache_ShouldDifferentiateByMovementType()
+    {
+        var start = new HexPosition(1, 1, HexDirection.Top);
+        var dest = new HexPosition(2, 2, HexDirection.Bottom);
+        var walkPath = new MovementPath([new PathSegment(start, dest, [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])], MovementType.Walk);
+        var runPath = new MovementPath([new PathSegment(start, dest, [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])], MovementType.Run);
+
+        _sut.Add(walkPath, 0);
+        _sut.Add(runPath, 0);
+
+        _sut.Get(start, dest, false, movementType: MovementType.Walk).ShouldBe(walkPath);
+        _sut.Get(start, dest, false, movementType: MovementType.Run).ShouldBe(runPath);
+    }
+
+    [Fact]
+    public void Cache_ShouldDifferentiateByMaxMovementPoints()
+    {
+        var start = new HexPosition(1, 1, HexDirection.Top);
+        var dest = new HexPosition(2, 2, HexDirection.Bottom);
+        var path = new MovementPath([new PathSegment(start, dest, [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 5 }])], MovementType.Walk);
+
+        _sut.Add(path, 0, maxMovementPoints: 5);
+
+        _sut.Get(start, dest, false, maxMovementPoints: 5).ShouldBe(path);
+        _sut.Get(start, dest, false, maxMovementPoints: 10).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Cache_ShouldDifferentiateByPathFindingMode()
+    {
+        var start = new HexPosition(1, 1, HexDirection.Top);
+        var dest = new HexPosition(2, 2, HexDirection.Bottom);
+        var path = new MovementPath([new PathSegment(start, dest, [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])], MovementType.Walk);
+
+        _sut.Add(path, 0, pathFindingMode: PathFindingMode.Shortest);
+
+        _sut.Get(start, dest, false, pathFindingMode: PathFindingMode.Shortest).ShouldBe(path);
+        _sut.Get(start, dest, false, pathFindingMode: PathFindingMode.Longest).ShouldBeNull();
+    }
+
+    [Fact]
     public void Cache_ShouldDifferentiateByUnitHeight()
     {
         var start = new HexPosition(1, 1, HexDirection.Top);

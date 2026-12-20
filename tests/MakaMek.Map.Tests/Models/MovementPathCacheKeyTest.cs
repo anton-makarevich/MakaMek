@@ -31,8 +31,26 @@ public class MovementPathCacheKeyTest
         var sut = new MovementPathCacheKey(null, null, false, null, 1);
 
         // Assert - resetting the defaults would silently break cache lookups
+        sut.MovementType.ShouldBe(MovementType.Walk);
+        sut.MaxMovementPoints.ShouldBe(int.MaxValue);
+        sut.PathFindingMode.ShouldBe(PathFindingMode.Shortest);
         sut.JumpMovementPoints.ShouldBeNull();
         sut.ApproachWaypointOffset.ShouldBe(0);
+    }
+
+    [Fact]
+    public void MovementPathCacheKey_ShouldDifferentiateByRequestInputs()
+    {
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top, HexSurface.Ground);
+        var destination = new HexPosition(new HexCoordinates(2, 2), HexDirection.Bottom, HexSurface.Bridge);
+        var key = new MovementPathCacheKey(start, destination, false, null, 1,
+            MovementType.Walk, 10, PathFindingMode.Shortest);
+
+        (key with { MovementType = MovementType.Run }).ShouldNotBe(key);
+        (key with { MaxMovementPoints = 20 }).ShouldNotBe(key);
+        (key with { PathFindingMode = PathFindingMode.Longest }).ShouldNotBe(key);
+        (key with { Start = start with { Surface = HexSurface.Bridge } }).ShouldNotBe(key);
+        (key with { Destination = destination with { Surface = HexSurface.Ground } }).ShouldNotBe(key);
     }
 
     [Fact]

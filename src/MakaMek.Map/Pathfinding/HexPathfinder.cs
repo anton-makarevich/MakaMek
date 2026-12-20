@@ -56,14 +56,17 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
 
         if (useCache)
         {
-            var cachedPath = cache.Get(request.Start, request.Target, false, request.MaxLevelChange, request.UnitHeight);
+            var cachedPath = cache.Get(
+                request.Start,
+                request.Target,
+                request.MovementType == MovementType.Jump,
+                request.MaxLevelChange,
+                request.UnitHeight,
+                movementType: request.MovementType,
+                maxMovementPoints: request.MaxMovementPoints,
+                pathFindingMode: request.Mode);
             if (cachedPath != null)
-            {
-                if (cachedPath.TotalCost <= request.MaxMovementPoints)
-                    return cachedPath;
-                if (request.Mode == PathFindingMode.Shortest)
-                    return null;
-            }
+                return cachedPath;
         }
 
         if (request.Start.Coordinates == request.Target.Coordinates)
@@ -72,7 +75,7 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
         var path = Search(request, prohibitedHexes, cache, useCache);
 
         if (request.Mode == PathFindingMode.Longest && path != null && useCache)
-            cache.Add(path, request.UnitHeight);
+            cache.Add(path, request.UnitHeight, request.MaxMovementPoints, request.Mode);
 
         return path;
     }
@@ -86,7 +89,8 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
             return null;
 
         var path = CreateTurningPath(request.Start, request.Target, request.MaxMovementPoints, request.MovementType);
-        if (path != null && useCache) cache.Add(path, request.UnitHeight);
+        if (path != null && useCache)
+            cache.Add(path, request.UnitHeight, request.MaxMovementPoints, request.Mode);
         return path;
     }
 
@@ -147,7 +151,8 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
                 if (request.Mode == PathFindingMode.Shortest)
                 {
                     var candidatePath = BuildPath(request, current);
-                    if (useCache) cache.Add(candidatePath, request.UnitHeight);
+                    if (useCache)
+                        cache.Add(candidatePath, request.UnitHeight, request.MaxMovementPoints, request.Mode);
                     return candidatePath;
                 }
 

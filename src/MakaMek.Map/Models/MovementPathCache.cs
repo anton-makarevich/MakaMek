@@ -10,6 +10,8 @@ public class MovementPathCache
     public void Add(
         MovementPath path,
         int unitHeight,
+        int maxMovementPoints = int.MaxValue,
+        PathFindingMode pathFindingMode = PathFindingMode.Shortest,
         int? jumpMovementPoints = null,
         HexPosition? keyStart = null,
         HexPosition? keyDestination = null,
@@ -21,6 +23,9 @@ public class MovementPathCache
             path.IsJump,
             path.MaxLevelChange,
             unitHeight,
+            path.MovementType,
+            maxMovementPoints,
+            pathFindingMode,
             jumpMovementPoints,
             approachWaypointOffset);
         _cache[key] = path;
@@ -33,12 +38,17 @@ public class MovementPathCache
         int? maxLevelChange = null,
         int unitHeight = 0,
         int? jumpMovementPoints = null,
-        int approachWaypointOffset = 0)
+        int approachWaypointOffset = 0,
+        MovementType movementType = MovementType.Walk,
+        int maxMovementPoints = int.MaxValue,
+        PathFindingMode pathFindingMode = PathFindingMode.Shortest)
     {
+        var effectiveMovementType = isJump ? MovementType.Jump : movementType;
         var key = new MovementPathCacheKey(start, destination, isJump, maxLevelChange, unitHeight,
-            jumpMovementPoints, approachWaypointOffset);
-        return _cache.TryGetValue(key, out var cachedPath) 
-            ? cachedPath 
+            effectiveMovementType, maxMovementPoints, pathFindingMode, jumpMovementPoints,
+            approachWaypointOffset);
+        return _cache.TryGetValue(key, out var cachedPath)
+            ? cachedPath
             : null;
     }
 
