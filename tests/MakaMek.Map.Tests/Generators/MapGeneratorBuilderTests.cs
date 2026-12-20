@@ -528,6 +528,25 @@ public class MapGeneratorBuilderTests
             "road bridges must only appear on water that survives the final terrain");
     }
 
+    [Fact]
+    public void WithLakes_ThenRoads_ThenTerrainReplacingLake_DoesNotPlaceBridgeOnDryHex()
+    {
+        var sut = new MapGeneratorBuilder(Width, Height)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithLakes(coverage: 0.5, maxDepth: 2)
+            .WithRoads(4)
+            .WithTerrain<RoughTerrain>(coverage: 0.8)
+            .WithSeed(1)
+            .Build();
+
+        var hexes = AllCoords().Select(sut.Generate).ToList();
+        var bridgeHexes = hexes.Where(h => h.HasTerrain(MakaMekTerrains.Bridge)).ToList();
+
+        hexes.ShouldContain(h => h.HasTerrain(MakaMekTerrains.Road));
+        bridgeHexes.ShouldAllBe(h => h.HasTerrain(MakaMekTerrains.Water),
+            "road bridges must only appear on water that survives the final terrain");
+    }
+
     private static List<string> Snapshot(ITerrainGenerator generator)
     {
         return AllCoords()
