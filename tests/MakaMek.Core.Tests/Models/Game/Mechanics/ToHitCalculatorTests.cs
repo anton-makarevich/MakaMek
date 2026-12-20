@@ -93,7 +93,7 @@ public class ToHitCalculatorTests
         HexPosition attackerPosition, 
         HexPosition targetEndPosition, 
         Terrain terrain, 
-        BattleMap? map = null, 
+        IBattleMap? map = null,
         Weapon? weapon = null, 
         PartLocation weaponLocation = PartLocation.RightArm)
     {

@@ -12,16 +12,16 @@ public interface IBattleMapFactory
     /// <summary>
     /// Generate a rectangular map with the specified terrain generator
     /// </summary>
-    BattleMap GenerateMap(int width, int height, ITerrainGenerator generator);
+    IBattleMap GenerateMap(int width, int height, ITerrainGenerator generator);
 
     /// <summary>
     /// Create a battle map from existing map data (including biome)
     /// </summary>
-    BattleMap CreateFromData(BattleMapData mapData);
+    IBattleMap CreateFromData(BattleMapData mapData);
 
     /// <summary>
     /// Creates a separate copy of <paramref name="source"/> using <paramref name="biome"/> for the
     /// map and its hexes while preserving dimensions, coordinates, levels and terrain.
     /// </summary>
-    BattleMap CreateWithBiome(BattleMap source, string biome);
+    IBattleMap CreateWithBiome(IBattleMap source, string biome);
 }

@@ -39,7 +39,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private readonly ILogger<MapConfigViewModel> _logger;
     private readonly ILocalizationService _localizationService;
     private readonly List<BiomeOption> _availableBiomes = [];
-    private BattleMap? _effectiveMap;
+    private IBattleMap? _effectiveMap;
     private bool _isBiomeOverrideEnabled;
     private bool _isBiomeOverrideVisible;
     private bool _isRefreshingBiomeOptions;
@@ -371,14 +371,14 @@ public class MapConfigViewModel : BindableBase, IDisposable
     /// Tab 0 (Select Map): returns the selected pre-existing map.
     /// Tab 1 (Generate Map): returns the procedurally generated map.
     /// </summary>
-    public BattleMap? Map => _effectiveMap;
+    public IBattleMap? Map => _effectiveMap;
 
     /// <summary>
     /// The procedurally generated map (from the Generate tab)
     /// </summary>
-    private BattleMap? GeneratedMap { get; set; }
+    private IBattleMap? GeneratedMap { get; set; }
 
-    private BattleMap? ActiveOriginalMap => SelectedTabIndex == 0 ? SelectedMap?.Map : GeneratedMap;
+    private IBattleMap? ActiveOriginalMap => SelectedTabIndex == 0 ? SelectedMap?.Map : GeneratedMap;
 
     public object? PreviewImage
     {
@@ -628,7 +628,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
         });
     }
 
-    private BattleMap? CalculateEffectiveMap(BattleMap? original, bool isBiomeOverrideEnabled, BiomeOption? selectedBiome)
+    private IBattleMap? CalculateEffectiveMap(IBattleMap? original, bool isBiomeOverrideEnabled, BiomeOption? selectedBiome)
     {
         if (original != null && isBiomeOverrideEnabled &&
             selectedBiome is { IsAvailable: true } &&
@@ -640,7 +640,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
         return original;
     }
 
-    private void SetEffectiveMap(BattleMap? effective, bool requestPreview = true)
+    private void SetEffectiveMap(IBattleMap? effective, bool requestPreview = true)
     {
         if (ReferenceEquals(_effectiveMap, effective)) return;
         _effectiveMap = effective;
@@ -676,7 +676,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
             var generatedMap = _mapGeneration.Generate(CreateGenerationSettings());
             if (token.IsCancellationRequested) return;
 
-            BattleMap? previewTarget = null;
+            IBattleMap? previewTarget = null;
             var previewRequestId = 0;
             var previewToken = CancellationToken.None;
             await _dispatcherService.InvokeOnUIThread(() =>
@@ -824,7 +824,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
             && _effectiveMap != null;
     }
 
-    private void StartSelectedMapPreviewRender(MapPreviewItem selected, BattleMap map)
+    private void StartSelectedMapPreviewRender(MapPreviewItem selected, IBattleMap map)
     {
         CancelSelectedPreviewRequest();
         var cts = new CancellationTokenSource();
@@ -916,7 +916,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
         _overridePreviewOriginal = null;
     }
 
-    private async Task RenderGeneratedPreviewAsync(BattleMap map, int requestId, CancellationToken token)
+    private async Task RenderGeneratedPreviewAsync(IBattleMap map, int requestId, CancellationToken token)
     {
         var newPreview = await _mapGeneration.RenderPreviewAsync(map, token);
         if (newPreview == null) return;

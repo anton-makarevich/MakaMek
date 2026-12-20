@@ -15,7 +15,7 @@ public interface IMapPreviewRenderer
     /// <param name="cancellationToken">Cancellation token to stop rendering</param>
     /// <returns>Preview image as a platform-specific object (e.g., Bitmap for Avalonia)</returns>
     Task<object?> GeneratePreview(
-        BattleMap map,
+        IBattleMap map,
         int previewWidth = 300, 
         CancellationToken cancellationToken = default);
 }

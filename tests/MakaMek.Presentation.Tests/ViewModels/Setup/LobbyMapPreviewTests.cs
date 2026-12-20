@@ -56,9 +56,9 @@ public class LobbyMapPreviewTests
         // Assert
         _sut.Image.ShouldBeNull();
         await _previewRenderer.DidNotReceive()
-            .GeneratePreview(Arg.Any<BattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+            .GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
-    private static BattleMap CreateMap() =>
+    private static IBattleMap CreateMap() =>
         new BattleMapFactory().GenerateMap(2, 2, new SingleTerrainGenerator(2, 2, new ClearTerrain()));
 }

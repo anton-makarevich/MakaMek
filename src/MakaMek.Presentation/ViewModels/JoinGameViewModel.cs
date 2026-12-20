@@ -66,7 +66,7 @@ public class JoinGameViewModel : NewGameViewModel, ISetupNotificationSink, IAsyn
     /// <summary>
     /// The lobby map received from the server, shown as a read-only preview before the game starts.
     /// </summary>
-    public BattleMap? PreviewMap => _controller.PreviewMap;
+    public IBattleMap? PreviewMap => _controller.PreviewMap;
 
     /// <summary>
     /// Rendered preview image for the lobby map received from the server.

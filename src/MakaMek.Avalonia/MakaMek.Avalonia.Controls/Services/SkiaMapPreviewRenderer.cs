@@ -48,7 +48,7 @@ public class SkiaMapPreviewRenderer : IMapPreviewRenderer
         _logger = logger;
     }
 
-    public async Task<object?> GeneratePreview(BattleMap map, int previewWidth = 300, CancellationToken cancellationToken = default)
+    public async Task<object?> GeneratePreview(IBattleMap map, int previewWidth = 300, CancellationToken cancellationToken = default)
     {
         if (previewWidth <= 0) throw new ArgumentOutOfRangeException(nameof(previewWidth));
 
