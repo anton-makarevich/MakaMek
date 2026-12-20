@@ -3,7 +3,8 @@ using Sanet.MakaMek.Map.Models;
 namespace Sanet.MakaMek.Map.Generators;
 
 /// <summary>
-/// Interface for terrain generation strategies
+/// Contract for a terrain generator consumed by <c>BattleMapFactory</c>. Procedural maps are
+/// produced by <see cref="MapGeneratorBuilder.Build"/>.
 /// </summary>
 public interface ITerrainGenerator
 {
