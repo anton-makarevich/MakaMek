@@ -15,10 +15,12 @@ As part of the MakaMek.Presentation layer, UI States serve as an intermediary be
   - Exposes the label for the current action and whether user input is required.
   - **Primary Action Support:** `CanExecutePlayerAction` and `PlayerActionLabel` properties for primary actions. `CanExecutePlayerAction` is true when the current step offers a confirmation *and* the human player can act, or when `EndState` has to expose the End Game button because the game is over; the action button is rendered from `CanExecutePlayerAction` and labelled from `PlayerActionLabel`.
   - Handles unit, hex, and facing selection events.
-  - **Action Execution:** `ExecutePlayerAction()` method for executing the primary player action.
-  - **Explicit Cancellation:** `CanCancelAction` and `CancelAction()` let a state drop the action it is confirming without submitting a game command. Implicit cancellation (clicking outside reachable hexes, selecting another unit) keeps working independently.
+  - **Action Execution:** `ExecutePlayerAction()` method for executing the primary player action. States must recheck their own eligibility at execution time (and under their existing locks for polled state) because alternate entry points (overlays, retained menu actions) can invoke the action after the enabling conditions have changed.
+  - **Explicit Cancellation:** `CanCancelAction` and `CancelAction()` let a state drop the action it is confirming without submitting a game command. Cancellation follows the same eligibility boundary as the action it cancels. Implicit cancellation (clicking outside reachable hexes, selecting another unit) keeps working independently.
   - Exposes available actions and the ability to execute the primary player action.
   - Provides a consistent contract for all concrete UI states.
+
+**Action ownership:** The state owns labels, eligibility, execution, and cancel outcomes. Phase-specific helpers/builders supply action options or carry out phase work. `BattleMapViewModel` owns binding refresh, catch-up presentation, and primary-entry filtering. It also ignores menu actions that were created by a previous state or invoked while presentation is catching up. Idle, Initiative, and Deployment offer no fixed primary action. Movement and combat states have step-specific confirmation and cancellation. End has a non-cancelable End Game exception when the game is over even without an active End-phase step.
 
 ### 2. Concrete UI States
 - **DeploymentState:** Manages user interactions during unit deployment (selecting unit, hex, and facing).

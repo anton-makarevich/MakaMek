@@ -56,19 +56,12 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         }
     }
 
-    public void ExecutePlayerAction()
-    {
-        if (!this.CanHumanPlayerAct()) return;
-        if (CurrentStep is WeaponsAttackStep.ActionSelection or WeaponsAttackStep.TargetSelection)
-        {
-            ConfirmWeaponSelections();
-        }
-    }
+    public void ExecutePlayerAction() => ConfirmWeaponSelections();
 
     /// <inheritdoc />
     public void CancelAction()
     {
-        if (!this.CanHumanPlayerAct()) return;
+        if (!CanCancelAction) return;
 
         switch (CurrentStep)
         {
@@ -317,34 +310,44 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         if (Attacker is not { } attacker)
             return [];
 
+        var capturedAttacker = attacker;
+        var capturedStep = CurrentStep;
         return WeaponsAttackActionBuilder.Build(
-            CurrentStep,
+            capturedStep,
             hasAttacker: true,
             attackerIsImmobile: attacker.IsImmobile,
             canFireWeapons: attacker.CanFireWeapons,
-            hasSelectedWeapons: attacker.WeaponAttackState.SelectedWeapons.Any(),
-            skipLabel: _viewModel.LocalizationService.GetString("Action_SkipAttack"),
             turnTorsoLabel: _viewModel.LocalizationService.GetString("Action_TurnTorso"),
             selectTargetLabel: _viewModel.LocalizationService.GetString("Action_SelectTarget"),
-            declareLabel: _viewModel.LocalizationService.GetString("Action_DeclareAttack"),
-            skip: ConfirmWeaponSelections,
             // A menu can retain the actions it built before the catch-up started; guard each
             // callback so a stale button cannot move the workflow to a phase the player cannot see.
-            turnTorso: () =>
-            {
-                if (IsPresentationCatchingUp) return;
-                _configuration.GetTorsoRotationAction(attacker, () =>
-                {
-                    CurrentStep = WeaponsAttackStep.WeaponsConfiguration;
-                    _viewModel.NotifyStateChanged();
-                })?.Invoke();
-            },
-            selectTarget: () =>
-            {
-                if (IsPresentationCatchingUp) return;
-                CurrentStep = WeaponsAttackStep.TargetSelection;
-                _viewModel.NotifyStateChanged();
-            });
+            turnTorso: () => OpenTorsoRotationIfEligible(capturedAttacker, capturedStep),
+            selectTarget: () => ChangeStepIfEligible(capturedAttacker, capturedStep, WeaponsAttackStep.TargetSelection),
+            state: this);
+    }
+
+    private bool IsActionStillEligible(IUnit capturedAttacker, WeaponsAttackStep capturedStep) =>
+        this.CanHumanPlayerAct()
+        && CurrentStep == capturedStep
+        && ReferenceEquals(Attacker, capturedAttacker);
+
+    private void OpenTorsoRotationIfEligible(IUnit capturedAttacker, WeaponsAttackStep capturedStep)
+    {
+        if (!IsActionStillEligible(capturedAttacker, capturedStep)) return;
+
+        _configuration.GetTorsoRotationAction(capturedAttacker, () =>
+            ChangeStepIfEligible(capturedAttacker, capturedStep, WeaponsAttackStep.WeaponsConfiguration))?.Invoke();
+    }
+
+    private void ChangeStepIfEligible(
+        IUnit capturedAttacker,
+        WeaponsAttackStep capturedStep,
+        WeaponsAttackStep nextStep)
+    {
+        if (!IsActionStillEligible(capturedAttacker, capturedStep)) return;
+
+        CurrentStep = nextStep;
+        _viewModel.NotifyStateChanged();
     }
 
     private void HighlightWeaponRanges()
@@ -426,7 +429,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         // A retained action button can still be on screen when the catch-up starts, and the overlay
         // calls this directly instead of going through ExecutePlayerAction. Refuse it like every
         // other input so the attack cannot be submitted for a phase the player cannot see yet.
-        if (IsPresentationCatchingUp)
+        if (!CanExecutePlayerAction)
             return;
 
         if (Attacker is not { } attacker)
