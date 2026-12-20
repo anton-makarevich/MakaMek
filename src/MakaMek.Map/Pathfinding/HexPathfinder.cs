@@ -42,8 +42,6 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
         Hex FromHex,
         Hex ToHex,
         HexDirection RequiredFacing,
-        int TurningCost,
-        List<HexPosition> TurningSteps,
         HexTransition Transition);
 
     /// <summary>
@@ -182,37 +180,18 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
         IReadOnlySet<HexCoordinates> prohibitedHexes,
         Dictionary<HexPosition, (int Cost, int Hexes)> visited)
     {
-        var currentHex = grid.GetHex(current.Position.Coordinates);
-        if (currentHex == null) yield break;
-
-        foreach (var nextCoordinates in current.Position.Coordinates.GetAllNeighbours())
+        foreach (var step in current.Position.ExpandTraversals(
+                     grid,
+                     movementRules,
+                     prohibitedHexes,
+                     request.UnitHeight,
+                     request.MaxLevelChange,
+                     current.Cost,
+                     request.MaxMovementPoints))
         {
-            var nextHex = grid.GetHex(nextCoordinates);
-            if (nextHex == null || prohibitedHexes.Contains(nextCoordinates))
-                continue;
-
-            var requiredFacing = current.Position.Coordinates.GetDirectionToNeighbour(nextCoordinates);
-            var turningSteps = current.Position.GetTurningSteps(requiredFacing).ToList();
-
-            foreach (var transition in movementRules.GetTransitions(
-                         currentHex,
-                         nextHex,
-                         current.Position.Surface,
-                         request.UnitHeight,
-                         request.MaxLevelChange))
+            foreach (var expanded in ExpandTransition(current, request, step, visited))
             {
-                var step = new NeighbourTransition(
-                    currentHex,
-                    nextHex,
-                    requiredFacing,
-                    turningSteps.Count,
-                    turningSteps,
-                    transition);
-
-                foreach (var expanded in ExpandTransition(current, request, step, visited))
-                {
-                    yield return expanded;
-                }
+                yield return expanded;
             }
         }
     }
@@ -220,50 +199,48 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
     private static IEnumerable<(PathfindingState State, (int Cost, int Heuristic) Priority)> ExpandTransition(
         PathfindingState current,
         PathRequest request,
-        NeighbourTransition step,
+        HexTraversalStep step,
         Dictionary<HexPosition, (int Cost, int Hexes)> visited)
     {
-        // Compare the accumulated cost in a wider type first: a rule can price a step high
-        // enough that summing in int would wrap and let an over-budget step through.
-        var totalCost = (long)current.Cost + step.Transition.MovementCost + step.TurningCost;
-        if (totalCost > request.MaxMovementPoints) yield break;
-        var cost = (int)totalCost;
-
         var nextPosition = new HexPosition(step.ToHex.Coordinates, step.RequiredFacing, step.Transition.Surface);
         var isNewHex = IsNewHex(current, step.ToHex.Coordinates);
         var hexesTraveled = current.HexesTraveled + (isNewHex ? 1 : 0);
 
         if (visited.TryGetValue(nextPosition, out var visitedState)
-            && IsNotAnImprovement(request.Mode, visitedState, cost, hexesTraveled))
+            && IsNotAnImprovement(request.Mode, visitedState, step.TotalCost, hexesTraveled))
         {
             yield break;
         }
 
-        visited[nextPosition] = (cost, hexesTraveled);
+        visited[nextPosition] = (step.TotalCost, hexesTraveled);
 
         // The route outlives the movement rules' enumerator, so take ownership of the accepted
         // step's costs before the rule can reuse its backing collection for the next transition.
-        var acceptedStep = step with { Transition = step.Transition.WithOwnedCosts() };
+        var acceptedStep = new NeighbourTransition(
+            step.FromHex,
+            step.ToHex,
+            step.RequiredFacing,
+            step.Transition.WithOwnedCosts());
 
         if (step.ToHex.Coordinates != request.Target.Coordinates || step.RequiredFacing == request.Target.Facing)
         {
             yield return (
-                new PathfindingState(nextPosition, current, acceptedStep, cost, hexesTraveled),
-                Priority(request.Mode, cost, hexesTraveled,
+                new PathfindingState(nextPosition, current, acceptedStep, step.TotalCost, hexesTraveled),
+                Priority(request.Mode, step.TotalCost, hexesTraveled,
                     step.ToHex.Coordinates.DistanceTo(request.Target.Coordinates)));
             yield break;
         }
 
+        var finalCostLong = (long)step.TotalCost + nextPosition.GetTurningCost(request.Target.Facing);
+        if (finalCostLong > request.MaxMovementPoints) yield break;
+        var finalCost = (int)finalCostLong;
         var finalTurningSteps = nextPosition.GetTurningSteps(request.Target.Facing).ToList();
-        var finalCost = totalCost + finalTurningSteps.Count;
-        if (finalCost > request.MaxMovementPoints) yield break;
-        var narrowedFinalCost = (int)finalCost;
 
         var targetPosition = new HexPosition(step.ToHex.Coordinates, request.Target.Facing, step.Transition.Surface);
 
         yield return (
-            new PathfindingState(targetPosition, current, acceptedStep, narrowedFinalCost, hexesTraveled, finalTurningSteps),
-            Priority(request.Mode, narrowedFinalCost, hexesTraveled, 0));
+            new PathfindingState(targetPosition, current, acceptedStep, finalCost, hexesTraveled, finalTurningSteps),
+            Priority(request.Mode, finalCost, hexesTraveled, 0));
     }
 
     /// <summary>
@@ -324,7 +301,7 @@ internal sealed class HexPathfinder(IHexGrid grid, IHexMovementRules movementRul
                 continue;
 
             var fromPosition = state.Parent!.Position;
-            foreach (var turningStep in step.TurningSteps)
+            foreach (var turningStep in fromPosition.GetTurningSteps(step.RequiredFacing))
             {
                 segments.Add(CreateRotationSegment(fromPosition, turningStep));
                 fromPosition = turningStep;
