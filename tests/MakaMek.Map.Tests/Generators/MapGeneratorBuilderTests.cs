@@ -1,3 +1,4 @@
+using System.Reflection;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -408,5 +409,108 @@ public class MapGeneratorBuilderTests
             h1.GetTerrains().Select(t => t.ToData().Type)
                 .ShouldBe(h2.GetTerrains().Select(t => t.ToData().Type));
         }
+    }
+
+    [Fact]
+    public void Build_CalledTwiceWithSameSeed_ProducesIdenticalMaps()
+    {
+        static MapGeneratorBuilder CreateBuilder() => new MapGeneratorBuilder(Width, Height)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithForestPatches(coverage: 0.4, lightWoodsProbability: 1.0)
+            .WithTerrain<RoughTerrain>(coverage: 0.2)
+            .WithHills(coverage: 0.4, maxElevation: 3)
+            .WithLakes(coverage: 0.5, maxDepth: 2)
+            .WithRivers(3)
+            .WithRoads(4)
+            .WithSeed(42);
+
+        var builder = CreateBuilder();
+
+        var first = builder.Build();
+        var second = builder.Build();
+
+        Snapshot(first).ShouldBe(Snapshot(second));
+        Snapshot(second).ShouldBe(Snapshot(CreateBuilder().Build()));
+    }
+
+    [Fact]
+    public void Build_CalledAgainWithDifferentSeed_LeavesEarlierBuildUnaffected()
+    {
+        static MapGeneratorBuilder CreateBuilder(int seed) => new MapGeneratorBuilder(Width, Height)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithHills(coverage: 0.4, maxElevation: 3)
+            .WithLakes(coverage: 0.5, maxDepth: 2)
+            .WithRivers(3)
+            .WithRoads(4)
+            .WithSeed(seed);
+
+        var builder = CreateBuilder(42);
+        var first = builder.Build();
+
+        builder.WithSeed(99);
+        var second = builder.Build();
+
+        var freshFirst = CreateBuilder(42).Build();
+        var freshSecond = CreateBuilder(99).Build();
+        var firstSnapshot = Snapshot(first);
+        var secondSnapshot = Snapshot(second);
+        var freshFirstSnapshot = Snapshot(freshFirst);
+        var freshSecondSnapshot = Snapshot(freshSecond);
+
+        firstSnapshot.ShouldBe(freshFirstSnapshot);
+        secondSnapshot.ShouldBe(freshSecondSnapshot);
+        freshSecondSnapshot.ShouldNotBe(freshFirstSnapshot);
+    }
+
+    [Fact]
+    public void Build_DoesNotMutateBuilderState()
+    {
+        var builder = new MapGeneratorBuilder(Width, Height)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithForestPatches(coverage: 0.4, lightWoodsProbability: 0.6)
+            .WithHills(coverage: 0.4, maxElevation: 3)
+            .WithLakes(coverage: 0.5, maxDepth: 2)
+            .WithRivers(3)
+            .WithRoads(4)
+            .WithSeed(42);
+
+        var fields = typeof(MapGeneratorBuilder)
+            .GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        var before = fields.Select(field => field.GetValue(builder)).ToArray();
+
+        builder.Build();
+
+        fields.Select(field => field.GetValue(builder)).ToArray().ShouldBe(before);
+    }
+
+    [Fact]
+    public void WithLakes_ThenRivers_ThenRoads_ProducesBridgesOnlyOverWater()
+    {
+        var sut = new MapGeneratorBuilder(Width, Height)
+            .WithBaseTerrain(new ClearTerrain())
+            .WithLakes(coverage: 0.5, maxDepth: 2)
+            .WithRivers(3)
+            .WithRoads(4)
+            .WithSeed(42)
+            .Build();
+
+        var hexes = AllCoords().Select(sut.Generate).ToList();
+        var bridgeHexes = hexes.Where(h => h.HasTerrain(MakaMekTerrains.Bridge)).ToList();
+
+        hexes.ShouldContain(h => h.HasTerrain(MakaMekTerrains.Water));
+        hexes.ShouldContain(h => h.HasTerrain(MakaMekTerrains.Road));
+        bridgeHexes.ShouldNotBeEmpty();
+        bridgeHexes.ShouldAllBe(h => h.HasTerrain(MakaMekTerrains.Water),
+            "road bridges must only appear on lake or river water hexes");
+    }
+
+    private static List<string> Snapshot(ITerrainGenerator generator)
+    {
+        return AllCoords()
+            .Select(generator.Generate)
+            .Select(hex =>
+                $"{hex.Coordinates.Q},{hex.Coordinates.R}:{hex.Level}:" +
+                string.Join("|", hex.GetTerrains().Select(t => t.ToData().Type).Order()))
+            .ToList();
     }
 }
