@@ -759,6 +759,34 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task AddRandomUnitsCommand_ShouldNotRunAgain_WhileTheFirstExecutionIsPending()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var completion = new TaskCompletionSource<bool>();
+        var executions = 0;
+        var sut = new PlayerViewModel(
+            player,
+            isLocalPlayer: true,
+            canAddRandomUnits: _ => true,
+            addRandomUnits: async _ =>
+            {
+                Interlocked.Increment(ref executions);
+                await completion.Task;
+                return true;
+            });
+        sut.ApplyBattleValueLimit(200);
+        var command = (IAsyncCommand)sut.AddRandomUnitsCommand;
+
+        var first = command.ExecuteAsync();
+        sut.CanAddRandomUnits.ShouldBeFalse("the command is busy");
+        var second = command.ExecuteAsync();
+        completion.SetResult(true);
+        await Task.WhenAll(first, second);
+
+        executions.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task AddRandomUnitsCommand_ShouldNotShowWarning_WhenEligibilityChangesDuringExecution()
     {
         var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
