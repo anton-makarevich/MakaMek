@@ -4,6 +4,11 @@ using Sanet.MakaMek.Map.Models.Terrains;
 
 namespace Sanet.MakaMek.Map.Generators;
 
+/// <summary>
+/// Minimal uniform-terrain <see cref="ITerrainGenerator"/> that gives every in-bounds hex the
+/// same terrain. Retained as a deliberately small fixture generator for tests and trivial maps;
+/// procedural maps are composed through <see cref="MapGeneratorBuilder"/>.
+/// </summary>
 public class SingleTerrainGenerator : ITerrainGenerator
 {
     private readonly int _width;
