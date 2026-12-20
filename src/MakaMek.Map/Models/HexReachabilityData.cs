@@ -1,6 +1,4 @@
-using Sanet.MakaMek.Map.Models;
-
-namespace Sanet.MakaMek.Map.Data;
+namespace Sanet.MakaMek.Map.Models;
 
 /// <summary>
 /// One reachable landing state: a hex coordinate, the surface the unit occupies there, and the

@@ -13,10 +13,23 @@ namespace Sanet.MakaMek.Map.Models;
 public class Hex : IDisposable
 {
     public HexCoordinates Coordinates { get; }
-    public int Level { get; internal set; }
+    private int _level;
     private readonly Dictionary<MakaMekTerrains, Terrain> _terrains = [];
     private readonly Subject<Unit> _terrainsSubject = new();
+    private readonly Subject<Unit> _levelSubject = new();
     private bool _disposed;
+
+    public int Level
+    {
+        get => _level;
+        internal set
+        {
+            if (_level == value) return;
+            _level = value;
+            if (!_disposed)
+                _levelSubject.OnNext(default);
+        }
+    }
 
     /// <summary>
     /// The biome identifier for this hex, inherited from the map when added to a battle map
@@ -26,13 +39,18 @@ public class Hex : IDisposable
     public Hex(HexCoordinates coordinates, int level = 0)
     {
         Coordinates = coordinates;
-        Level = level;
+        _level = level;
     }
 
     /// <summary>
     /// Observable that emits when terrain collection changes
     /// </summary>
     public IObservable<Unit> TerrainsChanged => _terrainsSubject.AsObservable();
+
+    /// <summary>
+    /// Observable that emits when the hex level changes
+    /// </summary>
+    public IObservable<Unit> LevelChanged => _levelSubject.AsObservable();
 
     public void AddTerrain(Terrain terrain)
     {
@@ -145,6 +163,8 @@ public class Hex : IDisposable
         if (_disposed) return;
         _terrainsSubject.OnCompleted();
         _terrainsSubject.Dispose();
+        _levelSubject.OnCompleted();
+        _levelSubject.Dispose();
         _disposed = true;
         GC.SuppressFinalize(this);
     }

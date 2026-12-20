@@ -451,6 +451,56 @@ public class HexTests
     }
 
     [Fact]
+    public void LevelChanged_ShouldEmit_WhenLevelChanges()
+    {
+        var sut = new Hex(new HexCoordinates(0, 0));
+        var emittedCount = 0;
+        using var subscription = sut.LevelChanged.Subscribe(_ => emittedCount++);
+
+        sut.Level = 2;
+
+        emittedCount.ShouldBe(1);
+        sut.Level.ShouldBe(2);
+    }
+
+    [Fact]
+    public void LevelChanged_ShouldNotEmit_WhenLevelIsUnchanged()
+    {
+        var sut = new Hex(new HexCoordinates(0, 0), 2);
+        var emittedCount = 0;
+        using var subscription = sut.LevelChanged.Subscribe(_ => emittedCount++);
+
+        sut.Level = 2;
+
+        emittedCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public void WithLevel_TriggersLevelChangedNotification()
+    {
+        var sut = new Hex(new HexCoordinates(0, 0));
+        var emittedCount = 0;
+        using var subscription = sut.LevelChanged.Subscribe(_ => emittedCount++);
+
+        sut.WithLevel(3);
+
+        emittedCount.ShouldBe(1);
+        sut.Level.ShouldBe(3);
+    }
+
+    [Fact]
+    public void LevelChanged_ShouldComplete_WhenHexDisposed()
+    {
+        var sut = new Hex(new HexCoordinates(0, 0));
+        var completed = false;
+        using var subscription = sut.LevelChanged.Subscribe(_ => { }, () => completed = true);
+
+        sut.Dispose();
+
+        completed.ShouldBeTrue();
+    }
+
+    [Fact]
     public void TerrainsChanged_ShouldEmit_WhenAddTerrainCalled()
     {
         // Arrange

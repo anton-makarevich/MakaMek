@@ -3,7 +3,9 @@ using System.Reflection.Emit;
 using ArchUnitNET.Domain;
 using ArchUnitNET.Fluent;
 using ArchUnitNET.xUnit;
+using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation;
 using Shouldly;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using ArchModel = ArchUnitNET.Domain.Architecture;
@@ -36,6 +38,16 @@ public class MapArchitectureTests
         "LineOfSightCalculator"
     ];
 
+    private static readonly string[] ExpectedMapDataDtos =
+    [
+        "BattleMapData",
+        "HexCoordinateData",
+        "HexData",
+        "HexPositionData",
+        "PathSegmentData",
+        "TerrainData"
+    ];
+
     private static readonly IObjectProvider<IType> BotsLayer =
         Types().That().ResideInAssembly(ArchitectureSetup.BotsAssembly).As("Bots");
 
@@ -48,6 +60,37 @@ public class MapArchitectureTests
         Types().That()
             .ResideInNamespaceMatching("^Sanet\\.MakaMek\\.Presentation\\.Models\\.Highlights($|\\.)")
             .As("presentation highlight types");
+
+    [Fact]
+    public void MapDataNamespace_ShouldContainOnlySerializationDtos()
+    {
+        var mapTypes = ArchitectureSetup.MapAssembly.GetTypes();
+        var dataTypes = mapTypes
+            .Where(type => !type.IsNested && type.Namespace == "Sanet.MakaMek.Map.Data")
+            .Select(type => type.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        dataTypes.ShouldBe(ExpectedMapDataDtos.OrderBy(name => name, StringComparer.Ordinal));
+
+        foreach (var dtoName in ExpectedMapDataDtos)
+        {
+            var matches = mapTypes
+                .Where(type => !type.IsNested && type.Name == dtoName)
+                .ToList();
+            matches.Count.ShouldBe(1, $"{dtoName} should be declared once in Sanet.MakaMek.Map.Data");
+            matches[0].Namespace.ShouldBe("Sanet.MakaMek.Map.Data");
+        }
+    }
+
+    [Fact]
+    public void PlacedMapTypes_ShouldResideInTheirSemanticNamespaces()
+    {
+        typeof(HexReachabilityData).Namespace.ShouldBe("Sanet.MakaMek.Map.Models");
+        typeof(HexRenderData).Namespace.ShouldBe("Sanet.MakaMek.Map.Models");
+        typeof(LevelConfiguration).Namespace.ShouldBe("Sanet.MakaMek.Map.Generators");
+        typeof(HexRenderConfiguration).Namespace.ShouldBe("Sanet.MakaMek.Presentation");
+    }
 
     [Fact]
     public void Map_ShouldNotContainHighlightTypesOrDependOnPresentationHighlights()

@@ -1,4 +1,4 @@
-namespace Sanet.MakaMek.Map.Data;
+namespace Sanet.MakaMek.Presentation;
 
 public readonly record struct HexRenderConfiguration(
     bool ShowLabels,
