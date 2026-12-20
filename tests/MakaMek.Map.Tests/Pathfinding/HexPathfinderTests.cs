@@ -150,6 +150,40 @@ public class HexPathfinderTests
     }
 
     [Fact]
+    public void Find_SameHex_CachesUnderExactMaxLevelChangeConstraint()
+    {
+        var sut = new HexPathfinder(TraversalTestMap.BuildClearGrid(2, 2), new HexMovementRules());
+        var cache = new MovementPathCache();
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var constrained = Request(start, target, maxLevelChange: 1);
+        var unconstrained = Request(start, target, maxLevelChange: null);
+
+        var first = sut.Find(constrained, cache);
+        first.ShouldNotBeNull();
+        first.MaxLevelChange.ShouldBe(1);
+
+        var cached = sut.Find(constrained, cache);
+        cached.ShouldBeSameAs(first);
+
+        var withoutConstraint = sut.Find(unconstrained, cache);
+        withoutConstraint.ShouldNotBeNull();
+        withoutConstraint.ShouldNotBeSameAs(first);
+        withoutConstraint.MaxLevelChange.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Find_MultipleNearMaxIntEntryCosts_DoesNotWrapOverBudgetStep()
+    {
+        var grid = TraversalTestMap.BuildClearGrid(2, 1);
+        var sut = new HexPathfinder(grid, new MultipleHighCostMovementRules());
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.BottomRight);
+        var target = new HexPosition(new HexCoordinates(2, 1), HexDirection.BottomRight);
+
+        sut.Find(Request(start, target, maxMovementPoints: 10), new MovementPathCache()).ShouldBeNull();
+    }
+
+    [Fact]
     public void Find_CachesShortestPath()
     {
         var sut = new HexPathfinder(TraversalTestMap.BuildClearGrid(5, 5), new HexMovementRules());
@@ -215,6 +249,28 @@ public class HexPathfinderTests
             unitHeight,
             prohibited,
             maxLevelChange);
+    }
+
+    private sealed class MultipleHighCostMovementRules : IHexMovementRules
+    {
+        public IEnumerable<HexTransition> GetTransitions(
+            Hex fromHex,
+            Hex toHex,
+            HexSurface fromSurface,
+            int unitHeight,
+            int? maxLevelChange)
+        {
+            foreach (var surface in toHex.GetHexSurfaces())
+            {
+                yield return new HexTransition(
+                    surface,
+                    [
+                        new HexEnterMovementCost { Value = int.MaxValue },
+                        new HexEnterMovementCost { Value = int.MaxValue - 1 }
+                    ],
+                    int.MaxValue);
+            }
+        }
     }
 
     /// <summary>

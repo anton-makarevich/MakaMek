@@ -246,7 +246,9 @@ public class MapConfigViewModelBiomeTests
         sut.MapHeight = 20;
         await WaitUntilAsync(() => dispatcher.ActionCount > 0);
 
-        dispatcher.ActionCount.ShouldBe(1);
+        sut.IsGenerating.ShouldBeTrue();
+        sut.Map.ShouldNotBeNull().Height.ShouldNotBe(20);
+
         dispatcher.Drain();
         await WaitUntilAsync(() =>
         {

@@ -1,6 +1,4 @@
-using Sanet.MakaMek.Map.Models;
-
-namespace Sanet.MakaMek.Map.Data;
+namespace Sanet.MakaMek.Map.Models;
 
 public sealed record HexRenderData(
     Hex Hex,

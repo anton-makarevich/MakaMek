@@ -343,4 +343,31 @@ public class RiverPathGeneratorTests
 
         river1.ShouldBe(river2);
     }
+
+    [Fact]
+    public void GenerateRivers_EachRiverStartsOnAnUnusedEdgeHex()
+    {
+        var generator = new RiverPathGenerator(8, 8, new FirstChoiceRandom());
+        var existing = new Dictionary<HexCoordinates, int>();
+        var starts = new HashSet<HexCoordinates>();
+
+        for (var i = 0; i < 3; i++)
+        {
+            var river = generator.GenerateSingleRiver(existing);
+            river.ShouldNotBeEmpty();
+            starts.Add(river[0]).ShouldBeTrue(
+                "a new river must not reuse an existing generated path hex as its start");
+            foreach (var hex in river)
+                existing[hex] = 0;
+        }
+    }
+
+    private sealed class FirstChoiceRandom : Random
+    {
+        public override int Next(int maxValue) => 0;
+
+        public override int Next(int minValue, int maxValue) => minValue;
+
+        public override double NextDouble() => 0;
+    }
 }

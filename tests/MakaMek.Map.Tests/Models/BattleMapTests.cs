@@ -1033,6 +1033,19 @@ public class BattleMapTests
     }
 
     [Fact]
+    public void GetLineOfSight_WhenHexLevelChanges_RecomputesResult()
+    {
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(1, 3, new SingleTerrainGenerator(1, 3, new ClearTerrain()));
+        var start = new HexCoordinates(1, 1);
+        var end = new HexCoordinates(1, 3);
+        sut.GetLineOfSight(start, end, 2, 2).HasLineOfSight.ShouldBeTrue();
+
+        sut.GetHex(new HexCoordinates(1, 2))!.WithLevel(3);
+
+        sut.GetLineOfSight(start, end, 2, 2).HasLineOfSight.ShouldBeFalse();
+    }
+
+    [Fact]
     public void GetLineOfSight_WithProneAttacker_BlockedByLevel1Terrain()
     {
         // Arrange
@@ -1284,6 +1297,26 @@ public class BattleMapTests
         var middleHex = sut.GetHex(new HexCoordinates(2, 1))!;
         middleHex.RemoveTerrain(MakaMekTerrains.Clear);
         middleHex.AddTerrain(new HeavyWoodsTerrain());
+
+        var updatedPath = sut.FindPath(start, target, MovementType.Walk, 20, 1);
+
+        updatedPath.ShouldNotBeNull();
+        updatedPath.ShouldNotBeSameAs(initialPath);
+        updatedPath.TotalCost.ShouldBeGreaterThan(initialPath.TotalCost);
+    }
+
+    [Fact]
+    public void FindPath_WhenHexLevelChanges_RecomputesPath()
+    {
+        var sut = (BattleMap)BattleMapFactory.GenerateMap(3, 1,
+            new SingleTerrainGenerator(3, 1, new ClearTerrain()));
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var target = new HexPosition(new HexCoordinates(3, 1), HexDirection.Bottom);
+        var initialPath = sut.FindPath(start, target, MovementType.Walk, 20, 1);
+        initialPath.ShouldNotBeNull();
+
+        var middleHex = sut.GetHex(new HexCoordinates(2, 1))!;
+        middleHex.WithLevel(1);
 
         var updatedPath = sut.FindPath(start, target, MovementType.Walk, 20, 1);
 

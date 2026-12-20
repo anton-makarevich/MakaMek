@@ -27,4 +27,14 @@ public sealed class HexJumpRules : IHexJumpRules
     {
         return GetReferenceLevel(hex) <= ceiling;
     }
+
+    public HexSurface GetSurface(Hex hex)
+    {
+        return hex.GetBridgeHeight() is not null ? HexSurface.Bridge : HexSurface.Ground;
+    }
+
+    public int GetGroundElevationChange(Hex fromHex, Hex toHex)
+    {
+        return toHex.GetGroundElevationChange(fromHex);
+    }
 }

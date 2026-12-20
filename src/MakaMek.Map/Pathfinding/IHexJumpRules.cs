@@ -29,4 +29,16 @@ public interface IHexJumpRules
     /// Whether a hex can be crossed or landed in under the given ceiling.
     /// </summary>
     bool CanCross(Hex hex, int ceiling);
+
+    /// <summary>
+    /// The surface a jump path occupies in this hex: the bridge deck when a bridge is present,
+    /// otherwise the ground surface.
+    /// </summary>
+    HexSurface GetSurface(Hex hex);
+
+    /// <summary>
+    /// The ground-level elevation change from <paramref name="fromHex"/> to <paramref name="toHex"/>,
+    /// accounting for water depth.
+    /// </summary>
+    int GetGroundElevationChange(Hex fromHex, Hex toHex);
 }

@@ -15,6 +15,10 @@ internal sealed class StubJumpRules : IHexJumpRules
 
     public int ReferenceLevel { get; set; }
 
+    public HexSurface Surface { get; set; } = HexSurface.Ground;
+
+    public int GroundElevationChange { get; set; }
+
     public Func<Hex, int, bool> CanCrossPredicate { get; set; } = (_, _) => true;
 
     public int CeilingCalls { get; private set; }
@@ -22,6 +26,10 @@ internal sealed class StubJumpRules : IHexJumpRules
     public int ReferenceLevelCalls { get; private set; }
 
     public int CanCrossCalls { get; private set; }
+
+    public int SurfaceCalls { get; private set; }
+
+    public int GroundElevationChangeCalls { get; private set; }
 
     public HexSurface? LastCeilingSurface { get; private set; }
 
@@ -50,5 +58,17 @@ internal sealed class StubJumpRules : IHexJumpRules
     {
         CanCrossCalls++;
         return CanCrossPredicate(hex, ceiling);
+    }
+
+    public HexSurface GetSurface(Hex hex)
+    {
+        SurfaceCalls++;
+        return Surface;
+    }
+
+    public int GetGroundElevationChange(Hex fromHex, Hex toHex)
+    {
+        GroundElevationChangeCalls++;
+        return GroundElevationChange;
     }
 }
