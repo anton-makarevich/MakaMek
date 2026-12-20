@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 
@@ -48,7 +49,7 @@ internal static class TraversalTestMap
 
     public static BattleMap BuildFlatMap(int width, int height)
     {
-        var map = new BattleMap(width, height);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(width, height);
         for (var q = 1; q <= width; q++)
         {
             for (var r = 1; r <= height; r++)

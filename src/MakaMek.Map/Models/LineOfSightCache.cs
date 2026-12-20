@@ -8,36 +8,36 @@ namespace Sanet.MakaMek.Map.Models;
 /// </summary>
 public class LineOfSightCache
 {
-    private readonly ConcurrentDictionary<(HexCoordinates from, HexCoordinates to, int attackerLosLevel, int targetLosLevel, bool isHeightlessQuery), List<HexCoordinates>> _cache = new();
+    private readonly ConcurrentDictionary<(HexCoordinates from, HexCoordinates target, int attackerLosLevel, int targetLosLevel, bool isHeightlessQuery), List<HexCoordinates>> _cache = new();
 
-    public void AddPath(
+    public virtual void AddPath(
         HexCoordinates from,
-        HexCoordinates to,
+        HexCoordinates target,
         List<HexCoordinates> path,
         int attackerLosLevel = 0,
         int targetLosLevel = 0,
         bool isHeightlessQuery = false)
     {
-        _cache[(from, to, attackerLosLevel, targetLosLevel, isHeightlessQuery)] = path;
+        _cache[(from, target, attackerLosLevel, targetLosLevel, isHeightlessQuery)] = path;
     }
 
-    public bool TryGetPath(
+    public virtual bool TryGetPath(
         HexCoordinates from,
-        HexCoordinates to,
+        HexCoordinates target,
         out List<HexCoordinates>? path,
         int attackerLosLevel = 0,
         int targetLosLevel = 0,
         bool isHeightlessQuery = false)
     {
         // Try to get a direct path
-        if (_cache.TryGetValue((from, to, attackerLosLevel, targetLosLevel, isHeightlessQuery), out var directPath))
+        if (_cache.TryGetValue((from, target, attackerLosLevel, targetLosLevel, isHeightlessQuery), out var directPath))
         {
             path = [.. directPath];
             return true;
         }
 
         // Try to get a reversed path
-        if (_cache.TryGetValue((to, from, targetLosLevel, attackerLosLevel, isHeightlessQuery), out var reversedPath))
+        if (_cache.TryGetValue((target, from, targetLosLevel, attackerLosLevel, isHeightlessQuery), out var reversedPath))
         {
             path = [.. reversedPath];
             path.Reverse();
@@ -48,16 +48,16 @@ public class LineOfSightCache
         return false;
     }
 
-    public void Invalidate(HexCoordinates coordinate)
+    public virtual void Invalidate(HexCoordinates coordinate)
     {
         foreach (var (key, path) in _cache)
         {
-            if (key.from == coordinate || key.to == coordinate || path.Contains(coordinate))
+            if (key.from == coordinate || key.target == coordinate || path.Contains(coordinate))
                 _cache.TryRemove(key, out _);
         }
     }
 
-    public void Clear()
+    public virtual void Clear()
     {
         _cache.Clear();
     }

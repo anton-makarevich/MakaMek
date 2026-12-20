@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Models.Game;
@@ -525,7 +526,7 @@ public class MovementAttackTargetSelectorTests
 
     private static BattleMap CreateFlatMap()
     {
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         for (var q = 1; q <= 10; q++)
         for (var r = 1; r <= 10; r++)
         {
@@ -541,7 +542,7 @@ public class MovementAttackTargetSelectorTests
     {
         var hex = new Hex(coordinates, level);
         hex.AddTerrain(new WaterTerrain(-depth));
-        _map.AddHex(hex);
+        ((BattleMap)_map).AddHex(hex);
     }
 
     private static void CommitDfa(IUnit attacker) =>

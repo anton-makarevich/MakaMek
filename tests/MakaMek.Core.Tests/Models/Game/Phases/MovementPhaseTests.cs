@@ -3974,7 +3974,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
     {
         // Arrange - the target is two levels above the attacker, which only a DFA can bridge
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(end, 2));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(end, 2));
         var climbStep = new PathSegment(Position(middle), Position(end),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 3 }]);
         var idempotencyKey = Guid.NewGuid();
@@ -3991,7 +3991,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
     {
         // Arrange - a target one level higher is a legal charge
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(end, 1));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(end, 1));
         var climbStep = new PathSegment(Position(middle), Position(end),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 2 }]);
         var command = MoveCommand(Game.PhaseStepState!.Value.ActivePlayer.Id,
@@ -4012,7 +4012,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
         // Arrange - the attacker starts a hill two levels above the target, but reaches the target's
         // level before entering its hex, so only the approach hex matters for the level difference
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(start, 2));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(start, 2));
         var command = MoveCommand(Game.PhaseStepState!.Value.ActivePlayer.Id,
             [ClearStep(Position(start), Position(middle)), ClearStep(Position(middle), Position(end))],
             MovementType.Walk, Charge(target.Id));
@@ -4031,8 +4031,8 @@ public class MovementPhaseTests : GamePhaseTestsBase
         // Arrange - the attacker starts one level above the target, but charges from a hex two levels
         // above it, which no Charge can bridge regardless of the starting hex
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(start, 1));
-        Game.BattleMap!.AddHex(new Hex(middle, 2));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(start, 1));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(middle, 2));
         var climbStep = new PathSegment(Position(start), Position(middle),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 2 }]);
         var dropStep = new PathSegment(Position(middle), Position(end),
@@ -4052,7 +4052,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
         // drops the target's effective standing level to two levels below the attacker; raw hex
         // levels would wrongly allow this charge
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(middle, 1));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(middle, 1));
         Game.BattleMap!.GetHex(end)!.AddTerrain(new WaterTerrain(-1));
         var waterStep = new PathSegment(Position(middle), Position(end),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Water, Value = 4 }]);
@@ -4092,10 +4092,10 @@ public class MovementPhaseTests : GamePhaseTestsBase
         // Arrange - a Depth 2 target is fully submerged, so a surface attacker cannot charge it
         // even though the raw hex levels and the effective levels are equal
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(middle, 1));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(middle, 1));
         var waterHex = new Hex(end, 1);
         waterHex.AddTerrain(new WaterTerrain(-2));
-        Game.BattleMap!.AddHex(waterHex);
+        ((BattleMap)Game.BattleMap!).AddHex(waterHex);
         var waterStep = new PathSegment(Position(middle), Position(end),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Water, Value = 6 }]);
         var idempotencyKey = Guid.NewGuid();
@@ -4115,7 +4115,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
         var waterHex = new Hex(middle, 1);
         waterHex.AddTerrain(new WaterTerrain(-2));
-        Game.BattleMap!.AddHex(waterHex);
+        ((BattleMap)Game.BattleMap!).AddHex(waterHex);
         var climbStep = new PathSegment(Position(start), Position(middle),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Water, Value = 5 }]);
         var chargeStep = new PathSegment(Position(middle), Position(end),
@@ -4137,10 +4137,10 @@ public class MovementPhaseTests : GamePhaseTestsBase
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
         var approachHex = new Hex(middle, 1);
         approachHex.AddTerrain(new WaterTerrain(-2));
-        Game.BattleMap!.AddHex(approachHex);
+        ((BattleMap)Game.BattleMap!).AddHex(approachHex);
         var targetHex = new Hex(end, -1);
         targetHex.AddTerrain(new ClearTerrain());
-        Game.BattleMap!.AddHex(targetHex);
+        ((BattleMap)Game.BattleMap!).AddHex(targetHex);
         var chargeStep = new PathSegment(Position(middle), Position(end),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }]);
         var idempotencyKey = Guid.NewGuid();
@@ -4161,10 +4161,10 @@ public class MovementPhaseTests : GamePhaseTestsBase
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
         var approachHex = new Hex(middle, 1);
         approachHex.AddTerrain(new WaterTerrain(-2));
-        Game.BattleMap!.AddHex(approachHex);
+        ((BattleMap)Game.BattleMap!).AddHex(approachHex);
         var targetHex = new Hex(end, 1);
         targetHex.AddTerrain(new WaterTerrain(-2));
-        Game.BattleMap!.AddHex(targetHex);
+        ((BattleMap)Game.BattleMap!).AddHex(targetHex);
         StubWaterEntryPsr(attacker, waterDepth: 2, MovementType.Run);
         var waterStep = new PathSegment(Position(middle), Position(end),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Water, Value = 4 }]);
@@ -4189,10 +4189,10 @@ public class MovementPhaseTests : GamePhaseTestsBase
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
         var approachHex = new Hex(middle);
         approachHex.AddTerrain(new WaterTerrain(-1));
-        Game.BattleMap!.AddHex(approachHex);
+        ((BattleMap)Game.BattleMap!).AddHex(approachHex);
         var targetHex = new Hex(end);
         targetHex.AddTerrain(new WaterTerrain(-2));
-        Game.BattleMap!.AddHex(targetHex);
+        ((BattleMap)Game.BattleMap!).AddHex(targetHex);
         var waterStep = new PathSegment(Position(middle), Position(end),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Water, Value = 5 }]);
         var idempotencyKey = Guid.NewGuid();
@@ -4212,10 +4212,10 @@ public class MovementPhaseTests : GamePhaseTestsBase
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
         var approachHex = new Hex(middle, -1);
         approachHex.AddTerrain(new ClearTerrain());
-        Game.BattleMap!.AddHex(approachHex);
+        ((BattleMap)Game.BattleMap!).AddHex(approachHex);
         var targetHex = new Hex(end, -2);
         targetHex.AddTerrain(new ClearTerrain());
-        Game.BattleMap!.AddHex(targetHex);
+        ((BattleMap)Game.BattleMap!).AddHex(targetHex);
         var descentStep = new PathSegment(Position(middle), Position(end),
             [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 2 }]);
         var command = MoveCommand(Game.PhaseStepState!.Value.ActivePlayer.Id,
@@ -4234,10 +4234,10 @@ public class MovementPhaseTests : GamePhaseTestsBase
     {
         // Arrange - a DFA bridges level differences, but it cannot reach a fully submerged target
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(middle, 1));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(middle, 1));
         var waterHex = new Hex(end, 1);
         waterHex.AddTerrain(new WaterTerrain(-2));
-        Game.BattleMap!.AddHex(waterHex);
+        ((BattleMap)Game.BattleMap!).AddHex(waterHex);
         var centerTorso = attacker.Parts[PartLocation.CenterTorso];
         centerTorso.TryAddComponent(new JumpJets()).ShouldBeTrue();
         centerTorso.TryAddComponent(new JumpJets()).ShouldBeTrue();
@@ -4428,7 +4428,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
         // Arrange - the target stands on a Level 3 hill and is two levels high, so the DFA needs
         // 5 Jumping MP even though the adjacent jump only costs 1 MP
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(end, 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(end, 3));
         var centerTorso = attacker.Parts[PartLocation.CenterTorso];
         centerTorso.TryAddComponent(new JumpJets()).ShouldBeTrue();
         centerTorso.TryAddComponent(new JumpJets()).ShouldBeTrue();
@@ -4448,7 +4448,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
     {
         // Arrange - 5 Jumping MP clear the Level 3 hill plus the two-level height of a standing Mech
         var (attacker, target, start, middle, end) = SetUpChargeOnTheMap();
-        Game.BattleMap!.AddHex(new Hex(end, 3));
+        ((BattleMap)Game.BattleMap!).AddHex(new Hex(end, 3));
         attacker.Parts[PartLocation.CenterTorso].TryAddComponent(new JumpJets()).ShouldBeTrue();
         attacker.Parts[PartLocation.CenterTorso].TryAddComponent(new JumpJets()).ShouldBeTrue();
         attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new JumpJets()).ShouldBeTrue();

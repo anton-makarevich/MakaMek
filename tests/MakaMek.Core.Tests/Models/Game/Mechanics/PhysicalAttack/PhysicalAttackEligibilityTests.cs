@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using NSubstitute;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game;
@@ -413,7 +414,7 @@ public class PhysicalAttackEligibilityTests
         var target = CreateMech(_defendingPlayer, targetHex, HexDirection.Bottom);
         var bridgeHex = new Hex(AttackerHex);
         bridgeHex.AddTerrain(new BridgeTerrain(2, 10));
-        _map.AddHex(bridgeHex);
+        ((BattleMap)_map).AddHex(bridgeHex);
         SetLevel(targetHex, 2);
 
         // Act
@@ -1008,7 +1009,7 @@ public class PhysicalAttackEligibilityTests
     {
         // Arrange
         var (attacker, target) = CreatePair(AttackerHex.GetNeighbour(HexDirection.Top));
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         if (attackerHexOnMap) map.AddHex(new Hex(AttackerHex));
 
         // Act + Assert
@@ -1341,7 +1342,7 @@ public class PhysicalAttackEligibilityTests
         var bridgeHex = new Hex(targetHex);
         bridgeHex.AddTerrain(new WaterTerrain(-2));
         bridgeHex.AddTerrain(new BridgeTerrain(2, 10));
-        _map.AddHex(bridgeHex);
+        ((BattleMap)_map).AddHex(bridgeHex);
         SetLevel(AttackerHex, 2);
 
         // Act + Assert
@@ -1359,7 +1360,7 @@ public class PhysicalAttackEligibilityTests
     {
         // Arrange
         var (attacker, target) = CreatePair(AttackerHex.GetNeighbour(HexDirection.Top));
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         if (attackerHexOnMap) map.AddHex(new Hex(AttackerHex));
 
         // Act
@@ -1576,19 +1577,19 @@ public class PhysicalAttackEligibilityTests
     {
         var hex = new Hex(coordinates, level);
         hex.AddTerrain(new ClearTerrain());
-        _map.AddHex(hex);
+        ((BattleMap)_map).AddHex(hex);
     }
 
     private void SetWaterHex(HexCoordinates coordinates, int level, int depth)
     {
         var hex = new Hex(coordinates, level);
         hex.AddTerrain(new WaterTerrain(-depth));
-        _map.AddHex(hex);
+        ((BattleMap)_map).AddHex(hex);
     }
 
     private static BattleMap CreateFlatMap()
     {
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         for (var q = 1; q <= 10; q++)
         for (var r = 1; r <= 10; r++)
         {

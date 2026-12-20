@@ -12,7 +12,7 @@ public class LineOfSightCalculatorTests
     {
         var sut = CreateSut(TraversalTestMap.BuildClearGrid(1, 5));
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeTrue();
         result.AttackerLosLevel.ShouldBe(2);
@@ -35,7 +35,7 @@ public class LineOfSightCalculatorTests
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(6, 1);
 
-        var result = sut.Get(from, to, 2, 1, null, null, null, null);
+        var result = sut.Calculate(from, to, 2, 1, null, null, null, null);
 
         var expectedPath = from.LineTo(to).Select(s => s.MainOption).Skip(1).ToList();
         result.HexPath.Select(h => h.Hex.Coordinates).ShouldBe(expectedPath);
@@ -48,7 +48,7 @@ public class LineOfSightCalculatorTests
         var from = new HexCoordinates(9, 9);
         var to = new HexCoordinates(1, 1);
 
-        var result = sut.Get(from, to, 0, 0, null, null, null, null);
+        var result = sut.Calculate(from, to, 0, 0, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.InvalidCoordinates);
@@ -73,7 +73,7 @@ public class LineOfSightCalculatorTests
 
         var sut = CreateSut(grid);
 
-        var result = sut.Get(from, to, 2, 2, null, null, null, null);
+        var result = sut.Calculate(from, to, 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.InvalidCoordinates);
@@ -89,7 +89,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 4, 0, new LightWoodsTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.InterveningTerrain);
@@ -105,7 +105,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 3, 2, new ClearTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
@@ -120,7 +120,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 2, 0, new WaterTerrain(-1)));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 2), 1, 0, null, HexSurface.Ground, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 2), 1, 0, null, HexSurface.Ground, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.WaterSubmersion);
@@ -135,7 +135,7 @@ public class LineOfSightCalculatorTests
         var sut = CreateSut(TraversalTestMap.BuildClearGrid(3, 3));
         var coordinates = new HexCoordinates(2, 2);
 
-        var result = sut.Get(coordinates, coordinates, 1, 0, null, null, null, null);
+        var result = sut.Calculate(coordinates, coordinates, 1, 0, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeTrue();
         result.HexPath.Count.ShouldBe(1);
@@ -150,7 +150,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(4, 2, 0, new HeavyWoodsTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(2, 2), new HexCoordinates(6, 2), 2, 0, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(2, 2), new HexCoordinates(6, 2), 2, 0, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
     }
@@ -160,7 +160,7 @@ public class LineOfSightCalculatorTests
     {
         var sut = CreateSut(TraversalTestMap.BuildGoldenGrid());
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(6, 5), 1, 1, null, null, 6, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(6, 5), 1, 1, null, null, 6, null);
 
         result.HasLineOfSight.ShouldBeTrue();
         result.AttackerLosLevel.ShouldBe(7);
@@ -177,18 +177,18 @@ public class LineOfSightCalculatorTests
         var from = new HexCoordinates(2, 2);
         var to = new HexCoordinates(6, 2);
 
-        sut.Get(from, to, 2, 2, null, null, null, null).HasLineOfSight.ShouldBeTrue();
+        sut.Calculate(from, to, 2, 2, null, null, null, null).HasLineOfSight.ShouldBeTrue();
 
         grid.AddHex(TraversalTestMap.CreateHex(3, 3, 0, new HeavyWoodsTerrain()));
         grid.AddHex(TraversalTestMap.CreateHex(4, 2, 0, new HeavyWoodsTerrain()));
 
-        var cachedHit = sut.Get(from, to, 2, 2, null, null, null, null);
+        var cachedHit = sut.Calculate(from, to, 2, 2, null, null, null, null);
         cachedHit.HasLineOfSight.ShouldBeTrue();
         cachedHit.TotalInterveningFactor.ShouldBe(2);
 
         cache.Clear();
 
-        sut.Get(from, to, 2, 2, null, null, null, null).HasLineOfSight.ShouldBeFalse();
+        sut.Calculate(from, to, 2, 2, null, null, null, null).HasLineOfSight.ShouldBeFalse();
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 3, 3, new ClearTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
@@ -221,7 +221,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 2, 3, new ClearTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
@@ -252,7 +252,7 @@ public class LineOfSightCalculatorTests
         // Attacker LOS 2 (level 0 + height 2), target LOS 5 (level 3 + height 2).
         // Interpolated LOS at the intervening hex is 3.5, so old interpolation-only logic would
         // NOT block level 2 or 3. Both options are adjacent to attacker and >= attacker LOS 2.
-        var result = sut.Get(from, to, 2, 2, null, null, null, null);
+        var result = sut.Calculate(from, to, 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
@@ -269,7 +269,7 @@ public class LineOfSightCalculatorTests
 
         // Both LOS levels are 4 (level 0 + height 4). Interpolated is 4 everywhere.
         // Hex base is 1 < 4 and not adjacent to attacker/target (distance 2 from each).
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 4, 4, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 4, 4, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeTrue();
     }
@@ -285,7 +285,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 3, 3, new ClearTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeTrue();
         result.TotalInterveningFactor.ShouldBe(1);
@@ -307,7 +307,7 @@ public class LineOfSightCalculatorTests
         var sut = CreateSut(grid);
 
         // Both LOS 2 (level 0 + height 2): all three ceilings are 2 >= 2, so all contribute.
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 2, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.InterveningTerrain);
@@ -324,7 +324,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 3, 1, new ClearTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
 
         result.AttackerLosLevel.ShouldBe(0);
         result.TargetLosLevel.ShouldBe(3);
@@ -342,14 +342,14 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 3, 3, new ClearTerrain()));
         var sut = CreateSut(grid);
 
-        var heightlessResult = sut.Get(
+        var heightlessResult = sut.Calculate(
             new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 0, null, null, null, null,
             isHeightlessQuery: true);
 
         heightlessResult.TargetLosLevel.ShouldBe(3);
         heightlessResult.HasLineOfSight.ShouldBeTrue();
 
-        var unitResult = sut.Get(
+        var unitResult = sut.Calculate(
             new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 0, null, null, null, null);
 
         unitResult.HasLineOfSight.ShouldBeFalse();
@@ -366,7 +366,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(4, 2, 3, new ClearTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(
+        var result = sut.Calculate(
             new HexCoordinates(2, 2), new HexCoordinates(4, 2), 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
@@ -384,7 +384,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 3, 7, new ClearTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 2, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
@@ -398,7 +398,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 2, 2, new LightWoodsTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 1, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 1, null, null, null, null);
 
         result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
         result.TotalInterveningFactor.ShouldBe(1);
@@ -412,7 +412,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 3, 0, new HeavyWoodsTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeTrue();
         result.HexPath.Select(h => (h.Hex.Coordinates, h.InterveningFactor)).ShouldBe(
@@ -432,7 +432,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 4, 0, new LightWoodsTerrain()));
         var sut = CreateSut(grid);
 
-        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
+        var result = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
 
         result.HasLineOfSight.ShouldBeFalse();
         result.HexPath[^1].Hex.Coordinates.ShouldBe(result.BlockingHexCoordinates);
@@ -448,7 +448,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 3, 0, new HeavyWoodsTerrain()));
         var sut = CreateSut(grid);
 
-        var calculatorResult = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+        var calculatorResult = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
         var factoryResult = LineOfSightResult.Unblocked(
             calculatorResult.From,
             calculatorResult.To,
@@ -470,7 +470,7 @@ public class LineOfSightCalculatorTests
         grid.AddHex(TraversalTestMap.CreateHex(1, 4, 0, new LightWoodsTerrain()));
         var sut = CreateSut(grid);
 
-        var calculatorResult = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
+        var calculatorResult = sut.Calculate(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
         var factoryResult = LineOfSightResult.Blocked(
             calculatorResult.From,
             calculatorResult.To,

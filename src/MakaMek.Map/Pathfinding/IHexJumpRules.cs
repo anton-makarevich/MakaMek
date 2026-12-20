@@ -6,7 +6,7 @@ namespace Sanet.MakaMek.Map.Pathfinding;
 /// Supplies the jump-movement rules shared by jump pathfinding and jump reachability: the vertical
 /// ceiling a jump must stay under and the reference level of each hex it crosses.
 /// </summary>
-internal interface IHexJumpRules
+public interface IHexJumpRules
 {
     /// <summary>
     /// The standing level in the jump's start hex: the bridge deck on a bridge, the hex bottom in

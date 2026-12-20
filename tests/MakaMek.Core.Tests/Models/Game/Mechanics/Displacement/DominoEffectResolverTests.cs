@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using NSubstitute;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Mechanics;
@@ -191,7 +192,7 @@ public class DominoEffectResolverTests
     [Fact]
     public void Resolve_OffMapChainEnd_BlocksTheWholeChain()
     {
-        var map = new BattleMap(30, 30);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(30, 30);
         var destination = new HexCoordinates(5, 30);
         var source = new HexCoordinates(5, 29);
         AddHex(map, new Hex(source));
@@ -211,7 +212,7 @@ public class DominoEffectResolverTests
     [Fact]
     public void Resolve_ChainHexWithoutHexData_BlocksTheWholeChainAsProhibitedTerrain()
     {
-        var map = new BattleMap(30, 30);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(30, 30);
         var destination = new HexCoordinates(5, 10);
         var source = new HexCoordinates(5, 9);
         AddHex(map, new Hex(source));
@@ -589,7 +590,7 @@ public class DominoEffectResolverTests
 
     private static BattleMap CreateFlatMap()
     {
-        var map = new BattleMap(30, 30);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(30, 30);
         for (var q = 1; q <= 30; q++)
         for (var r = 1; r <= 30; r++)
             AddHex(map, new HexCoordinates(q, r));

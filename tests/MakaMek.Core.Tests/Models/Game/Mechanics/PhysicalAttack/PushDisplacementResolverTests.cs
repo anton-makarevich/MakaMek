@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Models.Game;
@@ -53,7 +54,7 @@ public class PushDisplacementResolverTests
     public void Resolve_DestinationOffTheMap_IsBlocked()
     {
         // Arrange: the target stands at the edge, so the destination would be off-map
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         AddHex(map, new HexCoordinates(5, 2));
         AddHex(map, new HexCoordinates(5, 1));
         var attacker = UnitAt(new HexCoordinates(5, 2), HexDirection.Top);
@@ -483,7 +484,7 @@ public class PushDisplacementResolverTests
     public void Resolve_DestinationHexMissingFromTheMap_IsBlocked()
     {
         // Arrange: the destination is inside the map bounds but has no hex
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         AddHex(map, new Hex(AttackerHex));
         AddHex(map, new Hex(TargetHex));
         var attacker = UnitAt(AttackerHex, HexDirection.Top);
@@ -500,7 +501,7 @@ public class PushDisplacementResolverTests
     public void Resolve_TargetHexMissingFromTheMap_IsBlocked()
     {
         // Arrange: the target's own hex has no terrain data on the map
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         AddHex(map, new Hex(DestinationHex));
         var attacker = UnitAt(AttackerHex, HexDirection.Top);
         var target = UnitAt(TargetHex, HexDirection.Bottom);
@@ -548,7 +549,7 @@ public class PushDisplacementResolverTests
 
     private static BattleMap CreateFlatMap()
     {
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         for (var q = 1; q <= 10; q++)
         for (var r = 1; r <= 10; r++)
             AddHex(map, new HexCoordinates(q, r));

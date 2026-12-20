@@ -5,7 +5,7 @@ namespace Sanet.MakaMek.Map.Models;
 /// traversal need. Implemented by <see cref="HexGrid"/> and consumed by the traversal
 /// algorithms so they never depend on the full battle-map façade.
 /// </summary>
-internal interface IHexGrid
+public interface IHexGrid
 {
     Hex? GetHex(HexCoordinates coordinates);
 

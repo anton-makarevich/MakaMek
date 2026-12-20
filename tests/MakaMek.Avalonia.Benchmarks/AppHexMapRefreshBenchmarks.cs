@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using System.Reactive.Concurrency;
 using Avalonia;
 using Avalonia.Controls;
@@ -123,7 +124,7 @@ public class AppHexMapRefreshBenchmarks
 
     private static BattleMap CreateMap()
     {
-        var map = new BattleMap(BoardSize, BoardSize);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(BoardSize, BoardSize);
         for (var q = 1; q <= BoardSize; q++)
         {
             for (var r = 1; r <= BoardSize; r++)

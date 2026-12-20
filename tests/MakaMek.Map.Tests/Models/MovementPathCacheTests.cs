@@ -23,7 +23,7 @@ public class MovementPathCacheTests
 
         _sut.Add(path, 0);
 
-        var result = _sut.Get(start, dest, false);
+        var result = _sut.GetPath(start, dest, false);
         result.ShouldBe(path);
     }
 
@@ -33,7 +33,7 @@ public class MovementPathCacheTests
         var start = new HexPosition(1, 1, HexDirection.Top);
         var dest = new HexPosition(2, 2, HexDirection.Bottom);
         
-        var result = _sut.Get(start, dest, false);
+        var result = _sut.GetPath(start, dest, false);
         result.ShouldBeNull();
     }
 
@@ -55,11 +55,11 @@ public class MovementPathCacheTests
         
         // Invalidate something not in the path
         _sut.Invalidate(new HexCoordinates(5, 5));
-        _sut.Get(start, dest, false).ShouldBe(path);
+        _sut.GetPath(start, dest, false).ShouldBe(path);
         
         // Invalidate internal hex
         _sut.Invalidate(mid.Coordinates);
-        _sut.Get(start, dest, false).ShouldBeNull();
+        _sut.GetPath(start, dest, false).ShouldBeNull();
     }
     
     [Fact]
@@ -78,7 +78,7 @@ public class MovementPathCacheTests
         
         // Invalidate start hex
         _sut.Invalidate(start.Coordinates);
-        _sut.Get(start, dest, false).ShouldBeNull();
+        _sut.GetPath(start, dest, false).ShouldBeNull();
     }
 
     [Fact]
@@ -96,8 +96,8 @@ public class MovementPathCacheTests
         _sut.Add(walkPath, 0);
         _sut.Add(jumpPath, 0);
         
-        _sut.Get(start, dest, false).ShouldBe(walkPath);
-        _sut.Get(start, dest, true).ShouldBe(jumpPath);
+        _sut.GetPath(start, dest, false).ShouldBe(walkPath);
+        _sut.GetPath(start, dest, true).ShouldBe(jumpPath);
     }
     
     [Fact]
@@ -125,7 +125,7 @@ public class MovementPathCacheTests
         _sut.Add(path, 0);
         
         _sut.Clear();
-        _sut.Get(start, dest, false).ShouldBeNull();
+        _sut.GetPath(start, dest, false).ShouldBeNull();
     }
     
     [Fact]
@@ -150,9 +150,9 @@ public class MovementPathCacheTests
         _sut.Add(level1Path, 0);
         _sut.Add(level2Path, 0);
         
-        _sut.Get(start, dest, false).ShouldBe(noConstraintPath);
-        _sut.Get(start, dest, false, 1).ShouldBe(level1Path);
-        _sut.Get(start, dest, false, 2).ShouldBe(level2Path);
+        _sut.GetPath(start, dest, false).ShouldBe(noConstraintPath);
+        _sut.GetPath(start, dest, false, 1).ShouldBe(level1Path);
+        _sut.GetPath(start, dest, false, 2).ShouldBe(level2Path);
     }
     
     [Fact]
@@ -168,11 +168,11 @@ public class MovementPathCacheTests
         _sut.Add(path, 0);
         
         // Should not find path with different maxLevelChange
-        _sut.Get(start, dest, false).ShouldBeNull();
-        _sut.Get(start, dest, false, 2).ShouldBeNull();
+        _sut.GetPath(start, dest, false).ShouldBeNull();
+        _sut.GetPath(start, dest, false, 2).ShouldBeNull();
         
         // Should find path with matching maxLevelChange
-        _sut.Get(start, dest, false, 1).ShouldBe(path);
+        _sut.GetPath(start, dest, false, 1).ShouldBe(path);
     }
     
     [Fact]
@@ -203,8 +203,8 @@ public class MovementPathCacheTests
         _sut.Add(walkPath, 0);
         _sut.Add(runPath, 0);
 
-        _sut.Get(start, dest, false, movementType: MovementType.Walk).ShouldBe(walkPath);
-        _sut.Get(start, dest, false, movementType: MovementType.Run).ShouldBe(runPath);
+        _sut.GetPath(start, dest, false, movementType: MovementType.Walk).ShouldBe(walkPath);
+        _sut.GetPath(start, dest, false, movementType: MovementType.Run).ShouldBe(runPath);
     }
 
     [Fact]
@@ -216,8 +216,8 @@ public class MovementPathCacheTests
 
         _sut.Add(path, 0, maxMovementPoints: 5);
 
-        _sut.Get(start, dest, false, maxMovementPoints: 5).ShouldBe(path);
-        _sut.Get(start, dest, false, maxMovementPoints: 10).ShouldBeNull();
+        _sut.GetPath(start, dest, false, maxMovementPoints: 5).ShouldBe(path);
+        _sut.GetPath(start, dest, false, maxMovementPoints: 10).ShouldBeNull();
     }
 
     [Fact]
@@ -229,8 +229,8 @@ public class MovementPathCacheTests
 
         _sut.Add(path, 0, pathFindingMode: PathFindingMode.Shortest);
 
-        _sut.Get(start, dest, false, pathFindingMode: PathFindingMode.Shortest).ShouldBe(path);
-        _sut.Get(start, dest, false, pathFindingMode: PathFindingMode.Longest).ShouldBeNull();
+        _sut.GetPath(start, dest, false, pathFindingMode: PathFindingMode.Shortest).ShouldBe(path);
+        _sut.GetPath(start, dest, false, pathFindingMode: PathFindingMode.Longest).ShouldBeNull();
     }
 
     [Fact]
@@ -248,9 +248,9 @@ public class MovementPathCacheTests
         _sut.Add(pathUnit0, 0);
         _sut.Add(pathUnit2, 2);
 
-        _sut.Get(start, dest, false).ShouldBe(pathUnit0);
-        _sut.Get(start, dest, false, null, 2).ShouldBe(pathUnit2);
-        _sut.Get(start, dest, false, null, 1).ShouldBeNull();
+        _sut.GetPath(start, dest, false).ShouldBe(pathUnit0);
+        _sut.GetPath(start, dest, false, null, 2).ShouldBe(pathUnit2);
+        _sut.GetPath(start, dest, false, null, 1).ShouldBeNull();
     }
 
     [Fact]
@@ -264,9 +264,9 @@ public class MovementPathCacheTests
         _sut.Add(path, 0);
         _sut.Add(path, 1);
 
-        _sut.Get(start, dest, false, 1).ShouldBe(path);
-        _sut.Get(start, dest, false, 1, 1).ShouldBe(path);
-        _sut.Get(start, dest, false, 0).ShouldBeNull();
+        _sut.GetPath(start, dest, false, 1).ShouldBe(path);
+        _sut.GetPath(start, dest, false, 1, 1).ShouldBe(path);
+        _sut.GetPath(start, dest, false, 0).ShouldBeNull();
     }
 
     [Fact]
@@ -279,8 +279,8 @@ public class MovementPathCacheTests
 
         _sut.Add(pathNull, 0);
 
-        _sut.Get(start, dest, false).ShouldBe(pathNull);
-        _sut.Get(start, dest, false, 0).ShouldBeNull("null and 0 should be different cache keys");
+        _sut.GetPath(start, dest, false).ShouldBe(pathNull);
+        _sut.GetPath(start, dest, false, 0).ShouldBeNull("null and 0 should be different cache keys");
     }
 
     [Fact]
@@ -295,8 +295,8 @@ public class MovementPathCacheTests
         _sut.Add(path, 0);
 
         // Same logical key via Get should return the same path
-        _sut.Get(start, dest, false).ShouldBe(path);
-        _sut.Get(start, dest, false).ShouldBe(path);
+        _sut.GetPath(start, dest, false).ShouldBe(path);
+        _sut.GetPath(start, dest, false).ShouldBe(path);
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public class MovementPathCacheTests
         _sut.Add(path0, 0);
         _sut.Add(path1, 1);
 
-        _sut.Get(start, dest, false).ShouldBe(path0);
-        _sut.Get(start, dest, false, null, 1).ShouldBe(path1);
+        _sut.GetPath(start, dest, false).ShouldBe(path0);
+        _sut.GetPath(start, dest, false, null, 1).ShouldBe(path1);
     }
 }

@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Factories;
 using NSubstitute;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Displacement;
 using Sanet.MakaMek.Core.Models.Units;
@@ -175,7 +176,7 @@ public class ForcedEntryCheckTests
 
     private static BattleMap CreateMap(params Hex[] hexes)
     {
-        var map = new BattleMap(30, 30);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(30, 30);
         foreach (var hex in hexes)
             map.AddHex(hex);
         return map;

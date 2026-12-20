@@ -24,7 +24,7 @@ public class BattleMapExtensionsTests
     public void GetEdgeHexCoordinates_ShouldReturnCorrectNumberOfEdgeHexes(int width, int height, int expectedCount)
     {
         // Arrange
-        var map = new BattleMap(width, height);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(width, height);
         
         // Act
         var edgeHexes = map.GetEdgeHexCoordinates();
@@ -49,7 +49,7 @@ public class BattleMapExtensionsTests
     public void GetEdgeHexCoordinates_ShouldIncludeOnlyEdgeHexes(int q, int r, bool shouldBeIncluded)
     {
         // Arrange
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         
         // Act
         var edgeHexes = map.GetEdgeHexCoordinates();
@@ -63,7 +63,7 @@ public class BattleMapExtensionsTests
     public void GetEdgeHexCoordinates_AllReturnedCoordinatesShouldBeOnMapBorder()
     {
         // Arrange
-        var map = new BattleMap(10, 10);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(10, 10);
         
         // Act
         var edgeHexes = map.GetEdgeHexCoordinates();
@@ -80,7 +80,7 @@ public class BattleMapExtensionsTests
     public void GetEdgeHexCoordinates_ShouldNotContainDuplicates()
     {
         // Arrange
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         
         // Act
         var edgeHexes = map.GetEdgeHexCoordinates();
@@ -101,7 +101,7 @@ public class BattleMapExtensionsTests
     public void GetCenterHexCoordinate_ShouldReturnCorrectCenter(int width, int height, int expectedQ, int expectedR)
     {
         // Arrange
-        var map = new BattleMap(width, height);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(width, height);
         
         // Act
         var center = map.GetCenterHexCoordinate();
@@ -115,7 +115,7 @@ public class BattleMapExtensionsTests
     public void GetCenterHexCoordinate_ShouldUseIntegerDivision()
     {
         // Arrange - 5x5 map should have center at (3, 3) using (5+1)/2 = 3
-        var map = new BattleMap(5, 5);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         
         // Act
         var center = map.GetCenterHexCoordinate();
@@ -131,7 +131,7 @@ public class BattleMapExtensionsTests
     public void GetCenterHexCoordinate_ShouldNotBeOnEdge_ForLargerMaps(int width, int height)
     {
         // Arrange
-        var map = new BattleMap(width, height);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(width, height);
         
         // Act
         var center = map.GetCenterHexCoordinate();
@@ -595,7 +595,7 @@ public class BattleMapExtensionsTests
 
         var hex2 = new Hex(new HexCoordinates(2, 2), level: 3); // 3-level change exceeds the max of 2
         hex2.AddTerrain(new ClearTerrain());
-        map.AddHex(hex2);
+        ((BattleMap)map).AddHex(hex2);
         
         var startPosition = new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom);
 
@@ -625,7 +625,7 @@ public class BattleMapExtensionsTests
         
         var raisedHex = new Hex(new HexCoordinates(2, 2), level: 1);
         raisedHex.AddTerrain(new ClearTerrain());
-        map.AddHex(raisedHex);
+        ((BattleMap)map).AddHex(raisedHex);
         
         var startPosition = new HexPosition(new HexCoordinates(2, 1), HexDirection.Top);
 
@@ -650,7 +650,7 @@ public class BattleMapExtensionsTests
     public void GetPathsToHexWithAllFacings_ForwardMovement_RespectsMaxLevelChange2()
     {
         // Arrange - Create a map with steep elevation
-        var map = new BattleMap(2, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
@@ -682,7 +682,7 @@ public class BattleMapExtensionsTests
     public void GetPathsToHexWithAllFacings_BackwardMovement_ProhibitsLevelChanges()
     {
         // Arrange - Create a map with elevation
-        var map = new BattleMap(2, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
@@ -716,7 +716,7 @@ public class BattleMapExtensionsTests
     public void GetReachableHexesForPosition_JumpMovement_ReachesHexesWithinJumpCeiling()
     {
         // Arrange - Levels are within the ceiling of start level 0 + 2 Jumping MP
-        var map = new BattleMap(3, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
@@ -752,7 +752,7 @@ public class BattleMapExtensionsTests
     [Fact]
     public void GetReachableHexesForPosition_JumpMovement_UsesHexHighestSurface()
     {
-        var map = new BattleMap(3, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(3, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1), level: 0);
         hex1.AddTerrain(new ClearTerrain());
         map.AddHex(hex1);
@@ -811,7 +811,7 @@ public class BattleMapExtensionsTests
     [Fact]
     public void GetReachableHexesForUnit_ForwardMovement_IncludesHexWithInsufficientBridgeClearanceByClimbing()
     {
-        var map = new BattleMap(2, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         map.AddHex(hex1);
@@ -838,7 +838,7 @@ public class BattleMapExtensionsTests
     [Fact]
     public void GetReachableHexesForUnit_ForwardMovement_IncludesHexWithSufficientBridgeClearance()
     {
-        var map = new BattleMap(2, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new ClearTerrain());
         map.AddHex(hex1);
@@ -865,7 +865,7 @@ public class BattleMapExtensionsTests
     [Fact]
     public void GetReachableHexesForUnit_RoadToBridgeMovement_BypassesClearanceCheck()
     {
-        var map = new BattleMap(2, 1);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(2, 1);
         var hex1 = new Hex(new HexCoordinates(1, 1));
         hex1.AddTerrain(new RoadTerrain());
         map.AddHex(hex1);
@@ -895,7 +895,7 @@ public class BattleMapExtensionsTests
         // Reproduces movement step 0402:3 -> 0403:3 from the bridge-over-water edge case:
         // water depth 1 with bridge clearance 1 forces a height-2 mech onto the bridge surface,
         // so entering the hex should not also charge water terrain cost.
-        var map = new BattleMap(6, 6);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(6, 6);
 
         var approachHex = new Hex(new HexCoordinates(4, 2));
         approachHex.AddTerrain(new ClearTerrain());
@@ -1063,7 +1063,7 @@ public class BattleMapExtensionsTests
 
     private static BattleMap CreateFlatMap(int width, int height)
     {
-        var map = new BattleMap(width, height);
+        var map = (BattleMap)new BattleMapFactory().CreateEmpty(width, height);
         for (var q = 1; q <= width; q++)
         {
             for (var r = 1; r <= height; r++)
