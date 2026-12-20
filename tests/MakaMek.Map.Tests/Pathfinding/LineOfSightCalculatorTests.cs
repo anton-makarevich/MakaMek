@@ -53,6 +53,8 @@ public class LineOfSightCalculatorTests
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.InvalidCoordinates);
         result.BlockingHexCoordinates.ShouldBe(from);
+        result.HexPath.ShouldBeEmpty();
+        result.TotalInterveningFactor.ShouldBe(0);
     }
 
     [Fact]
@@ -123,6 +125,8 @@ public class LineOfSightCalculatorTests
         result.HasLineOfSight.ShouldBeFalse();
         result.BlockReason.ShouldBe(LineOfSightBlockReason.WaterSubmersion);
         result.BlockingHexCoordinates.ShouldBe(new HexCoordinates(1, 2));
+        result.HexPath.ShouldBeEmpty();
+        result.TotalInterveningFactor.ShouldBe(0);
     }
 
     [Fact]
@@ -398,6 +402,89 @@ public class LineOfSightCalculatorTests
 
         result.BlockReason.ShouldBe(LineOfSightBlockReason.Elevation);
         result.TotalInterveningFactor.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Get_Unblocked_TotalInterveningFactorExcludesTargetEntry()
+    {
+        var grid = TraversalTestMap.BuildClearGrid(1, 3);
+        grid.AddHex(TraversalTestMap.CreateHex(1, 2, 0, new LightWoodsTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 3, 0, new HeavyWoodsTerrain()));
+        var sut = CreateSut(grid);
+
+        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+
+        result.HasLineOfSight.ShouldBeTrue();
+        result.HexPath.Select(h => (h.Hex.Coordinates, h.InterveningFactor)).ShouldBe(
+        [
+            (new HexCoordinates(1, 2), 1),
+            (new HexCoordinates(1, 3), 2)
+        ]);
+        result.TotalInterveningFactor.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Get_Blocked_PathStopsAtBlockingHexAndExcludesTarget()
+    {
+        var grid = TraversalTestMap.BuildClearGrid(1, 5);
+        grid.AddHex(TraversalTestMap.CreateHex(1, 2, 0, new LightWoodsTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 3, 0, new LightWoodsTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 4, 0, new LightWoodsTerrain()));
+        var sut = CreateSut(grid);
+
+        var result = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
+
+        result.HasLineOfSight.ShouldBeFalse();
+        result.HexPath[^1].Hex.Coordinates.ShouldBe(result.BlockingHexCoordinates);
+        result.HexPath.ShouldNotContain(h => h.Hex.Coordinates == new HexCoordinates(1, 5));
+        result.TotalInterveningFactor.ShouldBe(3);
+    }
+
+    [Fact]
+    public void UnblockedFactory_MatchesCalculatorResult()
+    {
+        var grid = TraversalTestMap.BuildClearGrid(1, 3);
+        grid.AddHex(TraversalTestMap.CreateHex(1, 2, 0, new LightWoodsTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 3, 0, new HeavyWoodsTerrain()));
+        var sut = CreateSut(grid);
+
+        var calculatorResult = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 2, 2, null, null, null, null);
+        var factoryResult = LineOfSightResult.Unblocked(
+            calculatorResult.From,
+            calculatorResult.To,
+            calculatorResult.AttackerLosLevel,
+            calculatorResult.TargetLosLevel,
+            calculatorResult.HexPath);
+
+        factoryResult.HasLineOfSight.ShouldBe(calculatorResult.HasLineOfSight);
+        factoryResult.HexPath.ShouldBeSameAs(calculatorResult.HexPath);
+        factoryResult.TotalInterveningFactor.ShouldBe(calculatorResult.TotalInterveningFactor);
+    }
+
+    [Fact]
+    public void BlockedFactory_MatchesCalculatorResult()
+    {
+        var grid = TraversalTestMap.BuildClearGrid(1, 5);
+        grid.AddHex(TraversalTestMap.CreateHex(1, 2, 0, new LightWoodsTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 3, 0, new LightWoodsTerrain()));
+        grid.AddHex(TraversalTestMap.CreateHex(1, 4, 0, new LightWoodsTerrain()));
+        var sut = CreateSut(grid);
+
+        var calculatorResult = sut.Get(new HexCoordinates(1, 1), new HexCoordinates(1, 5), 2, 1, null, null, null, null);
+        var factoryResult = LineOfSightResult.Blocked(
+            calculatorResult.From,
+            calculatorResult.To,
+            calculatorResult.BlockingHexCoordinates!,
+            calculatorResult.BlockReason!.Value,
+            calculatorResult.AttackerLosLevel,
+            calculatorResult.TargetLosLevel,
+            calculatorResult.HexPath);
+
+        factoryResult.HasLineOfSight.ShouldBe(calculatorResult.HasLineOfSight);
+        factoryResult.HexPath.ShouldBeSameAs(calculatorResult.HexPath);
+        factoryResult.BlockingHexCoordinates.ShouldBe(calculatorResult.BlockingHexCoordinates);
+        factoryResult.BlockReason.ShouldBe(calculatorResult.BlockReason);
+        factoryResult.TotalInterveningFactor.ShouldBe(calculatorResult.TotalInterveningFactor);
     }
 
     private static LineOfSightCalculator CreateSut(IHexGrid grid)
