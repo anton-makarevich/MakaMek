@@ -22,6 +22,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private int _forestCoverage = 20;
     private object? _previewImage;
     private CancellationTokenSource? _updateCts;
+    private readonly Lock _mapUpdateSync = new();
+    private int _mapUpdateGeneration;
     private CancellationTokenSource? _previewCts;
     private int _previewRequestId;
     private CancellationTokenSource? _selectedPreviewCts;
@@ -41,10 +43,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private readonly List<BiomeOption> _availableBiomes = [];
     private IBattleMap? _effectiveMap;
     private bool _isBiomeOverrideEnabled;
-    private bool _isBiomeOverrideVisible;
     private bool _isRefreshingBiomeOptions;
     private BiomeOption? _selectedBiome;
-    private string _generatedMapBiomeName = string.Empty;
 
     /// <summary>
     /// Creates the map config screen. The map services are resolved by the composition root; this
@@ -153,8 +153,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
     /// </summary>
     public bool IsBiomeOverrideVisible
     {
-        get => _isBiomeOverrideVisible;
-        private set => SetProperty(ref _isBiomeOverrideVisible, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -192,9 +192,9 @@ public class MapConfigViewModel : BindableBase, IDisposable
     /// </summary>
     public string GeneratedMapBiomeName
     {
-        get => _generatedMapBiomeName;
-        private set => SetProperty(ref _generatedMapBiomeName, value);
-    }
+        get;
+        private set => SetProperty(ref field, value);
+    } = string.Empty;
 
     /// <summary>
     /// Currently selected pre-existing map
@@ -240,7 +240,11 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
     private void StartMapUpdate()
     {
-        IsGenerating = true;
+        lock (_mapUpdateSync)
+        {
+            _mapUpdateGeneration++;
+            IsGenerating = true;
+        }
         _mapUpdateDebouncer.Trigger();
     }
 
@@ -660,6 +664,12 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
     private async Task UpdateMap()
     {
+        int generation;
+        lock (_mapUpdateSync)
+        {
+            generation = _mapUpdateGeneration;
+        }
+
         // Cancel any previous update operation
         if (_updateCts is not null)
         {
@@ -710,10 +720,16 @@ public class MapConfigViewModel : BindableBase, IDisposable
         }
         finally
         {
-            // Only clear the flag if this operation wasn't canceled
+            // Only clear the flag if this operation wasn't canceled or superseded
             if (!token.IsCancellationRequested)
             {
-                IsGenerating = false;
+                lock (_mapUpdateSync)
+                {
+                    if (generation == _mapUpdateGeneration)
+                    {
+                        IsGenerating = false;
+                    }
+                }
             }
         }
     }
