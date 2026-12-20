@@ -148,7 +148,7 @@ public class BattleMapTests
         }
 
         // Act
-        var result = sut.GetLineOfSight(start, end, 2);
+        var result = sut.GetLineOfSight(start, end, 2, isHeightlessQuery: true);
 
         // Assert
         result.HasLineOfSight.ShouldBeTrue();
@@ -796,7 +796,7 @@ public class BattleMapTests
         var to = new HexCoordinates(1, 3);
 
         // Act & Assert
-        sut.GetLineOfSight(from, to, 2).HasLineOfSight.ShouldBeTrue();
+        sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true).HasLineOfSight.ShouldBeTrue();
     }
 
     [Fact]
@@ -829,7 +829,7 @@ public class BattleMapTests
         hex2.AddTerrain(new LightWoodsTerrain());
 
         // Act & Assert
-        sut.GetLineOfSight(from, to, 2).HasLineOfSight.ShouldBeTrue();
+        sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true).HasLineOfSight.ShouldBeTrue();
     }
 
     [Fact]
@@ -897,7 +897,7 @@ public class BattleMapTests
         middleHex.AddTerrain(new LightWoodsTerrain());
 
         // Act & Assert
-        sut.GetLineOfSight(from, to, 2).HasLineOfSight.ShouldBeTrue();
+        sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true).HasLineOfSight.ShouldBeTrue();
     }
 
     [Fact]
@@ -977,7 +977,7 @@ public class BattleMapTests
         var to = new HexCoordinates(6, 2);
 
         // Initial LOS with no obstacles
-        var initialResult = sut.GetLineOfSight(from, to, 2);
+        var initialResult = sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true);
         initialResult.HasLineOfSight.ShouldBeTrue("Should have LOS with no obstacles");
 
         // Add heavy forest to block LOS
@@ -988,7 +988,7 @@ public class BattleMapTests
         sut.ClearLosCache();
 
         // Act & Assert
-        var resultAfterChange = sut.GetLineOfSight(from, to, 2);
+        var resultAfterChange = sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true);
         resultAfterChange.HasLineOfSight.ShouldBeFalse("LOS should be blocked after changing terrain");
     }
 
@@ -1000,13 +1000,14 @@ public class BattleMapTests
         var from = new HexCoordinates(2, 2);
         var to = new HexCoordinates(6, 2);
 
-        var initialResult = sut.GetLineOfSight(from, to, 2);
+        // Initial LOS with no obstacles
+        var initialResult = sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true);
         initialResult.HasLineOfSight.ShouldBeTrue("Should have LOS with no obstacles");
 
         sut.GetHex(new HexCoordinates(3, 3))!.AddTerrain(new HeavyWoodsTerrain());
         sut.GetHex(new HexCoordinates(4, 2))!.AddTerrain(new HeavyWoodsTerrain());
 
-        var resultAfterChange = sut.GetLineOfSight(from, to, 2);
+        var resultAfterChange = sut.GetLineOfSight(from, to, 2, isHeightlessQuery: true);
 
         resultAfterChange.HasLineOfSight.ShouldBeFalse("LOS should be blocked after changing terrain");
     }
@@ -2747,10 +2748,87 @@ public class BattleMapTests
     }
 
     [Fact]
-    public void GetLineOfSight_Clear_WhenTargetOnBridgeOverWater_NoSurfaceSupplied()
+    public void GetLineOfSight_Blocked_WhenTargetOnBridgeOverWater_SurfaceOmittedDefaultsToGround()
     {
-        // Reproduces the ticket scenario: water depth 1, bridge height 0,
-        // target on bridge, no surface supplied — optimistic bridge inference should prevent submersion.
+        var sut = CreateDeepWaterBridgeMapAcross(from: new HexCoordinates(1, 1), to: new HexCoordinates(1, 3));
+
+        var result = sut.GetLineOfSight(new HexCoordinates(1, 1), new HexCoordinates(1, 3), 1, 1);
+
+        result.HasLineOfSight.ShouldBeFalse();
+        result.BlockReason.ShouldBe(LineOfSightBlockReason.WaterSubmersion);
+    }
+
+    [Fact]
+    public void GetLineOfSight_Clear_WhenTargetOnBridgeOverWater_NullSurfaceInfersBridge()
+    {
+        // Callers that do not know the occupant surface pass null to opt into optimistic bridge inference.
+        var sut = CreateDeepWaterBridgeMapAcross(from: new HexCoordinates(1, 1), to: new HexCoordinates(1, 3));
+
+        var result = sut.GetLineOfSight(
+            new HexCoordinates(1, 1), new HexCoordinates(1, 3), 1, 1, toSurface: null);
+
+        result.HasLineOfSight.ShouldBeTrue("Optimistic bridge inference should prevent WaterSubmersion block");
+    }
+
+    [Fact]
+    public void GetLineOfSight_CoordinateDefaultsMatchPositionOverload_ForBridgeEndpoint()
+    {
+        var sut = CreateDeepWaterBridgeMapAcross(from: new HexCoordinates(1, 1), to: new HexCoordinates(1, 3));
+        var from = new HexCoordinates(1, 1);
+        var to = new HexCoordinates(1, 3);
+        var attacker = new HexPosition(from, HexDirection.Top);
+        var targetOnGround = new HexPosition(to, HexDirection.Top);
+        var targetOnBridge = targetOnGround with { Surface = HexSurface.Bridge };
+
+        var coordinateDefault = sut.GetLineOfSight(from, to, 1, 1);
+        var coordinateGround = sut.GetLineOfSight(from, to, 1, 1, toSurface: HexSurface.Ground);
+        var coordinateInferred = sut.GetLineOfSight(from, to, 1, 1, toSurface: null);
+        var coordinateBridge = sut.GetLineOfSight(from, to, 1, 1, toSurface: HexSurface.Bridge);
+        var positionGround = sut.GetLineOfSight(attacker, targetOnGround, 1, 1);
+        var positionBridge = sut.GetLineOfSight(attacker, targetOnBridge, 1, 1);
+
+        coordinateDefault.HasLineOfSight.ShouldBe(positionGround.HasLineOfSight);
+        coordinateDefault.BlockReason.ShouldBe(positionGround.BlockReason);
+        coordinateGround.HasLineOfSight.ShouldBe(positionGround.HasLineOfSight);
+        coordinateInferred.HasLineOfSight.ShouldBeTrue();
+        coordinateBridge.HasLineOfSight.ShouldBe(positionBridge.HasLineOfSight);
+        positionBridge.HasLineOfSight.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void GetLineOfSight_CoordinateDefaultsMatchPositionOverload_ForBridgeAttacker()
+    {
+        var sut = new BattleMap(1, 3);
+        var from = new HexCoordinates(1, 1);
+        var to = new HexCoordinates(1, 3);
+        var fromHex = new Hex(from);
+        fromHex.AddTerrain(new WaterTerrain(-2));
+        fromHex.AddTerrain(new BridgeTerrain(0, 0));
+        sut.AddHex(fromHex);
+        sut.AddHex(new Hex(new HexCoordinates(1, 2)));
+        var toHex = new Hex(to);
+        toHex.AddTerrain(new ClearTerrain());
+        sut.AddHex(toHex);
+
+        var attackerOnGround = new HexPosition(from, HexDirection.Top);
+        var attackerOnBridge = attackerOnGround with { Surface = HexSurface.Bridge };
+        var target = new HexPosition(to, HexDirection.Top);
+
+        var coordinateDefault = sut.GetLineOfSight(from, to, 1, 1);
+        var coordinateInferred = sut.GetLineOfSight(from, to, 1, 1, fromSurface: null);
+        var positionGround = sut.GetLineOfSight(attackerOnGround, target, 1, 1);
+        var positionBridge = sut.GetLineOfSight(attackerOnBridge, target, 1, 1);
+
+        coordinateDefault.HasLineOfSight.ShouldBe(positionGround.HasLineOfSight);
+        coordinateDefault.BlockReason.ShouldBe(positionGround.BlockReason);
+        positionGround.BlockReason.ShouldBe(LineOfSightBlockReason.WaterSubmersion);
+        coordinateInferred.HasLineOfSight.ShouldBe(positionBridge.HasLineOfSight);
+        positionBridge.HasLineOfSight.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void GetLineOfSight_CoordinateDefaultQueryModeMatchesPositionOverload()
+    {
         var sut = new BattleMap(1, 3);
         var from = new HexCoordinates(1, 1);
         var to = new HexCoordinates(1, 3);
@@ -2758,18 +2836,38 @@ public class BattleMapTests
         var fromHex = new Hex(from);
         fromHex.AddTerrain(new ClearTerrain());
         sut.AddHex(fromHex);
+        sut.AddHex(new Hex(new HexCoordinates(1, 2), 2));
+        var toHex = new Hex(to, 3);
+        toHex.AddTerrain(new ClearTerrain());
+        sut.AddHex(toHex);
 
+        var attacker = new HexPosition(from, HexDirection.Top);
+        var target = new HexPosition(to, HexDirection.Top);
+        var positionResult = sut.GetLineOfSight(attacker, target, 2, 1);
+        var coordinateDefault = sut.GetLineOfSight(from, to, 2, 1);
+        var heightless = sut.GetLineOfSight(from, to, 2, 1, isHeightlessQuery: true);
+
+        positionResult.HasLineOfSight.ShouldBeFalse();
+        coordinateDefault.HasLineOfSight.ShouldBe(positionResult.HasLineOfSight);
+        coordinateDefault.BlockReason.ShouldBe(positionResult.BlockReason);
+        heightless.HasLineOfSight.ShouldBeTrue();
+    }
+
+    private static BattleMap CreateDeepWaterBridgeMapAcross(HexCoordinates from, HexCoordinates to)
+    {
+        var sut = new BattleMap(1, 3);
+
+        var fromHex = new Hex(from);
+        fromHex.AddTerrain(new ClearTerrain());
+        sut.AddHex(fromHex);
         sut.AddHex(new Hex(new HexCoordinates(1, 2)));
 
         var toHex = new Hex(to);
-        toHex.AddTerrain(new WaterTerrain(-1));
+        toHex.AddTerrain(new WaterTerrain(-2));
         toHex.AddTerrain(new BridgeTerrain(0, 0));
         sut.AddHex(toHex);
 
-        // Attacker height 1 ensures the interpolated LOS at the mid hex > 0, avoiding elevation block
-        var result = sut.GetLineOfSight(from, to, 1);
-
-        result.HasLineOfSight.ShouldBeTrue("Optimistic bridge inference should prevent WaterSubmersion block");
+        return sut;
     }
 
     [Fact]
