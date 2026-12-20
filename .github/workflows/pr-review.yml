@@ -495,7 +495,10 @@ jobs:
       has_findings: ${{ steps.verdict.outputs.has_findings }}
       post_comment: ${{ steps.verdict.outputs.post_comment }}
     steps:
-      # No checkout: this job only consumes the artifact and the event context.
+      # Check out the shared clip/validation filters exercised by the
+      # regression test instead of duplicating the limits inline.
+      - uses: actions/checkout@v7
+
       - name: Download result artifact
         uses: actions/download-artifact@v8
         with:
@@ -569,42 +572,22 @@ jobs:
             # The model cannot count characters reliably. Clip the display
             # strings to the documented limits and keep the review, instead of
             # discarding an otherwise valid verdict over a few characters.
-            clipped="$(jq -r '
-                  def limit($k):
-                    if $k == "summary" or $k == "file" or $k == "description" or $k == "evidence" then 300
-                    elif $k == "problem" or $k == "impact" or $k == "recommendation" then 500
-                    else null end;
-                  [ paths(scalars) as $p
-                    | limit($p[-1]) as $max
-                    | select($max != null
-                             and (getpath($p) | type) == "string"
-                             and (getpath($p) | length) > $max)
-                    | "\($p | join(".")) (\(getpath($p) | length)>\($max))" ]
-                  | join(", ")
-                ' "${result}" 2>/dev/null)"
-            if [ -n "${clipped}" ]; then
-              echo "::warning::Clipped over-long result fields: ${clipped}"
-              if jq '
-                    def clip($max):
-                      if type == "string" and length > $max
-                      then (.[:($max - 1)] | sub("\\s+$"; "")) + "…" else . end;
-                    .summary |= clip(300)
-                    | .changes |= (if type == "array" then map(
-                        if type == "object"
-                        then .file |= clip(300) | .description |= clip(300)
-                        else . end) else . end)
-                    | .findings |= (if type == "array" then map(
-                        if type == "object"
-                        then .file |= clip(300) | .problem |= clip(500)
-                             | .impact |= clip(500) | .recommendation |= clip(500)
-                             | (if .evidence != null
-                                then .evidence |= clip(300) else . end)
-                        else . end) else . end)
-                    | .residual_risks |= (if type == "array" then map(clip(300)) else . end)
-                  ' "${result}" > "${result}.clipped" 2>/dev/null; then
-                mv "${result}.clipped" "${result}"
-              else
-                rm -f "${result}.clipped"
+            # Detection and rewriting share one jq program: the plan that names
+            # clipped fields is also what sets their clipped values, so the two
+            # cannot drift apart.
+            clipped_output="$(jq -c \
+              --slurpfile limits tools/review-result/pr-review-limits.json \
+              -f tools/review-result/clip.jq "${result}" 2>/dev/null || true)"
+            if [ -n "${clipped_output}" ]; then
+              clipped="$(jq -r '.plan | map("\(.label) (\( .length )>\(.max))") | join(", ")' \
+                <<<"${clipped_output}" 2>/dev/null || true)"
+              if [ -n "${clipped}" ]; then
+                echo "::warning::Clipped over-long result fields: ${clipped}"
+                if jq -r '.result' <<<"${clipped_output}" > "${result}.clipped" 2>/dev/null; then
+                  mv "${result}.clipped" "${result}"
+                else
+                  rm -f "${result}.clipped"
+                fi
               fi
             fi
 
@@ -613,44 +596,8 @@ jobs:
             # filter itself fails, that is an error too: falling through would
             # derive a verdict from a document we could not validate.
             problems=""
-            if ! problems="$(jq -r '
-                  def str($max): type == "string" and length <= $max;
-                  def priority: IN("P0", "P1", "P2", "P3", "P4");
-                  def category:
-                    IN("correctness", "concurrency", "resource_management",
-                       "security", "api", "performance", "tests",
-                       "observability", "maintainability");
-                  [ (if .schema_version != 1 then "schema_version" else empty end),
-                    (if (.summary | str(300)) then empty else "summary" end),
-                    (if ((.changes | type) == "array") and ((.changes | length) <= 40)
-                     then empty else "changes" end),
-                    (if ((.findings | type) == "array") and ((.findings | length) <= 60)
-                     then empty else "findings" end),
-                    (if ((.residual_risks | type) == "array") and ((.residual_risks | length) <= 10)
-                     then empty else "residual_risks" end),
-                    (.changes | if type == "array" then to_entries[] else empty end
-                     | select((.value | type) != "object"
-                              or ((.value.file | str(300)) | not)
-                              or ((.value.description | str(300)) | not))
-                     | "changes[\(.key)]"),
-                    (.findings | if type == "array" then to_entries[] else empty end
-                     | select((.value | type) != "object"
-                              or ((.value.file | str(300)) | not)
-                              or ((.value.line != null)
-                                  and ((.value.line | type) != "number"))
-                              or ((.value.priority | priority) | not)
-                              or ((.value.category | category) | not)
-                              or ((.value.problem | str(500)) | not)
-                              or ((.value.impact | str(500)) | not)
-                              or ((.value.recommendation | str(500)) | not)
-                              or ((.value.evidence != null)
-                                  and ((.value.evidence | str(300)) | not)))
-                     | "findings[\(.key)]"),
-                    (.residual_risks | if type == "array" then to_entries[] else empty end
-                     | select((.value | str(300)) | not)
-                     | "residual_risks[\(.key)]")
-                  ] | join(", ")
-                ' "${result}" 2>/dev/null)"; then
+            if ! problems="$(jq -r -f tools/review-result/pr-review-validate.jq \
+              "${result}" 2>/dev/null)"; then
               reason="result could not be validated (schema filter failed)"
             elif [ -n "${problems}" ]; then
               reason="result failed schema validation: ${problems}"
