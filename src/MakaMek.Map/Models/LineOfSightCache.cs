@@ -35,7 +35,7 @@ public class LineOfSightCache
             path = [.. directPath];
             return true;
         }
-        
+
         // Try to get a reversed path
         if (_cache.TryGetValue((to, from, targetLosLevel, attackerLosLevel, isHeightlessQuery), out var reversedPath))
         {
@@ -46,6 +46,15 @@ public class LineOfSightCache
 
         path = null;
         return false;
+    }
+
+    public void Invalidate(HexCoordinates coordinate)
+    {
+        foreach (var (key, path) in _cache)
+        {
+            if (key.from == coordinate || key.to == coordinate || path.Contains(coordinate))
+                _cache.TryRemove(key, out _);
+        }
     }
 
     public void Clear()

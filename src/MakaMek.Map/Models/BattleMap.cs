@@ -16,7 +16,7 @@ public class BattleMap : IBattleMap
     private readonly HexGrid _grid;
     private readonly LineOfSightCache _losCache;
     private readonly MovementPathCache _movementPathCache;
-    private readonly MovementPathCache _movementLongPathCache;
+    private readonly HexTerrainChangeTracker _terrainChanges;
     private readonly HexPathfinder _pathfinder;
     private readonly HexReachabilityCalculator _reachability;
     private readonly LineOfSightCalculator _lineOfSight;
@@ -29,7 +29,7 @@ public class BattleMap : IBattleMap
         _grid = new HexGrid(width, height, biome);
         _losCache = new LineOfSightCache();
         _movementPathCache = new MovementPathCache();
-        _movementLongPathCache = new MovementPathCache();
+        _terrainChanges = new HexTerrainChangeTracker(_movementPathCache, _losCache);
         var movementRules = new HexMovementRules();
         _pathfinder = new HexPathfinder(_grid, movementRules);
         _reachability = new HexReachabilityCalculator(_grid, movementRules);
@@ -49,6 +49,9 @@ public class BattleMap : IBattleMap
     public void AddHex(Hex hex)
     {
         _grid.AddHex(hex);
+        _terrainChanges.Track(hex);
+        ClearMovementCache();
+        _losCache.Clear();
     }
 
     public Hex? GetHex(HexCoordinates coordinates)
@@ -74,10 +77,6 @@ public class BattleMap : IBattleMap
             return FindJumpPath(start, target, maxMovementPoints, approachWaypointOffset);
         }
 
-        var cache = pathFindingMode == PathFindingMode.Shortest
-            ? _movementPathCache
-            : _movementLongPathCache;
-
         var request = new PathRequest(
             pathFindingMode,
             start,
@@ -88,7 +87,7 @@ public class BattleMap : IBattleMap
             prohibitedHexes,
             maxLevelChange);
 
-        return _pathfinder.Find(request, cache);
+        return _pathfinder.Find(request, _movementPathCache);
     }
 
     /// <summary>
@@ -190,7 +189,8 @@ public class BattleMap : IBattleMap
             true,
             unitHeight: 0,
             jumpMovementPoints: movementPoints,
-            approachWaypointOffset: approachWaypointOffset);
+            approachWaypointOffset: approachWaypointOffset,
+            maxMovementPoints: movementPoints);
         if (cachedPath != null)
             return cachedPath;
 
@@ -208,8 +208,9 @@ public class BattleMap : IBattleMap
             var sameHexPath = new MovementPath(
                 [new PathSegment(from, to, [], ElevationChange: 0)],
                 MovementType.Jump);
-            _movementPathCache.Add(sameHexPath, 0, movementPoints, keyStart: from, keyDestination: to,
-                approachWaypointOffset: approachWaypointOffset);
+            _movementPathCache.Add(sameHexPath, 0, movementPoints,
+                jumpMovementPoints: movementPoints,
+                keyStart: from, keyDestination: to, approachWaypointOffset: approachWaypointOffset);
             return sameHexPath;
         }
 
@@ -225,8 +226,9 @@ public class BattleMap : IBattleMap
 
         var levels = BuildJumpLevels(route, startLevel, ceiling, approachWaypointOffset);
         var result = BuildJumpPath(from, to, route, levels);
-        _movementPathCache.Add(result, 0, movementPoints, keyStart: from, keyDestination: to,
-            approachWaypointOffset: approachWaypointOffset);
+        _movementPathCache.Add(result, 0, movementPoints,
+            jumpMovementPoints: movementPoints,
+            keyStart: from, keyDestination: to, approachWaypointOffset: approachWaypointOffset);
         return result;
     }
 
@@ -353,6 +355,14 @@ public class BattleMap : IBattleMap
         }
 
         return new MovementPath(segments, MovementType.Jump);
+    }
+
+    /// <summary>
+    /// Clears the movement path cache.
+    /// </summary>
+    public void ClearMovementCache()
+    {
+        _movementPathCache.Clear();
     }
 
     /// <summary>
