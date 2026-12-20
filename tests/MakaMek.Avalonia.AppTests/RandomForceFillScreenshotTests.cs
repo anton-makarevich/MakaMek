@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Avalonia;
 using Avalonia.Controls;
@@ -17,7 +18,8 @@ namespace MakaMek.Avalonia.AppTests;
 
 /// <summary>
 /// Drives the real shared players fragment and the random-fill button through the assembled app.
-/// The rendered frames prove that the action is offered only for a limited local player and that
+/// The rendered frames prove that the add-unit action keeps its full card when alone, collapses above
+/// the vertically stacked random-fill card once a BV limit makes random fill available, and that
 /// clicking it stages a force inside the remaining budget.
 /// </summary>
 public class RandomForceFillScreenshotTests
@@ -40,26 +42,51 @@ public class RandomForceFillScreenshotTests
         {
             await session.LoadAvailableUnitsAsync();
             session.AvailableUnits.ShouldNotBeEmpty("the local unit pack should provide a catalogue");
-            viewModel.IsBattleValueLimitEnabled = true;
-            viewModel.BattleValueLimit = 1000;
             await ((IAsyncCommand)viewModel.AddPlayerCommand!).ExecuteAsync();
 
             var player = session.Players.ShouldHaveSingleItem();
             window.Show();
             await WaitUntilAsync(window, () =>
+                    FindVisibleButton(fragment, player.ShowAvailableUnitsCommand) is not null,
+                "the add-unit action should be available for a local player");
+            var addButton = FindVisibleButton(fragment, player.ShowAvailableUnitsCommand)!;
+            addButton.IsEnabled.ShouldBeTrue();
+            addButton.Bounds.Height.ShouldBe(84, 0.5);
+            FindCard(fragment, "addUnitCard").Bounds.Height.ShouldBe(120, 0.5);
+            FindVisibleButton(fragment, player.AddRandomUnitsCommand)
+                .ShouldBeNull("random fill should be hidden without a BV limit");
+            SaveFrame(window, "01-add-unit-only.png");
+
+            viewModel.IsBattleValueLimitEnabled = true;
+            viewModel.BattleValueLimit = 1000;
+            await WaitUntilAsync(window, () =>
                     player.CanAddRandomUnits
-                    && fragment.GetVisualDescendants().OfType<Button>()
-                        .Any(button => ReferenceEquals(button.Command, player.AddRandomUnitsCommand)),
+                    && FindVisibleButton(fragment, player.AddRandomUnitsCommand) is not null,
                 "the random-fill action should be available for a local player in a limited lobby");
+            Settle(window);
 
-            var button = fragment.GetVisualDescendants().OfType<Button>()
-                .Single(candidate => ReferenceEquals(candidate.Command, player.AddRandomUnitsCommand));
-            button.IsEffectivelyVisible.ShouldBeTrue();
-            button.IsEnabled.ShouldBeTrue();
+            var randomButton = FindVisibleButton(fragment, player.AddRandomUnitsCommand)!;
+            randomButton.IsEnabled.ShouldBeTrue();
+            var addIcon = addButton.GetVisualDescendants().OfType<TextBlock>().Single();
+            var randomIcon = randomButton.GetVisualDescendants().OfType<TextBlock>().Single();
+            randomIcon.FontFamily.ShouldBe(addIcon.FontFamily);
+            randomIcon.FontSize.ShouldBe(addIcon.FontSize);
 
-            SaveFrame(window, "01-random-fill-available.png");
+            var addCard = FindCard(fragment, "addUnitCard");
+            var randomCard = FindCard(fragment, "randomFillCard");
+            SaveFrame(window, "02-random-fill-available.png");
 
-            await ((IAsyncCommand)button.Command!).ExecuteAsync();
+            addButton.Bounds.Height.ShouldBeLessThan(84, "add-unit shrinks when random fill is available");
+            addButton.Bounds.Height.ShouldBe(randomButton.Bounds.Height, 1, "both buttons should share the grid height");
+            addCard.Bounds.Height.ShouldBe(randomCard.Bounds.Height, 1, "the stacked cards should share one height");
+            var addCardOrigin = addCard.TranslatePoint(default, fragment)!.Value;
+            var randomCardOrigin = randomCard.TranslatePoint(default, fragment)!.Value;
+            Math.Abs(randomCardOrigin.X - addCardOrigin.X).ShouldBeLessThan(0.5, "the cards should share one column");
+            randomCardOrigin.Y.ShouldBeGreaterThanOrEqualTo(
+                addCardOrigin.Y + addCard.Bounds.Height,
+                "random fill should stack below add unit");
+
+            await ((IAsyncCommand)randomButton.Command!).ExecuteAsync();
             Settle(window);
 
             player.Units.ShouldNotBeEmpty("clicking the real button should stage units");
@@ -67,7 +94,7 @@ public class RandomForceFillScreenshotTests
             (player.RemainingBattleValue ?? 0).ShouldBeGreaterThanOrEqualTo(0);
             player.HasRandomAddWarning.ShouldBeFalse();
 
-            SaveFrame(window, "02-random-fill-applied.png");
+            SaveFrame(window, "03-random-fill-applied.png");
         }
         finally
         {
@@ -75,6 +102,15 @@ public class RandomForceFillScreenshotTests
             window.Close();
         }
     });
+
+    private static Button? FindVisibleButton(PlayersFragment fragment, ICommand? command) =>
+        fragment.GetVisualDescendants().OfType<Button>()
+            .SingleOrDefault(candidate => ReferenceEquals(candidate.Command, command)
+                                          && candidate.IsEffectivelyVisible);
+
+    private static Border FindCard(PlayersFragment fragment, string styleClass) =>
+        fragment.GetVisualDescendants().OfType<Border>()
+            .Single(border => border.Classes.Contains(styleClass) && border.IsEffectivelyVisible);
 
     private static async Task WaitUntilAsync(Window window, Func<bool> condition, string message)
     {
