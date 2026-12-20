@@ -13,17 +13,22 @@ internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules
     private static readonly IReadOnlySet<HexCoordinates> NoProhibitedHexes = new HashSet<HexCoordinates>();
 
     /// <summary>
-    /// Gets all valid hexes that can be reached with the given movement points, considering facing.
-    /// Multiple entries may be returned for the same coordinate when both surfaces are
-    /// independently reachable (e.g., both Ground and Bridge surfaces of a bridge hex).
+    /// Gets all reachable landing states with the given walking movement points, considering facing.
+    /// The result is a materialized snapshot. The start hex is included at cost 0 on the start
+    /// position's surface. Every other coordinate reports each independently reachable surface
+    /// (e.g., both Ground and Bridge on a bridge hex) at its minimum cost. A non-positive budget or
+    /// an off-map start returns an empty list.
     /// </summary>
-    public IEnumerable<HexReachabilityData> GetReachable(
+    public IReadOnlyList<HexReachabilityData> GetReachable(
         HexPosition start,
         int maxMovementPoints,
         int unitHeight,
         IReadOnlySet<HexCoordinates>? prohibitedHexes,
         int? maxLevelChange)
     {
+        if (grid.GetHex(start.Coordinates) == null || maxMovementPoints <= 0)
+            return [];
+
         var blocked = prohibitedHexes ?? NoProhibitedHexes;
 
         var costs = HexBreadthFirstSearch.Run(
@@ -32,24 +37,29 @@ internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules
 
         var bestCosts = SummariseByHexAndSurface(costs);
 
-        return bestCosts.Select(entry => new HexReachabilityData(entry.Key.Coordinates, entry.Key.Surface, entry.Value));
+        return bestCosts
+            .Select(entry => new HexReachabilityData(entry.Key.Coordinates, entry.Key.Surface, entry.Value))
+            .ToList();
     }
 
     /// <summary>
-    /// Gets all valid hexes that can be reached with jumping movement, where each hex costs 1 MP
-    /// regardless of terrain or facing direction.
+    /// Gets all reachable landing states with jumping movement, where each crossed hex costs 1 MP
+    /// regardless of terrain or facing direction. The result is a materialized snapshot. The start
+    /// hex is included at cost 0 on the supplied start surface; every other reachable coordinate is
+    /// reported on the hex's highest surface because a jump ignores surface transitions. A
+    /// non-positive budget or an off-map start returns an empty list.
     /// </summary>
-    public IEnumerable<HexReachabilityData> GetJumpReachable(
+    public IReadOnlyList<HexReachabilityData> GetJumpReachable(
         HexCoordinates start,
         int movementPoints,
         IReadOnlySet<HexCoordinates>? prohibitedHexes,
         HexSurface startSurface)
     {
-        var blocked = prohibitedHexes ?? NoProhibitedHexes;
         var startHex = grid.GetHex(start);
         if (startHex == null || movementPoints <= 0)
             return [];
 
+        var blocked = prohibitedHexes ?? NoProhibitedHexes;
         var ceiling = startHex.GetStandingLevel(startSurface) + movementPoints;
 
         // A destination is reachable when a legal path of geometric length exists. Prohibited
@@ -58,15 +68,18 @@ internal sealed class HexReachabilityCalculator(IHexGrid grid, IHexMovementRules
             start,
             (current, currentDistance) => ExpandJump(current, currentDistance, movementPoints, ceiling));
 
-        return distances
-            .Where(pair => pair.Key != start
-                           && !blocked.Contains(pair.Key)
-                           && pair.Value == start.DistanceTo(pair.Key))
-            .Select(pair => new HexReachabilityData(
-                pair.Key,
-                grid.GetHex(pair.Key)!.GetHighestSurface(),
-                pair.Value))
-            .ToList();
+        return
+        [
+            new HexReachabilityData(start, startSurface, 0),
+            .. distances
+                .Where(pair => pair.Key != start
+                               && !blocked.Contains(pair.Key)
+                               && pair.Value == start.DistanceTo(pair.Key))
+                .Select(pair => new HexReachabilityData(
+                    pair.Key,
+                    grid.GetHex(pair.Key)!.GetHighestSurface(),
+                    pair.Value))
+        ];
     }
 
     /// <summary>

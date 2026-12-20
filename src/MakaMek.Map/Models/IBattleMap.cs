@@ -34,11 +34,13 @@ public interface IBattleMap
         int approachWaypointOffset = 0);
 
     /// <summary>
-    /// Gets all valid hexes that can be reached with given movement points, considering facing.
-    /// Multiple entries may be returned for the same coordinate when both surfaces are
-    /// independently reachable (e.g., both Ground and Bridge surfaces of a bridge hex).
+    /// Gets all reachable landing states with the given movement points, considering facing.
+    /// The result is a materialized snapshot. A positive budget on an existing start hex includes
+    /// the start hex at cost 0 on its current surface; every other coordinate reports each
+    /// independently reachable surface at its minimum cost. Non-positive budgets and off-map starts
+    /// return empty.
     /// </summary>
-    IEnumerable<HexReachabilityData> GetReachableHexes(
+    IReadOnlyList<HexReachabilityData> GetReachableHexes(
         HexPosition start,
         int maxMovementPoints,
         int unitHeight,
@@ -46,11 +48,15 @@ public interface IBattleMap
         int? maxLevelChange = null);
 
     /// <summary>
-    /// Gets all valid hexes that can be reached with jumping movement, where each hex costs 1 MP
-    /// regardless of terrain or facing direction. The start surface determines the jump start level
-    /// (bridge deck or water bottom) used by the jump-height ceiling.
+    /// Gets all reachable landing states with jumping movement, where each crossed hex costs 1 MP
+    /// regardless of terrain or facing direction. The result is a materialized snapshot. A positive
+    /// budget on an existing start hex includes the start hex at cost 0 on
+    /// <paramref name="startSurface"/>; every other reachable coordinate is reported on the hex's
+    /// highest surface because jumping ignores surface transitions. Prohibited hexes block
+    /// destinations only. The start surface determines the jump start level (bridge deck or water
+    /// bottom) used by the jump-height ceiling. Non-positive budgets and off-map starts return empty.
     /// </summary>
-    IEnumerable<HexReachabilityData> GetJumpReachableHexes(
+    IReadOnlyList<HexReachabilityData> GetJumpReachableHexes(
         HexCoordinates start,
         int movementPoints,
         IReadOnlySet<HexCoordinates>? prohibitedHexes = null,

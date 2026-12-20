@@ -6,8 +6,9 @@ namespace Sanet.MakaMek.Map.Tests.Pathfinding;
 
 /// <summary>
 /// Golden-map regression coverage for the public <see cref="BattleMap"/> API. These expectations
-/// were recorded before the pathfinder, reachability and LOS extractions and must not change:
-/// identical movement costs, reachability, jump reach and LOS results.
+/// were recorded before the pathfinder, reachability and LOS extractions: identical movement
+/// costs, reachability, jump reach and LOS results. Under the unified reachability contract
+/// (issue #2040) jump reach also reports the start hex at cost 0.
 /// </summary>
 public class MapTraversalGoldenTests
 {
@@ -164,6 +165,7 @@ public class MapTraversalGoldenTests
             (1, 4, HexSurface.Ground, 2),
             (1, 5, HexSurface.Ground, 3),
             (2, 1, HexSurface.Ground, 1),
+            (2, 2, HexSurface.Ground, 0),
             (2, 3, HexSurface.Ground, 1),
             (2, 4, HexSurface.Ground, 2),
             (2, 5, HexSurface.Ground, 3),

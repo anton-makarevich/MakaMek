@@ -474,10 +474,10 @@ public class BattleMapTests
         var reachableHexes = sut.GetJumpReachableHexes(start, movementPoints).ToList();
 
         // Assert
-        reachableHexes.Count.ShouldBe(18, 
-            $"Should have 18 total reachable hexes with {terrainType.Name}");
-        reachableHexes.Select(h => h.Coordinates).ShouldNotContain(start, 
-            "Should not include start hex");
+        reachableHexes.Count.ShouldBe(19, 
+            $"Should have 19 total reachable hexes with {terrainType.Name}");
+        reachableHexes.ShouldContain(h => h.Coordinates == start && h.Cost == 0,
+            "Should include start hex at zero cost");
         reachableHexes.All(h => h.Coordinates.DistanceTo(start) <= movementPoints).ShouldBeTrue(
             "All hexes should be within movement range");
         
@@ -1909,7 +1909,8 @@ public class BattleMapTests
         var reachable = sut.GetJumpReachableHexes(start, 2).ToList();
 
         // Assert
-        reachable.ShouldBeEmpty("No hex above the jump ceiling can be reached");
+        reachable.Count.ShouldBe(1, "Only the start hex is reachable");
+        reachable.ShouldContain(h => h.Coordinates == start);
     }
 
     [Fact]
@@ -1931,7 +1932,8 @@ public class BattleMapTests
         var reachable = sut.GetJumpReachableHexes(new HexCoordinates(1, 1), 2).ToList();
 
         // Assert
-        reachable.Select(h => h.Coordinates).ShouldBe([new HexCoordinates(2, 1), new HexCoordinates(3, 1)]);
+        reachable.Select(h => h.Coordinates).ShouldBe(
+            [new HexCoordinates(1, 1), new HexCoordinates(2, 1), new HexCoordinates(3, 1)]);
     }
 
     [Fact]
@@ -2084,7 +2086,7 @@ public class BattleMapTests
             .ToList();
 
         // Assert
-        reachable.ShouldContain(target.Coordinates, "reachability already skips the start hex");
+        reachable.ShouldContain(target.Coordinates, "reachability includes the start hex and the adjacent target");
         path.ShouldNotBeNull("the start hex reference level is not part of the crossed path");
         path.Segments.ShouldHaveSingleItem();
         path.Destination.Coordinates.ShouldBe(target.Coordinates);
@@ -2325,6 +2327,7 @@ public class BattleMapTests
         // Assert
         reachable.ShouldNotContain(target,
             "a longer detour does not make a jump to the destination legal");
+        reachable.ShouldContain(start);
     }
 
     [Fact]
@@ -2355,8 +2358,9 @@ public class BattleMapTests
         var reachable = sut.GetJumpReachableHexes(start, 2, prohibited).Select(h => h.Coordinates).ToList();
 
         // Assert
-        reachable.ShouldContain(target, "prohibited hexes only block the destination");
+        reachable.ShouldContain(target, "prohibited hexes only block destinations");
         reachable.ShouldNotContain(new HexCoordinates(2, 1));
+        reachable.ShouldContain(start);
     }
 
     [Fact]
@@ -2374,7 +2378,9 @@ public class BattleMapTests
             .Select(h => h.Coordinates).ToList();
 
         // Assert
+        fromDeck.ShouldContain(new HexCoordinates(1, 1));
         fromDeck.ShouldContain(new HexCoordinates(2, 1));
+        fromGround.ShouldContain(new HexCoordinates(1, 1));
         fromGround.ShouldNotContain(new HexCoordinates(2, 1),
             "under the bridge the start level is the hex level, not the deck");
     }
@@ -2393,6 +2399,7 @@ public class BattleMapTests
         // Assert
         reachable.ShouldNotContain(new HexCoordinates(2, 1),
             "the water bottom, not the surface, is the jump start level");
+        reachable.ShouldContain(new HexCoordinates(1, 1));
     }
 
     [Theory]

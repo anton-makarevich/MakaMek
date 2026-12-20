@@ -161,7 +161,7 @@ public class BattleMapExtensionsTests
         // Assert
         reachabilityData.ForwardReachableHexes.ShouldNotBeEmpty();
         reachabilityData.BackwardReachableHexes.ShouldBeEmpty();
-        reachabilityData.AllReachableHexes.Count.ShouldBe(36);
+        reachabilityData.AllReachableHexes.Count.ShouldBe(37);
     }
     
     [Fact]
@@ -219,7 +219,7 @@ public class BattleMapExtensionsTests
     }
     
     [Fact]
-    public void GetReachableHexesForUnit_ShouldNotIncludeStartHex()
+    public void GetReachableHexesForUnit_ShouldIncludeStartHex_ForJump()
     {
         // Arrange
         var map = new BattleMapFactory()
@@ -234,7 +234,10 @@ public class BattleMapExtensionsTests
             new HashSet<HexCoordinates>());
         
         // Assert
-        reachabilityData.AllReachableHexes.Select(x => x.Coordinates).ShouldNotContain(new HexCoordinates(5, 5));
+        reachabilityData.AllReachableHexes.ShouldContain(h =>
+            h.Coordinates == new HexCoordinates(5, 5)
+            && h.Surface == HexSurface.Ground
+            && h.Cost == 0);
     }
     
     [Fact]
@@ -553,22 +556,25 @@ public class BattleMapExtensionsTests
         }
     }
     
-    [Fact]
-    public void GetReachableHexesForPosition_ShouldIncludeStartHex_WhenMovementTypeIsWalk()
+    [Theory]
+    [InlineData(MovementType.Walk)]
+    [InlineData(MovementType.Run)]
+    [InlineData(MovementType.Jump)]
+    public void GetReachableHexesForPosition_ShouldIncludeStartHex_ForAllMovementTypes(MovementType movementType)
     {
         // Arrange
         var map = new BattleMapFactory()
             .GenerateMap(10, 10, new SingleTerrainGenerator(10, 10, new ClearTerrain()));
         var startPosition = new HexPosition(new HexCoordinates(5, 5), HexDirection.Top);
         const int movementPoints = 5;
-        var friendlyUnitsCoordinates = new HashSet<HexCoordinates>(){ startPosition.Coordinates };
+        var friendlyUnitsCoordinates = new HashSet<HexCoordinates> { startPosition.Coordinates };
 
         // Act
         var reachabilityData = map.GetReachableHexesForPosition(
             startPosition,
             movementPoints,
             canMoveBackward: false,
-            movementType: MovementType.Walk,
+            movementType: movementType,
             new HashSet<HexCoordinates>(),
             friendlyUnitsCoordinates,
             2,
@@ -576,34 +582,7 @@ public class BattleMapExtensionsTests
             0);
         
         // Assert
-        reachabilityData.ForwardReachableHexes.Select(x => x.Coordinates).ShouldContain(startPosition.Coordinates);
-        reachabilityData.BackwardReachableHexes.ShouldBeEmpty();
-    }
-    
-    [Fact]
-    public void GetReachableHexesForPosition_ShouldNotIncludeStartHex_WhenMovementTypeIsNotWalk()
-    {
-        // Arrange
-        var map = new BattleMapFactory()
-            .GenerateMap(10, 10, new SingleTerrainGenerator(10, 10, new ClearTerrain()));
-        var startPosition = new HexPosition(new HexCoordinates(5, 5), HexDirection.Top);
-        const int movementPoints = 5;
-        var friendlyUnitsCoordinates = new HashSet<HexCoordinates>(){ startPosition.Coordinates };
-
-        // Act
-        var reachabilityData = map.GetReachableHexesForPosition(
-            startPosition,
-            movementPoints,
-            canMoveBackward: false,
-            movementType: MovementType.Run,
-            new HashSet<HexCoordinates>(),
-            friendlyUnitsCoordinates,
-            2,
-            2,
-            0);
-        
-        // Assert
-        reachabilityData.ForwardReachableHexes.Select(x => x.Coordinates).ShouldNotContain(startPosition.Coordinates);
+        reachabilityData.ForwardReachableHexes.ShouldContain(t => t.Coordinates == startPosition.Coordinates);
         reachabilityData.BackwardReachableHexes.ShouldBeEmpty();
     }
     
@@ -804,8 +783,11 @@ public class BattleMapExtensionsTests
         groundHexEntry.Surface.ShouldBe(HexSurface.Ground, "Clear hex should use Ground as highest surface");
     }
 
-    [Fact]
-    public void GetReachableHexesForPosition_WalkMovement_PreservesStartHexSurface()
+    [Theory]
+    [InlineData(MovementType.Walk)]
+    [InlineData(MovementType.Run)]
+    [InlineData(MovementType.Jump)]
+    public void GetReachableHexesForPosition_PreservesStartHexSurface_ForAllMovementTypes(MovementType movementType)
     {
         var map = new BattleMapFactory()
             .GenerateMap(3, 3, new SingleTerrainGenerator(3, 3, new ClearTerrain()));
@@ -815,14 +797,15 @@ public class BattleMapExtensionsTests
             startPosition,
             movementPoints: 5,
             canMoveBackward: false,
-            movementType: MovementType.Walk,
+            movementType: movementType,
             new HashSet<HexCoordinates>(),
             new HashSet<HexCoordinates> { startPosition.Coordinates },
             2,
             2,
             0);
 
-        reachabilityData.ForwardReachableHexes.ShouldContain(t => t.Coordinates == startPosition.Coordinates && t.Surface == HexSurface.Bridge);
+        reachabilityData.ForwardReachableHexes.ShouldContain(t =>
+            t.Coordinates == startPosition.Coordinates && t.Surface == HexSurface.Bridge && t.Cost == 0);
     }
     
     [Fact]
