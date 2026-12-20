@@ -59,6 +59,18 @@ budget is owned by the host and stored in the `ServerGame`'s
 - A limit that arrives after units were staged keeps those units editable and
   removable, shows the over-budget state, and blocks joining until the force
   fits.
+- With a limit enabled and a catalogue loaded, a player can fill the remaining
+  budget with a single random-add action. The picker evaluates each design's BV
+  once off the UI thread, ignores designs with nonpositive BV, and makes uniform
+  random picks while the remaining budget can still afford the most expensive
+  design. It then adds the highest-BV design that fits the residue, breaking ties
+  by catalogue order; a design may be repeated, but every generated unit gets its
+  own id and default pilot. Existing units and their pilots are preserved, and
+  the force never exceeds the budget. The action is hidden for remote or joined
+  players and in unlimited lobbies; its button is disabled while the catalogue
+  is loading or empty, while a fill is running, or when no remaining BV is
+  available. When the action cannot add any unit, the UI shows a warning and the
+  force is unchanged.
 
 ## Calculation
 

@@ -708,6 +708,8 @@
   <data name="Players_SaveName" xml:space="preserve"><value>Save name</value></data>
   <data name="Players_RemovePlayer" xml:space="preserve"><value>Remove player</value></data>
   <data name="Players_AddUnit" xml:space="preserve"><value>Add Unit</value></data>
+  <data name="Players_AddRandomUnits" xml:space="preserve"><value>Random Fill</value></data>
+  <data name="Players_AddRandomUnits_NoUnits" xml:space="preserve"><value>No available unit fits the remaining BV.</value></data>
   <data name="Players_JoinGame" xml:space="preserve"><value>Join Game</value></data>
   <data name="Players_SetReady" xml:space="preserve"><value>Set Ready</value></data>
   <data name="Players_Aggressiveness" xml:space="preserve"><value>Aggressiveness</value></data>

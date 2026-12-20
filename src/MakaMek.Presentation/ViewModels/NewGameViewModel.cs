@@ -176,7 +176,9 @@ public abstract class NewGameViewModel : BaseViewModel
             onPlayerTintChanged: isDefaultPlayer
                 ? OnDefaultPlayerTintChanged
                 : null,
-            calculateBattleValue: _session.CalculateDesignBattleValue);
+            calculateBattleValue: _session.CalculateDesignBattleValue,
+            canAddRandomUnits: _session.CanAddRandomUnits,
+            addRandomUnits: _session.AddRandomUnitsAsync);
 
     /// <summary>
     /// Removes a player from the game setup

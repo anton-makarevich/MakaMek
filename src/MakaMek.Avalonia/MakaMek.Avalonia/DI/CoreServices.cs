@@ -306,6 +306,7 @@ public static class CoreServices
         // New-game setup graph: the lobby session and its helpers, plus the factory that bundles the
         // coordinator collaborators for each setup screen.
         services.AddTransient<GameSetupSession>();
+        services.AddTransient<RandomUnitSelector>();
         services.AddTransient<DefaultPlayerStore>();
         services.AddTransient<GameSetupDialogService>(sp =>
             new GameSetupDialogService(

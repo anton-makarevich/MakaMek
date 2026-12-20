@@ -102,7 +102,8 @@ public class MainMenuViewModelTests
                     Substitute.For<IMechFactory>(),
                     Substitute.For<IBattleValueCalculator>(),
                     tint => new ColorPickerViewModel(tint)),
-                new LocalPlayerCommands(botManager)),
+                new LocalPlayerCommands(botManager),
+                new RandomUnitSelector()),
             new SetupDependenciesFactory(
                 Substitute.For<IGameManager>(),
                 Substitute.For<ICommandPublisher>(),
@@ -145,7 +146,8 @@ public class MainMenuViewModelTests
                     Substitute.For<IMechFactory>(),
                     Substitute.For<IBattleValueCalculator>(),
                     tint => new ColorPickerViewModel(tint)),
-                new LocalPlayerCommands(botManager)),
+                new LocalPlayerCommands(botManager),
+                new RandomUnitSelector()),
             new SetupDependenciesFactory(
                 Substitute.For<IGameManager>(),
                 Substitute.For<ICommandPublisher>(),
