@@ -43,4 +43,5 @@ Technical analyses, integration studies, design evaluations, and race condition 
 | [canvas-optimisations-analysis.md](canvas-optimisations-analysis.md) | Analysis of Avalonia Canvas viewport culling, virtualization, and rendering optimization strategies |
 | [battle-map-render-map-analysis.md](battle-map-render-map-analysis.md) | When `BattleMapView.RenderMap` runs, why it clears the whole canvas, what a rebuild costs, why the clear is not an animation blocker, and the layered `HexMap` host plus cleanup refactor options (#1873, #1849) |
 | [map-preview-renderer-benchmark.md](map-preview-renderer-benchmark.md) | Circle-vs-hex map preview benchmark command, workload, output dimensions and results (#2032) |
+| [directional-indicator-benchmark.md](directional-indicator-benchmark.md) | Directional movement and weapon indicator frame benchmark, before/after results and structural findings (#2085) |
 | [presto-animation-capabilities.md](presto-animation-capabilities.md) | Evaluation of the MonacoLabs.Presto animation framework, a capability inventory mapped to MakaMek UI use cases, and the animated unit selection ring pilot design |

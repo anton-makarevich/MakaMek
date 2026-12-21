@@ -90,12 +90,11 @@ public class WeaponAttackIndicatorsViewModel : BaseViewModel
         if (assignment is null) return;
 
         var removed = Indicators.RemoveAll(indicator =>
-            indicator.AttackerId == command.AttackerId
-            && indicator.Weapon.SlotAssignments.Count > 0
-            && indicator.Weapon.SlotAssignments[0] is { } slotAssignment
-            && slotAssignment.Location == assignment.Location
-            && slotAssignment.FirstSlot == assignment.FirstSlot
-            && indicator.TargetId == command.TargetId);
+            indicator.Key == new WeaponAttackIndicatorKey(
+                command.AttackerId,
+                command.TargetId,
+                assignment.Location,
+                assignment.FirstSlot));
 
         if (removed > 0) NotifyIndicatorsChanged();
     }

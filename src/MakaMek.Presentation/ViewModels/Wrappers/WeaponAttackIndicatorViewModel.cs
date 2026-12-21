@@ -12,4 +12,17 @@ public record WeaponAttackIndicatorViewModel
     public required string AttackerTint { get; init; } 
     public required int LineOffset { get; init; }
     public required Guid TargetId { get; init; }
+
+    public WeaponAttackIndicatorKey Key
+    {
+        get
+        {
+            var assignment = Weapon.SlotAssignments.Count > 0 ? Weapon.SlotAssignments[0] : null;
+            return new WeaponAttackIndicatorKey(
+                AttackerId,
+                TargetId,
+                assignment?.Location,
+                assignment?.FirstSlot ?? 0);
+        }
+    }
 }

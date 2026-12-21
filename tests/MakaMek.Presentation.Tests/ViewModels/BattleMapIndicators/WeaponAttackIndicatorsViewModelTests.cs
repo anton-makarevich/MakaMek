@@ -15,6 +15,7 @@ using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.ViewModels.BattleMapIndicators;
+using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Shouldly;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels.BattleMapIndicators;
@@ -48,6 +49,8 @@ public class WeaponAttackIndicatorsViewModelTests
         indicator.AttackerTint.ShouldBe("#FF0000");
         indicator.LineOffset.ShouldBe(5);
         indicator.Weapon.ShouldBe(attacker.GetMountedComponentAtLocation<Weapon>(PartLocation.LeftTorso, 1));
+        indicator.Key.ShouldBe(new WeaponAttackIndicatorKey(
+            attacker.Id, target.Id, PartLocation.LeftTorso, 1));
     }
 
     [Fact]
