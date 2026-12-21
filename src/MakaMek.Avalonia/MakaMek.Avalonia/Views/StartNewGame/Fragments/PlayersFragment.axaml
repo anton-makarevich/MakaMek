@@ -31,28 +31,34 @@
         <!-- Host Battle Value limit configuration -->
         <Border Classes="card" Margin="0,5" IsVisible="{Binding IsHost}">
             <StackPanel Classes="formGroup" Margin="10">
-                <CheckBox Content="{extensions:Localize 'Players_BattleValueLimit_Enable'}"
+                <CheckBox x:Name="BattleValueLimitCheckBox"
+                          Content="{extensions:Localize 'Players_BattleValueLimit_Label'}"
                           IsChecked="{Binding IsBattleValueLimitEnabled, Mode=TwoWay}"
                           IsEnabled="{Binding CanEditBattleValueLimit}"
                           Classes="gameCheckBox"/>
-                <StackPanel Orientation="Horizontal"
-                            Spacing="10"
-                            IsVisible="{Binding IsBattleValueLimitEnabled}">
-                    <TextBlock Text="{extensions:Localize 'Players_BattleValueLimit_Label'}"
-                               Classes="label"
-                               VerticalAlignment="Center"/>
-                    <Slider Minimum="100"
-                            Maximum="10000"
-                            TickFrequency="100"
-                            IsSnapToTickEnabled="True"
-                            Value="{Binding BattleValueLimit, Mode=TwoWay}"
-                            Width="200"
-                            IsEnabled="{Binding CanEditBattleValueLimit}"
-                            VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding BattleValueLimit}"
-                               Classes="body"
-                               VerticalAlignment="Center"/>
-                </StackPanel>
+                <Grid x:Name="BattleValueLimitRow"
+                          ColumnDefinitions="*,Auto"
+                          ColumnSpacing="10"
+                          MaxWidth="260"
+                          IsVisible="{Binding IsBattleValueLimitEnabled}"
+                          HorizontalAlignment="Stretch">
+                        <Slider x:Name="BattleValueLimitSlider"
+                                Grid.Column="0"
+                                Minimum="100"
+                                Maximum="10000"
+                                TickFrequency="100"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding BattleValueLimit, Mode=TwoWay}"
+                                MaxWidth="200"
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{Binding CanEditBattleValueLimit}"
+                                VerticalAlignment="Center"/>
+                        <TextBlock x:Name="BattleValueLimitValue"
+                                   Grid.Column="1"
+                                   Text="{Binding BattleValueLimit}"
+                                   Classes="body"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
             </StackPanel>
         </Border>
         <!-- Read-only Battle Value settings summary for joiners -->
