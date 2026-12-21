@@ -1,6 +1,5 @@
 using System.Reactive.Concurrency;
 using Sanet.MakaMek.Avalonia.Controls.Services;
-using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;

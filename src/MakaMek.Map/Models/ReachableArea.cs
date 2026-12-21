@@ -1,6 +1,4 @@
-﻿using Sanet.MakaMek.Map.Data;
-
-namespace Sanet.MakaMek.Map.Models;
+﻿namespace Sanet.MakaMek.Map.Models;
 
 /// <summary>
 /// Contains the reachable hexes for a unit with surface and cost information

@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Shouldly;
