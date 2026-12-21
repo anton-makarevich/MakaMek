@@ -253,7 +253,8 @@ while measuring WASM idle frame time.
   A Release self-contained publish links the Mono interpreter (`libmono-ee-interp.a`) with
   WebGL2/SIMD native Skia and HarfBuzz libraries. Interpreted C# loops, LINQ and string
   interpolation amplify every CPU hotspot above and GC pauses. AOT increases download size, but
-  worth benchmarking on the same trace.
+  worth benchmarking on the same trace. Results of the no-code AOT experiment are recorded in
+  [wasm-aot-evaluation.md](wasm-aot-evaluation.md).
 - `WasmEnableThreads` could move compositor/render work to a worker and reduce main-thread
   stalls, but requires COOP/COEP headers on the host and is not a substitute for the render
   work above. Treat it as a later option after measuring.
