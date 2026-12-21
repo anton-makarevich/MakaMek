@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
 using MonacoLabs.Presto;
@@ -44,6 +46,46 @@ public class PathSegmentControlTests
 
             dots.DotsPath.Opacity.ShouldBe(expectedOpacity);
             movementLine.Opacity.ShouldBe(expectedOpacity);
+        }
+        finally
+        {
+            Presto.Defaults.ReducedMotion = previous;
+        }
+    });
+
+    [Fact]
+    public Task TheSegmentStaysBoundedAndInertInItsLocalBox() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        using var segment = CreateSegment(false);
+
+        segment.Width.ShouldBe(HexCoordinatesPixelExtensions.HexWidth * 2);
+        segment.Height.ShouldBe(HexCoordinatesPixelExtensions.HexHeight * 2);
+        Canvas.GetLeft(segment).ShouldBe(0 - HexCoordinatesPixelExtensions.HexWidth * 0.5);
+        Canvas.GetTop(segment).ShouldBe(0 - HexCoordinatesPixelExtensions.HexHeight * 0.5);
+        segment.IsHitTestVisible.ShouldBeFalse();
+        segment.Children.OfType<Control>().ShouldAllBe(child => !child.IsHitTestVisible);
+    });
+
+    [Fact]
+    public Task ReducedMotionLeavesMovementDotsVisibleAndStationary() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        var previous = Presto.Defaults.ReducedMotion;
+        Presto.Defaults.ReducedMotion = true;
+        try
+        {
+            using var segment = CreateSegment(false);
+            var dots = segment.Children.OfType<DirectionalDotsControl>().Single();
+            engine.Advance(30);
+
+            dots.DotsPath.StrokeDashOffset.ShouldBe(0);
+            dots.DotsPath.Opacity.ShouldBe(0.8);
+
+            engine.Advance(120);
+
+            dots.DotsPath.StrokeDashOffset.ShouldBe(0);
+            dots.DotsPath.Opacity.ShouldBe(0.8);
         }
         finally
         {

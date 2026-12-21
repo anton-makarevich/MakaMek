@@ -1,19 +1,13 @@
 using System;
 using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
 using Avalonia.Media;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
 namespace Sanet.MakaMek.Avalonia.Controls;
 
-public class PathSegmentControl : Panel, IDisposable
+public class PathSegmentControl : DirectionalIndicatorControl
 {
-    private readonly PathSegmentViewModel _segment;
-    private readonly DirectionalDotsControl _directionalDots;
-    private bool _disposed;
-    private const double StrokeThickness = 2;
     private const double ArrowSize = 15;
     private const double ArcSize = 20;
     private const double EventMarkerRadius = 4;
@@ -24,65 +18,48 @@ public class PathSegmentControl : Panel, IDisposable
     private const double ChevronBaseOffset = 24;
     private const double DefaultOpacity = 0.8;
     private const double PendingAttackEntryOpacity = 0.45;
+    private static readonly IDashStyle PendingAttackDashStyle = new DashStyle([4, 3], 0);
+
+    private readonly PathSegmentViewModel _segment;
 
     public PathSegmentControl(PathSegmentViewModel segment, Color color)
     {
         _segment = segment;
 
-        Width = HexCoordinatesPixelExtensions.HexWidth * 2;
-        Height = HexCoordinatesPixelExtensions.HexHeight * 2;
         var geometry = CreateMovementGeometry();
         var brush = new SolidColorBrush(color);
         var opacity = _segment.IsPendingAttackEntry ? PendingAttackEntryOpacity : DefaultOpacity;
-        var path = new Path
-        {
-            Stroke = brush,
-            StrokeThickness = StrokeThickness,
-            Opacity = opacity,
-            Data = geometry
-        };
 
-        if (_segment.IsPendingAttackEntry)
-        {
-            // The unit waits in the approach hex until the attack resolves, so the target-entry
-            // stretch reads as intent rather than as executed movement.
-            path.StrokeDashArray = [4, 3];
-        }
-
-        Children.Add(path);
-        _directionalDots = new DirectionalDotsControl(geometry, brush, opacity);
-        Children.Add(_directionalDots);
+        AddPath(
+            geometry,
+            stroke: brush,
+            opacity: opacity,
+            dashStyle: _segment.IsPendingAttackEntry ? PendingAttackDashStyle : null);
+        AddDots(geometry, brush, opacity);
 
         // The arrows stay fully opaque and solid so the overlay still shows the MP spent.
         if (_segment.Cost > 0)
         {
-            Children.Add(new Path
-            {
-                Stroke = new SolidColorBrush(color),
-                StrokeThickness = StrokeThickness,
-                Fill = new SolidColorBrush(color),
-                Opacity = DefaultOpacity,
-                Data = CreateArrowGeometry()
-            });
+            AddPath(
+                CreateArrowGeometry(),
+                fill: brush,
+                stroke: brush,
+                opacity: DefaultOpacity);
         }
 
-        AddEventMarkers(color);
-        AddElevationIndicators(color);
+        AddEventMarkers(brush);
+        AddElevationIndicators(brush);
 
-        SetValue(Canvas.LeftProperty, _segment.FromX - HexCoordinatesPixelExtensions.HexWidth*0.5);
-        SetValue(Canvas.TopProperty, _segment.FromY - HexCoordinatesPixelExtensions.HexHeight*0.5);
+        PlaceIndicator(new Rect(
+            _segment.FromX - HexCoordinatesPixelExtensions.HexWidth * 0.5,
+            _segment.FromY - HexCoordinatesPixelExtensions.HexHeight * 0.5,
+            HexCoordinatesPixelExtensions.HexWidth * 2,
+            HexCoordinatesPixelExtensions.HexHeight * 2));
     }
 
     internal bool IsPendingAttackEntry => _segment.IsPendingAttackEntry;
 
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        _directionalDots.Dispose();
-    }
-
-    private void AddEventMarkers(Color color)
+    private void AddEventMarkers(IBrush brush)
     {
         var events = _segment.Events;
         if (events.Length == 0) return;
@@ -95,16 +72,10 @@ public class PathSegmentControl : Panel, IDisposable
             geometries.Children.Add(GetEventGeometry(events[i].Type, cx, cy));
         }
 
-        Children.Add(new Path
-        {
-            Fill = new SolidColorBrush(color),
-            Stroke = new SolidColorBrush(color),
-            StrokeThickness = 2,
-            Data = geometries
-        });
+        AddPath(geometries, fill: brush, stroke: brush, strokeThickness: 2);
     }
 
-    private void AddElevationIndicators(Color color)
+    private void AddElevationIndicators(IBrush brush)
     {
         if (_segment.ElevationChange == 0) return;
 
@@ -119,12 +90,7 @@ public class PathSegmentControl : Panel, IDisposable
             geometries.Children.Add(GetElevationIndicatorGeometry(isUp, cx, cy));
         }
 
-        Children.Add(new Path
-        {
-            Stroke = new SolidColorBrush(color),
-            StrokeThickness = 2,
-            Data = geometries
-        });
+        AddPath(geometries, stroke: brush, strokeThickness: 2);
     }
 
     private static Geometry GetElevationIndicatorGeometry(bool isUp, double cx, double cy)
@@ -201,18 +167,18 @@ public class PathSegmentControl : Panel, IDisposable
     private Geometry CreateMovementGeometry()
     {
         var geometry = new GeometryGroup();
-        
+
         if (_segment.IsTurn)
         {
             var arcGeometry = new StreamGeometry();
             using (var context = arcGeometry.Open())
             {
                 var sweepAngle = _segment.TurnAngleSweep * Math.PI / 180;
-                
+
                 context.BeginFigure(
-                    new Point(_segment.StartX, _segment.StartY), 
+                    new Point(_segment.StartX, _segment.StartY),
                     false);
-                
+
                 context.ArcTo(
                     new Point(_segment.EndX, _segment.EndY),
                     new Size(ArcSize, ArcSize),
@@ -242,7 +208,7 @@ public class PathSegmentControl : Panel, IDisposable
         var dirX = _segment.ArrowDirectionVector.X;
         var dirY = _segment.ArrowDirectionVector.Y;
         var endPoint = new Point(_segment.EndX, _segment.EndY);
-        
+
         for (var i = 0; i < _segment.Cost; i++)
         {
             var arrowOffset = i * (ArrowSize * 0.5); // Each subsequent arrow is moved back by half-arrow length
@@ -250,7 +216,7 @@ public class PathSegmentControl : Panel, IDisposable
                 endPoint.X - arrowOffset * dirX,
                 endPoint.Y - arrowOffset * dirY
             );
-            
+
             var arrowGeometry = new StreamGeometry();
             using (var context = arrowGeometry.Open())
             {
