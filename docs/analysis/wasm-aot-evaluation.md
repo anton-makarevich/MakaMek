@@ -141,9 +141,13 @@ in full and the inflated native module includes code that trimming might otherwi
 Tightening trimming is a larger task (reflection-based JSON/config/DI paths produce trim
 warnings), so it was deliberately left unchanged for this no-code experiment.
 
-## Recommendation
+## Outcome
 
-Do not enable AOT by default yet. The next decisions before merging an AOT change:
+AOT is now enabled by default for `Release` publishes of the Browser project (opt out with
+`-p:RunAOTCompilation=false`) after the caching follow-up did not yield a comparable runtime
+improvement and AOT proved to be the effective lever for the weapon-attack lag.
+
+Remaining follow-ups before or after rollout:
 
 1. **Choose the delivery host / encoding.** 17.24 MB only works on Brotli-capable hosting
    (Cloudflare Pages release already does this). On GitHub Pages the AOT build becomes
