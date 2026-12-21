@@ -13,10 +13,10 @@ using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia.Services;
 using Sanet.MakaMek.Core.Models.Game;
-using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.ViewModels;
+using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Views.Avalonia;
 
@@ -26,7 +26,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
 {
     private readonly Dictionary<Guid, UnitControl> _unitControls = [];
     private readonly List<PathSegmentControl> _movementPathSegments = [];
-    private readonly List<WeaponAttackIndicatorControl> _weaponAttackIndicatorControls = [];
+    private readonly Dictionary<WeaponAttackIndicatorKey, WeaponAttackIndicatorControl> _weaponAttackIndicatorControls = [];
     private readonly Dictionary<Guid, PhysicalAttackIndicatorControl> _physicalAttackIndicators = [];
     private readonly List<IWeaponAttackEffect> _weaponAttackEffects = [];
     private readonly HashSet<IWeaponAttackEffect> _activeParticleEffects = [];
@@ -274,23 +274,54 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         _movementPathSegments.Clear();
     }
 
+    /// <summary>
+    /// Keeps the weapon declaration indicators in step with the view model without rebuilding the
+    /// ones that are still the same declaration, so resolving one attack does not restart the dots
+    /// animation on every other line. They are inert and live on the UI layer above the units so
+    /// declarations stay readable like the physical attack badges.
+    /// </summary>
     private void UpdateWeaponAttackIndicators()
     {
-        DisposeWeaponAttackIndicators();
-
-        if (ViewModel?.WeaponAttackIndicators == null) return;
-
-        foreach (var indicator in ViewModel.WeaponAttackIndicators)
+        var indicators = ViewModel?.WeaponAttackIndicators;
+        if (indicators is not { Count: > 0 })
         {
+            DisposeWeaponAttackIndicators();
+            return;
+        }
+
+        var currentKeys = indicators.Select(indicator => indicator.Key).ToHashSet();
+        foreach (var key in _weaponAttackIndicatorControls.Keys
+                     .Where(key => !currentKeys.Contains(key))
+                     .ToList())
+        {
+            RemoveWeaponAttackIndicator(key);
+        }
+
+        foreach (var indicator in indicators)
+        {
+            var key = indicator.Key;
+            if (_weaponAttackIndicatorControls.TryGetValue(key, out var existing))
+            {
+                if (existing.Shows(indicator)) continue;
+                RemoveWeaponAttackIndicator(key);
+            }
+
             var control = new WeaponAttackIndicatorControl(indicator);
-            _weaponAttackIndicatorControls.Add(control);
+            _weaponAttackIndicatorControls[key] = control;
             MapCanvas.UiLayer.Children.Add(control);
         }
     }
 
+    private void RemoveWeaponAttackIndicator(WeaponAttackIndicatorKey key)
+    {
+        if (!_weaponAttackIndicatorControls.Remove(key, out var control)) return;
+        MapCanvas.UiLayer.Children.Remove(control);
+        control.Dispose();
+    }
+
     private void DisposeWeaponAttackIndicators()
     {
-        foreach (var control in _weaponAttackIndicatorControls)
+        foreach (var control in _weaponAttackIndicatorControls.Values)
         {
             MapCanvas.UiLayer.Children.Remove(control);
             control.Dispose();

@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Pathfinding;
 
 namespace Sanet.MakaMek.Map.Models;

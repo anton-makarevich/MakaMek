@@ -1,5 +1,4 @@
-﻿using Sanet.MakaMek.Map.Data;
-using Sanet.MakaMek.Map.Models;
+﻿using Sanet.MakaMek.Map.Models;
 using Shouldly;
 
 namespace Sanet.MakaMek.Map.Tests.Models;

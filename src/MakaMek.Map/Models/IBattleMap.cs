@@ -1,5 +1,3 @@
-using Sanet.MakaMek.Map.Data;
-
 namespace Sanet.MakaMek.Map.Models;
 
 public interface IBattleMap : IHexMapReader
