@@ -713,8 +713,7 @@
   <data name="Players_JoinGame" xml:space="preserve"><value>Join Game</value></data>
   <data name="Players_SetReady" xml:space="preserve"><value>Set Ready</value></data>
   <data name="Players_Aggressiveness" xml:space="preserve"><value>Aggressiveness</value></data>
-  <data name="Players_BattleValueLimit_Enable" xml:space="preserve"><value>Enable BV limit</value></data>
-  <data name="Players_BattleValueLimit_Label" xml:space="preserve"><value>Battle Value limit per player:</value></data>
+  <data name="Players_BattleValueLimit_Label" xml:space="preserve"><value>Battle Value limit per player</value></data>
   <data name="Players_BattleValue_Used" xml:space="preserve"><value>Used:</value></data>
   <data name="Players_BattleValue_Remaining" xml:space="preserve"><value>Remaining:</value></data>
   <data name="Players_BattleValue_OverBudget" xml:space="preserve"><value>Over budget by:</value></data>
