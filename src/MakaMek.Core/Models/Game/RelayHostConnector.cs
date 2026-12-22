@@ -213,8 +213,13 @@ internal sealed class RelayHostConnector(
                 return false;
             }
 
+            var ticketRefresh = relayRoomClient!.CreateTicketRefresh(
+                roomCode,
+                sessionToken,
+                relayOptions,
+                logger);
             var publisher = await relayPublisherFactory!.Create(
-                relayOptions.CreatePublisherOptions(roomCode, ticket),
+                relayOptions.CreatePublisherOptions(roomCode, ticket, ticketRefresh),
                 cancellationToken);
 
             // Own the publisher before registering it so the failure cleanup below can still
