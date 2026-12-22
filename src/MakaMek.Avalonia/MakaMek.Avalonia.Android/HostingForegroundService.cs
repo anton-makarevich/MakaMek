@@ -15,7 +15,6 @@ public class HostingForegroundService : Service
     private const string NotificationChannelId = "hosting_session";
     private const int NotificationId = 2083;
 
-    public static event Action? TaskRemoved;
     public static event Action? ForegroundStartFailed;
 
     public override IBinder? OnBind(Intent? intent) => null;
@@ -53,7 +52,8 @@ public class HostingForegroundService : Service
     public override void OnTaskRemoved(Intent? rootIntent)
     {
         base.OnTaskRemoved(rootIntent);
-        TaskRemoved?.Invoke();
+        StopForeground(StopForegroundFlags.Remove);
+        StopSelf();
     }
 
     public override void OnDestroy()
