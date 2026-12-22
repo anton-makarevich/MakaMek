@@ -56,3 +56,36 @@ geometry, cached arrowhead, inert controls and reconciliation without restarts �
 weapon-indicator allocations slightly at 24 instances, but reducing the #2080 WASM frame cost
 further requires a follow-up that changes the dots invalidation model (for example smaller
 animated chunks or compositor-driven motion) rather than root control placement alone.
+
+## Active-only movement dots investigation (#2092)
+
+The `MovementStatic` workload uses the same geometry, counts, styling, board and viewport as
+`Movement`, but constructs `PathSegmentControl` with `isAnimated: false`: the line and arrows stay
+visible while the dots remain hidden and no Presto travel/pulse animations are created. Measured on
+2026-12-22 from this checkout on Windows 11, AMD Ryzen 7 7800X3D, .NET SDK 11.0.101 with:
+
+```bash
+mise run benchmarks -- --indicators --filter "*DirectionalIndicatorBenchmarks*"
+```
+
+Batch mean for 60 forced headless frames (per-frame in parentheses; allocation per batch / per
+frame):
+
+| Scenario | Count | Mean | Allocated |
+|---|---:|---:|---:|
+| Idle / reduced motion / static movement reference | 0, 8, 24 | ~1.9 µs batch (~0.03 µs/frame) | 720 B batch (12 B/frame) |
+| Movement, animated | 8 | 3.68 ms (61.3 µs/frame) | 1.35 MB (22.0 KB/frame) |
+| Movement, animated | 24 | 11.32 ms (188.6 µs/frame) | 4.75 MB (77.4 KB/frame) |
+| Movement, static (`MovementStatic`) | 8 | 1.90 µs (0.03 µs/frame) | 720 B (12 B/frame) |
+| Movement, static (`MovementStatic`) | 24 | 1.92 µs (0.03 µs/frame) | 720 B (12 B/frame) |
+
+These are fresh measurements for the new workload, not a re-labelling of the historical Windows
+baseline from #2085. The benchmark forces one headless render tick per frame and advances the
+manual frame source in both workloads, so its ~1.9 µs static number is the cost of forced
+headless frame calls with no dirty indicator controls, not a claim that a real desktop frame costs
+microseconds. What the static number and the tests establish separately is the absence of Presto
+frame requests: in the isolated static movement scenario the `ManualFrameSource.IsRunning` check
+stays false after layout settles (and after dispose the pump reaches idle), while the animated
+movement case is the positive control that starts the pump. In a real host the frame pump can
+therefore stop once the last movement preview is hidden or becomes inactive, instead of repainting
+a path bounding box every frame for committed paths.

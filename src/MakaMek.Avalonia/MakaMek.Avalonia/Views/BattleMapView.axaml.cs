@@ -241,6 +241,10 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         {
             UpdatePhysicalAttackIndicators();
         }
+        else if (e.PropertyName == nameof(ViewModel.AnimatePreviewMovementDots))
+        {
+            UpdateMovementPathAnimation();
+        }
     }
 
     private void UpdateMovementPath()
@@ -257,10 +261,21 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
 
         foreach (var pathSegmentViewModel in ViewModel.MovementPath)
         {
-            var segmentControl = new PathSegmentControl(pathSegmentViewModel, color);
+            var segmentControl = new PathSegmentControl(
+                pathSegmentViewModel,
+                color,
+                ViewModel.AnimatePreviewMovementDots);
             MapCanvas.AmbientBelowLayer.Children.Add(segmentControl);
             _movementPathSegments.Add(segmentControl);
         }
+    }
+
+    private void UpdateMovementPathAnimation()
+    {
+        if (ViewModel == null) return;
+        var isAnimated = ViewModel.AnimatePreviewMovementDots;
+        foreach (var segment in _movementPathSegments)
+            segment.SetAnimated(isAnimated);
     }
 
     private void DisposeMovementPathIndicators()

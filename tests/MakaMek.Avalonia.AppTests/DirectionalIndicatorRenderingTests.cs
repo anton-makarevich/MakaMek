@@ -5,7 +5,9 @@ using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvaloniaPath = Avalonia.Controls.Shapes.Path;
 using Microsoft.Extensions.DependencyInjection;
+using MonacoLabs.Presto;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Controls;
@@ -185,6 +187,212 @@ public class DirectionalIndicatorRenderingTests
                 window.Close();
             }
         });
+
+    [Fact]
+    public Task MovementIndicators_AnimateOnlyTheActionablePreview_AndKeepCommittedOverlaysStatic() =>
+        HarnessSession.Run(async () =>
+        {
+            PrestoAvalonia.EnsureInitialized();
+            if (Presto.Engine.IsRunning)
+            {
+                var drain = new ManualFrameSource();
+                Presto.Engine.FrameSource = drain;
+                for (var drainIndex = 0; drainIndex < 10 && drain.IsRunning; drainIndex++)
+                    drain.Advance(16);
+            }
+            var frames = new ManualFrameSource();
+            var previousFrameSource = Presto.Engine.FrameSource;
+            var previousReducedMotion = Presto.Defaults.ReducedMotion;
+            Presto.Engine.FrameSource = frames;
+            Presto.Defaults.ReducedMotion = false;
+
+            var (window, view, viewModel, game, player, active, committed, committedEnemy) =
+                await ShowBattleMapInMovementPhase();
+            try
+            {
+                var map = view.GetVisualDescendants().OfType<HexMap>().Single();
+                var previewControls = map.AmbientBelowLayer.Children.OfType<PathSegmentControl>().ToList();
+                var committedControls = map.UnitsLayer.Children.OfType<PathSegmentControl>().ToList();
+                previewControls.ShouldNotBeEmpty("the selected unit's preview path is animated");
+                committedControls.Count.ShouldBeGreaterThanOrEqualTo(2,
+                    "the committed overlays of the other units are on the board");
+                viewModel.AnimatePreviewMovementDots.ShouldBeTrue();
+                viewModel.ShouldAnimateMovementDots(active).ShouldBeTrue();
+                viewModel.ShouldAnimateMovementDots(committed).ShouldBeFalse();
+                viewModel.ShouldAnimateMovementDots(committedEnemy).ShouldBeFalse();
+
+                var previewDots = DotsPathOf(previewControls[0]);
+                var committedDots = DotsPathOf(committedControls[0]);
+                previewDots.IsVisible.ShouldBeTrue();
+                committedDots.IsVisible.ShouldBeFalse();
+                using var initial = window.CaptureRenderedFrame().ShouldNotBeNull();
+                SaveBitmap(initial, "04-movement-preview-and-committed.png");
+
+                AdvanceFrames(frames, window, 70);
+
+                previewDots.StrokeDashOffset.ShouldNotBe(0, "the selected preview keeps travelling");
+                committedDots.StrokeDashOffset.ShouldBe(0);
+                committedDots.IsVisible.ShouldBeFalse();
+                using var moving = window.CaptureRenderedFrame().ShouldNotBeNull();
+                SaveBitmap(moving, "05-movement-preview-motion.png");
+                ChangedPixels(initial, moving).ShouldBeGreaterThan(
+                    50, "advancing frames must visibly move the preview dots");
+
+                viewModel.SelectedUnit = null;
+                await WaitUntilAsync(window, () =>
+                    map.AmbientBelowLayer.Children.OfType<PathSegmentControl>().Count() == 0);
+
+                using var settled = window.CaptureRenderedFrame().ShouldNotBeNull();
+                SaveBitmap(settled, "06-movement-selection-cleared-committed-rest.png");
+                viewModel.AnimatePreviewMovementDots.ShouldBeFalse();
+                map.AmbientBelowLayer.Children.OfType<PathSegmentControl>().ShouldBeEmpty(
+                    "clearing the selection removes the preview overlay");
+                var remainingCommitted = map.UnitsLayer.Children.OfType<PathSegmentControl>().ToList();
+                remainingCommitted.Count.ShouldBe(committedControls.Count,
+                    "committed overlays remain on the board without rebuilding");
+                for (var i = 0; i < committedControls.Count; i++)
+                    remainingCommitted[i].ShouldBeSameAs(committedControls[i]);
+                ChangedPixels(moving, settled).ShouldBeGreaterThan(
+                    50, "removing the animated preview must visibly change the rendered board");
+                committedDots.IsVisible.ShouldBeFalse();
+                committedDots.StrokeDashOffset.ShouldBe(0);
+            }
+            finally
+            {
+                window.Close();
+                for (var i = 0; i < 20 && frames.IsRunning; i++)
+                    frames.Advance(16);
+                Presto.Engine.FrameSource = previousFrameSource;
+                Presto.Defaults.ReducedMotion = previousReducedMotion;
+            }
+        });
+
+    private static async Task<(Window Window, BattleMapView View, BattleMapViewModel ViewModel,
+        ClientGame Game, Player Player, IUnit Active, IUnit Committed, IUnit CommittedEnemy)>
+        ShowBattleMapInMovementPhase()
+    {
+        var services = ((App)Application.Current!).ServiceProvider!;
+        var viewModel = ActivatorUtilities.CreateInstance<BattleMapViewModel>(
+            services, new TestDispatcherService());
+
+        JoinGameCommand? sentJoin = null;
+        var publisher = Substitute.For<ICommandPublisher>();
+        publisher.PublishCommand(Arg.Do<JoinGameCommand>(command => sentJoin = command));
+        var game = services.GetRequiredService<IGameFactory>().CreateClientGame(publisher);
+
+        var atlas = (await LocalGameFixture.LoadBundledUnitsAsync(services))
+            .First(unit => unit.Model == "AS7-D");
+        var player = new Player(Guid.NewGuid(), "Local", PlayerControlType.Human, "#4A90D9");
+        var opponent = new Player(Guid.NewGuid(), "Opponent", PlayerControlType.Human, "#D94A4A");
+
+        viewModel.Game = game;
+        game.SetBattleMap(services.GetRequiredService<IBattleMapFactory>()
+            .GenerateMap(12, 10, new SingleTerrainGenerator(12, 10, new ClearTerrain())));
+        _ = game.JoinGameWithUnits(player,
+            [atlas with { Id = Guid.NewGuid() }, atlas with { Id = Guid.NewGuid() }], []);
+        game.HandleCommand(sentJoin.ShouldNotBeNull() with { GameOriginId = Guid.NewGuid() });
+        game.HandleCommand(new JoinGameCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = opponent.Id,
+            PlayerName = opponent.Name,
+            Tint = opponent.Tint,
+            Units = [atlas with { Id = Guid.NewGuid() }],
+            PilotAssignments = []
+        });
+
+        var localUnits = game.Players.First(p => p.Id == player.Id).Units.ToList();
+        var active = localUnits[0];
+        var committed = localUnits[1];
+        var committedEnemy = game.Players.First(p => p.Id == opponent.Id).Units.Single();
+
+        Deploy(game, player, active, 4, 5);
+        Deploy(game, player, committed, 8, 5);
+        Deploy(game, opponent, committedEnemy, 8, 7);
+
+        committed.Move(PathBetween(committed.Position!, 7, 5), null, isCompleted: true);
+        committedEnemy.Move(PathBetween(committedEnemy.Position!, 7, 7), null, isCompleted: true);
+
+        game.HandleCommand(new ChangePhaseCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Phase = PhaseNames.Movement
+        });
+        game.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitsToPlay = 2
+        });
+
+        var view = new BattleMapView();
+        ((IBaseView)view).ViewModel = viewModel;
+        view.DataContext = viewModel;
+        var window = new Window { Width = 1180, Height = 760, Content = view };
+        window.Show();
+        Settle(window);
+
+        var state = viewModel.CurrentState.ShouldBeOfType<MovementState>();
+        state.HandleUnitSelectionFromList(active);
+        viewModel.ShowMovementPath(PathBetween(active.Position!, 5, 5));
+        Settle(window);
+
+        return (window, view, viewModel, game, player, active, committed, committedEnemy);
+    }
+
+    private static void Deploy(ClientGame game, Player owner, IUnit unit, int q, int r)
+    {
+        unit.AssignPilot(new MechWarrior("Ann", "Lee"));
+        game.HandleCommand(new DeployUnitCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = owner.Id,
+            UnitId = unit.Id,
+            Position = new HexCoordinates(q, r).ToData(),
+            Direction = 0
+        });
+    }
+
+    private static MovementPath PathBetween(HexPosition from, int toQ, int toR) =>
+        new(
+            [
+                new PathSegment(
+                    from,
+                    new HexPosition(new HexCoordinates(toQ, toR), HexDirection.Top),
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])
+            ],
+            MovementType.Walk);
+
+    private static async Task WaitUntilAsync(Window window, Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 300; attempt++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition()) return;
+            await Task.Delay(20);
+            window.UpdateLayout();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+        condition().ShouldBeTrue("the expected board state was not reached in time");
+    }
+
+    private static void AdvanceFrames(ManualFrameSource frames, Window window, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            frames.Advance(16);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private static AvaloniaPath DotsPathOf(PathSegmentControl segment) =>
+        segment.Children.OfType<Panel>()
+            .SelectMany(panel => panel.Children.OfType<AvaloniaPath>())
+            .Single(path => path.StrokeDashArray is { Count: 2 });
 
     private static async Task<(Window Window, BattleMapView View, BattleMapViewModel ViewModel,
         ClientGame Game, Player Player, IUnit Opponent, List<Weapon> Weapons)>

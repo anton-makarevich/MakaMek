@@ -11,6 +11,7 @@ using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Energy;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
+using PathSegment = Sanet.MakaMek.Map.Models.PathSegment;
 using Shouldly;
 using Path = Avalonia.Controls.Shapes.Path;
 
@@ -184,6 +185,28 @@ public class WeaponAttackIndicatorControlTests
     });
 
     [Fact]
+    public Task WeaponDotsStillAnimateIndependentlyOfStaticMovementSegments() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        using var weapon = CreateControl();
+        using var movement = new PathSegmentControl(
+            new PathSegmentViewModel(new PathSegment(
+                new HexPosition(0, 0, HexDirection.Top),
+                new HexPosition(1, 0, HexDirection.Top),
+                [])),
+            Colors.Yellow,
+            isAnimated: false);
+        var dots = weapon.Children.OfType<DirectionalDotsControl>().Single();
+        var movementDots = movement.Children.OfType<DirectionalDotsControl>().Single();
+        engine.Advance(70);
+
+        dots.DotsPath.IsVisible.ShouldBeTrue();
+        dots.DotsPath.StrokeDashOffset.ShouldBeLessThan(0);
+        movementDots.DotsPath.IsVisible.ShouldBeFalse();
+        engine.IsRunning.ShouldBeTrue();
+    });
+
+    [Fact]
     public Task ReducedMotionLeavesWeaponDotsVisibleAndStationary() => Dispatch(() =>
     {
         using var engine = StartEngine();
@@ -268,6 +291,13 @@ public class WeaponAttackIndicatorControlTests
     private static TestEngine StartEngine()
     {
         PrestoAvalonia.EnsureInitialized();
+        if (Presto.Engine.IsRunning)
+        {
+            var drain = new ManualFrameSource();
+            Presto.Engine.FrameSource = drain;
+            for (var i = 0; i < 10 && drain.IsRunning; i++)
+                drain.Advance(16);
+        }
         var frames = new ManualFrameSource();
         var previous = Presto.Engine.FrameSource;
         Presto.Engine.FrameSource = frames;
@@ -283,6 +313,8 @@ public class WeaponAttackIndicatorControlTests
 
     private sealed class TestEngine(ManualFrameSource frames, Action restore) : IDisposable
     {
+        public bool IsRunning => frames.IsRunning;
+
         public void Advance(int steps)
         {
             for (var i = 0; i < steps; i++)
