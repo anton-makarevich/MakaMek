@@ -98,6 +98,103 @@ public class RelayRoomConnectorTests
             Arg.Any<RelayPublisherOptions>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task ConnectAsync_CreatesPublisherOptionsWithTicketRefreshUsingIssuedExpiry()
+    {
+        var deviceSessionId = Guid.NewGuid();
+        var initialExpiry = new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var freshExpiry = new DateTimeOffset(2030, 1, 1, 0, 5, 0, TimeSpan.Zero);
+        _roomClient.Join(RoomCode, sessionToken: null, Arg.Any<CancellationToken>())
+            .Returns(RoomSessionResult.Succeeded(
+                RoomCode,
+                SessionToken,
+                "Client",
+                deviceSessionId,
+                RelayGameInfoFactory.Create(Guid.NewGuid())));
+        _roomClient.GetRelayTicket(
+                RoomCode,
+                SessionToken,
+                Arg.Any<CancellationToken>(),
+                Arg.Any<RelayClientOptions?>())
+            .Returns(
+                RelayTicketResult.Succeeded("initial-ticket", initialExpiry),
+                RelayTicketResult.Succeeded("fresh-ticket", freshExpiry));
+        RelayPublisherOptions? capturedOptions = null;
+        _publisherFactory.Create(Arg.Any<RelayPublisherOptions>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                capturedOptions = callInfo.Arg<RelayPublisherOptions>();
+                return Task.FromResult(Substitute.For<ITransportPublisher>());
+            });
+        var relayOptions = CreateRelayOptions();
+
+        var result = await _sut.ConnectAsync(RoomCode, sessionToken: null, relayOptions, CancellationToken.None);
+
+        result.Publisher.ShouldNotBeNull();
+        capturedOptions.ShouldNotBeNull();
+        capturedOptions.HubUrl.ShouldBe("http://hub.local/hubs/relay");
+        capturedOptions.RoomCode.ShouldBe(RoomCode);
+        capturedOptions.RelayTicket.ShouldBe("initial-ticket");
+        capturedOptions.TicketRefresh.ShouldNotBeNull();
+
+        _roomClient.ClearReceivedCalls();
+        using var cts = new CancellationTokenSource();
+        var refresh = await capturedOptions.TicketRefresh!(cts.Token);
+
+        refresh.ShouldNotBeNull();
+        refresh.RelayTicket.ShouldBe("fresh-ticket");
+        refresh.ExpiresAt.ShouldBe(freshExpiry);
+        await _roomClient.Received(1).GetRelayTicket(
+            RoomCode,
+            SessionToken,
+            cts.Token,
+            Arg.Is(relayOptions));
+    }
+
+    [Fact]
+    public async Task ConnectAsync_TicketRefreshWhenRelayRefusesTicket_ReturnsNull()
+    {
+        _roomClient.Join(RoomCode, sessionToken: null, Arg.Any<CancellationToken>())
+            .Returns(RoomSessionResult.Succeeded(
+                RoomCode,
+                SessionToken,
+                "Client",
+                Guid.NewGuid(),
+                RelayGameInfoFactory.Create(Guid.NewGuid())));
+        var refreshError = new RelayClientError(RelayClientErrorCode.RoomNotFound, "Room is gone");
+        _roomClient.GetRelayTicket(
+                RoomCode,
+                SessionToken,
+                Arg.Any<CancellationToken>(),
+                Arg.Any<RelayClientOptions?>())
+            .Returns(
+                RelayTicketResult.Succeeded("initial-ticket", DateTimeOffset.UtcNow.AddMinutes(5)),
+                RelayTicketResult.Failed(refreshError));
+        RelayPublisherOptions? capturedOptions = null;
+        _publisherFactory.Create(Arg.Any<RelayPublisherOptions>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                capturedOptions = callInfo.Arg<RelayPublisherOptions>();
+                return Task.FromResult(Substitute.For<ITransportPublisher>());
+            });
+
+        var result = await _sut.ConnectAsync(
+            RoomCode, sessionToken: null, CreateRelayOptions(), CancellationToken.None);
+
+        result.Publisher.ShouldNotBeNull();
+        capturedOptions!.TicketRefresh.ShouldNotBeNull();
+        _roomClient.ClearReceivedCalls();
+
+        var refresh = await capturedOptions.TicketRefresh!(CancellationToken.None);
+
+        refresh.ShouldBeNull();
+        await _roomClient.Received(1).GetRelayTicket(
+            RoomCode,
+            SessionToken,
+            Arg.Any<CancellationToken>(),
+            Arg.Any<RelayClientOptions?>());
+    }
+
     private static RelayClientOptions CreateRelayOptions() => new()
     {
         BaseUrl = "http://hub.local",

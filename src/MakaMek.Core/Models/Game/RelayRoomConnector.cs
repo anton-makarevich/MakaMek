@@ -4,7 +4,6 @@ using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Services.Transport.Relay;
 using Sanet.Transport;
 using Sanet.Transport.Relay.Contracts;
-using Sanet.Transport.SignalR.Client.Factories;
 using Sanet.Transport.SignalR.Client.Relay;
 
 namespace Sanet.MakaMek.Core.Models.Game;
@@ -89,13 +88,13 @@ internal sealed class RelayRoomConnector(
                 return RelayConnectionResult.Failed(ticketError!);
             }
 
+            var ticketRefresh = roomClient.CreateTicketRefresh(
+                roomCode,
+                joinResult.SessionToken,
+                relayOptions,
+                logger);
             publisher = await publisherFactory.Create(
-                new RelayPublisherOptions
-                {
-                    HubUrl = RelayHubDefaults.BuildHubUrl(relayOptions.BaseUrl),
-                    RoomCode = roomCode,
-                    RelayTicket = ticket
-                },
+                relayOptions.CreatePublisherOptions(roomCode, ticket, ticketRefresh),
                 cancellationToken);
 
             // Throw if cancelled; the cancellation catch block below is the single owner of
