@@ -255,6 +255,41 @@ public class BattleMapViewModelTests
         unit.Deploy(position, _game.BattleMap!.GetHex(position.Coordinates));
     }
 
+    private static void AssignConsciousPilot(IUnit unit)
+    {
+        var pilot = Substitute.For<IPilot>();
+        pilot.IsConscious.Returns(true);
+        unit.AssignPilot(pilot);
+    }
+
+    private (Player Player, List<IUnit> Units) SetUpMovementPhase(int unitCount = 1)
+    {
+        var player = JoinPlayerWithUnit("Mover", "#FF0000", unitCount);
+        var units = _game.Players.Single(p => p.Id == player.Id).Units.ToList();
+        _game.SetBattleMap(BattleMapFactory.GenerateMap(6, 6,
+            new SingleTerrainGenerator(6, 6, new ClearTerrain())));
+        for (var i = 0; i < units.Count; i++)
+        {
+            AssignConsciousPilot(units[i]);
+            var position = new HexPosition(new HexCoordinates(i + 1, 1), HexDirection.Top);
+            units[i].Deploy(position, _game.BattleMap!.GetHex(position.Coordinates));
+        }
+
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayerWithUnits(player.Id, unitCount);
+        return (player, units);
+    }
+
+    private static MovementPath CreateMovementPreviewPath() =>
+        new(
+            [
+                new PathSegment(
+                    new HexPosition(new HexCoordinates(1, 1), HexDirection.Top),
+                    new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom),
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])
+            ],
+            MovementType.Walk);
+
     private void SetPhase(PhaseNames phase)
         => _game.HandleCommand(new ChangePhaseCommand { GameOriginId = Guid.NewGuid(), Phase = phase });
 
@@ -2616,6 +2651,271 @@ public class BattleMapViewModelTests
 
         // Assert
         _sut.IsRecordSheetExpanded.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ShouldAnimateMovementDots_AnimatesOnlyTheSelectedLocalMovementUnit()
+    {
+        // Arrange
+        var (_, units) = SetUpMovementPhase(unitCount: 2);
+        var opponentPlayer = JoinRemotePlayerWithUnit("Opponent", "#00FF00");
+        var opponent = _game.Players.Single(p => p.Id == opponentPlayer.Id).Units.Single();
+        AssignConsciousPilot(opponent);
+        var opponentPosition = new HexPosition(new HexCoordinates(4, 4), HexDirection.Top);
+        opponent.Deploy(opponentPosition, _game.BattleMap!.GetHex(opponentPosition.Coordinates));
+
+        _sut.ShouldAnimateMovementDots(units[0]).ShouldBeFalse();
+        _sut.ShouldAnimateMovementDots(units[1]).ShouldBeFalse();
+        _sut.ShouldAnimateMovementDots(opponent).ShouldBeFalse();
+
+        // Act - selection identifies the one movement unit whose dots animate.
+        _sut.SelectedUnit = units[0];
+
+        // Assert
+        _sut.ShouldAnimateMovementDots(units[0]).ShouldBeTrue();
+        _sut.ShouldAnimateMovementDots(units[1]).ShouldBeFalse("same-player unselected units stay static");
+        _sut.ShouldAnimateMovementDots(opponent).ShouldBeFalse("opponent paths stay static");
+    }
+
+    [Fact]
+    public void ShouldAnimateMovementDots_RejectsDisabledUndeployedAndImmobileUnits()
+    {
+        // Arrange
+        var (player, units) = SetUpMovementPhase();
+        var selected = units[0];
+        _sut.SelectedUnit = selected;
+        _sut.ShouldAnimateMovementDots(selected).ShouldBeTrue();
+
+        IUnit EligibleCandidate()
+        {
+            var candidate = Substitute.For<IUnit>();
+            candidate.Id.Returns(selected.Id);
+            candidate.Owner.Returns((IPlayer)player);
+            candidate.Position.Returns(selected.Position);
+            return candidate;
+        }
+
+        var undeployed = EligibleCandidate();
+        undeployed.Position.Returns((HexPosition?)null);
+        _sut.ShouldAnimateMovementDots(undeployed).ShouldBeFalse("a unit without a deployed position has no path");
+
+        var destroyed = EligibleCandidate();
+        destroyed.IsDestroyed.Returns(true);
+        _sut.ShouldAnimateMovementDots(destroyed).ShouldBeFalse("destroyed units cannot move");
+
+        var outOfCommission = EligibleCandidate();
+        outOfCommission.IsOutOfCommission.Returns(true);
+        _sut.ShouldAnimateMovementDots(outOfCommission).ShouldBeFalse("out-of-commission units cannot move");
+
+        var shutdown = EligibleCandidate();
+        shutdown.IsShutdown.Returns(true);
+        _sut.ShouldAnimateMovementDots(shutdown).ShouldBeFalse("shutdown units cannot move");
+
+        var immobile = EligibleCandidate();
+        immobile.IsImmobile.Returns(true);
+        _sut.ShouldAnimateMovementDots(immobile).ShouldBeFalse("immobile units cannot move");
+    }
+
+    [Fact]
+    public void ShouldAnimateMovementDots_AllowsDeferredContinuationAndProneRecovery()
+    {
+        // Arrange
+        var (_, units) = SetUpMovementPhase();
+        var unit = units[0];
+        _sut.SelectedUnit = unit;
+        var state = _sut.CurrentState.ShouldBeOfType<MovementState>();
+
+        // Prone units are still eligible while the session allows their recovery.
+        ((Mech)unit).SetProne();
+        _sut.ShouldAnimateMovementDots(unit).ShouldBeTrue();
+        state.Session.Step = MovementStep.ConfirmMovementAttack;
+        _sut.ShouldAnimateMovementDots(unit).ShouldBeTrue();
+
+        // A completed move normally rests, even for the still-selected unit.
+        unit.Move(MovementPath.CreateSingleSegmentPath(unit.Position!), null, isCompleted: true);
+        unit.HasMoved.ShouldBeTrue();
+        _sut.ShouldAnimateMovementDots(unit).ShouldBeFalse();
+
+        // The deferred continuation is the one HasMoved unit that can keep moving.
+        state.Session.DeferredUnitId = unit.Id;
+        _sut.ShouldAnimateMovementDots(unit).ShouldBeTrue();
+
+        // Once the movement step is complete nothing animates.
+        state.Session.Step = MovementStep.Completed;
+        _sut.ShouldAnimateMovementDots(unit).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ShouldAnimateMovementDots_StopsOnPhaseOrActivePlayerChanges()
+    {
+        // Arrange
+        var (_, units) = SetUpMovementPhase();
+        _sut.SelectedUnit = units[0];
+        _sut.ShouldAnimateMovementDots(units[0]).ShouldBeTrue();
+
+        // Act & assert - leaving the Movement phase stops the motion.
+        SetPhase(PhaseNames.WeaponsAttack);
+        _sut.ShouldAnimateMovementDots(units[0]).ShouldBeFalse();
+
+        // Arrange - re-enter Movement with a different active player.
+        SetPhase(PhaseNames.Movement);
+        _sut.SelectedUnit = units[0];
+        var opponentPlayer = JoinRemotePlayerWithUnit("Opponent", "#00FF00");
+        var changed = new List<string>();
+        _sut.PropertyChanged += (_, args) => changed.Add(args.PropertyName ?? string.Empty);
+
+        // Act
+        SetActivePlayerWithUnits(opponentPlayer.Id, 1);
+
+        // Assert
+        _sut.ShouldAnimateMovementDots(units[0]).ShouldBeFalse();
+        changed.ShouldContain(nameof(BattleMapViewModel.AnimatePreviewMovementDots));
+    }
+
+    [Fact]
+    public void ShouldAnimateMovementDots_StopsWhilePresentationCatchesUp()
+    {
+        // Arrange
+        var (_, units) = SetUpMovementPhase();
+        var unit = units[0];
+        _sut.SelectedUnit = unit;
+        _sut.ShowMovementPath(CreateMovementPreviewPath());
+        _sut.AnimatePreviewMovementDots.ShouldBeTrue();
+        _sut.NotifyPhaseAnimationStarted(TimeSpan.FromMinutes(5));
+
+        // Act - a deferred phase change holds the presentation on Movement while catching up.
+        SetPhase(PhaseNames.WeaponsAttack);
+        _sut.IsPresentationCatchingUp.ShouldBeTrue();
+        _sut.ShouldAnimateMovementDots(unit).ShouldBeFalse();
+        _sut.AnimatePreviewMovementDots.ShouldBeFalse();
+
+        // Assert - once caught up the phase change stops the motion as well.
+        _sut.ExpirePhaseAnimationDeadline();
+        _sut.IsPresentationCatchingUp.ShouldBeFalse();
+        _sut.ShouldAnimateMovementDots(unit).ShouldBeFalse();
+        _sut.AnimatePreviewMovementDots.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AnimatePreviewMovementDots_TracksThePreviewOwnerAndNotifies()
+    {
+        // Arrange
+        var (_, units) = SetUpMovementPhase();
+        _sut.SelectedUnit = units[0];
+        var changed = new List<string>();
+        _sut.PropertyChanged += (_, args) => changed.Add(args.PropertyName ?? string.Empty);
+
+        // Act
+        _sut.ShowMovementPath(CreateMovementPreviewPath());
+
+        // Assert
+        _sut.AnimatePreviewMovementDots.ShouldBeTrue();
+        changed.ShouldContain(nameof(BattleMapViewModel.AnimatePreviewMovementDots));
+
+        // Act - clearing selection clears the movement owner as well.
+        changed.Clear();
+        _sut.SelectedUnit = null;
+
+        // Assert
+        _sut.HideMovementPath();
+        _sut.AnimatePreviewMovementDots.ShouldBeFalse();
+        changed.ShouldContain(nameof(BattleMapViewModel.AnimatePreviewMovementDots));
+    }
+
+    [Fact]
+    public void AnimatePreviewMovementDots_WithoutAMovementOwnerRendersStatic()
+    {
+        // Arrange - Idle state has no movement unit to own a preview.
+        var path = CreateMovementPreviewPath();
+
+        // Act
+        _sut.ShowMovementPath(path);
+
+        // Assert
+        _sut.MovementPath.ShouldNotBeNull();
+        _sut.AnimatePreviewMovementDots.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AnimatePreviewMovementDots_TracksPendingCommandsWithoutReplacingGeometry()
+    {
+        // Arrange
+        var (player, units) = SetUpMovementPhase();
+        var unit = units[0];
+        _sut.SelectedUnit = unit;
+        _sut.ShowMovementPath(CreateMovementPreviewPath());
+        var path = _sut.MovementPath;
+        _sut.AnimatePreviewMovementDots.ShouldBeTrue();
+        var changed = new List<string>();
+        _sut.PropertyChanged += (_, args) => changed.Add(args.PropertyName ?? string.Empty);
+        MoveUnitCommand? published = null;
+        _commandPublisher.When(publisher => publisher.PublishCommand(Arg.Any<IGameCommand>()))
+            .Do(callInfo =>
+            {
+                if (callInfo.Arg<IGameCommand>() is MoveUnitCommand command)
+                    published = command;
+            });
+
+        // Act - a pending command suspends local action permission.
+        var pending = _game.MoveUnit(CreateWalkMove(unit.Id, player.Id));
+
+        // Assert
+        _game.HasPendingCommands.ShouldBeTrue();
+        _sut.AnimatePreviewMovementDots.ShouldBeFalse();
+        _sut.MovementPath.ShouldBeSameAs(path, "eligibility changes must not replace preview geometry");
+        changed.ShouldContain(nameof(BattleMapViewModel.AnimatePreviewMovementDots));
+        changed.ShouldNotContain(nameof(BattleMapViewModel.MovementPath));
+
+        // Act - the rejected command restores permission without touching geometry.
+        changed.Clear();
+        var errorKey = published.ShouldNotBeNull().IdempotencyKey.ShouldNotBeNull();
+        _game.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = errorKey,
+            ErrorCode = ErrorCode.ValidationFailed
+        });
+        (await pending).ShouldBeFalse();
+
+        // Assert
+        _sut.AnimatePreviewMovementDots.ShouldBeTrue();
+        _sut.MovementPath.ShouldBeSameAs(path);
+        changed.ShouldContain(nameof(BattleMapViewModel.AnimatePreviewMovementDots));
+        changed.ShouldNotContain(nameof(BattleMapViewModel.MovementPath));
+    }
+
+    [Fact]
+    public async Task DetachHandlers_StopsObservingPendingCommands()
+    {
+        // Arrange
+        var (player, units) = SetUpMovementPhase();
+        _sut.SelectedUnit = units[0];
+        _sut.ShowMovementPath(CreateMovementPreviewPath());
+        MoveUnitCommand? published = null;
+        _commandPublisher.When(publisher => publisher.PublishCommand(Arg.Any<IGameCommand>()))
+            .Do(callInfo =>
+            {
+                if (callInfo.Arg<IGameCommand>() is MoveUnitCommand command)
+                    published = command;
+            });
+        _sut.DetachHandlers();
+        var changed = new List<string>();
+        _sut.PropertyChanged += (_, args) => changed.Add(args.PropertyName ?? string.Empty);
+
+        // Act
+        var pending = _game.MoveUnit(CreateWalkMove(units[0].Id, player.Id));
+
+        // Assert
+        changed.ShouldNotContain(nameof(BattleMapViewModel.AnimatePreviewMovementDots));
+
+        var errorKey = published.ShouldNotBeNull().IdempotencyKey.ShouldNotBeNull();
+        _game.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = errorKey,
+            ErrorCode = ErrorCode.ValidationFailed
+        });
+        await pending;
     }
 
     [Fact]

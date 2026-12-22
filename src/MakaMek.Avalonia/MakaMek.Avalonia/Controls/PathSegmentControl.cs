@@ -22,7 +22,7 @@ public class PathSegmentControl : DirectionalIndicatorControl
 
     private readonly PathSegmentViewModel _segment;
 
-    public PathSegmentControl(PathSegmentViewModel segment, Color color)
+    public PathSegmentControl(PathSegmentViewModel segment, Color color, bool isAnimated)
     {
         _segment = segment;
 
@@ -35,7 +35,7 @@ public class PathSegmentControl : DirectionalIndicatorControl
             stroke: brush,
             opacity: opacity,
             dashStyle: _segment.IsPendingAttackEntry ? PendingAttackDashStyle : null);
-        AddDots(geometry, brush, opacity);
+        AddDots(geometry, brush, opacity, isAnimated);
 
         // The arrows stay fully opaque and solid so the overlay still shows the MP spent.
         if (_segment.Cost > 0)
@@ -58,6 +58,8 @@ public class PathSegmentControl : DirectionalIndicatorControl
     }
 
     internal bool IsPendingAttackEntry => _segment.IsPendingAttackEntry;
+
+    public void SetAnimated(bool isAnimated) => SetDotsAnimated(isAnimated);
 
     private void AddEventMarkers(IBrush brush)
     {

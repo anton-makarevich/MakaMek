@@ -35,6 +35,13 @@ internal class UnitState : IEquatable<UnitState>
     public bool HasDeclaredMovementAttack { get; init; }
 
     /// <summary>
+    /// Whether the unit's committed movement overlay should animate its dots in the current
+    /// presentation state. Participates in change detection so motion-only changes reconcile
+    /// without rebuilding the retained segments.
+    /// </summary>
+    public bool AnimateMovementDots { get; init; }
+
+    /// <summary>
     /// Stable set of destroyed limbs resolved against the package's mask palette. Participates in change
     /// detection so the control rebuilds its masked atlas exactly once per destruction event.
     /// </summary>
@@ -58,6 +65,7 @@ internal class UnitState : IEquatable<UnitState>
                Status == other.Status &&
                CurrentHeat == other.CurrentHeat &&
                HasDeclaredMovementAttack == other.HasDeclaredMovementAttack &&
+               AnimateMovementDots == other.AnimateMovementDots &&
                DestroyedPartSignature == other.DestroyedPartSignature &&
                AreMovementPathsEqual(MovementTaken, other.MovementTaken) &&
                AreEventsEqual(Events, other.Events);
@@ -80,7 +88,7 @@ internal class UnitState : IEquatable<UnitState>
             Status,
             HashCode.Combine(TotalCurrentArmor, TotalCurrentStructure),
             HashCode.Combine(CurrentHeat, MovementTaken?.GetHashCode() ?? 0, SelectionKind.GetHashCode(),
-                HasDeclaredMovementAttack.GetHashCode(), DestroyedPartSignature)
+                HasDeclaredMovementAttack.GetHashCode(), AnimateMovementDots.GetHashCode(), DestroyedPartSignature)
         );
     }
 

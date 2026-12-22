@@ -48,7 +48,7 @@ public class DirectionalIndicatorBenchmarks
     [Params(false, true)]
     public bool ReducedMotion { get; set; }
 
-    [Params("Weapon", "Movement")]
+    [Params("Weapon", "Movement", "MovementStatic")]
     public string Kind { get; set; } = "Weapon";
 
     private HeadlessUnitTestSession _session = null!;
@@ -103,6 +103,10 @@ public class DirectionalIndicatorBenchmarks
 
             AddIndicators();
             Settle();
+            if (Kind == "MovementStatic" && Count > 0 && _frames.IsRunning)
+                throw new InvalidOperationException("Static movement indicators started the Presto frame pump.");
+            if (Kind == "Movement" && Count > 0 && !ReducedMotion && !_frames.IsRunning)
+                throw new InvalidOperationException("Animated movement indicators did not start the Presto frame pump.");
             return true;
         }, CancellationToken.None).GetAwaiter().GetResult();
     }
@@ -115,6 +119,8 @@ public class DirectionalIndicatorBenchmarks
             foreach (var indicator in _indicators)
                 indicator.Dispose();
             _indicators.Clear();
+            for (var i = 0; i < 10 && _frames.IsRunning; i++)
+                _frames.Advance(16);
             Presto.Engine.FrameSource = _previousFrameSource;
             Presto.Defaults.ReducedMotion = _previousReducedMotion;
             _window.Close();
@@ -180,7 +186,8 @@ public class DirectionalIndicatorBenchmarks
                 [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }]);
             var control = new PathSegmentControl(
                 new PathSegmentViewModel(segment, isPendingAttackEntry: i % 3 == 0),
-                global::Avalonia.Media.Color.Parse("#FF5533"));
+                global::Avalonia.Media.Color.Parse("#FF5533"),
+                isAnimated: Kind != "MovementStatic");
             _indicators.Add(control);
             _canvas.AmbientBelowLayer.Children.Add(control);
         }

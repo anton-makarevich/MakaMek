@@ -59,11 +59,13 @@ public abstract class DirectionalIndicatorControl : Panel, IDisposable
         return path;
     }
 
-    protected void AddDots(Geometry geometry, IBrush brush, double opacity = 1)
+    protected void AddDots(Geometry geometry, IBrush brush, double opacity = 1, bool isAnimated = true)
     {
-        _directionalDots = new DirectionalDotsControl(geometry, brush, opacity);
+        _directionalDots = new DirectionalDotsControl(geometry, brush, isAnimated, opacity);
         Children.Add(_directionalDots);
     }
+
+    protected void SetDotsAnimated(bool isAnimated) => _directionalDots?.SetAnimated(isAnimated);
 
     protected static Rect BoundsCovering(double padding, params Point[] points)
     {
