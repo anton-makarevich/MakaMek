@@ -3,6 +3,7 @@ name: Deploy WASM Release to Cloudflare Pages
 env:
   DEMOHUB_BASE_URL: ${{ vars.DEMOHUB_BASE_URL }}
   DATA_BUCKET_BASE_URL: ${{ vars.DATA_BUCKET_BASE_URL }}
+  WASM_ASSETS_BASE_URL: ${{ vars.WASM_ASSETS_BASE_URL }}
 
 on:
   push:
@@ -21,11 +22,22 @@ jobs:
   build-and-deploy:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    env:
+      PUBLISH_WWWROOT: src/MakaMek.Avalonia/MakaMek.Avalonia.Browser/bin/Release/net11.0-browser/publish/wwwroot
+      PAGES_WWWROOT: artifacts/wasm-release-pages
+      WASM_UPLOAD_DIR: artifacts/wasm-release-r2
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Validate deploy configuration
+        run: |
+          if [ -z "$WASM_ASSETS_BASE_URL" ]; then
+            echo "vars.WASM_ASSETS_BASE_URL must be set to the wasm R2 custom domain base URL" >&2
+            exit 1
+          fi
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -44,9 +56,95 @@ jobs:
             -p:DataBucketBaseUrl="$DATA_BUCKET_BASE_URL" \
             -p:DemoHubApiKey="$DEMOHUB_API_KEY"
 
+      - name: Prepare Pages artifact and stage native wasm for R2
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/.*<VersionPrefix>\([^<]*\)<\/VersionPrefix>.*/\1/p' Directory.Build.props)
+          if [ -z "$VERSION" ]; then
+            echo "Could not read VersionPrefix from Directory.Build.props" >&2
+            exit 1
+          fi
+
+          WASM_BASE_URL="${WASM_ASSETS_BASE_URL%/}/v${VERSION}/"
+          R2_WASM_PREFIX="v${VERSION}/_framework"
+          echo "WASM_BASE_URL=${WASM_BASE_URL}" >> "$GITHUB_ENV"
+          echo "R2_WASM_PREFIX=${R2_WASM_PREFIX}" >> "$GITHUB_ENV"
+
+          rm -rf "$PAGES_WWWROOT" "$WASM_UPLOAD_DIR"
+          mkdir -p "$PAGES_WWWROOT" "$WASM_UPLOAD_DIR/_framework"
+          cp -a "$PUBLISH_WWWROOT"/. "$PAGES_WWWROOT"/
+
+          shopt -s nullglob
+          native_wasm=("$PAGES_WWWROOT"/_framework/dotnet.native.*.wasm)
+          if [ "${#native_wasm[@]}" -ne 1 ]; then
+            echo "Expected exactly one _framework/dotnet.native.*.wasm, found ${#native_wasm[@]}" >&2
+            exit 1
+          fi
+          native_file="${native_wasm[0]}"
+          native_name="$(basename "$native_file")"
+          echo "NATIVE_WASM_NAME=${native_name}" >> "$GITHUB_ENV"
+          mv "$native_file" "$WASM_UPLOAD_DIR/_framework/$native_name"
+          rm -f "$PAGES_WWWROOT/_framework/$native_name.br" "$PAGES_WWWROOT/_framework/$native_name.gz"
+
+          printf 'export const wasmBaseUrl = "%s";\n' "$WASM_BASE_URL" > "$PAGES_WWWROOT/wasm-assets.js"
+          echo "Generated wasm-assets.js:"
+          cat "$PAGES_WWWROOT/wasm-assets.js"
+
+          oversized=$(find "$PAGES_WWWROOT" -type f -size +26214400c)
+          if [ -n "$oversized" ]; then
+            echo "Cloudflare Pages rejects files larger than 25 MiB:" >&2
+            echo "$oversized" >&2
+            exit 1
+          fi
+
+      - name: Upload native wasm to R2
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_R2_WASM_BUCKET: ${{ secrets.CLOUDFLARE_R2_WASM_BUCKET }}
+          R2_WASM_ACCESS_KEY_ID: ${{ secrets.R2_WASM_ACCESS_KEY_ID }}
+          R2_WASM_SECRET_ACCESS_KEY: ${{ secrets.R2_WASM_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_R2_WASM_BUCKET" ]; then
+            echo "CLOUDFLARE_R2_WASM_BUCKET secret is required" >&2
+            exit 1
+          fi
+          aws configure set aws_access_key_id "$R2_WASM_ACCESS_KEY_ID" --profile r2
+          aws configure set aws_secret_access_key "$R2_WASM_SECRET_ACCESS_KEY" --profile r2
+          aws configure set region auto --profile r2
+
+          ENDPOINT="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          SOURCE="$WASM_UPLOAD_DIR/_framework/$NATIVE_WASM_NAME"
+          if [ ! -f "$SOURCE" ]; then
+            echo "Staged native wasm not found: $SOURCE" >&2
+            exit 1
+          fi
+
+          aws s3 cp "$SOURCE" "s3://${CLOUDFLARE_R2_WASM_BUCKET}/${R2_WASM_PREFIX}/${NATIVE_WASM_NAME}" \
+            --endpoint-url "$ENDPOINT" \
+            --profile r2 \
+            --content-type application/wasm \
+            --cache-control "public, max-age=31536000, immutable" \
+            --no-progress
+
+      - name: Smoke test R2 native wasm
+        run: |
+          set -euo pipefail
+          NATIVE_URL="${WASM_BASE_URL}_framework/${NATIVE_WASM_NAME}"
+          echo "Checking $NATIVE_URL"
+          headers=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -D - -o /dev/null \
+            -H "Origin: https://play.makamek.nl" \
+            -H "Accept-Encoding: gzip, br" \
+            "$NATIVE_URL")
+          echo "$headers"
+          echo "$headers" | grep -Eqi '^content-type: application/wasm'
+          echo "$headers" | grep -Eqi '^content-encoding: (br|gzip|zstd)'
+          echo "$headers" | grep -Eqi '^access-control-allow-origin:'
+          echo "$headers" | grep -Eqi '^cache-control:.*max-age=31536000'
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy src/MakaMek.Avalonia/MakaMek.Avalonia.Browser/bin/Release/net11.0-browser/publish/wwwroot --project-name=makamek --branch=main --commit-dirty=true
+          command: pages deploy ${{ env.PAGES_WWWROOT }} --project-name=makamek --branch=main --commit-dirty=true
