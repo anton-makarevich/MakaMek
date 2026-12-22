@@ -1,6 +1,8 @@
 using System.Reactive.Concurrency;
+using Android.App;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Core.Services.Logging.Factories;
 using Sanet.MVVM.ExternalNavigation.Android.Extensions;
@@ -25,6 +27,13 @@ public static class AndroidServices
         });
         // Register the dummy network host service for Android
         services.AddSingleton<INetworkHostService, DummyNetworkHostService>();
+
+        // Keep an active online hosting session alive while the app is backgrounded
+        services.AddSingleton<IHostingSessionLifetime>(sp =>
+            new AndroidHostingSessionLifetime(
+                Application.Context,
+                sp.GetRequiredService<ILogger<AndroidHostingSessionLifetime>>(),
+                () => sp.GetRequiredService<IGameManager>().StopHosting()));
 
         // Register console-based command logger for Android platform
         services.AddSingleton<ICommandLoggerFactory, ConsoleCommandLoggerFactory>();
