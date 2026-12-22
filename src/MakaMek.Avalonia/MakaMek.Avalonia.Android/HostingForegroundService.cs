@@ -14,6 +14,7 @@ public class HostingForegroundService : Service
     private const int NotificationId = 2083;
 
     public static event Action? TaskRemoved;
+    public static event Action? ForegroundStartFailed;
 
     public override IBinder? OnBind(Intent? intent) => null;
 
@@ -28,7 +29,7 @@ public class HostingForegroundService : Service
         try
         {
             var notification = BuildNotification();
-            if (Build.VERSION.SdkInt >= BuildVersionCodes.Q)
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.UpsideDownCake)
             {
                 StartForeground(NotificationId, notification, ForegroundService.TypeSpecialUse);
             }
@@ -40,6 +41,7 @@ public class HostingForegroundService : Service
         catch (Exception ex)
         {
             Log.Warn(LogTag, $"Failed to start hosting foreground notification: {ex.Message}");
+            ForegroundStartFailed?.Invoke();
             StopSelf();
         }
 
