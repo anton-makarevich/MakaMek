@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol.Protocol;
 using Sanet.Localization;
 using Sanet.Localization.Providers;
@@ -119,6 +120,7 @@ public static class BotContainerServices
         services.AddSingleton<BattleMapCollaboratorFactories>();
         services.AddSingleton<IBattleMapFactory, BattleMapFactory>();
         services.AddSingleton<IOnlineStatusForwarder, OnlineStatusForwarder>();
+        services.TryAddSingleton<IHostingSessionLifetime, NoOpHostingSessionLifetime>();
         services.AddSingleton<IGameManager, GameManager>();
         services.AddSingleton<IHashService, HashService>();
 
