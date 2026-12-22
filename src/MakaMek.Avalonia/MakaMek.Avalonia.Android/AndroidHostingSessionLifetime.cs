@@ -1,7 +1,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Android.App;
 using Android.Content;
+using Android.Content.PM;
 using Android.OS;
 using Android.Util;
 using Microsoft.Extensions.Logging;
@@ -12,21 +14,26 @@ namespace Sanet.MakaMek.Avalonia.Android;
 public class AndroidHostingSessionLifetime : IHostingSessionLifetime
 {
     private const string LogTag = "MakaMekHosting";
+    private const int NotificationPermissionRequestCode = 2084;
     private readonly Context _context;
     private readonly ILogger<AndroidHostingSessionLifetime> _logger;
     private readonly Func<Task> _stopHosting;
+    private readonly Func<Activity?> _getActivity;
     private readonly Lock _gate = new();
     private bool _isActive;
 
     public AndroidHostingSessionLifetime(
         Context context,
         ILogger<AndroidHostingSessionLifetime> logger,
-        Func<Task> stopHosting)
+        Func<Task> stopHosting,
+        Func<Activity?> getActivity)
     {
         _context = context;
         _logger = logger;
         _stopHosting = stopHosting;
+        _getActivity = getActivity;
         HostingForegroundService.TaskRemoved += OnHostingServiceTaskRemoved;
+        HostingForegroundService.ForegroundStartFailed += OnForegroundStartFailed;
     }
 
     /// <inheritdoc />
@@ -35,6 +42,8 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime
         lock (_gate)
         {
             if (_isActive) return;
+
+            RequestNotificationPermission();
 
             try
             {
@@ -93,6 +102,32 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime
         _ = StopHostingAfterTaskRemovalAsync();
     }
 
+    private void RequestNotificationPermission()
+    {
+        if (Build.VERSION.SdkInt < BuildVersionCodes.Tiramisu) return;
+
+        try
+        {
+            var activity = _getActivity();
+            if (activity is null || activity.IsFinishing || activity.IsDestroyed) return;
+            if (activity.CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) == Permission.Granted) return;
+
+            activity.RequestPermissions([global::Android.Manifest.Permission.PostNotifications], NotificationPermissionRequestCode);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to request the hosting notification permission.");
+        }
+    }
+
+    private void OnForegroundStartFailed()
+    {
+        lock (_gate)
+        {
+            _isActive = false;
+        }
+    }
+
     private async Task StopHostingAfterTaskRemovalAsync()
     {
         try
@@ -103,10 +138,6 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime
         {
             _logger.LogWarning(ex, "Failed to stop hosting after task removal.");
             Log.Warn(LogTag, $"Failed to stop hosting after task removal: {ex}");
-        }
-        finally
-        {
-            Release();
         }
     }
 }

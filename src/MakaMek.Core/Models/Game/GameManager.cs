@@ -23,6 +23,7 @@ public class GameManager : IGameManager
     private readonly LanHostController _lan;
     private readonly ServerGameHost _server;
     private readonly IHostingSessionLifetime _hostingSessionLifetime;
+    private readonly SemaphoreSlim _hostingLifecycleGate = new(1, 1);
     private bool _isDisposed;
     private readonly ILogger<GameManager> _logger;
 
@@ -124,6 +125,19 @@ public class GameManager : IGameManager
 
     public async Task InitializeLobbyOnline(CancellationToken cancellationToken = default)
     {
+        await _hostingLifecycleGate.WaitAsync(CancellationToken.None);
+        try
+        {
+            await InitializeLobbyOnlineCore(cancellationToken);
+        }
+        finally
+        {
+            _hostingLifecycleGate.Release();
+        }
+    }
+
+    private async Task InitializeLobbyOnlineCore(CancellationToken cancellationToken)
+    {
         // Request the platform lifetime synchronously while the host UI is foregrounded,
         // before any hosting await starts background work.
         _hostingSessionLifetime.Acquire();
@@ -202,21 +216,29 @@ public class GameManager : IGameManager
 
     public async Task StopHosting()
     {
-        if (!await LockOnlineRoom())
+        await _hostingLifecycleGate.WaitAsync();
+        try
         {
-            // Keep the retryable relay state (publisher, room code, session token)
-            // intact so a subsequent cleanup attempt can retry locking the room.
-            _logger.LogDeferredHostingShutdown(RoomCode);
-            return;
+            if (!await LockOnlineRoom())
+            {
+                // Keep the retryable relay state (publisher, room code, session token)
+                // intact so a subsequent cleanup attempt can retry locking the room.
+                _logger.LogDeferredHostingShutdown(RoomCode);
+                return;
+            }
+
+            await _relay.RemovePublisherAsync();
+
+            // Reset the session-scoped status stream once hosting is torn down
+            _relay.ResetForwarding();
+
+            await _lan.StopAsync();
+            ReleaseHostingLifetimeIfInactive();
         }
-
-        await _relay.RemovePublisherAsync();
-
-        // Reset the session-scoped status stream once hosting is torn down
-        _relay.ResetForwarding();
-
-        await _lan.StopAsync();
-        ReleaseHostingLifetimeIfInactive();
+        finally
+        {
+            _hostingLifecycleGate.Release();
+        }
     }
 
     public void SetBattleMap(IBattleMap battleMap) => _server.SetBattleMap(battleMap);

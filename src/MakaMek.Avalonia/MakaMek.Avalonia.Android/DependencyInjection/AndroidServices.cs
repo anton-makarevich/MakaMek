@@ -33,7 +33,8 @@ public static class AndroidServices
             new AndroidHostingSessionLifetime(
                 Application.Context,
                 sp.GetRequiredService<ILogger<AndroidHostingSessionLifetime>>(),
-                () => sp.GetRequiredService<IGameManager>().StopHosting()));
+                () => sp.GetRequiredService<IGameManager>().StopHosting(),
+                () => MainActivity.Current));
 
         // Register console-based command logger for Android platform
         services.AddSingleton<ICommandLoggerFactory, ConsoleCommandLoggerFactory>();
