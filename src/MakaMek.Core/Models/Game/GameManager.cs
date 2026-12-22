@@ -24,6 +24,8 @@ public class GameManager : IGameManager
     private readonly ServerGameHost _server;
     private readonly IHostingSessionLifetime _hostingSessionLifetime;
     private readonly SemaphoreSlim _hostingLifecycleGate = new(1, 1);
+    private readonly Lock _hostingStateGate = new();
+    private int _pendingOnlineInitializations;
     private bool _isDisposed;
     private readonly ILogger<GameManager> _logger;
 
@@ -125,66 +127,80 @@ public class GameManager : IGameManager
 
     public async Task InitializeLobbyOnline(CancellationToken cancellationToken = default)
     {
-        await _hostingLifecycleGate.WaitAsync(CancellationToken.None);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_hostingStateGate)
+        {
+            _pendingOnlineInitializations++;
+            _hostingSessionLifetime.Acquire();
+        }
+
+        try
+        {
+            await _hostingLifecycleGate.WaitAsync(cancellationToken);
+        }
+        catch
+        {
+            lock (_hostingStateGate)
+            {
+                _pendingOnlineInitializations--;
+            }
+            ReleaseHostingLifetimeIfInactive();
+            throw;
+        }
+
         try
         {
             await InitializeLobbyOnlineCore(cancellationToken);
         }
         finally
         {
+            lock (_hostingStateGate)
+            {
+                _pendingOnlineInitializations--;
+            }
+            ReleaseHostingLifetimeIfInactive();
             _hostingLifecycleGate.Release();
         }
     }
 
     private async Task InitializeLobbyOnlineCore(CancellationToken cancellationToken)
     {
-        // Request the platform lifetime synchronously while the host UI is foregrounded,
-        // before any hosting await starts background work.
-        _hostingSessionLifetime.Acquire();
+        _relay.ClearError();
 
+        // Lock the currently active relay room before resetting state
+        if (!await TryLockActiveRelayRoom(cancellationToken)) return;
+
+        _relay.ClearRoomState();
+
+        // Reset before initializing new lobby (also clears any stale relay publisher)
+        await ResetForNewGame();
+
+        var relayOptions = await _relay.GetOptionsForHostingAsync();
+        if (relayOptions is null) return;
+
+        // The server game must exist before the relay room is created so the host
+        // game id can be reported to the Hub and shared with joiners.
+        _server.Create();
+
+        bool hosted;
         try
         {
-            _relay.ClearError();
-
-            // Lock the currently active relay room before resetting state
-            if (!await TryLockActiveRelayRoom(cancellationToken)) return;
-
-            _relay.ClearRoomState();
-
-            // Reset before initializing new lobby (also clears any stale relay publisher)
-            await ResetForNewGame();
-
-            var relayOptions = await _relay.GetOptionsForHostingAsync();
-            if (relayOptions is null) return;
-
-            // The server game must exist before the relay room is created so the host
-            // game id can be reported to the Hub and shared with joiners.
-            _server.Create();
-
-            bool hosted;
-            try
-            {
-                hosted = await _relay.HostAsync(_server.GameId!.Value, relayOptions, cancellationToken);
-            }
-            catch
-            {
-                // The connector already cleaned up the partial relay session; dispose the
-                // server game and its command logging before letting the cancellation escape.
-                _server.DisposeGame();
-                throw;
-            }
-
-            if (hosted) return;
-
-            // The relay publisher is already cleaned up by the connector; dispose the
-            // server game and its command logging the same way the failure path does.
-            await _relay.CleanupAsync();
-            _server.DisposeGame();
+            hosted = await _relay.HostAsync(_server.GameId!.Value, relayOptions, cancellationToken);
         }
-        finally
+        catch
         {
-            ReleaseHostingLifetimeIfInactive();
+            // The connector already cleaned up the partial relay session; dispose the
+            // server game and its command logging before letting the cancellation escape.
+            _server.DisposeGame();
+            throw;
         }
+
+        if (hosted) return;
+
+        // The relay publisher is already cleaned up by the connector; dispose the
+        // server game and its command logging the same way the failure path does.
+        await _relay.CleanupAsync();
+        _server.DisposeGame();
     }
 
     /// <summary>
@@ -200,14 +216,18 @@ public class GameManager : IGameManager
     }
 
     /// <summary>
-    /// Releases the hosting lifetime when no relay publisher remains. A retryable relay
-    /// session (for example after a failed room lock) keeps the publisher and stays active.
+    /// Releases the hosting lifetime when no relay publisher remains and no online
+    /// initialization is still pending. A retryable relay session (for example after a
+    /// failed room lock) keeps the publisher and stays active.
     /// </summary>
     private void ReleaseHostingLifetimeIfInactive()
     {
-        if (!_relay.IsActive)
+        lock (_hostingStateGate)
         {
-            _hostingSessionLifetime.Release();
+            if (!_relay.IsActive && _pendingOnlineInitializations == 0)
+            {
+                _hostingSessionLifetime.Release();
+            }
         }
     }
 
