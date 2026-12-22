@@ -14,7 +14,10 @@ try {
         .withDiagnosticTracing(false)
         .withApplicationArgumentsFromQuery()
         .withResourceLoader((type, name, defaultUrl) =>
-            type === "dotnetwasm" && wasmBaseUrl
+            type === "dotnetwasm" &&
+            wasmBaseUrl &&
+            name.startsWith("dotnet.native.") &&
+            name.endsWith(".wasm")
                 ? new URL(`_framework/${name}`, wasmBaseUrl).href
                 : defaultUrl)
         .withModuleConfig({
