@@ -27,6 +27,11 @@ return await Deployment.RunAsync(() =>
     // provider in Settings by whoever knows the URL.
     var previewBucketName = config.Get("previewBucketName") ?? "makamek-data-preview";
     var previewCustomDomain = config.Get("previewCustomDomain") ?? "data-preview.makamek.nl";
+    // Large WASM release assets (the AOT-compiled dotnet.native.wasm exceeds
+    // the 25 MiB Cloudflare Pages per-file upload limit) are served from their
+    // own bucket through a custom domain and fetched cross-origin by the app.
+    var wasmBucketName = config.Get("wasmBucketName") ?? "makamek-wasm";
+    var wasmCustomDomain = config.Get("wasmCustomDomain") ?? "wasm.makamek.nl";
     // The DNS stack (MakaMek.Infra.Dns) owns the makamek.nl zone and exposes
     // its zoneId as a stack output. We reference it cross-stack so the R2
     // custom domain can be provisioned here without duplicating zone state.
@@ -42,7 +47,9 @@ return await Deployment.RunAsync(() =>
     // repository data/ folder at the last released tag, written only by the
     // deploy-data-release workflow. The preview bucket holds experimental
     // packs that are not redistributable; it is published manually from a
-    // developer machine. Both are read publicly via their custom domains.
+    // developer machine. The wasm bucket holds the oversized native WASM
+    // module (dotnet.native.wasm) written by the deploy-wasm-release workflow.
+    // All are read publicly via their custom domains.
     // ------------------------------------------------------------------
     var (bucket, r2CustomDomain) = CreatePublicBucket(
         "data-bucket",
@@ -57,6 +64,13 @@ return await Deployment.RunAsync(() =>
         "data-preview-bucket-cors",
         previewBucketName,
         previewCustomDomain);
+
+    var (wasmBucket, wasmR2CustomDomain) = CreatePublicBucket(
+        "wasm-bucket",
+        "wasm-custom-domain",
+        "wasm-bucket-cors",
+        wasmBucketName,
+        wasmCustomDomain);
 
     (R2Bucket Bucket, R2CustomDomain Domain) CreatePublicBucket(
         string bucketResourceName,
@@ -121,7 +135,13 @@ return await Deployment.RunAsync(() =>
         ["previewBucketName"] = previewBucket.Name,
         ["previewCustomDomain"] = previewR2CustomDomain.Domain,
         ["previewBaseUrl"] = Output.Format($"https://{previewR2CustomDomain.Domain}"),
-        // S3 API endpoint used by the deploy-data-release workflow and local
+        // Large WASM release assets bucket (dotnet.native.wasm): set the repo
+        // variable vars.WASM_ASSETS_BASE_URL to wasmBaseUrl and create an R2
+        // S3 token scoped to this bucket for the deploy-wasm-release workflow.
+        ["wasmBucketName"] = wasmBucket.Name,
+        ["wasmCustomDomain"] = wasmR2CustomDomain.Domain,
+        ["wasmBaseUrl"] = Output.Format($"https://{wasmR2CustomDomain.Domain}"),
+        // S3 API endpoint used by the release asset workflows and local
         // publishes (aws s3 sync --endpoint-url <s3Endpoint>).
         ["s3Endpoint"] = Output.Format($"https://{accountId}.r2.cloudflarestorage.com"),
         // After the first 'up': enable public access (dashboard -> bucket ->

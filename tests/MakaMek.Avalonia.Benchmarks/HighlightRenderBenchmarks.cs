@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using BenchmarkDotNet.Attributes;
 using Microsoft.Extensions.DependencyInjection;
+using Sanet.Localization;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Controls;
@@ -34,14 +35,20 @@ public class HighlightRenderBenchmarks
     [Params(false, true)]
     public bool ShowLabels { get; set; }
 
+    [Params(false, true)]
+    public bool ShowHighlightLabels { get; set; }
+
     private HeadlessUnitTestSession _session = null!;
     private Window _window = null!;
     private RenderTargetBitmap _bitmap = null!;
+    private ILocalizationService _localizationService = null!;
     private readonly List<HexHighlightStore> _stores = [];
     private HexRenderControl _noHighlights = null!;
     private HexRenderControl _hundredHighlights = null!;
     private HexRenderControl _twoHundredFiftyHighlights = null!;
     private HexRenderControl _twoHundredFiftyWithBoundaries = null!;
+    private HexRenderControl _fourHundredSixteenHighlights = null!;
+    private HexRenderControl _fourHundredSixteenWithBoundaries = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -53,6 +60,7 @@ public class HighlightRenderBenchmarks
         {
             var services = ((App)Application.Current!).ServiceProvider!;
             var terrainAssetService = services.GetRequiredService<ITerrainAssetService>();
+            _localizationService = services.GetRequiredService<ILocalizationService>();
             var bitmaskService = new TerrainBitmaskService();
 
             _window = new Window { Width = 100, Height = 100 };
@@ -70,7 +78,7 @@ public class HighlightRenderBenchmarks
             var data = map.GetHexes()
                 .Select(hex => bitmaskService.CreateHexRenderData(map, hex.Coordinates))
                 .ToList();
-            var configuration = new HexRenderConfiguration(ShowLabels, true, false);
+            var configuration = new HexRenderConfiguration(ShowLabels, true, ShowHighlightLabels);
 
             _noHighlights = await CreateRendererAsync(
                 terrainAssetService, data, configuration, map, 0, false);
@@ -80,6 +88,10 @@ public class HighlightRenderBenchmarks
                 terrainAssetService, data, configuration, map, 250, false);
             _twoHundredFiftyWithBoundaries = await CreateRendererAsync(
                 terrainAssetService, data, configuration, map, 250, true);
+            _fourHundredSixteenHighlights = await CreateRendererAsync(
+                terrainAssetService, data, configuration, map, 416, false);
+            _fourHundredSixteenWithBoundaries = await CreateRendererAsync(
+                terrainAssetService, data, configuration, map, 416, true);
 
             _bitmap = new RenderTargetBitmap(new PixelSize(ViewportWidth, ViewportHeight));
             return true;
@@ -94,7 +106,7 @@ public class HighlightRenderBenchmarks
         int highlightCount,
         bool withBoundaries)
     {
-        var renderer = new HexRenderControl(terrainAssetService, null, Scheduler.Immediate, null);
+        var renderer = new HexRenderControl(terrainAssetService, _localizationService, Scheduler.Immediate, null);
         if (highlightCount > 0)
         {
             var store = new HexHighlightStore();
@@ -156,6 +168,12 @@ public class HighlightRenderBenchmarks
 
     [Benchmark]
     public void Render_250HighlightsWithBoundaries() => RenderInto(_twoHundredFiftyWithBoundaries);
+
+    [Benchmark]
+    public void Render_416Highlights() => RenderInto(_fourHundredSixteenHighlights);
+
+    [Benchmark]
+    public void Render_416HighlightsWithBoundaries() => RenderInto(_fourHundredSixteenWithBoundaries);
 
     private void RenderInto(HexRenderControl renderer) =>
         _session.Dispatch(() =>
