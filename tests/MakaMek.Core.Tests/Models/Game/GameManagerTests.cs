@@ -49,6 +49,7 @@ public class GameManagerTests : IDisposable
     private readonly ICommandLoggerFactory _commandLoggerFactory = Substitute.For<ICommandLoggerFactory>();
     private readonly ILogger<GameManager> _logger = Substitute.For<ILogger<GameManager>>();
     private readonly IOnlineStatusForwarder _forwarder = Substitute.For<IOnlineStatusForwarder>();
+    private readonly IHostingSessionLifetime _hostingSessionLifetime = Substitute.For<IHostingSessionLifetime>();
     private readonly BehaviorSubject<ConnectionStatus> _forwarderSubject = new(ConnectionStatus.NotConnected);
 
     public GameManagerTests()
@@ -104,6 +105,7 @@ public class GameManagerTests : IDisposable
             _localizationService,
             _commandLoggerFactory,
             _logger,
+            _hostingSessionLifetime,
             _networkHostService,
             onlineStatusForwarder: _forwarder);
     }
@@ -114,6 +116,7 @@ public class GameManagerTests : IDisposable
         _localizationService,
         _commandLoggerFactory,
         _logger,
+        _hostingSessionLifetime,
         onlineStatusForwarder: _forwarder);
 
     private GameManager CreateSutWithRelay(
@@ -140,6 +143,7 @@ public class GameManagerTests : IDisposable
             _localizationService,
             _commandLoggerFactory,
             logger ?? _logger,
+            _hostingSessionLifetime,
             networkHostService,
             relayRoomClient,
             relayPublisherFactory,
@@ -871,6 +875,8 @@ public class GameManagerTests : IDisposable
 
         await sut.InitializeLobbyOnline();
 
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.Received(1).Release();
         sut.OnlineError.ShouldNotBeNull();
         sut.OnlineError!.Code.ShouldBe(RelayClientErrorCode.ConfigurationError);
         sut.RoomCode.ShouldBeNull();
@@ -1143,6 +1149,8 @@ public class GameManagerTests : IDisposable
 
         await sut.InitializeLobbyOnline();
 
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.Received(1).Release();
         sut.OnlineError.ShouldNotBeNull();
         sut.OnlineError!.Code.ShouldBe(RelayClientErrorCode.Unknown);
         sut.RoomCode.ShouldBeNull();
@@ -1263,8 +1271,12 @@ public class GameManagerTests : IDisposable
         const string sessionToken = "session-token";
         var deviceSessionId = Guid.NewGuid();
         var hostGameId = Guid.NewGuid();
+        using var cts = new CancellationTokenSource();
         relayRoomClient.Create(Arg.Any<RoomGameInfo>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
             .Returns(RoomSessionResult.Succeeded(roomCode, sessionToken, "Host", deviceSessionId, RelayGameInfoFactory.Create(hostGameId)));
+        relayRoomClient.When(x => x.Create(
+                Arg.Any<RoomGameInfo>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>()))
+            .Do(_ => cts.Cancel());
         relayRoomClient.Ready(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
             .Throws<OperationCanceledException>();
         relayRoomClient.Lock(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
@@ -1273,12 +1285,12 @@ public class GameManagerTests : IDisposable
         relayPublisherFactory.Create(RelayOptions(roomCode), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<ITransportPublisher>(publisher));
         var sut = CreateSutWithRelay(relayRoomClient, relayPublisherFactory);
-        using var cts = new CancellationTokenSource();
-        await cts.CancelAsync();
 
         await Should.ThrowAsync<OperationCanceledException>(
             () => sut.InitializeLobbyOnline(cts.Token));
 
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.Received(1).Release();
         sut.RoomCode.ShouldBeNull();
         sut.ServerGameId.ShouldBeNull();
         sut.IsOnlineServerRunning.ShouldBeFalse();
@@ -1790,7 +1802,7 @@ public class GameManagerTests : IDisposable
         var logger = Substitute.For<ILogger<GameManager>>();
         var gameManager = new GameManager(
             commandPublisher, gameFactory, _localizationService, _commandLoggerFactory,
-            logger, networkHostService);
+            logger, _hostingSessionLifetime, networkHostService);
 
         var networkPublisher = Substitute.For<ITransportPublisher>();
         networkHostService.CanStart.Returns(true);
@@ -1833,7 +1845,7 @@ public class GameManagerTests : IDisposable
         var logger = Substitute.For<ILogger<GameManager>>();
         var gameManager = new GameManager(
             commandPublisher, gameFactory, _localizationService, _commandLoggerFactory,
-            logger, networkHostService);
+            logger, _hostingSessionLifetime, networkHostService);
 
         var networkPublisher = Substitute.For<ITransportPublisher>();
         networkHostService.CanStart.Returns(true);
@@ -1868,7 +1880,7 @@ public class GameManagerTests : IDisposable
         var logger = Substitute.For<ILogger<GameManager>>();
         var gameManager = new GameManager(
             commandPublisher, gameFactory, _localizationService, _commandLoggerFactory,
-            logger, networkHostService);
+            logger, _hostingSessionLifetime, networkHostService);
 
         var networkPublisher = Substitute.For<ITransportPublisher>();
         networkHostService.CanStart.Returns(true);
@@ -1892,6 +1904,359 @@ public class GameManagerTests : IDisposable
             Arg.Any<object>(),
             Arg.Any<Exception>(),
             Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task InitializeLobbyOnline_StartsHostingLifetimeBeforeFirstAsyncHostingStep()
+    {
+        var relayRoomClient = Substitute.For<IRelayRoomClient>();
+        var relayPublisherFactory = Substitute.For<IPublisherFactory>();
+        var provider = Substitute.For<IRelayHubConfigurationProvider>();
+        const string roomCode = "ABCDEF";
+        const string sessionToken = "session-token";
+        var lifetimeStarted = false;
+        var lifetimeStartedBeforeOptions = false;
+        _hostingSessionLifetime.When(x => x.Acquire()).Do(_ => lifetimeStarted = true);
+        provider.GetActiveOptions().Returns(_ =>
+        {
+            lifetimeStartedBeforeOptions = lifetimeStarted;
+            return Task.FromResult(new RelayClientOptions
+            {
+                BaseUrl = "http://hub.local",
+                ApiKey = "api-key"
+            });
+        });
+        relayRoomClient.GetRelayTicket(
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RelayTicketResult.Succeeded(RelayTicketValue, DateTimeOffset.UtcNow.AddMinutes(5)));
+        relayRoomClient.Create(Arg.Any<RoomGameInfo>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomSessionResult.Succeeded(roomCode, sessionToken, "Host", Guid.NewGuid(), RelayGameInfoFactory.Create(Guid.NewGuid())));
+        relayRoomClient.Ready(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomOperationResult.Succeeded());
+        relayRoomClient.Lock(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomOperationResult.Succeeded());
+        relayPublisherFactory.Create(RelayOptions(roomCode), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Substitute.For<ITransportPublisher>()));
+        var sut = CreateSutWithRelay(relayRoomClient, relayPublisherFactory, hubConfigurationProvider: provider);
+
+        await sut.InitializeLobbyOnline();
+
+        lifetimeStartedBeforeOptions.ShouldBeTrue();
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.DidNotReceive().Release();
+        await sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task InitializeLobbyOnline_WhenHosted_KeepsHostingLifetimeActive()
+    {
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.DidNotReceive().Release();
+
+        await sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task StopHosting_WhenRelayLockFails_KeepsHostingLifetimeActiveUntilRetrySucceeds()
+    {
+        var (sut, relayRoomClient, _) = await CreateOnlineHostWithLockResult(
+            RoomOperationResult.Failed(new RelayClientError(RelayClientErrorCode.Unknown, "Lock failed")));
+
+        await sut.StopHosting();
+
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.DidNotReceive().Release();
+
+        relayRoomClient.Lock(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomOperationResult.Succeeded());
+
+        await sut.StopHosting();
+
+        _hostingSessionLifetime.Received(1).Release();
+    }
+
+    [Fact]
+    public async Task InitializeLobbyOnline_WhenLockFails_KeepsHostingLifetimeActive()
+    {
+        var (sut, relayRoomClient, _) = await CreateOnlineHostWithLockResult(
+            RoomOperationResult.Failed(new RelayClientError(RelayClientErrorCode.Unknown, "Lock failed")));
+        _hostingSessionLifetime.ClearReceivedCalls();
+
+        await sut.InitializeLobbyOnline();
+
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.DidNotReceive().Release();
+
+        relayRoomClient.Lock(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomOperationResult.Succeeded());
+        await sut.StopHosting();
+
+        _hostingSessionLifetime.Received(1).Release();
+    }
+
+    [Fact]
+    public async Task StopHosting_DuringPendingOnlineInitialization_WaitsForHostingToFinishBeforeReleasingLifetime()
+    {
+        var optionsTcs = new TaskCompletionSource<RelayClientOptions>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = Substitute.For<IRelayHubConfigurationProvider>();
+        provider.GetActiveOptions().Returns(optionsTcs.Task);
+        var relayRoomClient = Substitute.For<IRelayRoomClient>();
+        var relayPublisherFactory = Substitute.For<IPublisherFactory>();
+        const string roomCode = "ABCDEF";
+        const string sessionToken = "session-token";
+        relayRoomClient.GetRelayTicket(
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RelayTicketResult.Succeeded(RelayTicketValue, DateTimeOffset.UtcNow.AddMinutes(5)));
+        relayRoomClient.Create(Arg.Any<RoomGameInfo>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomSessionResult.Succeeded(roomCode, sessionToken, "Host", Guid.NewGuid(), RelayGameInfoFactory.Create(Guid.NewGuid())));
+        relayRoomClient.Ready(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomOperationResult.Succeeded());
+        relayRoomClient.Lock(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomOperationResult.Succeeded());
+        var publisher = CreateRelayPublisher(roomCode, sessionToken);
+        relayPublisherFactory.Create(RelayOptions(roomCode), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<ITransportPublisher>(publisher));
+        var sut = CreateSutWithRelay(relayRoomClient, relayPublisherFactory, hubConfigurationProvider: provider);
+
+        var initialization = sut.InitializeLobbyOnline();
+        _hostingSessionLifetime.Received(1).Acquire();
+
+        var stopTask = sut.StopHosting();
+
+        stopTask.IsCompleted.ShouldBeFalse();
+        _hostingSessionLifetime.DidNotReceive().Release();
+
+        optionsTcs.SetResult(new RelayClientOptions
+        {
+            BaseUrl = "http://hub.local",
+            ApiKey = "api-key"
+        });
+
+        await initialization;
+        await stopTask;
+
+        sut.IsOnlineServerRunning.ShouldBeFalse();
+        _hostingSessionLifetime.Received(1).Release();
+        await sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task InitializeLobbyOnline_QueuedBehindStopHosting_AcquiresLifetimeBeforeStopCompletes()
+    {
+        var relayRoomClient = Substitute.For<IRelayRoomClient>();
+        var relayPublisherFactory = Substitute.For<IPublisherFactory>();
+        const string roomCode = "ABCDEF";
+        const string sessionToken = "session-token";
+        relayRoomClient.GetRelayTicket(
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RelayTicketResult.Succeeded(RelayTicketValue, DateTimeOffset.UtcNow.AddMinutes(5)));
+        relayRoomClient.Create(Arg.Any<RoomGameInfo>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomSessionResult.Succeeded(roomCode, sessionToken, "Host", Guid.NewGuid(), RelayGameInfoFactory.Create(Guid.NewGuid())));
+        relayRoomClient.Ready(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomOperationResult.Succeeded());
+        var firstPublisher = CreateRelayPublisher(roomCode, sessionToken);
+        var secondPublisher = CreateRelayPublisher(roomCode, sessionToken);
+        relayPublisherFactory.Create(RelayOptions(roomCode), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<ITransportPublisher>(firstPublisher), Task.FromResult<ITransportPublisher>(secondPublisher));
+        var sut = CreateSutWithRelay(relayRoomClient, relayPublisherFactory);
+        await sut.InitializeLobbyOnline();
+        _hostingSessionLifetime.ClearReceivedCalls();
+
+        var stopLockStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopLockTcs = new TaskCompletionSource<RoomOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        relayRoomClient.Lock(roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(_ => stopLockTcs.Task);
+        relayRoomClient.When(x => x.Lock(
+                roomCode, sessionToken, Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>()))
+            .Do(_ => stopLockStarted.TrySetResult());
+
+        var stopTask = sut.StopHosting();
+        await stopLockStarted.Task;
+
+        var rehostTask = sut.InitializeLobbyOnline();
+
+        _hostingSessionLifetime.Received(1).Acquire();
+        stopTask.IsCompleted.ShouldBeFalse();
+        rehostTask.IsCompleted.ShouldBeFalse();
+
+        stopLockTcs.SetResult(RoomOperationResult.Succeeded());
+        await stopTask;
+
+        _hostingSessionLifetime.DidNotReceive().Release();
+
+        await rehostTask;
+
+        sut.IsOnlineServerRunning.ShouldBeTrue();
+        _hostingSessionLifetime.DidNotReceive().Release();
+        await sut.StopHosting();
+        _hostingSessionLifetime.Received(1).Release();
+        await sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task InitializeLocalLobby_CancelledByQueuedOnlineInitialization_DoesNotReleaseOnlineLifetime()
+    {
+        var optionsTcs = new TaskCompletionSource<RelayClientOptions>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var onlineReachedOptions = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hubConfigurationProvider = Substitute.For<IRelayHubConfigurationProvider>();
+        hubConfigurationProvider.GetActiveOptions().Returns(_ =>
+        {
+            onlineReachedOptions.TrySetResult();
+            return optionsTcs.Task;
+        });
+        var relayRoomClient = Substitute.For<IRelayRoomClient>();
+        var relayPublisherFactory = Substitute.For<IPublisherFactory>();
+        var stopStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _networkHostService.IsRunning.Returns(true);
+        _networkHostService.Stop().Returns(_ =>
+        {
+            stopStarted.TrySetResult();
+            return stopTcs.Task;
+        });
+        var sut = CreateSutWithRelay(
+            relayRoomClient,
+            relayPublisherFactory,
+            _networkHostService,
+            hubConfigurationProvider: hubConfigurationProvider);
+
+        using var localCts = new CancellationTokenSource();
+        var localTask = sut.InitializeLocalLobby(localCts.Token);
+        await stopStarted.Task;
+
+        using var onlineCts = new CancellationTokenSource();
+        var onlineTask = sut.InitializeLobbyOnline(onlineCts.Token);
+
+        _hostingSessionLifetime.Received(1).Acquire();
+        await localCts.CancelAsync();
+        stopTcs.SetResult();
+
+        (await localTask).ShouldBeFalse();
+        await onlineReachedOptions.Task;
+        _hostingSessionLifetime.DidNotReceive().Release();
+
+        optionsTcs.SetCanceled();
+        await Should.ThrowAsync<OperationCanceledException>(() => onlineTask);
+        _hostingSessionLifetime.Received(1).Release();
+        sut.Dispose();
+    }
+
+    [Fact]
+    public async Task InitializeLobbyOnline_CancelledWhileWaitingForGate_ReleasesLifetimeWithoutHosting()
+    {
+        var (sut, relayRoomClient, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+        _hostingSessionLifetime.ClearReceivedCalls();
+
+        var stopLockStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopLockTcs = new TaskCompletionSource<RoomOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        relayRoomClient.Lock(
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(_ => stopLockTcs.Task);
+        relayRoomClient.When(x => x.Lock(
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>()))
+            .Do(_ => stopLockStarted.TrySetResult());
+
+        var stopTask = sut.StopHosting();
+        await stopLockStarted.Task;
+
+        using var onlineCts = new CancellationTokenSource();
+        var onlineTask = sut.InitializeLobbyOnline(onlineCts.Token);
+
+        _hostingSessionLifetime.Received(1).Acquire();
+        await onlineCts.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => onlineTask);
+
+        _hostingSessionLifetime.DidNotReceive().Release();
+
+        stopLockTcs.SetResult(RoomOperationResult.Succeeded());
+        await stopTask;
+
+        _hostingSessionLifetime.Received(1).Release();
+        await sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LockAndStartGameTransitions_DoNotStopHostingLifetime()
+    {
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+        _hostingSessionLifetime.ClearReceivedCalls();
+
+        (await sut.LockOnlineRoom()).ShouldBeTrue();
+        sut.TryStartGame();
+
+        _hostingSessionLifetime.DidNotReceive().Release();
+        await sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task InitializeLocalLobby_AfterOnlineHosting_StopsHostingLifetime()
+    {
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+
+        await sut.InitializeLocalLobby();
+
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.Received(1).Release();
+    }
+
+    [Fact]
+    public async Task InitializeLobby_AfterOnlineHosting_StopsHostingLifetime()
+    {
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+
+        await sut.InitializeLobby();
+
+        _hostingSessionLifetime.Received(1).Acquire();
+        _hostingSessionLifetime.Received(1).Release();
+    }
+
+    [Fact]
+    public async Task StopHosting_WhenRelayLockSucceeds_ReleasesHostingLifetime()
+    {
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+        _hostingSessionLifetime.ClearReceivedCalls();
+
+        await sut.StopHosting();
+
+        _hostingSessionLifetime.Received(1).Release();
+    }
+
+    [Fact]
+    public async Task Dispose_ReleasesHostingLifetime()
+    {
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+        _hostingSessionLifetime.ClearReceivedCalls();
+
+        sut.Dispose();
+
+        _hostingSessionLifetime.Received(1).Release();
+    }
+
+    [Fact]
+    public async Task DisposeAsync_ReleasesHostingLifetime()
+    {
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+        _hostingSessionLifetime.ClearReceivedCalls();
+
+        await sut.DisposeAsync();
+
+        _hostingSessionLifetime.Received(1).Release();
+    }
+
+    [Fact]
+    public void NoOpHostingSessionLifetime_RepeatedStartAndStop_DoesNotThrow()
+    {
+        var lifetime = new NoOpHostingSessionLifetime();
+
+        Should.NotThrow(() =>
+        {
+            lifetime.Acquire();
+            lifetime.Acquire();
+            lifetime.Release();
+            lifetime.Release();
+        });
     }
 
     public void Dispose()
