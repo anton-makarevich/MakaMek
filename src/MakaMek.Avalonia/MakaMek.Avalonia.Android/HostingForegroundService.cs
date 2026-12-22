@@ -7,6 +7,8 @@ using Android.Util;
 
 namespace Sanet.MakaMek.Avalonia.Android;
 
+[Service(Exported = false, ForegroundServiceType = ForegroundService.TypeSpecialUse)]
+[Property("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE", Value = "online_multiplayer_game_hosting")]
 public class HostingForegroundService : Service
 {
     private const string LogTag = "MakaMekHosting";

@@ -11,7 +11,7 @@ using Sanet.MakaMek.Core.Services.Transport;
 
 namespace Sanet.MakaMek.Avalonia.Android;
 
-public class AndroidHostingSessionLifetime : IHostingSessionLifetime
+public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposable
 {
     private const string LogTag = "MakaMekHosting";
     private const int NotificationPermissionRequestCode = 2084;
@@ -34,6 +34,14 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime
         _getActivity = getActivity;
         HostingForegroundService.TaskRemoved += OnHostingServiceTaskRemoved;
         HostingForegroundService.ForegroundStartFailed += OnForegroundStartFailed;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        HostingForegroundService.TaskRemoved -= OnHostingServiceTaskRemoved;
+        HostingForegroundService.ForegroundStartFailed -= OnForegroundStartFailed;
+        GC.SuppressFinalize(this);
     }
 
     /// <inheritdoc />
@@ -109,7 +117,21 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime
         try
         {
             var activity = _getActivity();
-            if (activity is null || activity.IsFinishing || activity.IsDestroyed) return;
+            if (activity is null) return;
+
+            activity.RunOnUiThread(() => RequestNotificationPermissionOnUiThread(activity));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to request the hosting notification permission.");
+        }
+    }
+
+    private void RequestNotificationPermissionOnUiThread(Activity activity)
+    {
+        try
+        {
+            if (activity.IsFinishing || activity.IsDestroyed) return;
             if (activity.CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) == Permission.Granted) return;
 
             activity.RequestPermissions([global::Android.Manifest.Permission.PostNotifications], NotificationPermissionRequestCode);

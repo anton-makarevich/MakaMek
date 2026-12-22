@@ -8,14 +8,5 @@
 			android:label="MakaMek"
 			android:icon="@drawable/icon"
 			android:usesCleartextTraffic="true">
-		<!-- Match the .NET Android generated Java peer class name for HostingForegroundService. -->
-		<service
-				android:name="crc647f053cc3b945e9f9.HostingForegroundService"
-				android:exported="false"
-				android:foregroundServiceType="specialUse">
-			<property
-					android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-					android:value="online_multiplayer_game_hosting" />
-		</service>
 	</application>
 </manifest>
