@@ -1,6 +1,5 @@
 using System;
 using System.Threading;
-using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -17,7 +16,6 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
     private const int NotificationPermissionRequestCode = 2084;
     private readonly Context _context;
     private readonly ILogger<AndroidHostingSessionLifetime> _logger;
-    private readonly Func<Task> _stopHosting;
     private readonly Func<Activity?> _getActivity;
     private readonly Lock _gate = new();
     private bool _isActive;
@@ -25,21 +23,17 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
     public AndroidHostingSessionLifetime(
         Context context,
         ILogger<AndroidHostingSessionLifetime> logger,
-        Func<Task> stopHosting,
         Func<Activity?> getActivity)
     {
         _context = context;
         _logger = logger;
-        _stopHosting = stopHosting;
         _getActivity = getActivity;
-        HostingForegroundService.TaskRemoved += OnHostingServiceTaskRemoved;
         HostingForegroundService.ForegroundStartFailed += OnForegroundStartFailed;
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        HostingForegroundService.TaskRemoved -= OnHostingServiceTaskRemoved;
         HostingForegroundService.ForegroundStartFailed -= OnForegroundStartFailed;
         GC.SuppressFinalize(this);
     }
@@ -100,16 +94,6 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
         }
     }
 
-    private void OnHostingServiceTaskRemoved()
-    {
-        lock (_gate)
-        {
-            if (!_isActive) return;
-        }
-
-        _ = StopHostingAfterTaskRemovalAsync();
-    }
-
     private void RequestNotificationPermission()
     {
         if (Build.VERSION.SdkInt < BuildVersionCodes.Tiramisu) return;
@@ -147,19 +131,6 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
         lock (_gate)
         {
             _isActive = false;
-        }
-    }
-
-    private async Task StopHostingAfterTaskRemovalAsync()
-    {
-        try
-        {
-            await _stopHosting();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to stop hosting after task removal.");
-            Log.Warn(LogTag, $"Failed to stop hosting after task removal: {ex}");
         }
     }
 }
