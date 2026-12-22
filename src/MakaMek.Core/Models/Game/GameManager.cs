@@ -22,6 +22,7 @@ public class GameManager : IGameManager
     private readonly RelayHostConnector _relay;
     private readonly LanHostController _lan;
     private readonly ServerGameHost _server;
+    private readonly IHostingSessionLifetime _hostingSessionLifetime;
     private bool _isDisposed;
     private readonly ILogger<GameManager> _logger;
 
@@ -30,6 +31,7 @@ public class GameManager : IGameManager
         ILocalizationService localizationService,
         ICommandLoggerFactory commandLoggerFactory,
         ILogger<GameManager> logger,
+        IHostingSessionLifetime hostingSessionLifetime,
         INetworkHostService? networkHostService = null,
         IRelayRoomClient? relayRoomClient = null,
         IPublisherFactory? relayPublisherFactory = null,
@@ -45,7 +47,8 @@ public class GameManager : IGameManager
                 logger),
             new LanHostController(commandPublisher, networkHostService, logger),
             new ServerGameHost(commandPublisher, gameFactory, localizationService, commandLoggerFactory),
-            logger)
+            logger,
+            hostingSessionLifetime)
     {
     }
 
@@ -57,12 +60,14 @@ public class GameManager : IGameManager
         RelayHostConnector relay,
         LanHostController lan,
         ServerGameHost server,
-        ILogger<GameManager> logger)
+        ILogger<GameManager> logger,
+        IHostingSessionLifetime hostingSessionLifetime)
     {
         _logger = logger;
         _relay = relay;
         _lan = lan;
         _server = server;
+        _hostingSessionLifetime = hostingSessionLifetime;
     }
 
     public async Task ResetForNewGame()
@@ -92,6 +97,7 @@ public class GameManager : IGameManager
         }
 
         await ResetForNewGame();
+        ReleaseHostingLifetimeIfInactive();
         if (cancellationToken.IsCancellationRequested)
         {
             return false;
@@ -106,6 +112,7 @@ public class GameManager : IGameManager
 
         // Reset before initializing new lobby
         await ResetForNewGame();
+        ReleaseHostingLifetimeIfInactive();
         cancellationToken.ThrowIfCancellationRequested();
 
         await _lan.StartAsync(cancellationToken);
@@ -117,42 +124,53 @@ public class GameManager : IGameManager
 
     public async Task InitializeLobbyOnline(CancellationToken cancellationToken = default)
     {
-        _relay.ClearError();
+        // Request the platform lifetime synchronously while the host UI is foregrounded,
+        // before any hosting await starts background work.
+        _hostingSessionLifetime.Acquire();
 
-        // Lock the currently active relay room before resetting state
-        if (!await TryLockActiveRelayRoom(cancellationToken)) return;
-
-        _relay.ClearRoomState();
-
-        // Reset before initializing new lobby (also clears any stale relay publisher)
-        await ResetForNewGame();
-
-        var relayOptions = await _relay.GetOptionsForHostingAsync();
-        if (relayOptions is null) return;
-
-        // The server game must exist before the relay room is created so the host
-        // game id can be reported to the Hub and shared with joiners.
-        _server.Create();
-
-        bool hosted;
         try
         {
-            hosted = await _relay.HostAsync(_server.GameId!.Value, relayOptions, cancellationToken);
-        }
-        catch
-        {
-            // The connector already cleaned up the partial relay session; dispose the
-            // server game and its command logging before letting the cancellation escape.
+            _relay.ClearError();
+
+            // Lock the currently active relay room before resetting state
+            if (!await TryLockActiveRelayRoom(cancellationToken)) return;
+
+            _relay.ClearRoomState();
+
+            // Reset before initializing new lobby (also clears any stale relay publisher)
+            await ResetForNewGame();
+
+            var relayOptions = await _relay.GetOptionsForHostingAsync();
+            if (relayOptions is null) return;
+
+            // The server game must exist before the relay room is created so the host
+            // game id can be reported to the Hub and shared with joiners.
+            _server.Create();
+
+            bool hosted;
+            try
+            {
+                hosted = await _relay.HostAsync(_server.GameId!.Value, relayOptions, cancellationToken);
+            }
+            catch
+            {
+                // The connector already cleaned up the partial relay session; dispose the
+                // server game and its command logging before letting the cancellation escape.
+                _server.DisposeGame();
+                throw;
+            }
+
+            if (hosted) return;
+
+            // The relay publisher is already cleaned up by the connector; dispose the
+            // server game and its command logging the same way the failure path does.
+            await _relay.CleanupAsync();
             _server.DisposeGame();
-            throw;
         }
-
-        if (hosted) return;
-
-        // The relay publisher is already cleaned up by the connector; dispose the
-        // server game and its command logging the same way the failure path does.
-        await _relay.CleanupAsync();
-        _server.DisposeGame();
+        finally
+        {
+            ReleaseHostingLifetimeIfInactive();
+        }
     }
 
     /// <summary>
@@ -165,6 +183,18 @@ public class GameManager : IGameManager
 
         _relay.FailToLockActiveRoom();
         return false;
+    }
+
+    /// <summary>
+    /// Releases the hosting lifetime when no relay publisher remains. A retryable relay
+    /// session (for example after a failed room lock) keeps the publisher and stays active.
+    /// </summary>
+    private void ReleaseHostingLifetimeIfInactive()
+    {
+        if (!_relay.IsActive)
+        {
+            _hostingSessionLifetime.Release();
+        }
     }
 
     public Task<bool> LockOnlineRoom(CancellationToken cancellationToken = default) =>
@@ -186,6 +216,7 @@ public class GameManager : IGameManager
         _relay.ResetForwarding();
 
         await _lan.StopAsync();
+        ReleaseHostingLifetimeIfInactive();
     }
 
     public void SetBattleMap(IBattleMap battleMap) => _server.SetBattleMap(battleMap);
@@ -236,6 +267,8 @@ public class GameManager : IGameManager
         // Release the relay connector's own fallback status subject
         _relay.Dispose();
 
+        _hostingSessionLifetime.Release();
+
         GC.SuppressFinalize(this);
     }
 
@@ -266,6 +299,8 @@ public class GameManager : IGameManager
 
         // Release the relay connector's own fallback status subject
         _relay.Dispose();
+
+        _hostingSessionLifetime.Release();
 
         GC.SuppressFinalize(this);
     }
