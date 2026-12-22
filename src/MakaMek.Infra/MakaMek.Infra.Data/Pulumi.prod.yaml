@@ -10,3 +10,7 @@ config:
   # reference these values; the bucket is added manually as a provider.
   makamek-infra-data:previewBucketName: makamek-data-preview
   makamek-infra-data:previewCustomDomain: data-preview.makamek.nl
+  # Bucket for large WASM release assets referenced by the Cloudflare Pages
+  # deploy workflow (served via its R2 custom domain).
+  makamek-infra-data:wasmBucketName: makamek-wasm
+  makamek-infra-data:wasmCustomDomain: wasm.makamek.nl
