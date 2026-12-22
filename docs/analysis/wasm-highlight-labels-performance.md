@@ -8,8 +8,10 @@
 The #2085 indicator refactor addressed control placement, geometry sharing and reconciliation,
 but it did not change the dominant frame cost reported for WASM weapon attack selection: the
 board's full render pass. The render pass scales badly with the two things visible in that
-phase: hundreds of hex highlights and labels. On a single-threaded interpreted WASM runtime,
-that cost is both CPU time and managed allocations that trigger GC.
+phase: hundreds of hex highlights and labels. On the single-threaded interpreted WASM baseline
+these measurements used, that cost is both CPU time and managed allocations that trigger GC.
+Release publishes now default to hybrid Mono WASM AOT; see
+[wasm-aot-evaluation.md](wasm-aot-evaluation.md).
 
 Headless Skia measurements on a 24×24 board with 416 range highlights (the same workload
 shape reported in #2080) show:
@@ -23,9 +25,10 @@ shape reported in #2080) show:
 
 Highlight labels alone add ~4.5 ms and ~2.3 MB per render, more than all coordinate labels.
 The both-labels case triggers Gen0/Gen1/Gen2 collections during the benchmark (roughly one
-Gen2 every ~20–30 renders on this desktop measurement). WASM has no JIT tier and runs the
-C# render loop on a single thread, so the same allocations and loop work are expected to cost
-substantially more there.
+Gen2 every ~20–30 renders on this desktop measurement). The interpreter baseline has no JIT
+tier and runs the C# render loop on a single thread, so the same allocations and loop work are
+expected to cost substantially more there; AOT reduces the CPU component but not managed
+allocations or GC pressure.
 
 This pass did not run a browser/WASM trace yet; see the WASM validation plan at the end.
 The numbers below come from the real headless Skia app and CPU probes on the same checkout.
@@ -249,12 +252,13 @@ while measuring WASM idle frame time.
 
 ### 9. Evaluate WASM runtime levers
 
-- The Browser head is trimmed but does not enable WASM AOT (`RunAOTCompilation` is not set).
-  A Release self-contained publish links the Mono interpreter (`libmono-ee-interp.a`) with
-  WebGL2/SIMD native Skia and HarfBuzz libraries. Interpreted C# loops, LINQ and string
-  interpolation amplify every CPU hotspot above and GC pauses. AOT increases download size, but
-  worth benchmarking on the same trace. Results of the no-code AOT experiment are recorded in
-  [wasm-aot-evaluation.md](wasm-aot-evaluation.md).
+- Release publishes of the Browser head enable hybrid Mono WASM AOT by default
+  (`RunAOTCompilation=true`; opt out with `-p:RunAOTCompilation=false`). The prior
+  interpreter baseline links `libmono-ee-interp.a` with WebGL2/SIMD native Skia and
+  HarfBuzz libraries; interpreted C# loops, LINQ and string interpolation amplify every
+  CPU hotspot above and GC pauses. AOT increases download size, but is worth benchmarking
+  on the same trace. Results of the AOT experiment, payload tradeoffs and follow-ups are
+  recorded in [wasm-aot-evaluation.md](wasm-aot-evaluation.md).
 - `WasmEnableThreads` could move compositor/render work to a worker and reduce main-thread
   stalls, but requires COOP/COEP headers on the host and is not a substitute for the render
   work above. Treat it as a later option after measuring.
@@ -285,6 +289,6 @@ and run it in Chromium against a Release publish of the Browser head:
    `WeaponSelectionPanelTests`, indicator tests and AppTests, and keep timing observations out
    of xUnit thresholds.
 
-If the WASM trace reproduces the headless ranking (labels > highlight labels > geometry draws),
-implement items 1–3 first as a small low-risk change, then re-run the same trace before
-considering bitmap layer baking (item 5).
+If the WASM trace reproduces the headless ranking (highlight labels > coordinate labels >
+geometry draws), implement items 1–3 first as a small low-risk change, then re-run the same
+trace before considering bitmap layer baking (item 5).

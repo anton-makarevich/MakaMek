@@ -38,6 +38,27 @@ jobs:
             echo "vars.WASM_ASSETS_BASE_URL must be set to the wasm R2 custom domain base URL" >&2
             exit 1
           fi
+          if ! WASM_ASSETS_BASE_URL="$WASM_ASSETS_BASE_URL" node -e '
+          const raw = process.env.WASM_ASSETS_BASE_URL ?? "";
+          try {
+            const url = new URL(raw);
+            if (
+              url.protocol !== "https:" ||
+              url.username ||
+              url.password ||
+              url.search ||
+              url.hash ||
+              (url.pathname !== "/" && url.pathname !== "")
+            ) {
+              process.exit(1);
+            }
+          } catch {
+            process.exit(1);
+          }
+          '; then
+            echo "vars.WASM_ASSETS_BASE_URL must be an https origin with no path, query, fragment, or credentials" >&2
+            exit 1
+          fi
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -67,7 +88,6 @@ jobs:
 
           WASM_BASE_URL="${WASM_ASSETS_BASE_URL%/}/v${VERSION}/"
           R2_WASM_PREFIX="v${VERSION}/_framework"
-          echo "WASM_BASE_URL=${WASM_BASE_URL}" >> "$GITHUB_ENV"
           echo "R2_WASM_PREFIX=${R2_WASM_PREFIX}" >> "$GITHUB_ENV"
 
           rm -rf "$PAGES_WWWROOT" "$WASM_UPLOAD_DIR"
@@ -86,9 +106,22 @@ jobs:
           mv "$native_file" "$WASM_UPLOAD_DIR/_framework/$native_name"
           rm -f "$PAGES_WWWROOT/_framework/$native_name.br" "$PAGES_WWWROOT/_framework/$native_name.gz"
 
-          printf 'export const wasmBaseUrl = "%s";\n' "$WASM_BASE_URL" > "$PAGES_WWWROOT/wasm-assets.js"
+          WASM_BASE_URL="$WASM_BASE_URL" node -e '
+          process.stdout.write(`export const wasmBaseUrl = ${JSON.stringify(process.env.WASM_BASE_URL)};\n`);
+          ' > "$PAGES_WWWROOT/wasm-assets.js"
           echo "Generated wasm-assets.js:"
           cat "$PAGES_WWWROOT/wasm-assets.js"
+
+          GENERATED_WASM_BASE_URL=$(node --input-type=module -e '
+          import { pathToFileURL } from "node:url";
+          const { wasmBaseUrl } = await import(pathToFileURL(process.argv[1]).href);
+          process.stdout.write(wasmBaseUrl);
+          ' "$PAGES_WWWROOT/wasm-assets.js")
+          if [ "$GENERATED_WASM_BASE_URL" != "$WASM_BASE_URL" ]; then
+            echo "Generated wasm-assets.js base URL mismatch: $GENERATED_WASM_BASE_URL" >&2
+            exit 1
+          fi
+          echo "GENERATED_WASM_BASE_URL=${GENERATED_WASM_BASE_URL}" >> "$GITHUB_ENV"
 
           oversized=$(find "$PAGES_WWWROOT" -type f -size +26214400c)
           if [ -n "$oversized" ]; then
@@ -130,7 +163,7 @@ jobs:
       - name: Smoke test R2 native wasm
         run: |
           set -euo pipefail
-          NATIVE_URL="${WASM_BASE_URL}_framework/${NATIVE_WASM_NAME}"
+          NATIVE_URL="${GENERATED_WASM_BASE_URL}_framework/${NATIVE_WASM_NAME}"
           echo "Checking $NATIVE_URL"
           headers=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -D - -o /dev/null \
             -H "Origin: https://play.makamek.nl" \
