@@ -96,6 +96,9 @@ AOT output):
   - Negotiates `Content-Encoding: br` for Brotli-capable clients (falls back to gzip).
   - Sends `Cache-Control: public, max-age=0, must-revalidate`.
   - This is the only current deployment path that realizes the **17.24 MB** Brotli AOT size.
+  - Rejects files over 25 MiB on upload, so the raw AOT native module cannot be
+    published through Wrangler; the release workflow serves it from R2 instead
+    (see Outcome).
 
 ## Runtime observation
 
@@ -152,6 +155,13 @@ Remaining follow-ups before or after rollout:
 1. **Choose the delivery host / encoding.** 17.24 MB only works on Brotli-capable hosting
    (Cloudflare Pages release already does this). On GitHub Pages the AOT build becomes
    25.33 MB; either move the primary Play link to Cloudflare Pages or accept/fix that.
+   **Implemented:** Cloudflare Pages hosts the shell and assets under its 25 MiB per-file
+   limit, while the raw `dotnet.native.*.wasm` is uploaded to the `makamek-wasm` R2 bucket
+   at `wasm.makamek.nl` (custom domain, `application/wasm` compressed by Cloudflare,
+   immutable caching). The release deploy generates `wasm-assets.js` so `main.js` resolves
+   the `dotnetwasm` boot resource through `withResourceLoader` to
+   `https://wasm.makamek.nl/v<version>/_framework/<name>`. GitHub Pages still serves the
+   build same-origin (gzip-only, 25.33 MB) unless it also adopts the R2 config.
 2. **Test cold start on real mobile hardware/network.** Measure first-frame time, wasm
    compile/instantiate time and memory for the 57.65 MB native module, not just localhost.
 3. **Reduce the native payload if needed.** Evaluate profile-guided AOT

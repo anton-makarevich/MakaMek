@@ -1,5 +1,6 @@
 import { installInputBridge } from "./inputBridge.js";
 import { setProgress, setStatus, showError } from "./splash.js";
+import { wasmBaseUrl } from "./wasm-assets.js";
 
 const is_browser = typeof window != "undefined";
 if (!is_browser) throw new Error(`Expected to be running in a browser`);
@@ -12,6 +13,10 @@ try {
     const dotnetRuntime = await dotnet
         .withDiagnosticTracing(false)
         .withApplicationArgumentsFromQuery()
+        .withResourceLoader((type, name, defaultUrl) =>
+            type === "dotnetwasm" && wasmBaseUrl
+                ? new URL(`_framework/${name}`, wasmBaseUrl).href
+                : defaultUrl)
         .withModuleConfig({
             onDownloadResourceProgress: (loaded, total) => {
                 setProgress(loaded, total);
