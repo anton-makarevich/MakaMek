@@ -94,6 +94,49 @@ public class PathSegmentControlTests
     });
 
     [Fact]
+    public Task StaticSegmentHidesDotsKeepsTheLineAndLeavesThePumpIdle() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        using var segment = CreateSegment(false, isAnimated: false);
+        var dots = segment.Children.OfType<DirectionalDotsControl>().Single();
+        var movementLine = segment.Children.OfType<Path>().First();
+
+        dots.DotsPath.IsVisible.ShouldBeFalse();
+        movementLine.IsVisible.ShouldBeTrue();
+        engine.IsRunning.ShouldBeFalse();
+
+        engine.Advance(30);
+
+        dots.DotsPath.IsVisible.ShouldBeFalse();
+        dots.DotsPath.StrokeDashOffset.ShouldBe(0);
+        dots.DotsPath.Opacity.ShouldBe(0.8);
+        engine.IsRunning.ShouldBeFalse();
+    });
+
+    [Fact]
+    public Task TogglingSegmentAnimationDoesNotReplaceItsDots() => Dispatch(() =>
+    {
+        using var engine = StartEngine();
+        using var segment = CreateSegment(false, isAnimated: false);
+        var dots = segment.Children.OfType<DirectionalDotsControl>().Single();
+        engine.Advance(30);
+
+        segment.SetAnimated(true);
+
+        segment.Children.OfType<DirectionalDotsControl>().Single().ShouldBeSameAs(dots);
+        dots.DotsPath.IsVisible.ShouldBeTrue();
+        engine.IsRunning.ShouldBeTrue();
+        engine.Advance(70);
+        dots.DotsPath.StrokeDashOffset.ShouldBeLessThan(0);
+
+        segment.SetAnimated(false);
+        dots.DotsPath.IsVisible.ShouldBeFalse();
+        dots.DotsPath.StrokeDashOffset.ShouldBe(0);
+        engine.AdvanceUntilIdle();
+        engine.IsRunning.ShouldBeFalse();
+    });
+
+    [Fact]
     public Task DisposingTheSegmentStopsItsDotsAnimation() => Dispatch(() =>
     {
         using var engine = StartEngine();
@@ -110,7 +153,7 @@ public class PathSegmentControlTests
         dots.DotsPath.Opacity.ShouldBe(0.8);
     });
 
-    private static PathSegmentControl CreateSegment(bool isTurn, bool isPending = false)
+    private static PathSegmentControl CreateSegment(bool isTurn, bool isPending = false, bool isAnimated = true)
     {
         var from = new HexPosition(0, 0, HexDirection.Top);
         var to = isTurn
@@ -118,12 +161,20 @@ public class PathSegmentControlTests
             : new HexPosition(1, 0, HexDirection.Top);
         return new PathSegmentControl(
             new PathSegmentViewModel(new PathSegment(from, to, []), isPending),
-            Colors.Red);
+            Colors.Red,
+            isAnimated);
     }
 
     private static TestEngine StartEngine()
     {
         PrestoAvalonia.EnsureInitialized();
+        if (Presto.Engine.IsRunning)
+        {
+            var drain = new ManualFrameSource();
+            Presto.Engine.FrameSource = drain;
+            for (var i = 0; i < 10 && drain.IsRunning; i++)
+                drain.Advance(16);
+        }
         var frames = new ManualFrameSource();
         var previous = Presto.Engine.FrameSource;
         Presto.Engine.FrameSource = frames;
@@ -139,6 +190,8 @@ public class PathSegmentControlTests
 
     private sealed class TestEngine(ManualFrameSource frames, Action restore) : IDisposable
     {
+        public bool IsRunning => frames.IsRunning;
+
         public void Advance(int steps)
         {
             for (var i = 0; i < steps; i++)
@@ -147,6 +200,18 @@ public class PathSegmentControlTests
             }
         }
 
-        public void Dispose() => restore();
+        public void AdvanceUntilIdle()
+        {
+            for (var i = 0; i < 10 && frames.IsRunning; i++)
+            {
+                frames.Advance(16);
+            }
+        }
+
+        public void Dispose()
+        {
+            AdvanceUntilIdle();
+            restore();
+        }
     }
 }

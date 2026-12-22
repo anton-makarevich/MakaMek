@@ -329,6 +329,7 @@ public class UnitControl : Grid, IDisposable
                 CurrentHeat = _unit.CurrentHeat,
                 MovementTaken = _unit.MovementTaken,
                 HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
+                AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
                 DestroyedPartSignature = _spriteSet?.PartMasks is { } masks
                     ? DestroyedPartMaskResolver.GetSignature(_unit, masks.Sheet.Palette)
                     : 0
@@ -940,7 +941,10 @@ public class UnitControl : Grid, IDisposable
         base.OnAttachedToVisualTree(e);
         if (_unit.MovementTaken is { TotalCost: > 0 } path)
         {
-            ShowMovementPath(path, _unit.DeclaredPhysicalAttack.IsMovementAttack());
+            ShowMovementPath(
+                path,
+                _unit.DeclaredPhysicalAttack.IsMovementAttack(),
+                _viewModel.ShouldAnimateMovementDots(_unit));
         }
     }
 
@@ -1012,14 +1016,17 @@ public class UnitControl : Grid, IDisposable
         };
     }
 
-    private void ShowMovementPath(MovementPath path, bool hasDeclaredMovementAttack)
+    private void ShowMovementPath(MovementPath path, bool hasDeclaredMovementAttack, bool animateDots)
     {
         // Rebuild only when the overlay shape or its declared-attack styling changes. The path
         // itself already drives an update through UnitState; a declaration that arrives without
-        // changing the path must still refresh the target-entry styling.
+        // changing the path must still refresh the target-entry styling, and a motion-only change
+        // toggles the retained segments instead of restarting their geometry.
         if (_unitMovementPathSegments.Count == path.Segments.Count
             && _unitMovementPathHasDeclaredAttack == hasDeclaredMovementAttack)
         {
+            foreach (var segment in _unitMovementPathSegments)
+                segment.SetAnimated(animateDots);
             return; // Path and declaration unchanged
         }
 
@@ -1046,7 +1053,7 @@ public class UnitControl : Grid, IDisposable
                                        && index >= lastTranslationIndex;
             var segmentViewModel = new PathSegmentViewModel(
                 path.Segments[index], isPendingAttackEntry);
-            var segmentControl = new PathSegmentControl(segmentViewModel, color);
+            var segmentControl = new PathSegmentControl(segmentViewModel, color, animateDots);
             _unitMovementPathSegments.Add(segmentControl);
             canvas.Children.Add(segmentControl);
             // Ensure path segments appear below the unit
@@ -1126,7 +1133,7 @@ public class UnitControl : Grid, IDisposable
         // Show movement path when MovementTaken has cost
         if (state.MovementTaken is { TotalCost: > 0 })
         {
-            ShowMovementPath(state.MovementTaken, state.HasDeclaredMovementAttack);
+            ShowMovementPath(state.MovementTaken, state.HasDeclaredMovementAttack, state.AnimateMovementDots);
         }
         else
         {
