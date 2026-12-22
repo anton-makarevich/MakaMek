@@ -11,13 +11,20 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 /// </summary>
 internal sealed class DirectionalDotsControl : Panel, IDisposable
 {
-    private readonly ControlScope _scope;
+    private readonly double _opacityMultiplier;
+    private ControlScope? _activationScope;
     private Animation? _travelAnimation;
     private Animation? _pulseAnimation;
+    private bool _isAnimated;
     private bool _disposed;
 
-    public DirectionalDotsControl(Geometry geometry, IBrush brush, double opacityMultiplier = 1)
+    public DirectionalDotsControl(
+        Geometry geometry,
+        IBrush brush,
+        bool isAnimated,
+        double opacityMultiplier = 1)
     {
+        _opacityMultiplier = opacityMultiplier;
         IsHitTestVisible = false;
         DotsPath = new Path
         {
@@ -28,29 +35,60 @@ internal sealed class DirectionalDotsControl : Panel, IDisposable
             StrokeLineCap = PenLineCap.Round,
             Opacity = opacityMultiplier,
             IsHitTestVisible = false,
+            IsVisible = false,
             Stretch = Stretch.None
         };
         Children.Add(DotsPath);
 
-        _scope = PrestoAvalonia.CreateScope(this);
-        _scope.Execute(_ =>
-        {
-            _travelAnimation = DotsPath.Animate(DirectionalDotsMotion.CreateTravel());
-            _pulseAnimation = DotsPath.Animate(DirectionalDotsMotion.Pulse(opacityMultiplier));
-        });
+        SetAnimated(isAnimated);
     }
 
     internal Path DotsPath { get; }
+
+    public void SetAnimated(bool isAnimated)
+    {
+        if (_disposed || _isAnimated == isAnimated) return;
+
+        _isAnimated = isAnimated;
+        if (isAnimated)
+        {
+            StartAnimations();
+            return;
+        }
+
+        StopAnimations();
+        DotsPath.IsVisible = false;
+    }
+
+    private void StartAnimations()
+    {
+        DotsPath.IsVisible = true;
+        _activationScope = PrestoAvalonia.CreateScope(this);
+        _activationScope.Execute(_ =>
+        {
+            _travelAnimation = DotsPath.Animate(DirectionalDotsMotion.CreateTravel());
+            _pulseAnimation = DotsPath.Animate(DirectionalDotsMotion.Pulse(_opacityMultiplier));
+        });
+    }
+
+    private void StopAnimations()
+    {
+        _travelAnimation?.Revert();
+        _pulseAnimation?.Revert();
+        _travelAnimation = null;
+        _pulseAnimation = null;
+        _activationScope?.Revert();
+        _activationScope = null;
+        DotsPath.StrokeDashOffset = 0;
+        DotsPath.Opacity = _opacityMultiplier;
+    }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
 
-        _travelAnimation?.Revert();
-        _pulseAnimation?.Revert();
-        _travelAnimation = null;
-        _pulseAnimation = null;
-        _scope.Revert();
+        StopAnimations();
+        DotsPath.IsVisible = false;
     }
 }

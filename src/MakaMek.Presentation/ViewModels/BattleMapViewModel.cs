@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Reactive.Concurrency;
+using System.Reactive.Linq;
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
@@ -61,6 +62,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly SquadNavigationViewModel _squadNavigation;
     private readonly UtilityPanelsViewModel _utilityPanels;
     private readonly MapExportViewModel _mapExport;
+    private IDisposable? _pendingCommandsSubscription;
+    private Guid? _movementPreviewUnitId;
 
     /// <summary>
     /// The transport connection-status stream the view subscribes to when it attaches. Kept apart
@@ -92,6 +95,43 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         get;
         private set => SetProperty(ref field, value);
     }
+
+    public bool AnimatePreviewMovementDots
+    {
+        get
+        {
+            if (_movementPreviewUnitId is not { } unitId) return false;
+            var unit = Game?.FindUnit(unitId);
+            return unit is not null && ShouldAnimateMovementDots(unit);
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the movement dots for <paramref name="unit"/> should animate. Only the
+    /// locally controlled unit currently selected in the presented Movement phase is animated;
+    /// committed paths for other or inactive units hide their dots.
+    /// </summary>
+    public bool ShouldAnimateMovementDots(IUnit? unit)
+    {
+        if (unit is null) return false;
+        if (_presentation.PresentedPhase != PhaseNames.Movement) return false;
+        if (CurrentState is not MovementState movementState) return false;
+        if (_presentation.PresentedPhaseStepState?.ActivePlayer.Id != unit.Owner?.Id) return false;
+        if (!IsActionableMovementUnit(unit)) return false;
+
+        var session = movementState.Session;
+        if (!session.CanPlayerAct) return false;
+        if (session.SelectedUnit?.Id != unit.Id) return false;
+        if (session.Step == MovementStep.Completed) return false;
+        return !unit.HasMoved || session.DeferredUnitId == unit.Id;
+    }
+
+    private static bool IsActionableMovementUnit(IUnit unit) =>
+        unit.Position is not null
+        && !unit.IsDestroyed
+        && !unit.IsOutOfCommission
+        && !unit.IsShutdown
+        && !unit.IsImmobile;
 
     public List<WeaponAttackIndicatorViewModel>? WeaponAttackIndicators =>
         _weaponAttackIndicators.Indicators;
@@ -457,6 +497,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void SubscribeToGameChanges()
     {
+        _pendingCommandsSubscription?.Dispose();
+        _pendingCommandsSubscription = null;
         _presentation.Detach();
         _commandFeedback.Detach();
         ResetPresentation();
@@ -465,6 +507,13 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
         _commandFeedback.Attach(Game);
         _presentation.Attach(Game);
+        var game = Game;
+        _pendingCommandsSubscription = Observable
+            .FromEvent(
+                (Action handler) => game.PendingCommandsChanged += handler,
+                (Action handler) => game.PendingCommandsChanged -= handler)
+            .ObserveOn(_dispatcherService.Scheduler)
+            .Subscribe(_ => NotifyPropertyChanged(nameof(AnimatePreviewMovementDots)));
     }
 
     /// <summary>
@@ -800,7 +849,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         nameof(AvailableActions),
         nameof(LocalUnits),
         nameof(IsSquadStatusBarVisible),
-        nameof(IsNextAvailableUnitVisible)
+        nameof(IsNextAvailableUnitVisible),
+        nameof(AnimatePreviewMovementDots)
     ];
 
     public void NotifyStateChanged()
@@ -996,6 +1046,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         NotifyPropertyChanged(nameof(IsRecordSheetButtonVisible));
         NotifyPropertyChanged(nameof(IsRecordSheetPanelVisible));
         NotifyPropertyChanged(nameof(IsNextAvailableUnitVisible));
+        NotifyPropertyChanged(nameof(AnimatePreviewMovementDots));
         (SelectSquadUnitCommand as AsyncCommand<IUnit>)?.RaiseCanExecuteChanged();
 
         UpdateSelectedUnitEvents();
@@ -1167,13 +1218,17 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             return;
         }
 
+        _movementPreviewUnitId = (CurrentState as MovementState)?.Session.SelectedUnit?.Id;
         var segments = path.Segments.Select(p => new PathSegmentViewModel(p)).ToList();
         MovementPath = segments;
+        NotifyPropertyChanged(nameof(AnimatePreviewMovementDots));
     }
 
     public void HideMovementPath()
     {
+        _movementPreviewUnitId = null;
         MovementPath = null;
+        NotifyPropertyChanged(nameof(AnimatePreviewMovementDots));
     }
 
     /// <summary>
@@ -1275,6 +1330,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _commandFeedback.Detach();
         _utilityPanels.PropertyChanged -= OnUtilityPanelsPropertyChanged;
         _sessionLifecycle.PropertyChanged -= OnSessionLifecyclePropertyChanged;
+        _pendingCommandsSubscription?.Dispose();
+        _pendingCommandsSubscription = null;
         _presentation.Detach();
         ResetPresentation();
         _playbackStreams.Dispose();
@@ -1308,6 +1365,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     {
         HexConfiguration.PropertyChanged -= _hexConfigurationChangedHandler;
         base.DetachHandlers();
+        _pendingCommandsSubscription?.Dispose();
+        _pendingCommandsSubscription = null;
         _presentation.Detach();
         _commandFeedback.Detach();
         ResetPresentation();
