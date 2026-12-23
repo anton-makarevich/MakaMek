@@ -1,6 +1,6 @@
 using System.Reactive.Subjects;
-using Sanet.MakaMek.Core.Models.Logger;
 using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Core.Models.Logger;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Services.Transport.Relay;
 using Sanet.Transport;
@@ -23,7 +23,7 @@ internal sealed class RelayHostConnector(
     ILogger logger) : IDisposable
 {
     private readonly BehaviorSubject<ConnectionStatus> _fallbackStatus =
-        new(Sanet.MakaMek.Core.Services.Transport.ConnectionStatus.NotConnected);
+        new(Services.Transport.ConnectionStatus.NotConnected);
     private ITransportPublisher? _publisher;
     private string? _sessionToken;
     private RelayClientOptions? _relayOptions;

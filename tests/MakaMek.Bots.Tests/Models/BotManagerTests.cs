@@ -1,6 +1,7 @@
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using NSubstitute;
+using Sanet.MakaMek.Bots.Data;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Bots.Services;
 using Sanet.MakaMek.Core.Data.Game.Commands;
@@ -93,9 +94,9 @@ public class BotManagerTests : IDisposable
     {
         _sut.Initialize(_clientGame, _decisionEngineProvider);
         var player = CreateBotPlayer();
-        _sut.AddBot(player, new Sanet.MakaMek.Bots.Data.BotSettings(0.2f));
+        _sut.AddBot(player, new BotSettings(0.2f));
 
-        _sut.AddBot(player, new Sanet.MakaMek.Bots.Data.BotSettings(0.8f));
+        _sut.AddBot(player, new BotSettings(0.8f));
 
         _sut.Bots.Count.ShouldBe(1);
         _sut.Bots[0].PlayerId.ShouldBe(player.Id);

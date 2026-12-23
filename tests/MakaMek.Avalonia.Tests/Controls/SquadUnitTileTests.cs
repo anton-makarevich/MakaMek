@@ -7,6 +7,7 @@ using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
 using Shouldly;
@@ -112,7 +113,7 @@ public class SquadUnitTileTests
             new UnitPreview<Bitmap>(previewBitmap, new UnitPreviewMetadata(128, 128, 23, 12, 82, 108, 64, 120))));
 
         var unit = CreateUnit(Model);
-        unit.Facing.Returns(Sanet.MakaMek.Map.Models.HexDirection.BottomRight);
+        unit.Facing.Returns(HexDirection.BottomRight);
         var tile = new SquadUnitTile { DataContext = unit, ImageService = service };
 
         SourceOf(tile).ShouldBeSameAs(previewBitmap);
@@ -129,12 +130,12 @@ public class SquadUnitTileTests
         service.GetImage("units/mechs", Model).Returns(Task.FromResult<Bitmap?>(CreateBitmap()));
 
         var unit = CreateUnit(Model);
-        unit.Facing.Returns(Sanet.MakaMek.Map.Models.HexDirection.BottomRight);
+        unit.Facing.Returns(HexDirection.BottomRight);
         var tile = new SquadUnitTile { DataContext = unit, ImageService = service };
 
         tile.FindControl<Panel>("UnitIcon")!.RenderTransform
             .ShouldBeOfType<RotateTransform>()
-            .Angle.ShouldBe((int)Sanet.MakaMek.Map.Models.HexDirection.BottomRight * 60);
+            .Angle.ShouldBe((int)HexDirection.BottomRight * 60);
     });
 
     [Fact]

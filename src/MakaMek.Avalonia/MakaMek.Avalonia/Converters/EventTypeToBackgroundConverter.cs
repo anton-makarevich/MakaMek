@@ -1,9 +1,9 @@
-using Avalonia.Data.Converters;
-using Avalonia.Media;
-using Sanet.MakaMek.Core.Events;
 using System;
 using System.Globalization;
+using Avalonia.Data.Converters;
+using Avalonia.Media;
 using Sanet.MakaMek.Avalonia.Controls.Services;
+using Sanet.MakaMek.Core.Events;
 
 namespace Sanet.MakaMek.Avalonia.Converters
 {

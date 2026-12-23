@@ -1355,9 +1355,9 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
         var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
         var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
@@ -1405,9 +1405,9 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
         var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
         var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
@@ -1453,7 +1453,7 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
 
@@ -1491,9 +1491,9 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
@@ -1554,9 +1554,9 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
@@ -1608,9 +1608,9 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()
@@ -1766,9 +1766,9 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
         var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
         var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
@@ -1816,9 +1816,9 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
         var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
         var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
@@ -1890,9 +1890,9 @@ public class MapConfigViewModelTests
         var terrainAssetService = Substitute.For<ITerrainAssetService>();
         terrainAssetService.GetLoadedBiomes().Returns(new[] { "makamek.biomes.grasslands", "makamek.biomes.desert" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.grasslands")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.grasslands", Name = "Grasslands" });
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
-            .Returns(new Sanet.MakaMek.Assets.Models.Terrains.BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
+            .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
         var mapData = CreateSingleMapData();
         _mapResourceProvider.GetAvailableMapsAsync()

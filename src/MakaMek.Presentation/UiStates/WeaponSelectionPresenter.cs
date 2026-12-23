@@ -145,7 +145,7 @@ public sealed class WeaponSelectionPresenter
     {
         var isInRange = ranges.IsWeaponInRange(weapon, target, attacker, _game);
         var assignedTarget = attacker.WeaponAttackState.WeaponTargets.GetValueOrDefault(weapon);
-        var isSelected = attacker.WeaponAttackState.IsWeaponAssigned(weapon, assignedTarget) == true;
+        var isSelected = attacker.WeaponAttackState.IsWeaponAssigned(weapon, assignedTarget);
         vm.IsInRange = isInRange;
         vm.IsSelected = isSelected;
         var isWeaponAvailable = weapon.IsAvailableForAttack();
@@ -153,7 +153,7 @@ public sealed class WeaponSelectionPresenter
         // Clear restriction reason before applying logic
         vm.RestrictionReason = null;
 
-        vm.IsEnabled = (attacker.WeaponAttackState.IsWeaponAssigned(weapon) != true || assignedTarget == target)
+        vm.IsEnabled = (!attacker.WeaponAttackState.IsWeaponAssigned(weapon) || assignedTarget == target)
                        && isInRange && isWeaponAvailable;
         return assignedTarget;
     }

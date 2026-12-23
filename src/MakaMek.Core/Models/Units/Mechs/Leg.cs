@@ -1,9 +1,8 @@
 using Sanet.MakaMek.Core.Data.Game;
+using Sanet.MakaMek.Core.Models.Units.Components.Internal.Actuators;
 using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Core.Models.Units.Mechs;
-
-using Components.Internal.Actuators;
 
 public class Leg : UnitPart
 {

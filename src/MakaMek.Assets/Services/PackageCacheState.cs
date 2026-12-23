@@ -1,6 +1,6 @@
-﻿namespace Sanet.MakaMek.Assets.Services;
+﻿using System.Collections.Concurrent;
 
-using System.Collections.Concurrent;
+namespace Sanet.MakaMek.Assets.Services;
 
 /// <summary>
 /// Base class for the immutable-by-publication snapshot of all cached data.

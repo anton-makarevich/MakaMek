@@ -1,7 +1,7 @@
-﻿using Sanet.MakaMek.Core.Models.Game;
-using Sanet.MakaMek.Core.Models.Game.Phases;
+﻿using System.Globalization;
 using Sanet.Localization;
-using System.Globalization;
+using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 
 namespace Sanet.MakaMek.Core.Data.Game.Commands.Server;
 

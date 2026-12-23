@@ -1,16 +1,16 @@
 using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using NSubstitute;
+using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
 using Sanet.MakaMek.Core.Data.Serialization.Converters;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Units;
-using Shouldly;
-using NSubstitute;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Assets.ResourceProviders;
+using Shouldly;
 
 namespace Sanet.MakaMek.Assets.Tests.Services;
 

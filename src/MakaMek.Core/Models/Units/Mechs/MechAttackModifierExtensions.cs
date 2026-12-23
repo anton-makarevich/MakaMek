@@ -68,7 +68,7 @@ internal static class MechAttackModifierExtensions
     {
         // Check the requested arm
         var arm = mech.Parts.Values.OfType<Arm>()
-            .FirstOrDefault(a => a.Location == location && a.IsDestroyed == false);
+            .FirstOrDefault(a => a.Location == location && !a.IsDestroyed);
         if (arm == null) return [];
 
         var modifiers = new List<RollModifier>();

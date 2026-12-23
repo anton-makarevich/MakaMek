@@ -7,11 +7,7 @@ public class Masc : Component
     
     public static readonly EquipmentDefinition Definition = new(
         "MASC",
-        MakaMekComponent.Masc,
-        0, // To be updated
-        1, // 1 slot
-        1, // 1 health point
-        true); // Removable
+        MakaMekComponent.Masc); // Removable
 
     public Masc(ComponentData? componentData = null)
         : base(Definition, componentData)

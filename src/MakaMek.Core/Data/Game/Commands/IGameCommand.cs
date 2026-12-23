@@ -1,5 +1,5 @@
-using Sanet.MakaMek.Core.Models.Game;
 using Sanet.Localization;
+using Sanet.MakaMek.Core.Models.Game;
 
 namespace Sanet.MakaMek.Core.Data.Game.Commands;
 

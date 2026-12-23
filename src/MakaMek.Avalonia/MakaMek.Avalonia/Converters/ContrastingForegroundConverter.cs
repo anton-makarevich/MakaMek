@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 
@@ -9,7 +10,7 @@ public class ContrastingForegroundConverter : IValueConverter
     public object Convert(
         object? value, Type targetType, 
         object? parameter,
-        System.Globalization.CultureInfo? culture)
+        CultureInfo? culture)
     {
         if (value is not string hexColor) return new SolidColorBrush(Colors.Black);
         try
@@ -27,7 +28,7 @@ public class ContrastingForegroundConverter : IValueConverter
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter,
-        System.Globalization.CultureInfo culture)
+        CultureInfo culture)
     {
         throw new NotSupportedException();
     }

@@ -81,7 +81,7 @@ public class GameSetupDialogServiceTests
             Substitute.For<ILocalizationService>());
         var calculator = Substitute.For<IBattleValueCalculator>();
         calculator.CalculateBattleValue(Arg.Any<Sanet.MakaMek.Core.Models.Units.IUnit>())
-            .Returns(ci => new Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue.BattleValueBreakdown
+            .Returns(ci => new Core.Data.Game.Mechanics.BattleValue.BattleValueBreakdown
             {
                 ArmorPoints = 0,
                 StructurePoints = 0,

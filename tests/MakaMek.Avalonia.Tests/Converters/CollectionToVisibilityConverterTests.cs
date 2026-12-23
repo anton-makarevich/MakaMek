@@ -1,6 +1,6 @@
-﻿using Sanet.MakaMek.Avalonia.Converters;
+﻿using System.Globalization;
+using Sanet.MakaMek.Avalonia.Converters;
 using Shouldly;
-using System.Globalization;
 
 namespace MakaMek.Avalonia.Tests.Converters;
 

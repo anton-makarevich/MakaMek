@@ -1,5 +1,5 @@
-using Sanet.MakaMek.Core.Exceptions;
 using Sanet.MakaMek.Core.Data.Units.Components;
+using Sanet.MakaMek.Core.Exceptions;
 
 namespace Sanet.MakaMek.Core.Models.Units.Components;
 

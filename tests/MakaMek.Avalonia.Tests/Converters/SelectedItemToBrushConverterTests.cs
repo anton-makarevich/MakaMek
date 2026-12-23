@@ -1,9 +1,9 @@
 using System.Globalization;
 using Avalonia.Media;
-using Sanet.MakaMek.Avalonia.Converters;
-using Shouldly;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls.Services;
+using Sanet.MakaMek.Avalonia.Converters;
+using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Converters;
 

@@ -1,6 +1,6 @@
 ﻿using System.Collections.ObjectModel;
-using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.Localization;
+using Sanet.MakaMek.Core.Models.Game.Players;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 

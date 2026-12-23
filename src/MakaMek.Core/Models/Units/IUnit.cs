@@ -13,7 +13,6 @@ using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Map.Models;
 
-
 namespace Sanet.MakaMek.Core.Models.Units;
 
 public interface IUnit : IUnitHeatPenalties

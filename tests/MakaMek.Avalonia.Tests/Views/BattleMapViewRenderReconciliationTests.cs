@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Map.Factories;
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using Avalonia.Controls;
@@ -22,6 +21,7 @@ using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Services.Transport;
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -106,7 +106,7 @@ public class BattleMapViewRenderReconciliationTests
     {
         using var harness = new Harness();
         harness.ViewModel.ShowMovementPath(new MovementPath(
-            new List<Sanet.MakaMek.Map.Models.PathSegment>
+            new List<PathSegment>
             {
                 new(new HexPosition(0, 0, HexDirection.Top),
                     new HexPosition(1, 0, HexDirection.Top),

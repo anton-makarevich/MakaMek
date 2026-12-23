@@ -1,6 +1,6 @@
-using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
-using Sanet.Localization;
 using System.Globalization;
+using Sanet.Localization;
+using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 
 namespace Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers.Attack;
 

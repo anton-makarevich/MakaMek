@@ -23,4 +23,4 @@ public record PathSegment(HexPosition From, HexPosition To, IReadOnlyList<Moveme
         ElevationChange = ElevationChange,
         Events = [.. Events]
     };
-};
+}

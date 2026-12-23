@@ -1,7 +1,7 @@
-using Shouldly;
 using NSubstitute;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game;
 

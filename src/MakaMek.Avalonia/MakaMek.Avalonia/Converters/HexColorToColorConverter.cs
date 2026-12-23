@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 
@@ -14,7 +15,7 @@ public class HexColorToColorConverter : IValueConverter
     public object Convert(
         object? value, Type targetType,
         object? parameter,
-        System.Globalization.CultureInfo culture)
+        CultureInfo culture)
     {
         if (value is string hexColor && Color.TryParse(hexColor, out var color))
             return color;
@@ -23,7 +24,7 @@ public class HexColorToColorConverter : IValueConverter
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter,
-        System.Globalization.CultureInfo culture)
+        CultureInfo culture)
     {
         if (value is not Color color) return "#FFFFFF";
 

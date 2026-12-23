@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Sanet.Localization;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models.MovementCosts;
@@ -263,7 +264,7 @@ public class MovementPath : IEquatable<MovementPath>
 
     public string Render(ILocalizationService localizationService)
     {
-        var sb = new System.Text.StringBuilder();
+        var sb = new StringBuilder();
         var segmentNumber = 1;
         foreach (var segment in Segments)
         {

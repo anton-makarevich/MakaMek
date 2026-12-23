@@ -1,5 +1,5 @@
-﻿using Sanet.MakaMek.Core.Models.Units.Mechs;
-using Sanet.Localization;
+﻿using Sanet.Localization;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 
 namespace Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 

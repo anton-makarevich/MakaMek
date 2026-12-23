@@ -1,17 +1,16 @@
 using NSubstitute;
-using Shouldly;
 using Sanet.MakaMek.Core.Data.Community;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Engines;
+using Shouldly;
 using LocationSlotComponents = System.Collections.Generic.Dictionary<
-    Sanet.MakaMek.Core.Models.Units.PartLocation,
-    System.Collections.Generic.SortedDictionary<
+    Sanet.MakaMek.Core.Models.Units.PartLocation, System.Collections.Generic.SortedDictionary<
         int,
         (Sanet.MakaMek.Core.Data.Units.Components.MakaMekComponent component,
-         Sanet.MakaMek.Core.Data.Units.Components.ComponentOptions options)>>;
+        Sanet.MakaMek.Core.Data.Units.Components.ComponentOptions options)>>;
 
 namespace Sanet.MakaMek.Core.Tests.Data.Community;
 

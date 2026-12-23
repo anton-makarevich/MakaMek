@@ -1,10 +1,11 @@
 ﻿using Pulumi;
 using Pulumi.Cloudflare;
 using Pulumi.Cloudflare.Inputs;
+using Config = Pulumi.Config;
 
 return await Deployment.RunAsync(() =>
 {
-    var config = new Pulumi.Config();
+    var config = new Config();
 
     // Account id comes from stack config (pulumi config set accountId ...)
     // or falls back to the CLOUDFLARE_ACCOUNT_ID env injected by the

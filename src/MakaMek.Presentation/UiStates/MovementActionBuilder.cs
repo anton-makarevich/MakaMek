@@ -6,6 +6,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Presentation.UiStates;
@@ -240,7 +241,7 @@ public static class MovementActionBuilder
     {
         var psrBreakdown = game.PilotingSkillCalculator.GetPsrBreakdown(
             mech, new PilotingSkillRollContext(rollType));
-        var probability = Core.Utils.DiceUtils.Calculate2d6Probability(psrBreakdown.ModifiedPilotingSkill);
+        var probability = DiceUtils.Calculate2d6Probability(psrBreakdown.ModifiedPilotingSkill);
         return $" ({probability:0}%)";
     }
 }

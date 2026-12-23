@@ -7,28 +7,30 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
 using MonacoLabs.Presto;
+using Sanet.Localization;
 using Sanet.MakaMek.Avalonia.Behaviors;
 using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.MakaMek.Avalonia.Controls.Services;
+using Sanet.MakaMek.Avalonia.Converters;
 using Sanet.MakaMek.Avalonia.DI;
 using Sanet.MakaMek.Avalonia.Views;
 using Sanet.MakaMek.Avalonia.Views.About;
 using Sanet.MakaMek.Avalonia.Views.EndGame;
 using Sanet.MakaMek.Avalonia.Views.JoinGame;
+using Sanet.MakaMek.Avalonia.Views.MainMenu;
 using Sanet.MakaMek.Avalonia.Views.Settings;
 using Sanet.MakaMek.Avalonia.Views.StartNewGame;
-using Sanet.MakaMek.Avalonia.Views.MainMenu;
-using Sanet.Localization;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.Services;
 using Sanet.MVVM.Navigation.Avalonia.Services;
+using AppBuilderExtensions = Sanet.MVVM.DI.Avalonia.Extensions.AppBuilderExtensions;
 using MainWindow = Sanet.MakaMek.Avalonia.Views.MainWindow;
 
 namespace Sanet.MakaMek.Avalonia;
 
-public partial class App : Application
+public class App : Application
 {
     public override void Initialize()
     {
@@ -50,7 +52,7 @@ public partial class App : Application
         PrestoAvalonia.EnsureInitialized();
         PrestoAvalonia.MotionPreference = MotionPreference.System;
 
-        if (Resources[MVVM.DI.Avalonia.Extensions.AppBuilderExtensions.ServiceCollectionResourceKey] is not IServiceCollection services)
+        if (Resources[AppBuilderExtensions.ServiceCollectionResourceKey] is not IServiceCollection services)
         {
             throw new Exception("Services are not initialized");
         }
@@ -88,19 +90,19 @@ public partial class App : Application
         // property; this is where their XAML binds it from.
         Resources[nameof(IAvaloniaResourcesLocator)] =
             serviceProvider.GetRequiredService<IAvaloniaResourcesLocator>();
-        Resources[nameof(Converters.ModifierToTextConverter)] = serviceProvider.GetRequiredService<Converters.ModifierToTextConverter>();
-        Resources[nameof(Converters.SegmentEventToTextConverter)] = serviceProvider.GetRequiredService<Converters.SegmentEventToTextConverter>();
-        Resources[nameof(Converters.ConsciousnessStatusConverter)] = serviceProvider.GetRequiredService<Converters.ConsciousnessStatusConverter>();
-        Resources[nameof(Converters.MovementBreakdownConverter)] = serviceProvider.GetRequiredService<Converters.MovementBreakdownConverter>();
-        Resources[nameof(Converters.HubStatusTextConverter)] = serviceProvider.GetRequiredService<Converters.HubStatusTextConverter>();
-        Resources[nameof(Converters.ConnectionStatusTextConverter)] = serviceProvider.GetRequiredService<Converters.ConnectionStatusTextConverter>();
-        Resources[nameof(Converters.UnitStatusTextConverter)] = serviceProvider.GetRequiredService<Converters.UnitStatusTextConverter>();
-        Resources[nameof(Converters.ComponentStatusBackgroundConverter)] = serviceProvider.GetRequiredService<Converters.ComponentStatusBackgroundConverter>();
-        Resources[nameof(Converters.EventTypeToBackgroundConverter)] = serviceProvider.GetRequiredService<Converters.EventTypeToBackgroundConverter>();
-        Resources[nameof(Converters.ConsciousnessColorConverter)] = serviceProvider.GetRequiredService<Converters.ConsciousnessColorConverter>();
-        Resources[nameof(Converters.SelectedItemToBrushConverter)] = serviceProvider.GetRequiredService<Converters.SelectedItemToBrushConverter>();
-        Resources[nameof(Converters.HubStatusBackgroundConverter)] = serviceProvider.GetRequiredService<Converters.HubStatusBackgroundConverter>();
-        Resources[nameof(Converters.ConnectionStatusBackgroundConverter)] = serviceProvider.GetRequiredService<Converters.ConnectionStatusBackgroundConverter>();
+        Resources[nameof(ModifierToTextConverter)] = serviceProvider.GetRequiredService<ModifierToTextConverter>();
+        Resources[nameof(SegmentEventToTextConverter)] = serviceProvider.GetRequiredService<SegmentEventToTextConverter>();
+        Resources[nameof(ConsciousnessStatusConverter)] = serviceProvider.GetRequiredService<ConsciousnessStatusConverter>();
+        Resources[nameof(MovementBreakdownConverter)] = serviceProvider.GetRequiredService<MovementBreakdownConverter>();
+        Resources[nameof(HubStatusTextConverter)] = serviceProvider.GetRequiredService<HubStatusTextConverter>();
+        Resources[nameof(ConnectionStatusTextConverter)] = serviceProvider.GetRequiredService<ConnectionStatusTextConverter>();
+        Resources[nameof(UnitStatusTextConverter)] = serviceProvider.GetRequiredService<UnitStatusTextConverter>();
+        Resources[nameof(ComponentStatusBackgroundConverter)] = serviceProvider.GetRequiredService<ComponentStatusBackgroundConverter>();
+        Resources[nameof(EventTypeToBackgroundConverter)] = serviceProvider.GetRequiredService<EventTypeToBackgroundConverter>();
+        Resources[nameof(ConsciousnessColorConverter)] = serviceProvider.GetRequiredService<ConsciousnessColorConverter>();
+        Resources[nameof(SelectedItemToBrushConverter)] = serviceProvider.GetRequiredService<SelectedItemToBrushConverter>();
+        Resources[nameof(HubStatusBackgroundConverter)] = serviceProvider.GetRequiredService<HubStatusBackgroundConverter>();
+        Resources[nameof(ConnectionStatusBackgroundConverter)] = serviceProvider.GetRequiredService<ConnectionStatusBackgroundConverter>();
 
         INavigationService navigationService;
 
@@ -141,8 +143,8 @@ public partial class App : Application
                         androidViewWrapper, serviceProvider);
                 RegisterViews(navigationService, useNarrowLayout);
                 viewModel = navigationService.GetViewModel<MainMenuViewModel>();
-                var androidMenuView =new MainMenuView()
-                                                     {
+                var androidMenuView =new MainMenuView
+                {
                                                          ViewModel = viewModel
                                                      };
                 androidViewWrapper.Content = androidMenuView;
@@ -155,7 +157,7 @@ public partial class App : Application
                     new SingleViewNavigationService(singleViewPlatform, mainViewWrapper, serviceProvider);
                 RegisterViews(navigationService, useNarrowLayout);
                 viewModel = navigationService.GetViewModel<MainMenuViewModel>();
-                mainViewWrapper.Content = new MainMenuView()
+                mainViewWrapper.Content = new MainMenuView
                 {
                     ViewModel = viewModel
                 };

@@ -1,9 +1,11 @@
+using System.Runtime.InteropServices;
 using Avalonia;
-using Avalonia.Media.Imaging;
 using Avalonia.Headless;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Sanet.MakaMek.Avalonia;
+using Sanet.MakaMek.Avalonia.Views;
 using Sanet.MakaMek.Services;
 using Shouldly;
 
@@ -36,7 +38,7 @@ public class AppBootTests
     [Fact]
     public Task MainWindow_Shows_AndRenders() => HarnessSession.Run(() =>
     {
-        var window = new Sanet.MakaMek.Avalonia.Views.MainWindow();
+        var window = new MainWindow();
         window.Show();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
@@ -59,7 +61,7 @@ public class AppBootTests
     {
         using var buffer = frame.Lock();
         var pixels = new byte[buffer.RowBytes * buffer.Size.Height];
-        System.Runtime.InteropServices.Marshal.Copy(buffer.Address, pixels, 0, pixels.Length);
+        Marshal.Copy(buffer.Address, pixels, 0, pixels.Length);
         var seen = new HashSet<uint>();
         for (var i = 0; i + 3 < pixels.Length; i += 4)
             seen.Add(BitConverter.ToUInt32(pixels, i));

@@ -1,7 +1,7 @@
 ﻿using Sanet.MakaMek.Core.Data.Units.Components;
-using Shouldly;
-using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Melee;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
+using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Melee;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Units.Components.Weapons.Melee;
 

@@ -718,7 +718,7 @@ public class AvailableUnitsTableViewModelTests
         new(
             new TotalWarfareRulesProvider(),
             new ClassicBattletechComponentProvider(),
-            Substitute.For<Sanet.Localization.ILocalizationService>());
+            Substitute.For<ILocalizationService>());
 
     [Fact]
     public void AddUnitCommand_ReturnsOriginalUnitDataFromSelectedRow()
