@@ -154,7 +154,7 @@ public class SquadUnitTileTests
         var tint = tile.FindControl<Border>("UnitTint")!;
         tint.Background.ShouldBeOfType<SolidColorBrush>().Color.ShouldBe(Color.Parse("#FF0000"));
         var mask = tint.OpacityMask.ShouldBeOfType<ImageBrush>();
-        // The square 44 px tile is filled by the 128 px canvas, so the unit rect maps 1:1 in
+        // The square 64 px tile is filled by the 128 px canvas, so the unit rect maps 1:1 in
         // relative units instead of covering the whole mask.
         mask.SourceRect.Rect.X.ShouldBe(23.0 / 128, 0.001);
         mask.SourceRect.Rect.Y.ShouldBe(12.0 / 128, 0.001);

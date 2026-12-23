@@ -69,14 +69,32 @@ public class SquadBarTests
             var unit = viewModel.LocalUnits.First();
             var tile = view.GetVisualDescendants().OfType<SquadUnitTile>().First();
 
-            tile.FindControl<TextBlock>("PilotName")!.Text.ShouldBe(unit.Pilot!.Name);
-            tile.FindControl<TextBlock>("Movement")!.Text
-                .ShouldBe($"MP {unit.AvailableWalkingPoints}/{unit.AvailableRunningPoints}");
+            var unitName = tile.FindControl<TextBlock>("UnitName")!;
+            unitName.Text.ShouldBe(unit.Name);
+            var pilotName = tile.FindControl<TextBlock>("PilotName")!;
+            pilotName.Text.ShouldBe(unit.Pilot!.Name);
+            var movement = tile.FindControl<TextBlock>("Movement")!;
+            movement.Text.ShouldBe($"MP {unit.AvailableWalkingPoints}/{unit.AvailableRunningPoints}");
             tile.FindControl<TextBlock>("Jump")!.IsVisible.ShouldBe(unit.AvailableJumpingPoints > 0);
 
             var injuries = tile.FindControl<ProgressBar>("PilotInjuries")!;
             injuries.Maximum.ShouldBe(unit.Pilot.Health);
             injuries.Value.ShouldBe(unit.Pilot.Injuries);
+
+            // Unit name spans the whole tile as the header, MP sits under the pilot,
+            // and the unit icon stretches to the tile's bottom edge.
+            var unitNameTop = unitName.TranslatePoint(new Point(0, 0), tile)!.Value;
+            var pilotTop = pilotName.TranslatePoint(new Point(0, 0), tile)!.Value;
+            var movementTop = movement.TranslatePoint(new Point(0, 0), tile)!.Value;
+            var icon = tile.FindControl<Panel>("UnitIcon")!;
+            var iconBottom = icon.TranslatePoint(new Point(0, icon.Bounds.Height), tile)!.Value.Y;
+
+            unitNameTop.Y.ShouldBeLessThan(pilotTop.Y);
+            unitName.Bounds.Width.ShouldBeGreaterThan(pilotName.Bounds.Width);
+            movementTop.Y.ShouldBeGreaterThan(pilotTop.Y);
+            movementTop.X.ShouldBe(pilotTop.X, 0.5, "MP belongs under the pilot");
+            (tile.Bounds.Height - iconBottom).ShouldBeLessThanOrEqualTo(8,
+                "the unit icon fills the tile down to its bottom padding");
 
             // Armor, structure and heat are shown on the unit token itself; tonnage was dropped too.
             tile.FindControl<TextBlock>("Tonnage").ShouldBeNull();
@@ -90,7 +108,7 @@ public class SquadBarTests
             using var frame = window.CaptureRenderedFrame().ShouldNotBeNull();
             var directory = ScreenshotDirectory();
             Directory.CreateDirectory(directory);
-            var screenshotPath = Path.Combine(directory, "01-squad-bar-without-redundant-stats.png");
+            var screenshotPath = Path.Combine(directory, "01-squad-bar-tile-layout.png");
             using (var stream = File.Create(screenshotPath))
             {
                 frame.Save(stream, PngBitmapEncoderOptions.Default);
