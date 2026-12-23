@@ -59,7 +59,7 @@ public class GameManager : IGameManager
     /// Wires the lifecycle collaborators directly so they can be supplied by tests or a factory
     /// instead of being built from the manager's own dependencies.
     /// </summary>
-    internal GameManager(
+    private GameManager(
         RelayHostConnector relay,
         LanHostController lan,
         ServerGameHost server,
@@ -90,39 +90,62 @@ public class GameManager : IGameManager
 
     public async Task<bool> InitializeLocalLobby(CancellationToken cancellationToken = default)
     {
-        // Lock an active relay room before resetting, so the room stops accepting
-        // joins. On failure keep the publisher and session state intact so a
-        // subsequent cleanup attempt can retry the lock.
-        if (!await LockOnlineRoom(cancellationToken))
+        try
         {
-            _logger.LogDeferredLocalLobbyInitialization(RoomCode);
+            await _hostingLifecycleGate.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
             return false;
         }
 
-        await ResetForNewGame();
-        ReleaseHostingLifetimeIfInactive();
-        if (cancellationToken.IsCancellationRequested)
+        try
         {
-            return false;
+            // Lock an active relay room before resetting, so the room stops accepting
+            // joins. On failure keep the publisher and session state intact so a
+            // subsequent cleanup attempt can retry the lock.
+            if (!await LockOnlineRoom(cancellationToken))
+            {
+                _logger.LogDeferredLocalLobbyInitialization(RoomCode);
+                return false;
+            }
+
+            await ResetForNewGame();
+            ReleaseHostingLifetimeIfInactive();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            _server.Create();
+            return true;
         }
-        _server.Create();
-        return true;
+        finally
+        {
+            _hostingLifecycleGate.Release();
+        }
     }
 
     public async Task InitializeLobby(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        await _hostingLifecycleGate.WaitAsync(cancellationToken);
+        try
+        {
+            // Reset before initializing new lobby
+            await ResetForNewGame();
+            ReleaseHostingLifetimeIfInactive();
+            cancellationToken.ThrowIfCancellationRequested();
 
-        // Reset before initializing new lobby
-        await ResetForNewGame();
-        ReleaseHostingLifetimeIfInactive();
-        cancellationToken.ThrowIfCancellationRequested();
+            await _lan.StartAsync(cancellationToken);
 
-        await _lan.StartAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
-        cancellationToken.ThrowIfCancellationRequested();
-
-        _server.Create();
+            _server.Create();
+        }
+        finally
+        {
+            _hostingLifecycleGate.Release();
+        }
     }
 
     public async Task InitializeLobbyOnline(CancellationToken cancellationToken = default)
@@ -191,7 +214,7 @@ public class GameManager : IGameManager
         {
             // The connector already cleaned up the partial relay session; dispose the
             // server game and its command logging before letting the cancellation escape.
-            _server.DisposeGame();
+            await _server.DisposeGameAsync();
             throw;
         }
 
@@ -200,7 +223,7 @@ public class GameManager : IGameManager
         // The relay publisher is already cleaned up by the connector; dispose the
         // server game and its command logging the same way the failure path does.
         await _relay.CleanupAsync();
-        _server.DisposeGame();
+        await _server.DisposeGameAsync();
     }
 
     /// <summary>
@@ -253,6 +276,11 @@ public class GameManager : IGameManager
             _relay.ResetForwarding();
 
             await _lan.StopAsync();
+
+            // The hosted game no longer has a transport; dispose its state so no
+            // server game or command logger outlives the hosting session.
+            await _server.DisposeGameAsync();
+
             ReleaseHostingLifetimeIfInactive();
         }
         finally

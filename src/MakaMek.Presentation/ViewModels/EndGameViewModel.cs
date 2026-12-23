@@ -6,8 +6,10 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
+using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
+using Sanet.MVVM.Core.Models;
 using Sanet.MVVM.Core.ViewModels;
 
 namespace Sanet.MakaMek.Presentation.ViewModels;
@@ -21,15 +23,18 @@ public class EndGameViewModel : BaseViewModel
     private readonly ILocalizationService _localizationService;
     private readonly IMechFactory _mechFactory;
     private readonly IBattleValueCalculator _battleValueCalculator;
+    private readonly IGameManager? _gameManager;
     private IClientGame? _game;
     private GameEndReason _endReason;
 
     public EndGameViewModel(ILocalizationService localizationService, IMechFactory mechFactory,
-        IBattleValueCalculator battleValueCalculator, IImageService imageService)
+        IBattleValueCalculator battleValueCalculator, IImageService imageService,
+        IGameManager? gameManager = null)
     {
         _localizationService = localizationService;
         _mechFactory = mechFactory;
         _battleValueCalculator = battleValueCalculator;
+        _gameManager = gameManager;
         ImageService = imageService;
         ReturnToMenuCommand = new AsyncCommand(ReturnToMenu);
         ShowUnitInfoCommand = new AsyncCommand<EndGameUnitViewModel>(ShowUnitInfo);
@@ -119,11 +124,50 @@ public class EndGameViewModel : BaseViewModel
 
     private async Task ReturnToMenu()
     {
+        if (!await StopHostingAsync())
+        {
+            await ShowHostingShutdownFailedAsync();
+            return;
+        }
+
         // Dispose the game
         _game?.Dispose();
 
         // Navigate back to the main menu
         await NavigationService.NavigateToRootAsync();
+    }
+
+    private async Task<bool> StopHostingAsync()
+    {
+        if (_gameManager is null) return true;
+
+        try
+        {
+            await _gameManager.StopHosting();
+        }
+        catch (Exception ex)
+        {
+            _game?.Logger.LogErrorStoppingHosting(ex);
+            return false;
+        }
+
+        // A failed room lock returns with the relay session still active so a
+        // later attempt can retry it; keep the player on this screen for that.
+        return !_gameManager.IsOnlineServerRunning
+            && string.IsNullOrEmpty(_gameManager.RoomCode);
+    }
+
+    private async Task ShowHostingShutdownFailedAsync()
+    {
+        var okAction = new UiAction
+        {
+            Title = _localizationService.GetString("Dialog_Ok")
+        };
+
+        await NavigationService.AskForActionAsync(
+            _localizationService.GetString("Dialog_HostingShutdownFailed_Title"),
+            _localizationService.GetString("Dialog_HostingShutdownFailed_Message"),
+            okAction);
     }
 
     private async Task ShowUnitInfo(EndGameUnitViewModel? unit)

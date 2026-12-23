@@ -63,6 +63,7 @@ public class BattleMapViewModelTests
         new(Substitute.For<IFileCachingService>(),
             Substitute.For<ILogger<GamePresentationService>>());
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
+    private readonly IGameManager _gameManager = Substitute.For<IGameManager>();
     private readonly IBattleMapFactory _mapFactory = Substitute.For<IBattleMapFactory>();
     private readonly ICommandPublisher _commandPublisher = Substitute.For<ICommandPublisher>();
     private readonly IHashService _hashService = Substitute.For<IHashService>();
@@ -94,7 +95,8 @@ public class BattleMapViewModelTests
             TestCombatUiStateFactory.Create(_localizationService),
             Substitute.For<ICommandPublisher>(),
             Substitute.For<ILogger<BattleMapViewModel>>(),
-            gamePresentation: _gamePresentation);
+            gamePresentation: _gamePresentation,
+            gameManager: _gameManager);
         
         // Configure the dispatcher to execute actions immediately
         dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
@@ -6966,6 +6968,14 @@ public class BattleMapViewModelTests
 
         // Assert
         _game.IsDisposed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Dispose_ShouldStopHosting()
+    {
+        _sut.Dispose();
+
+        await _gameManager.Received(1).StopHosting();
     }
 
     [Fact]

@@ -1341,6 +1341,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             Game.Dispose();
         }
 
+        _sessionLifecycle.StopHostingOnDispose();
+
         GC.SuppressFinalize(this);
     }
 

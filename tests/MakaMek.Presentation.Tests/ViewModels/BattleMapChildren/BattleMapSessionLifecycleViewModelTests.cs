@@ -18,6 +18,7 @@ public class BattleMapSessionLifecycleViewModelTests
 {
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
     private readonly INavigationService _navigationService = Substitute.For<INavigationService>();
+    private readonly IGameManager _gameManager = Substitute.For<IGameManager>();
     private readonly IClientGame _game = Substitute.For<IClientGame>();
     private readonly List<string> _stateChangeNotifications = [];
     private IClientGame? _currentGame;
@@ -34,7 +35,8 @@ public class BattleMapSessionLifecycleViewModelTests
             () => _currentGame,
             game => _currentGame = game,
             () => _navigationService,
-            () => _stateChangeNotifications.Add("changed"));
+            () => _stateChangeNotifications.Add("changed"),
+            _gameManager);
     }
 
     [Fact]
@@ -117,6 +119,7 @@ public class BattleMapSessionLifecycleViewModelTests
         _game.Received(1).LeaveGame(firstPlayer);
         _game.Received(1).LeaveGame(secondPlayer);
         _game.Received(1).Dispose();
+        await _gameManager.Received(1).StopHosting();
         _currentGame.ShouldBeNull();
         await _navigationService.Received(1).NavigateToRootAsync();
     }
@@ -220,6 +223,7 @@ public class BattleMapSessionLifecycleViewModelTests
         await _navigationService.Received(1)
             .AskForActionAsync("Host left", "Host is gone", Arg.Any<UiAction>());
         _game.Received(1).Dispose();
+        await _gameManager.Received(1).StopHosting();
         await _navigationService.Received(1).NavigateToRootAsync();
     }
 
@@ -309,6 +313,7 @@ public class BattleMapSessionLifecycleViewModelTests
 
         await _navigationService.Received(1).GetNewViewModelAsync<EndGameViewModel>();
         await _navigationService.Received(1).NavigateToViewModelAsync(endGameViewModel);
+        await _gameManager.Received(1).StopHosting();
         endGameViewModel.Players.ShouldNotBeNull();
     }
 
@@ -367,6 +372,161 @@ public class BattleMapSessionLifecycleViewModelTests
 
         changed.ShouldContain(nameof(BattleMapSessionLifecycleViewModel.IsGameOver));
         changed.ShouldContain(nameof(BattleMapSessionLifecycleViewModel.GameEndReason));
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_StopsHosting_WhenNavigationDidNotAlreadyCleanUp()
+    {
+        _sut.StopHostingOnDispose();
+
+        await _gameManager.Received(1).StopHosting();
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_DoesNotRepeatCleanup_AfterSuccessfulNavigationCleanup()
+    {
+        AllowDialog();
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.HostDisconnected
+        });
+
+        _sut.StopHostingOnDispose();
+
+        await _gameManager.Received(1).StopHosting();
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_RetriesCleanup_WhenRelayLockKeptHostingActive()
+    {
+        AllowDialog();
+        _gameManager.IsOnlineServerRunning.Returns(true);
+        _gameManager.RoomCode.Returns("ABCDEF");
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.HostDisconnected
+        });
+
+        _sut.StopHostingOnDispose();
+
+        await _gameManager.Received(2).StopHosting();
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_RetriesCleanup_WhenStoppingHostingThrows()
+    {
+        var stopHostingCalls = 0;
+        _gameManager.StopHosting().Returns(_ =>
+        {
+            stopHostingCalls++;
+            if (stopHostingCalls == 1)
+                throw new InvalidOperationException("stop failed");
+            return Task.CompletedTask;
+        });
+
+        _sut.StopHostingOnDispose();
+        await WaitForAsync(() => stopHostingCalls == 1);
+
+        _sut.StopHostingOnDispose();
+        await WaitForAsync(() => stopHostingCalls == 2);
+
+        stopHostingCalls.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "ABCDEF")]
+    public async Task LeaveGame_WhenHostingRemainsActive_KeepsGameAndRetriesBeforeNavigating(
+        bool isOnlineServerRunning,
+        string? roomCode)
+    {
+        var player = Guid.NewGuid();
+        _game.LocalPlayers.Returns([player]);
+        _gameManager.IsOnlineServerRunning.Returns(isOnlineServerRunning);
+        _gameManager.RoomCode.Returns(roomCode);
+        _localizationService.GetString("Dialog_HostingShutdownFailed_Title").Returns("Could Not Stop Hosting");
+        _localizationService.GetString("Dialog_HostingShutdownFailed_Message").Returns("Try again");
+        ConfigureLeaveDialog(0);
+        AllowDialog();
+
+        await ((AsyncCommand)_sut.LeaveGameCommand).ExecuteAsync();
+
+        _game.Received(1).LeaveGame(player);
+        _game.DidNotReceive().Dispose();
+        _currentGame.ShouldBeSameAs(_game);
+        await _navigationService.DidNotReceive().NavigateToRootAsync();
+        await _navigationService.Received(1).AskForActionAsync(
+            "Could Not Stop Hosting", "Try again", Arg.Any<UiAction>());
+
+        _gameManager.IsOnlineServerRunning.Returns(false);
+        _gameManager.RoomCode.Returns((string?)null);
+
+        await ((AsyncCommand)_sut.LeaveGameCommand).ExecuteAsync();
+
+        _game.Received(1).LeaveGame(player);
+        _game.Received(1).Dispose();
+        _currentGame.ShouldBeNull();
+        await _navigationService.Received(1).NavigateToRootAsync();
+    }
+
+    [Fact]
+    public async Task NavigateToEndGame_OnVictory_WhenHostingShutdownFails_ShowsErrorBeforeResults()
+    {
+        var endGameViewModel = new EndGameViewModel(
+            _localizationService,
+            Substitute.For<IMechFactory>(),
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
+        _navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
+        _gameManager.IsOnlineServerRunning.Returns(true);
+        _localizationService.GetString("Dialog_HostingShutdownFailed_Title").Returns("Could Not Stop Hosting");
+        _localizationService.GetString("Dialog_HostingShutdownFailed_Message").Returns("Try again");
+        AllowDialog();
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.Victory
+        });
+
+        await _sut.NavigateToEndGame();
+
+        await _navigationService.Received(1).AskForActionAsync(
+            "Could Not Stop Hosting", "Try again", Arg.Any<UiAction>());
+        await _navigationService.Received(1).NavigateToViewModelAsync(endGameViewModel);
+    }
+
+    [Fact]
+    public async Task NavigateToEndGame_WhenGameIsClearedDuringHostingStop_DoesNotNavigateToEndGame()
+    {
+        var endGameViewModel = new EndGameViewModel(
+            _localizationService,
+            Substitute.For<IMechFactory>(),
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
+        _navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
+        var stopStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gameManager.StopHosting().Returns(_ =>
+        {
+            stopStarted.TrySetResult();
+            return stopGate.Task;
+        });
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.Victory
+        });
+
+        var navigateTask = _sut.NavigateToEndGame();
+        await stopStarted.Task;
+        // The player left during the host cleanup: the game was disposed and cleared.
+        _game.IsDisposed.Returns(true);
+        _currentGame = null;
+        stopGate.SetResult();
+
+        await navigateTask;
+
+        await _navigationService.DidNotReceive().NavigateToViewModelAsync(Arg.Any<EndGameViewModel>());
     }
 
     private void AllowDialog(int actionIndex = 0)

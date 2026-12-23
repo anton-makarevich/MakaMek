@@ -104,9 +104,10 @@ public interface IGameManager : IDisposable, IAsyncDisposable
     Task<bool> LockOnlineRoom(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Stops any running network transport (online relay and/or LAN host) without
-    /// disposing the local ServerGame. Safe to call multiple times and when nothing
-    /// is running.
+    /// Stops any running network transport (online relay and/or LAN host) and disposes the
+    /// hosted server game. Safe to call multiple times and when nothing is running. When the
+    /// relay room cannot be locked, the retryable relay session and server game are retained
+    /// and the hosting lifetime stays active so a later call can retry the shutdown.
     /// </summary>
     Task StopHosting();
 }
