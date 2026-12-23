@@ -4,14 +4,16 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Util;
+using Sanet.MakaMek.Core.Services.Transport;
 
 namespace Sanet.MakaMek.Avalonia.Android;
 
 [Service(Exported = false, ForegroundServiceType = ForegroundService.TypeSpecialUse)]
-[Property("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE", Value = "online_multiplayer_game_hosting")]
-public class HostingForegroundService : Service
+[Property("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE", Value = "online_multiplayer_game_session")]
+public class OnlineSessionForegroundService : Service
 {
-    private const string LogTag = "MakaMekHosting";
+    public const string ExtraSessionRole = "session_role";
+    private const string LogTag = "MakaMekOnlineSession";
     private const string NotificationChannelId = "hosting_session";
     private const int NotificationId = 2083;
 
@@ -29,7 +31,9 @@ public class HostingForegroundService : Service
     {
         try
         {
-            var notification = BuildNotification();
+            var role = (OnlineSessionRole)(intent?.GetIntExtra(ExtraSessionRole, (int)OnlineSessionRole.Host)
+                ?? (int)OnlineSessionRole.Host);
+            var notification = BuildNotification(role);
             if (Build.VERSION.SdkInt >= BuildVersionCodes.UpsideDownCake)
             {
                 StartForeground(NotificationId, notification, ForegroundService.TypeSpecialUse);
@@ -41,7 +45,7 @@ public class HostingForegroundService : Service
         }
         catch (Exception ex)
         {
-            Log.Warn(LogTag, $"Failed to start hosting foreground notification: {ex.Message}");
+            Log.Warn(LogTag, $"Failed to start online session foreground notification: {ex.Message}");
             ForegroundStartFailed?.Invoke();
             StopSelf();
         }
@@ -79,7 +83,7 @@ public class HostingForegroundService : Service
         manager.CreateNotificationChannel(channel);
     }
 
-    private Notification BuildNotification()
+    private Notification BuildNotification(OnlineSessionRole role)
     {
         var openAppIntent = new Intent(this, typeof(MainActivity));
         openAppIntent.SetFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
@@ -93,10 +97,17 @@ public class HostingForegroundService : Service
             ? new Notification.Builder(this, NotificationChannelId)
             : new Notification.Builder(this);
 
+        var titleResource = role == OnlineSessionRole.Guest
+            ? Resource.String.guest_notification_title
+            : Resource.String.hosting_notification_title;
+        var textResource = role == OnlineSessionRole.Guest
+            ? Resource.String.guest_notification_text
+            : Resource.String.hosting_notification_text;
+
         builder
             .SetSmallIcon(Resource.Drawable.ic_stat_hosting)
-            .SetContentTitle(GetString(Resource.String.hosting_notification_title) ?? string.Empty)
-            .SetContentText(GetString(Resource.String.hosting_notification_text) ?? string.Empty)
+            .SetContentTitle(GetString(titleResource))
+            .SetContentText(GetString(textResource))
             .SetContentIntent(contentIntent)
             .SetOngoing(true)
             .SetOnlyAlertOnce(true)

@@ -216,7 +216,7 @@ public static class CoreServices
         services.AddSingleton<ITerrainBitmaskService, TerrainBitmaskService>();
         services.AddSingleton<ITransportFactory, SignalRTransportFactory>();
         services.AddSingleton<IOnlineStatusForwarder, OnlineStatusForwarder>();
-        services.TryAddSingleton<IHostingSessionLifetime, NoOpHostingSessionLifetime>();
+        services.TryAddSingleton<IOnlineSessionLifetime, NoOpOnlineSessionLifetime>();
         services.AddSingleton<IGameManager, GameManager>();
         services.AddTransient<IGameConnector, GameConnector>();
         services.AddSingleton<IDispatcherService, AvaloniaDispatcherService>();

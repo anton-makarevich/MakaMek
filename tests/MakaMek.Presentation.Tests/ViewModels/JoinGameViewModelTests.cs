@@ -769,6 +769,10 @@ public class JoinGameViewModelTests
         navigationService.Received(1).GetViewModel<BattleMapViewModel>();
         battleMapViewModel.Game.ShouldBe(_clientGame);
         await navigationService.Received(1).NavigateToViewModelAsync(battleMapViewModel);
+
+        // The battle map owns the guest connector cleanup for the joined session.
+        battleMapViewModel.Dispose();
+        await _gameConnector.Received(1).Disconnect(Arg.Any<CancellationToken>());
     }
 
     [Fact]

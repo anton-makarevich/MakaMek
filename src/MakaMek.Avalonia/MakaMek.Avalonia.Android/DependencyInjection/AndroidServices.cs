@@ -27,11 +27,11 @@ public static class AndroidServices
         // Register the dummy network host service for Android
         services.AddSingleton<INetworkHostService, DummyNetworkHostService>();
 
-        // Keep an active online hosting session alive while the app is backgrounded
-        services.AddSingleton<IHostingSessionLifetime>(sp =>
-            new AndroidHostingSessionLifetime(
+        // Keep an active online game session alive while the app is backgrounded
+        services.AddSingleton<IOnlineSessionLifetime>(sp =>
+            new AndroidOnlineSessionLifetime(
                 Application.Context,
-                sp.GetRequiredService<ILogger<AndroidHostingSessionLifetime>>(),
+                sp.GetRequiredService<ILogger<AndroidOnlineSessionLifetime>>(),
                 () => MainActivity.Current));
 
         // Register console-based command logger for Android platform
