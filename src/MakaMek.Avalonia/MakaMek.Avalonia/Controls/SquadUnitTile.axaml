@@ -61,7 +61,7 @@
                     </Panel>
                     <!-- Out of action: crossed out instead of described. -->
                     <Path x:Name="NotOperationalMark"
-                          Data="M 6,6 L 38,38 M 38,6 L 6,38"
+                          Data="M 6,6 L 58,58 M 58,6 L 6,58"
                           Stroke="{StaticResource ErrorBrush}"
                           StrokeThickness="4">
                         <Path.IsVisible>

@@ -87,6 +87,8 @@ public class SquadBarTests
             var pilotTop = pilotName.TranslatePoint(new Point(0, 0), tile)!.Value;
             var movementTop = movement.TranslatePoint(new Point(0, 0), tile)!.Value;
             var icon = tile.FindControl<Panel>("UnitIcon")!;
+            icon.Bounds.Width.ShouldBe(64);
+            icon.Bounds.Height.ShouldBe(64);
             var iconBottom = icon.TranslatePoint(new Point(0, icon.Bounds.Height), tile)!.Value.Y;
 
             unitNameTop.Y.ShouldBeLessThan(pilotTop.Y);
@@ -97,10 +99,13 @@ public class SquadBarTests
                 "the unit icon fills the tile down to its bottom padding");
 
             // Armor, structure and heat are shown on the unit token itself; tonnage was dropped too.
-            tile.FindControl<TextBlock>("Tonnage").ShouldBeNull();
-            tile.FindControl<TextBlock>("Heat").ShouldBeNull();
-            tile.FindControl<ProgressBar>("Armor").ShouldBeNull();
-            tile.FindControl<ProgressBar>("Structure").ShouldBeNull();
+            var texts = tile.GetVisualDescendants().OfType<TextBlock>()
+                .Select(text => text.Text ?? string.Empty)
+                .ToList();
+            texts.ShouldNotContain($"{unit.Tonnage}t", "tonnage is not shown in the tile");
+            texts.ShouldNotContain($"Heat {unit.CurrentHeat}", "heat is not shown in the tile");
+            tile.GetVisualDescendants().OfType<ProgressBar>()
+                .ShouldBe([injuries], "only the pilot injury bar remains in the tile");
 
             tile.FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.IsVisible
                 .ShouldBeFalse("a fresh unit is operational");
@@ -168,6 +173,27 @@ public class SquadBarTests
                 .ShouldBe([1, 0.45, 1, 1]);
             tiles.Select(tile => tile.FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.IsVisible)
                 .ShouldBe([false, true, false, false], "the bar rebuilds its tiles when the state changes");
+
+            var markBounds = tiles[1]
+                .FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.Data!.Bounds;
+            var icon = tiles[1].FindControl<Panel>("UnitIcon")!;
+            markBounds.Center.X.ShouldBe(icon.Bounds.Width / 2, 0.01,
+                "the out-of-action cross is centered on the unit icon");
+            markBounds.Center.Y.ShouldBe(icon.Bounds.Height / 2, 0.01,
+                "the out-of-action cross is centered on the unit icon");
+            markBounds.Width.ShouldBeGreaterThan(icon.Bounds.Width * 0.75,
+                "the out-of-action cross scales with the unit icon");
+            markBounds.Height.ShouldBeGreaterThan(icon.Bounds.Height * 0.75,
+                "the out-of-action cross scales with the unit icon");
+
+            using (var frame = window.CaptureRenderedFrame().ShouldNotBeNull())
+            {
+                Directory.CreateDirectory(ScreenshotDirectory());
+                var screenshotPath = Path.Combine(
+                    ScreenshotDirectory(), "02-squad-bar-out-of-action-cross.png");
+                using var stream = File.Create(screenshotPath);
+                frame.Save(stream, PngBitmapEncoderOptions.Default);
+            }
 
             Click(window, tiles[1]);
 
