@@ -2150,6 +2150,96 @@ public class GameManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task InitializeLocalLobby_QueuedBehindStopHosting_WaitsForStopToCompleteBeforeCreatingServer()
+    {
+        var freshServerGame = CreateServerGame();
+        _gameFactory.CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>()).Returns(freshServerGame);
+        _networkHostService.IsRunning.Returns(true);
+        var stopStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _networkHostService.Stop().Returns(_ =>
+        {
+            stopStarted.TrySetResult();
+            return stopGate.Task;
+        });
+
+        var stopTask = _sut.StopHosting();
+        await stopStarted.Task;
+        _networkHostService.IsRunning.Returns(false);
+
+        var localTask = _sut.InitializeLocalLobby();
+
+        localTask.IsCompleted.ShouldBeFalse();
+        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
+
+        stopGate.SetResult();
+        await stopTask;
+
+        (await localTask).ShouldBeTrue();
+        freshServerGame.IsDisposed.ShouldBeFalse();
+        _sut.ServerGameId.ShouldBe(freshServerGame.Id);
+        await _sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task InitializeLocalLobby_CancelledWhileWaitingForGate_ReturnsFalseWithoutCreatingServer()
+    {
+        _networkHostService.IsRunning.Returns(true);
+        var stopStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _networkHostService.Stop().Returns(_ =>
+        {
+            stopStarted.TrySetResult();
+            return stopGate.Task;
+        });
+        var stopTask = _sut.StopHosting();
+        await stopStarted.Task;
+
+        using var cts = new CancellationTokenSource();
+        var localTask = _sut.InitializeLocalLobby(cts.Token);
+        await cts.CancelAsync();
+
+        (await localTask).ShouldBeFalse();
+        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
+
+        stopGate.SetResult();
+        await stopTask;
+        await _sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task InitializeLobby_QueuedBehindStopHosting_WaitsForStopToCompleteBeforeCreatingServer()
+    {
+        var freshServerGame = CreateServerGame();
+        _gameFactory.CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>()).Returns(freshServerGame);
+        _networkHostService.IsRunning.Returns(true);
+        var stopStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _networkHostService.Stop().Returns(_ =>
+        {
+            stopStarted.TrySetResult();
+            return stopGate.Task;
+        });
+
+        var stopTask = _sut.StopHosting();
+        await stopStarted.Task;
+        _networkHostService.IsRunning.Returns(false);
+
+        var initTask = _sut.InitializeLobby();
+
+        initTask.IsCompleted.ShouldBeFalse();
+        _gameFactory.DidNotReceive().CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>());
+
+        stopGate.SetResult();
+        await stopTask;
+        await Should.NotThrowAsync(() => initTask);
+
+        freshServerGame.IsDisposed.ShouldBeFalse();
+        _sut.ServerGameId.ShouldBe(freshServerGame.Id);
+        await _sut.DisposeAsync();
+    }
+
+    [Fact]
     public async Task InitializeLocalLobby_CancelledByQueuedOnlineInitialization_DoesNotReleaseOnlineLifetime()
     {
         var optionsTcs = new TaskCompletionSource<RelayClientOptions>(TaskCreationOptions.RunContinuationsAsynchronously);
