@@ -1,3 +1,4 @@
+using System;
 using Android.App;
 using Android.Content.PM;
 using Android.OS;
@@ -16,6 +17,7 @@ namespace Sanet.MakaMek.Avalonia.Android;
 public class MainActivity : AvaloniaMainActivity
 {
     public static MainActivity? Current { get; private set; }
+    public static event Action? NotificationPermissionGranted;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -31,5 +33,15 @@ public class MainActivity : AvaloniaMainActivity
         }
 
         base.OnDestroy();
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != AndroidOnlineSessionLifetime.NotificationPermissionRequestCode) return;
+        if (grantResults.Length > 0 && grantResults[0] == Permission.Granted)
+        {
+            NotificationPermissionGranted?.Invoke();
+        }
     }
 }
