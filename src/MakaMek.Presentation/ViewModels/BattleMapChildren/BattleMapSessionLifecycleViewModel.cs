@@ -27,6 +27,7 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
     private readonly IGameManager? _gameManager;
     private readonly ILogger? _logger;
     private bool _isHostingTornDown;
+    private bool _leaveCommandsSent;
 
     public BattleMapSessionLifecycleViewModel(
         ILocalizationService localizationService,
@@ -143,9 +144,14 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
         }
 
         endGameViewModel.Initialize(game, GameEndReason);
-        await StopHostingAsync();
+        var hostingStopped = await StopHostingAsync();
         // Leaving during the await disposed and cleared the game; the results must not override that.
         if (_gameAccessor() != game || game.IsDisposed) return;
+        if (!hostingStopped)
+        {
+            await ShowHostingShutdownFailedAsync();
+            if (_gameAccessor() != game || game.IsDisposed) return;
+        }
         await _navigationServiceAccessor().NavigateToViewModelAsync(endGameViewModel);
     }
 
@@ -162,39 +168,44 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
 
     private async Task LeaveGame()
     {
-        var yesAction = new UiAction
+        if (!_leaveCommandsSent)
         {
-            Title = _localizationService.GetString("Dialog_Yes")
-        };
-
-        var noAction = new UiAction
-        {
-            Title = _localizationService.GetString("Dialog_No")
-        };
-
-        var selectedAction = await _navigationServiceAccessor().AskForActionAsync(
-            _localizationService.GetString("Dialog_LeaveGame_Title"),
-            _localizationService.GetString("Dialog_LeaveGame_Message"),
-            yesAction,
-            noAction);
-
-        // If the user didn't select "Yes", cancel the operation
-        if (selectedAction != yesAction)
-        {
-            return;
-        }
-
-        // Send PlayerLeftCommand for each local player
-        if (_gameAccessor() is { } currentGame)
-        {
-            foreach (var playerId in currentGame.LocalPlayers)
+            var yesAction = new UiAction
             {
-                if (_gameAccessor() is not { IsDisposed: false } game) return;
-                game.LeaveGame(playerId);
+                Title = _localizationService.GetString("Dialog_Yes")
+            };
+
+            var noAction = new UiAction
+            {
+                Title = _localizationService.GetString("Dialog_No")
+            };
+
+            var selectedAction = await _navigationServiceAccessor().AskForActionAsync(
+                _localizationService.GetString("Dialog_LeaveGame_Title"),
+                _localizationService.GetString("Dialog_LeaveGame_Message"),
+                yesAction,
+                noAction);
+
+            // If the user didn't select "Yes", cancel the operation
+            if (selectedAction != yesAction)
+            {
+                return;
             }
 
-            // Small delay to allow command to be sent
-            await Task.Delay(100);
+            // Send PlayerLeftCommand for each local player
+            if (_gameAccessor() is { } currentGame)
+            {
+                foreach (var playerId in currentGame.LocalPlayers)
+                {
+                    if (_gameAccessor() is not { IsDisposed: false } game) return;
+                    game.LeaveGame(playerId);
+                }
+
+                _leaveCommandsSent = true;
+
+                // Small delay to allow command to be sent
+                await Task.Delay(100);
+            }
         }
 
         await GoToMainMenu();
