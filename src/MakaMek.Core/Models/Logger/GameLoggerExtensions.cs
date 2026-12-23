@@ -70,6 +70,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Warning, "Refusing relay room {RoomCode}: it reported game {GameId} hosted by {HostGameId}", SkipEnabledCheck = true)]
     public static partial void LogRefusingRelayRoom(this ILogger logger, string roomCode, string? gameId, Guid? hostGameId);
 
+    [LoggerMessage(LogLevel.Warning, "Failed to refresh relay ticket for room {RoomCode}: {ErrorCode} {ErrorMessage}", SkipEnabledCheck = true)]
+    public static partial void LogFailedToRefreshRelayTicket(this ILogger logger, string roomCode, RelayClientErrorCode? errorCode, string? errorMessage);
+
     [LoggerMessage(LogLevel.Warning, "Command {CommandType} (key: {IdempotencyKey}) was rejected - duplicate command", SkipEnabledCheck = true)]
     public static partial void LogCommandRejectedAsDuplicate(this ILogger logger, string commandType, Guid idempotencyKey);
 

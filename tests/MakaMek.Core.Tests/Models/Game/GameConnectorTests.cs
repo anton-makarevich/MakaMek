@@ -81,12 +81,12 @@ public class GameConnectorTests : IDisposable
     private static RelayClientPublisher CreateRelayPublisher(string roomCode, string relayTicket) =>
         new("http://hub.local/hubs/relay", roomCode, relayTicket, NullLogger<RelayClientPublisher>.Instance);
 
-    private static RelayPublisherOptions RelayOptions(string roomCode) => new()
-    {
-        HubUrl = "http://hub.local/hubs/relay",
-        RoomCode = roomCode,
-        RelayTicket = RelayTicketValue
-    };
+    private static RelayPublisherOptions RelayOptions(string roomCode) =>
+        Arg.Is<RelayPublisherOptions>(options =>
+            options.HubUrl == "http://hub.local/hubs/relay"
+            && options.RoomCode == roomCode
+            && options.RelayTicket == RelayTicketValue
+            && options.TicketRefresh != null);
 
     private async Task<RelayClientPublisher> JoinOnlineAsync(GameConnector sut, string roomCode = "ABCDEF")
     {

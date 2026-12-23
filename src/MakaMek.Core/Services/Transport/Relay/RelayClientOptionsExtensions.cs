@@ -1,4 +1,5 @@
 using Sanet.Transport.SignalR.Client.Factories;
+using Sanet.Transport.SignalR.Client.Publishers;
 using Sanet.Transport.SignalR.Client.Relay;
 
 namespace Sanet.MakaMek.Core.Services.Transport.Relay;
@@ -14,14 +15,19 @@ internal static class RelayClientOptionsExtensions
     {
         /// <summary>
         /// The publisher options for joining or hosting the room with the given code and ticket,
-        /// targeting the hub the options were selected for.
+        /// targeting the hub the options were selected for. The supplied refresh callback lets the
+        /// publisher recover a dropped connection with a fresh ticket while the room session lives.
         /// </summary>
-        public RelayPublisherOptions CreatePublisherOptions(string roomCode, string relayTicket) =>
+        public RelayPublisherOptions CreatePublisherOptions(
+            string roomCode,
+            string relayTicket,
+            Func<CancellationToken, Task<RelayTicketRefresh?>> ticketRefresh) =>
             new()
             {
                 HubUrl = RelayHubDefaults.BuildHubUrl(options.BaseUrl),
                 RoomCode = roomCode,
-                RelayTicket = relayTicket
+                RelayTicket = relayTicket,
+                TicketRefresh = ticketRefresh
             };
     }
 }
