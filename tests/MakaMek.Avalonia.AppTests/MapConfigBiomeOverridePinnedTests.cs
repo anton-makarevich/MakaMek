@@ -5,6 +5,9 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Sanet.MakaMek.Assets.Models.Terrains;
+using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Controls.Fragments;
 using Sanet.MakaMek.Avalonia.Views.StartNewGame;
@@ -41,6 +44,54 @@ public class MapConfigBiomeOverridePinnedTests
             height: 640,
             outerTabIndex: 1,
             prefix: "narrow");
+    });
+
+    [Fact]
+    public Task WideView_HiddenBiomeOverride_DoesNotReserveRowSpace() => HarnessSession.Run(async () =>
+    {
+        var services = ((App)Application.Current!).ServiceProvider!;
+        using var dispatcher = new TestDispatcherService();
+        var session = services.GetRequiredService<GameSetupSession>();
+        var terrainService = Substitute.For<ITerrainAssetService>();
+        terrainService.GetLoadedBiomes().Returns(
+            Task.FromResult<IEnumerable<string>>(["makamek.biomes.grasslands"]));
+        terrainService.GetBiomeManifest(Arg.Any<string>()).Returns(
+            Task.FromResult<BiomeManifest?>(null));
+        var mapConfig = ActivatorUtilities.CreateInstance<MapConfigViewModel>(
+            services, dispatcher, terrainService);
+        var viewModel = ActivatorUtilities.CreateInstance<StartNewGameViewModel>(
+            services, session, mapConfig);
+        var view = new StartNewGameViewWide { DataContext = viewModel };
+        var window = new Window
+        {
+            Width = 1180,
+            Height = 600,
+            Content = view
+        };
+
+        try
+        {
+            window.Show();
+            await WaitUntilAsync(window, () =>
+                    mapConfig.SelectedMap is not null
+                    && !mapConfig.IsLoadingMaps
+                    && mapConfig.BiomeOptions.Count == 1
+                    && !mapConfig.IsBiomeOverrideVisible,
+                "map config should load with only the default biome available");
+
+            var overrideControl = view.GetVisualDescendants()
+                .OfType<BiomeOverrideControl>().Single();
+            overrideControl.IsVisible.ShouldBeFalse(
+                "the whole biome override control should collapse when no alternative biome exists");
+            overrideControl.Bounds.Height.ShouldBe(0,
+                "the hidden biome override control should not reserve row space");
+            SaveFrame(window, "wide-04-override-hidden.png");
+        }
+        finally
+        {
+            window.Close();
+            viewModel.Dispose();
+        }
     });
 
     private static async Task VerifyPinnedFooterAsync(
@@ -106,6 +157,7 @@ public class MapConfigBiomeOverridePinnedTests
             var comboBox = overrideControl.GetVisualDescendants().OfType<ComboBox>().Single();
             AssertFooterVisibleWithinWindow(window, checkbox, comboBox);
             var footerY = FooterY(window, checkbox);
+            var selectorY = FooterY(window, comboBox);
 
             SaveFrame(window, $"{prefix}-01-select-tab-top.png");
 
@@ -117,6 +169,8 @@ public class MapConfigBiomeOverridePinnedTests
             AssertFooterVisibleWithinWindow(window, checkbox, comboBox);
             FooterY(window, checkbox).ShouldBe(footerY, 0.5,
                 "the biome override footer should stay pinned while the map list scrolls");
+            FooterY(window, comboBox).ShouldBe(selectorY, 0.5,
+                "the biome selector should stay pinned while the map list scrolls");
             SaveFrame(window, $"{prefix}-02-select-tab-scrolled.png");
 
             innerTabs.SelectedIndex = 1;
@@ -135,12 +189,18 @@ public class MapConfigBiomeOverridePinnedTests
             AssertFooterVisibleWithinWindow(window, checkbox, comboBox);
             FooterY(window, checkbox).ShouldBe(footerY, 0.5,
                 "the biome override footer should stay pinned on the Generate tab");
+            FooterY(window, comboBox).ShouldBe(selectorY, 0.5,
+                "the biome selector should stay pinned on the Generate tab");
 
             generateScroll.Offset = new Vector(0, generateScroll.Extent.Height - generateScroll.Viewport.Height);
             Settle(window);
+            generateScroll.Offset.Y.ShouldBeGreaterThan(0,
+                "the generated-map controls should scroll independently");
             AssertFooterVisibleWithinWindow(window, checkbox, comboBox);
             FooterY(window, checkbox).ShouldBe(footerY, 0.5,
                 "the biome override footer should stay pinned while the generated-map controls scroll");
+            FooterY(window, comboBox).ShouldBe(selectorY, 0.5,
+                "the biome selector should stay pinned while the generated-map controls scroll");
             SaveFrame(window, $"{prefix}-03-generate-tab-scrolled.png");
         }
         finally
@@ -207,8 +267,8 @@ public class MapConfigBiomeOverridePinnedTests
         }
     }
 
-    private static double FooterY(Window window, CheckBox checkbox) =>
-        checkbox.TranslatePoint(default, window).ShouldNotBeNull().Y;
+    private static double FooterY(Window window, Control control) =>
+        control.TranslatePoint(default, window).ShouldNotBeNull().Y;
 
     private static async Task WaitUntilAsync(Window window, Func<bool> condition, string message)
     {
