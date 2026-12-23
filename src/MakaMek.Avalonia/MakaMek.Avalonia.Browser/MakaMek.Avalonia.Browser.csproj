@@ -24,7 +24,7 @@
         <WasmDedup>true</WasmDedup>
     </PropertyGroup>
     <ItemGroup>
-        <!-- Preservme the entire command model namespace -->
+        <!-- Preserve the entire command model namespace -->
         <TrimmerRootAssembly Include="Sanet.MakaMek.Core" />
         <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
     </ItemGroup>
