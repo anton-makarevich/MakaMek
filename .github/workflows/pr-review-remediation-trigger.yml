@@ -12,7 +12,42 @@ on:
 permissions: {}
 
 jobs:
+  command_gate:
+    # Cheap gate with no checkout and no secrets: only eligible maintainer
+    # commands invoke the shared workflow and receive its secrets.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      eligible: ${{ steps.gate.outputs.eligible }}
+    steps:
+      - name: Check /remediate-review command
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_IS_PR: ${{ github.event.issue.pull_request != null }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_USER_TYPE: ${{ github.event.comment.user.type }}
+          COMMENT_ASSOCIATION: ${{ github.event.comment.author_association }}
+        run: |
+          set -euo pipefail
+          eligible=false
+          first_line="${COMMENT_BODY%%$'\n'*}"
+          first_line="${first_line#"${first_line%%[![:space:]]*}"}"
+          if [ "${EVENT_NAME}" = "issue_comment" ] \
+              && [ "${ISSUE_IS_PR}" = "true" ] \
+              && [ "${COMMENT_USER_TYPE}" != "Bot" ] \
+              && [[ "${COMMENT_ASSOCIATION}" =~ ^(OWNER|MEMBER)$ ]] \
+              && [[ "${ISSUE_NUMBER}" =~ ^[0-9]+$ ]] \
+              && [[ "${first_line}" =~ ^/remediate-review([[:space:]]|$) ]]; then
+            eligible=true
+          fi
+          echo "eligible=${eligible}" >> "$GITHUB_OUTPUT"
+
   run_remediation_command:
+    needs: command_gate
+    if: needs.command_gate.outputs.eligible == 'true'
     uses: anton-makarevich/Sanet.Forge/.github/workflows/pr-review-remediation-trigger.yml@93d102c89fca6b00e66f5894a116a18c0bf652fb
     permissions:
       actions: read

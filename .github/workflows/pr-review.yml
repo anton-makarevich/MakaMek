@@ -47,7 +47,7 @@ jobs:
             if { [ "${ACTION}" != "edited" ] || [ "${CHANGES_BASE}" = "true" ]; } \
                 && [ "${IS_DRAFT}" != "true" ] \
                 && [ -n "${HEAD_REPO}" ] && [ "${HEAD_REPO}" = "${REPO}" ] \
-                && [[ "${HEAD_REF}" != agent/* ]] \
+                && [[ "${HEAD_REF,,}" != agent/* ]] \
                 && [[ "${PR_NUMBER}" =~ ^[0-9]+$ ]]; then
               eligible=true
             fi
