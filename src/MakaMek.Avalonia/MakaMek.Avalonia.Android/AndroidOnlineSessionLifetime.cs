@@ -171,7 +171,10 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
 
             if (!_isActive || _activeRole is not { } role) return;
 
-            StartOnlineSessionService(role);
+            if (StartOnlineSessionService(role)) return;
+
+            _isActive = false;
+            _activeRole = null;
         }
     }
 
