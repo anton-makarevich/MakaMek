@@ -14,12 +14,15 @@ namespace Sanet.MakaMek.Avalonia.Android;
 public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
 {
     private const string LogTag = "MakaMekOnlineSession";
-    private const int NotificationPermissionRequestCode = 2084;
+    private const string PreferencesName = "online_session";
+    private const string NotificationPermissionRequestedKey = "notification_permission_requested";
+    public const int NotificationPermissionRequestCode = 2084;
     private readonly Context _context;
     private readonly ILogger<AndroidOnlineSessionLifetime> _logger;
     private readonly Func<Activity?> _getActivity;
     private readonly Lock _gate = new();
     private bool _isActive;
+    private OnlineSessionRole? _activeRole;
 
     public AndroidOnlineSessionLifetime(
         Context context,
@@ -30,11 +33,15 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
         _logger = logger;
         _getActivity = getActivity;
         OnlineSessionForegroundService.ForegroundStartFailed += OnForegroundStartFailed;
+        OnlineSessionForegroundService.TaskRemoved += OnSessionServiceTaskRemoved;
+        MainActivity.NotificationPermissionResult += OnNotificationPermissionResult;
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
+        MainActivity.NotificationPermissionResult -= OnNotificationPermissionResult;
+        OnlineSessionForegroundService.TaskRemoved -= OnSessionServiceTaskRemoved;
         OnlineSessionForegroundService.ForegroundStartFailed -= OnForegroundStartFailed;
         GC.SuppressFinalize(this);
     }
@@ -48,28 +55,37 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
 
             RequestNotificationPermission();
 
-            try
-            {
-                var intent = new Intent(_context, typeof(OnlineSessionForegroundService));
-                intent.PutExtra(OnlineSessionForegroundService.ExtraSessionRole, (int)role);
-                var componentName = Build.VERSION.SdkInt >= BuildVersionCodes.O
-                    ? _context.StartForegroundService(intent)
-                    : _context.StartService(intent);
-                if (componentName is null)
-                {
-                    const string message = "Failed to start the online session foreground service: service not resolved.";
-                    _logger.LogWarning(message);
-                    Log.Warn(LogTag, message);
-                    return;
-                }
+            if (!StartOnlineSessionService(role)) return;
 
-                _isActive = true;
-            }
-            catch (Exception ex)
+            _activeRole = role;
+            _isActive = true;
+        }
+    }
+
+    private bool StartOnlineSessionService(OnlineSessionRole role)
+    {
+        try
+        {
+            var intent = new Intent(_context, typeof(OnlineSessionForegroundService));
+            intent.PutExtra(OnlineSessionForegroundService.ExtraSessionRole, (int)role);
+            var componentName = Build.VERSION.SdkInt >= BuildVersionCodes.O
+                ? _context.StartForegroundService(intent)
+                : _context.StartService(intent);
+            if (componentName is null)
             {
-                _logger.LogWarning(ex, "Failed to start the online session foreground service.");
-                Log.Warn(LogTag, $"Failed to start the online session foreground service: {ex}");
+                const string message = "Failed to start the online session foreground service: service not resolved.";
+                _logger.LogWarning(message);
+                Log.Warn(LogTag, message);
+                return false;
             }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to start the online session foreground service.");
+            Log.Warn(LogTag, $"Failed to start the online session foreground service: {ex}");
+            return false;
         }
     }
 
@@ -92,6 +108,7 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
             finally
             {
                 _isActive = false;
+                _activeRole = null;
             }
         }
     }
@@ -118,7 +135,9 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
         try
         {
             if (activity.IsFinishing || activity.IsDestroyed) return;
+            if (activity is not MainActivity { IsForeground: true }) return;
             if (activity.CheckSelfPermission(Manifest.Permission.PostNotifications) == Permission.Granted) return;
+            if (HasRequestedNotificationPermission()) return;
 
             activity.RequestPermissions([Manifest.Permission.PostNotifications], NotificationPermissionRequestCode);
         }
@@ -128,11 +147,52 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
         }
     }
 
+    private bool HasRequestedNotificationPermission()
+    {
+        var preferences = _context.GetSharedPreferences(PreferencesName, FileCreationMode.Private);
+        return preferences?.GetBoolean(NotificationPermissionRequestedKey, false) == true;
+    }
+
+    private void MarkNotificationPermissionRequested()
+    {
+        var preferences = _context.GetSharedPreferences(PreferencesName, FileCreationMode.Private);
+        preferences?.Edit()?.PutBoolean(NotificationPermissionRequestedKey, true)?.Apply();
+    }
+
+    private void OnNotificationPermissionResult(bool granted)
+    {
+        lock (_gate)
+        {
+            if (!granted)
+            {
+                MarkNotificationPermissionRequested();
+                return;
+            }
+
+            if (!_isActive || _activeRole is not { } role) return;
+
+            if (StartOnlineSessionService(role)) return;
+
+            _isActive = false;
+            _activeRole = null;
+        }
+    }
+
+    private void OnSessionServiceTaskRemoved()
+    {
+        lock (_gate)
+        {
+            _isActive = false;
+            _activeRole = null;
+        }
+    }
+
     private void OnForegroundStartFailed()
     {
         lock (_gate)
         {
             _isActive = false;
+            _activeRole = null;
         }
     }
 }

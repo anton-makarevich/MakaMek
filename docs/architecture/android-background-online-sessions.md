@@ -34,7 +34,7 @@ The guest does not run `ServerGame`, create/lock rooms, or participate in host m
 - Existing relay protocol, REST room lifecycle, host-loss behavior, and no-host-migration policy are unchanged.
 - State resync, command log replay, and persistence remain out of scope (#1231).
 - Process death, force-stop, and swipe-away are not recovered: the foreground service is `NotSticky` and never recreates a session. Removing the task stops the service and notification.
-- Notification permission denial does not block hosting or joining; the service still protects the session and the notification appears only when the OS permits it.
+- On Android 13+, `POST_NOTIFICATIONS` is requested once from the foreground Activity the first time an online session starts. The request is remembered in app preferences so denial does not trigger repeated prompts; denial does not block hosting or joining, and the service still protects the session. If the permission is granted after the service has started, the notification is refreshed so the ongoing session notice appears.
 - Other platforms continue to use the no-op lifetime.
 
 ## Verification
