@@ -33,13 +33,15 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
         _logger = logger;
         _getActivity = getActivity;
         OnlineSessionForegroundService.ForegroundStartFailed += OnForegroundStartFailed;
-        MainActivity.NotificationPermissionGranted += OnNotificationPermissionGranted;
+        OnlineSessionForegroundService.TaskRemoved += OnSessionServiceTaskRemoved;
+        MainActivity.NotificationPermissionResult += OnNotificationPermissionResult;
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        MainActivity.NotificationPermissionGranted -= OnNotificationPermissionGranted;
+        MainActivity.NotificationPermissionResult -= OnNotificationPermissionResult;
+        OnlineSessionForegroundService.TaskRemoved -= OnSessionServiceTaskRemoved;
         OnlineSessionForegroundService.ForegroundStartFailed -= OnForegroundStartFailed;
         GC.SuppressFinalize(this);
     }
@@ -133,10 +135,10 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
         try
         {
             if (activity.IsFinishing || activity.IsDestroyed) return;
+            if (activity is not MainActivity { IsForeground: true }) return;
             if (activity.CheckSelfPermission(Manifest.Permission.PostNotifications) == Permission.Granted) return;
             if (HasRequestedNotificationPermission()) return;
 
-            MarkNotificationPermissionRequested();
             activity.RequestPermissions([Manifest.Permission.PostNotifications], NotificationPermissionRequestCode);
         }
         catch (Exception ex)
@@ -157,13 +159,28 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
         preferences?.Edit()?.PutBoolean(NotificationPermissionRequestedKey, true)?.Apply();
     }
 
-    private void OnNotificationPermissionGranted()
+    private void OnNotificationPermissionResult(bool granted)
     {
         lock (_gate)
         {
+            if (!granted)
+            {
+                MarkNotificationPermissionRequested();
+                return;
+            }
+
             if (!_isActive || _activeRole is not { } role) return;
 
             StartOnlineSessionService(role);
+        }
+    }
+
+    private void OnSessionServiceTaskRemoved()
+    {
+        lock (_gate)
+        {
+            _isActive = false;
+            _activeRole = null;
         }
     }
 

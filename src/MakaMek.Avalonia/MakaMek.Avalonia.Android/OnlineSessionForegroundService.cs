@@ -19,6 +19,7 @@ public class OnlineSessionForegroundService : Service
     private const int NotificationId = 2083;
 
     public static event Action? ForegroundStartFailed;
+    public static event Action? TaskRemoved;
 
     public override IBinder? OnBind(Intent? intent) => null;
 
@@ -59,6 +60,7 @@ public class OnlineSessionForegroundService : Service
         base.OnTaskRemoved(rootIntent);
         StopForeground(StopForegroundFlags.Remove);
         StopSelf();
+        TaskRemoved?.Invoke();
     }
 
     public override void OnDestroy()

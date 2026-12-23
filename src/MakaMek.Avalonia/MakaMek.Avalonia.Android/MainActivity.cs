@@ -1,4 +1,5 @@
 using System;
+using Android;
 using Android.App;
 using Android.Content.PM;
 using Android.OS;
@@ -17,12 +18,37 @@ namespace Sanet.MakaMek.Avalonia.Android;
 public class MainActivity : AvaloniaMainActivity
 {
     public static MainActivity? Current { get; private set; }
-    public static event Action? NotificationPermissionGranted;
+    public static event Action<bool>? NotificationPermissionResult;
+    private bool _wasNotificationPermissionGranted;
+
+    public bool IsForeground { get; private set; }
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
         Current = this;
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        IsForeground = true;
+
+        if (Build.VERSION.SdkInt < BuildVersionCodes.Tiramisu) return;
+
+        var granted = CheckSelfPermission(Manifest.Permission.PostNotifications) == Permission.Granted;
+        if (granted && !_wasNotificationPermissionGranted)
+        {
+            NotificationPermissionResult?.Invoke(true);
+        }
+
+        _wasNotificationPermissionGranted = granted;
+    }
+
+    protected override void OnPause()
+    {
+        IsForeground = false;
+        base.OnPause();
     }
 
     protected override void OnDestroy()
@@ -39,9 +65,9 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != AndroidOnlineSessionLifetime.NotificationPermissionRequestCode) return;
-        if (grantResults.Length > 0 && grantResults[0] == Permission.Granted)
-        {
-            NotificationPermissionGranted?.Invoke();
-        }
+
+        var granted = grantResults.Length > 0 && grantResults[0] == Permission.Granted;
+        _wasNotificationPermissionGranted = granted;
+        NotificationPermissionResult?.Invoke(granted);
     }
 }
