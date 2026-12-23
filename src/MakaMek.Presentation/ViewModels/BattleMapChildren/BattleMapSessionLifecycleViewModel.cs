@@ -144,6 +144,8 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
 
         endGameViewModel.Initialize(game, GameEndReason);
         await StopHostingAsync();
+        // Leaving during the await disposed and cleared the game; the results must not override that.
+        if (_gameAccessor() != game || game.IsDisposed) return;
         await _navigationServiceAccessor().NavigateToViewModelAsync(endGameViewModel);
     }
 
@@ -217,6 +219,12 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
 
     private async Task GoToMainMenu()
     {
+        if (!await StopHostingAsync())
+        {
+            await ShowHostingShutdownFailedAsync();
+            return;
+        }
+
         // Dispose of the game
         if (_gameAccessor() is { } game)
         {
@@ -224,13 +232,12 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
             _setGame(null);
         }
 
-        await StopHostingAsync();
         await _navigationServiceAccessor().NavigateToRootAsync();
     }
 
-    private async Task StopHostingAsync()
+    private async Task<bool> StopHostingAsync()
     {
-        if (_gameManager is null) return;
+        if (_gameManager is null) return true;
 
         try
         {
@@ -239,10 +246,25 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
             // cleanup retryable instead of marking hosting as torn down.
             _isHostingTornDown = !_gameManager.IsOnlineServerRunning
                 && string.IsNullOrEmpty(_gameManager.RoomCode);
+            return _isHostingTornDown;
         }
         catch (Exception ex)
         {
             (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingHosting(ex);
+            return false;
         }
+    }
+
+    private async Task ShowHostingShutdownFailedAsync()
+    {
+        var okAction = new UiAction
+        {
+            Title = _localizationService.GetString("Dialog_Ok")
+        };
+
+        await _navigationServiceAccessor().AskForActionAsync(
+            _localizationService.GetString("Dialog_HostingShutdownFailed_Title"),
+            _localizationService.GetString("Dialog_HostingShutdownFailed_Message"),
+            okAction);
     }
 }

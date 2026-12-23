@@ -1,5 +1,5 @@
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using AsyncAwaitBestPractices.MVVM;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
@@ -19,6 +19,7 @@ using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
+using Sanet.MVVM.Core.Models;
 using Sanet.MVVM.Core.Services;
 using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
@@ -239,11 +240,11 @@ public class EndGameViewModelTests
     }
 
     [Fact]
-    public void TitleText_ShouldReturnGenericTitle_WhenReasonIsNotVictory()
+    public async Task TitleText_ShouldReturnGenericTitle_WhenReasonIsNotVictory()
     {
         // Arrange
         var player = new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human);
-        _game.JoinGameWithUnits(player, [], []);
+        await _game.JoinGameWithUnits(player, [], []);
 
         // Act
         _sut.Initialize(_game, GameEndReason.PlayersLeft);
@@ -387,9 +388,12 @@ public class EndGameViewModelTests
     }
 
     [Fact]
-    public async Task ReturnToMenuCommand_StillDisposesAndNavigates_WhenStopHostingThrows()
+    public async Task ReturnToMenuCommand_WhenStopHostingThrows_KeepsGameAndShowsError()
     {
         // Arrange
+        _navigationService.AskForActionAsync(
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<UiAction>())
+            .Returns(new UiAction { Title = "OK" });
         _gameManager.StopHosting().Returns(_ => Task.FromException(new InvalidOperationException("lock failed")));
         _sut.Initialize(_game, GameEndReason.Victory);
 
@@ -397,6 +401,46 @@ public class EndGameViewModelTests
         await ((IAsyncCommand)_sut.ReturnToMenuCommand).ExecuteAsync();
 
         // Assert
+        _game.IsDisposed.ShouldBeFalse();
+        await _navigationService.DidNotReceive().NavigateToRootAsync();
+        await _navigationService.Received(1).AskForActionAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<UiAction>());
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "ABCDEF")]
+    public async Task ReturnToMenuCommand_WhenHostingRemainsActive_KeepsGameForRetry(
+        bool isOnlineServerRunning,
+        string? roomCode)
+    {
+        // Arrange
+        _navigationService.AskForActionAsync(
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<UiAction>())
+            .Returns(new UiAction { Title = "OK" });
+        _gameManager.IsOnlineServerRunning.Returns(isOnlineServerRunning);
+        _gameManager.RoomCode.Returns(roomCode);
+        _sut.Initialize(_game, GameEndReason.Victory);
+
+        // Act - first attempt is deferred because the hosted room is still active
+        await ((IAsyncCommand)_sut.ReturnToMenuCommand).ExecuteAsync();
+
+        // Assert
+        await _gameManager.Received(1).StopHosting();
+        _game.IsDisposed.ShouldBeFalse();
+        await _navigationService.DidNotReceive().NavigateToRootAsync();
+        await _navigationService.Received(1).AskForActionAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<UiAction>());
+
+        // Arrange - retrying once teardown succeeds
+        _gameManager.IsOnlineServerRunning.Returns(false);
+        _gameManager.RoomCode.Returns((string?)null);
+
+        // Act
+        await ((IAsyncCommand)_sut.ReturnToMenuCommand).ExecuteAsync();
+
+        // Assert
+        await _gameManager.Received(2).StopHosting();
         _game.IsDisposed.ShouldBeTrue();
         await _navigationService.Received(1).NavigateToRootAsync();
     }
@@ -462,11 +506,11 @@ public class EndGameViewModelTests
     }
     
     [Fact]
-    public void Initialize_ShouldClearPreviousPlayers_WhenCalledMultipleTimes()
+    public async Task Initialize_ShouldClearPreviousPlayers_WhenCalledMultipleTimes()
     {
         // Arrange
         var player1 = new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human, "#FF0000");
-        _game.JoinGameWithUnits(player1, [MechFactoryTests.CreateDummyMechData()], []);
+        await _game.JoinGameWithUnits(player1, [MechFactoryTests.CreateDummyMechData()], []);
         
         // Act - Initialize twice
         _sut.Initialize(_game, GameEndReason.Victory);

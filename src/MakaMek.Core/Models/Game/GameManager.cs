@@ -90,39 +90,62 @@ public class GameManager : IGameManager
 
     public async Task<bool> InitializeLocalLobby(CancellationToken cancellationToken = default)
     {
-        // Lock an active relay room before resetting, so the room stops accepting
-        // joins. On failure keep the publisher and session state intact so a
-        // subsequent cleanup attempt can retry the lock.
-        if (!await LockOnlineRoom(cancellationToken))
+        try
         {
-            _logger.LogDeferredLocalLobbyInitialization(RoomCode);
+            await _hostingLifecycleGate.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
             return false;
         }
 
-        await ResetForNewGame();
-        ReleaseHostingLifetimeIfInactive();
-        if (cancellationToken.IsCancellationRequested)
+        try
         {
-            return false;
+            // Lock an active relay room before resetting, so the room stops accepting
+            // joins. On failure keep the publisher and session state intact so a
+            // subsequent cleanup attempt can retry the lock.
+            if (!await LockOnlineRoom(cancellationToken))
+            {
+                _logger.LogDeferredLocalLobbyInitialization(RoomCode);
+                return false;
+            }
+
+            await ResetForNewGame();
+            ReleaseHostingLifetimeIfInactive();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            _server.Create();
+            return true;
         }
-        _server.Create();
-        return true;
+        finally
+        {
+            _hostingLifecycleGate.Release();
+        }
     }
 
     public async Task InitializeLobby(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        await _hostingLifecycleGate.WaitAsync(cancellationToken);
+        try
+        {
+            // Reset before initializing new lobby
+            await ResetForNewGame();
+            ReleaseHostingLifetimeIfInactive();
+            cancellationToken.ThrowIfCancellationRequested();
 
-        // Reset before initializing new lobby
-        await ResetForNewGame();
-        ReleaseHostingLifetimeIfInactive();
-        cancellationToken.ThrowIfCancellationRequested();
+            await _lan.StartAsync(cancellationToken);
 
-        await _lan.StartAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
-        cancellationToken.ThrowIfCancellationRequested();
-
-        _server.Create();
+            _server.Create();
+        }
+        finally
+        {
+            _hostingLifecycleGate.Release();
+        }
     }
 
     public async Task InitializeLobbyOnline(CancellationToken cancellationToken = default)
