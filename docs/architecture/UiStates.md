@@ -58,9 +58,10 @@ As part of the MakaMek.Presentation layer, UI States serve as an intermediary be
   - Standup attempts with PSR requirements and phase restrictions
 
 ### Weapons Attack State Features
+- **Direct Target Selection:** Select an attacker, then click an in-range enemy to select the target and open weapon selection immediately. This matches the physical-attack flow. The explicit "Select Target" action remains available as an alternative entry point.
 - **Torso Rotation:** Supports mech torso rotation for improved firing arcs.
 - **Weapon Configuration:** Handles weapon setup and targeting assignments.
-- **Range Highlighting:** Visual feedback for weapon ranges and valid targets.
+- **Range Highlighting:** Visual feedback for weapon ranges and valid targets. A highlighted hex only shows that the range reaches it; it does not mean the hex holds a selectable target.
 - **Multi-Target Support:** Allows targeting multiple units with different weapons.
 
 ---

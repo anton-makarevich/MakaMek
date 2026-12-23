@@ -38,25 +38,37 @@ internal static class WeaponsAttackSelectionExtensions
         /// <param name="canAct">Whether the active player may act at all right now.</param>
         /// <param name="activePlayerId">Id of the active player, or <c>null</c> when unknown.</param>
         /// <param name="weaponRanges">The current per-weapon reachable hexes.</param>
+        /// <param name="attackerCanTarget">Whether the current attacker is set, can fire weapons, and is not immobile.</param>
         public WeaponsAttackSelectionOutcome DecideWeaponsAttackSelection(
             IUnit? candidate,
             bool canAct,
             Guid? activePlayerId,
-            IEnumerable<HashSet<HexCoordinates>> weaponRanges)
+            IEnumerable<HashSet<HexCoordinates>> weaponRanges,
+            bool attackerCanTarget)
         {
             if (!canAct || candidate is not { } unit || unit.IsOutOfCommission)
                 return WeaponsAttackSelectionOutcome.Ignore;
 
-            if (step is WeaponsAttackStep.SelectingUnit or WeaponsAttackStep.ActionSelection)
+            if (step == WeaponsAttackStep.SelectingUnit)
             {
                 return CanSelectAttacker(unit, activePlayerId)
                     ? WeaponsAttackSelectionOutcome.SelectAttacker
                     : WeaponsAttackSelectionOutcome.Ignore;
             }
 
+            if (step == WeaponsAttackStep.ActionSelection)
+            {
+                if (CanSelectAttacker(unit, activePlayerId))
+                    return WeaponsAttackSelectionOutcome.SelectAttacker;
+
+                return CanSelectTarget(unit, activePlayerId, weaponRanges, attackerCanTarget)
+                    ? WeaponsAttackSelectionOutcome.SelectTarget
+                    : WeaponsAttackSelectionOutcome.Ignore;
+            }
+
             if (step == WeaponsAttackStep.TargetSelection)
             {
-                return CanSelectTarget(unit, activePlayerId, weaponRanges)
+                return CanSelectTarget(unit, activePlayerId, weaponRanges, attackerCanTarget)
                     ? WeaponsAttackSelectionOutcome.SelectTarget
                     : WeaponsAttackSelectionOutcome.Ignore;
             }
@@ -74,8 +86,10 @@ internal static class WeaponsAttackSelectionExtensions
     private static bool CanSelectTarget(
         IUnit candidate,
         Guid? activePlayerId,
-        IEnumerable<HashSet<HexCoordinates>> weaponRanges) =>
-        candidate.Owner?.Id != activePlayerId
+        IEnumerable<HashSet<HexCoordinates>> weaponRanges,
+        bool attackerCanTarget) =>
+        attackerCanTarget
+        && candidate.Owner?.Id != activePlayerId
         && candidate.Position is { } position
         && weaponRanges.Any(range => range.Contains(position.Coordinates));
 }

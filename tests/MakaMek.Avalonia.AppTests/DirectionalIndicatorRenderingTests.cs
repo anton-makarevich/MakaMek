@@ -466,8 +466,6 @@ public class DirectionalIndicatorRenderingTests
 
         var state = viewModel.CurrentState.ShouldBeOfType<WeaponsAttackState>();
         state.HandleUnitSelectionFromList(UnitOf(game, player.Id));
-        var selectTarget = viewModel.LocalizationService.GetString("Action_SelectTarget");
-        state.GetAvailableActions().First(action => action.Label == selectTarget).OnExecute();
         state.HandleUnitSelectionFromList(UnitOf(game, opponentId));
         Settle(window);
 

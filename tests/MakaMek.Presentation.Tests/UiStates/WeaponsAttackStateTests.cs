@@ -354,6 +354,7 @@ public class WeaponsAttackStateTests
         _sut.HandleHexSelection(new Hex(targetHex.Coordinates));
 
         // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
         _sut.SelectedTarget.ShouldBe(enemy);
     }
 
@@ -397,7 +398,7 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
-    public void HandleHexSelection_SelectsEnemyTarget_WhenInTargetSelectionStep_AndInRange()
+    public void HandleHexSelection_WhenEnemyInRangeInActionSelection_SelectsTargetDirectly()
     {
         // Arrange
         SetPhase(PhaseNames.WeaponsAttack);
@@ -417,9 +418,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
         
         // Activate target selection
-        var targetSelectionAction = _sut.GetAvailableActions()
-            .First(a => a.Label == "Select Target");
-        targetSelectionAction.OnExecute();
         
         // Create hex with an enemy unit
         var targetHex = new Hex(targetPosition.Coordinates);
@@ -432,6 +430,136 @@ public class WeaponsAttackStateTests
         _battleMapViewModel.SelectedUnit.ShouldBe(target);
         _sut.Attacker.ShouldBe(attacker);
         _sut.SelectedTarget.ShouldBe(target);
+        _sut.WeaponSelectionItems.ShouldNotBeEmpty();
+        _battleMapViewModel.IsWeaponSelectionVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void HandleHexSelection_WhenEnemyIsInActionSelection_OutOfRangeClickDoesNotSelectAndKeepsHighlights()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var enemy = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        enemy.Deploy(new HexPosition(new HexCoordinates(10, 10), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(attacker);
+        var weaponsInRangeBefore = _sut.GetWeaponsInRange(new HexCoordinates(2, 1)).ToList();
+        weaponsInRangeBefore.ShouldNotBeEmpty();
+
+        // Act
+        _sut.HandleHexSelection(new Hex(enemy.Position!.Coordinates));
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.SelectedTarget.ShouldBeNull();
+        _sut.Attacker.ShouldBe(attacker);
+        _battleMapViewModel.SelectedUnit.ShouldBe(attacker);
+        _sut.GetWeaponsInRange(new HexCoordinates(2, 1)).ShouldBe(weaponsInRangeBefore);
+    }
+
+    [Fact]
+    public void HandleHexSelection_WhenEnemyIsDestroyedInActionSelection_DoesNotSelectTarget()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var enemy = _battleMapViewModel.Units.OfType<Unit>().First(u => u.Owner!.Id != _player.Id);
+        enemy.Deploy(new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom), null);
+        enemy.MarkDestroyed();
+        _sut.HandleUnitSelectionFromList(attacker);
+
+        // Act
+        _sut.HandleHexSelection(new Hex(enemy.Position!.Coordinates));
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.SelectedTarget.ShouldBeNull();
+        _sut.Attacker.ShouldBe(attacker);
+        _battleMapViewModel.IsWeaponSelectionVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void HandleHexSelection_WhenEmptyHexClickedInActionSelection_KeepsSelectionAndHighlights()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var enemy = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        enemy.Deploy(new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(attacker);
+        var weaponsInRangeBefore = _sut.GetWeaponsInRange(new HexCoordinates(2, 1)).ToList();
+
+        // Act
+        _sut.HandleHexSelection(new Hex(new HexCoordinates(6, 6)));
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.SelectedTarget.ShouldBeNull();
+        _sut.Attacker.ShouldBe(attacker);
+        _sut.GetWeaponsInRange(new HexCoordinates(2, 1)).ShouldBe(weaponsInRangeBefore);
+    }
+
+    [Fact]
+    public void HandleHexSelection_WhenAttackerCannotFireInActionSelection_DoesNotSelectTarget()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var sensors = attacker.GetAllComponents<Sensors>().First();
+        sensors.Hit();
+        sensors.Hit();
+        var enemy = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        enemy.Deploy(new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(attacker);
+
+        // Act
+        _sut.HandleUnitSelectionFromList(enemy);
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.SelectedTarget.ShouldBeNull();
+        _sut.Attacker.ShouldBe(attacker);
+        _battleMapViewModel.IsWeaponSelectionVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void HandleHexSelection_WhenAttackerIsImmobileInActionSelection_DoesNotSelectTarget()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        attacker.Shutdown(new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 });
+        var enemy = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        enemy.Deploy(new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(attacker);
+
+        // Act
+        _sut.HandleHexSelection(new Hex(enemy.Position!.Coordinates));
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.SelectedTarget.ShouldBeNull();
+        _sut.Attacker.ShouldBe(attacker);
     }
 
     [Fact]
@@ -449,15 +577,19 @@ public class WeaponsAttackStateTests
         attacker.AssignPilot(_pilot);
         _sut.HandleUnitSelectionFromList(attacker);
 
+        // Set up an enemy in range so target selection can be entered directly
+        var enemyPosition = new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom);
+        var enemy = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        enemy.Deploy(enemyPosition, null);
+
         // Set up another friendly unit within weapon rangeBracket
         var friendlyPosition = new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom);
         var friendlyUnit = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id && u != attacker);
         friendlyUnit.Deploy(friendlyPosition, null);
 
-        // Activate target selection
-        var targetSelectionAction = _sut.GetAvailableActions()
-            .First(a => a.Label == "Select Target");
-        targetSelectionAction.OnExecute();
+        _sut.HandleHexSelection(new Hex(enemyPosition.Coordinates));
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
+        _sut.SelectedTarget.ShouldBe(enemy);
 
         // Create hex with a friendly unit (within weapon rangeBracket, so it's highlighted)
         var friendlyHex = new Hex(friendlyPosition.Coordinates);
@@ -465,11 +597,11 @@ public class WeaponsAttackStateTests
         // Act
         _sut.HandleHexSelection(friendlyHex);
 
-        // Assert - should stay in target selection but not select the friendly unit
+        // Assert - should stay in target selection but not switch to the friendly unit
         _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
-        _battleMapViewModel.SelectedUnit.ShouldBeNull();
+        _battleMapViewModel.SelectedUnit.ShouldBe(enemy);
         _sut.Attacker.ShouldBe(attacker);
-        _sut.SelectedTarget.ShouldBeNull();
+        _sut.SelectedTarget.ShouldBe(enemy);
     }
 
     [Fact]
@@ -497,7 +629,7 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
-    public void HandleHexSelection_CancelsTargetSelection_WhenClickingOutOfWeaponRange()
+    public void HandleHexSelection_DoesNotSelectOutOfRangeEnemy_WhenInActionSelection()
     {
         // Arrange
         SetPhase(PhaseNames.WeaponsAttack);
@@ -516,9 +648,6 @@ public class WeaponsAttackStateTests
         enemyUnit.Deploy(enemyPosition, null);
 
         // Activate target selection
-        var targetSelectionAction = _sut.GetAvailableActions()
-            .First(a => a.Label == "Select Target");
-        targetSelectionAction.OnExecute();
 
         // Create hex with an enemy unit
         var enemyHex = new Hex(enemyPosition.Coordinates);
@@ -571,7 +700,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
 
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
         _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
         _sut.CanCancelAction.ShouldBeTrue();
@@ -611,7 +739,6 @@ public class WeaponsAttackStateTests
         });
 
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
 
         var weapon = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).First();
@@ -623,7 +750,6 @@ public class WeaponsAttackStateTests
         _sut.CancelAction();
 
         // Re-enter target selection and select the same weapon again
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
         weaponSelection = _sut.WeaponSelectionItems.First(ws => ws.Weapon == weapon);
         weaponSelection.IsSelected = true;
@@ -658,7 +784,6 @@ public class WeaponsAttackStateTests
         _toHitCalculator.AddAimedShotModifier(Arg.Any<ToHitBreakdown>(), PartLocation.CenterTorso).Returns(otherBreakdown);
 
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
 
         var weapon = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).First();
@@ -750,7 +875,7 @@ public class WeaponsAttackStateTests
         var actions = _sut.GetAvailableActions().ToList();
 
         // Assert
-        actions.Count.ShouldBe(3); // Turn Torso, Select Target, Skip Attack
+        actions.Count.ShouldBe(3); // Skip Attack, Turn Torso, Select Target
         actions[0].Label.ShouldBe("Skip Attack");
         actions[1].Label.ShouldBe("Turn Torso");
         actions[2].Label.ShouldBe("Select Target");
@@ -768,12 +893,12 @@ public class WeaponsAttackStateTests
         var actions = _sut.GetAvailableActions().ToList();
 
         // Assert
-        actions.Count.ShouldBe(1); // Turn Torso, Select Target, Skip Attack
+        actions.Count.ShouldBe(1); // Skip Attack only
         actions[0].Label.ShouldBe("Skip Attack");
     }
     
     [Fact]
-    public void GetAvailableActions_InActionSelection_ShouldNotReturnTarget_WhenCanNotFire()
+    public void GetAvailableActions_InActionSelection_DoesNotIncludeSelectTarget_WhenSensorsAreDestroyed()
     {
         // Arrange
         _unit1.Deploy(new HexPosition(1, 1, HexDirection.Bottom), null);
@@ -787,9 +912,7 @@ public class WeaponsAttackStateTests
         var actions = _sut.GetAvailableActions().ToList();
 
         // Assert
-        actions.Count.ShouldBe(2); // Turn Torso, Skip Attack (Select Target excluded when sensors destroyed)
-        actions[0].Label.ShouldBe("Skip Attack");
-        actions[1].Label.ShouldBe("Turn Torso");
+        actions.Select(a => a.Label).ShouldBe(["Skip Attack", "Turn Torso"]);
     }
 
     [Fact]
@@ -810,9 +933,37 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
-    public void GetAvailableActions_SelectTargetAction_TransitionsToTargetSelection()
+    public void HandleUnitSelectionFromList_WhenEnemyInRangeInActionSelection_SelectsTargetDirectly()
     {
         // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var target = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        target.Deploy(new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+
+        // Act
+        _sut.HandleUnitSelectionFromList(target);
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
+        _sut.ActionLabel.ShouldBe("Select Target");
+        _sut.SelectedTarget.ShouldBe(target);
+        _sut.Attacker.ShouldBe(attacker);
+        _sut.WeaponSelectionItems.ShouldNotBeEmpty();
+        _battleMapViewModel.IsWeaponSelectionVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void GetAvailableActions_SelectTargetAction_StillTransitionsToTargetSelection()
+    {
+        // Arrange - the explicit action remains as an alternative entry point
+        _unit1.Deploy(new HexPosition(1, 1, HexDirection.Bottom), null);
         _sut.HandleUnitSelectionFromList(_unit1);
         var actions = _sut.GetAvailableActions().ToList();
         var selectTargetAction = actions.First(a => a.Label == "Select Target");
@@ -823,6 +974,7 @@ public class WeaponsAttackStateTests
         // Assert
         _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
         _sut.ActionLabel.ShouldBe("Select Target");
+        _sut.SelectedTarget.ShouldBeNull();
     }
 
     [Fact]
@@ -1205,7 +1357,6 @@ public class WeaponsAttackStateTests
         grounded.Deploy(targetPosition, null);
 
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
 
         // Act - select the grounded unit first
         _sut.HandleUnitSelectionFromList(grounded);
@@ -1248,7 +1399,6 @@ public class WeaponsAttackStateTests
         enemies[1].Deploy(targetPosition, null);
 
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleUnitSelectionFromList(enemies[0]);
 
         var weapon = attacker.Parts.Values
@@ -1360,7 +1510,6 @@ public class WeaponsAttackStateTests
         // 1. Select attacker
         _sut.HandleUnitSelectionFromList(attacker);
         // 2. Transition to target selection
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         // 3. Select target
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
 
@@ -1395,7 +1544,6 @@ public class WeaponsAttackStateTests
 
         // Act
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
 
         // Assert
@@ -1426,7 +1574,6 @@ public class WeaponsAttackStateTests
 
         // Act
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
         _sut.HandleUnitSelectionFromList(target);
 
@@ -1508,8 +1655,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h=>h.Coordinates==attackerPosition.Coordinates));
 
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h=>h.Coordinates==targetPosition.Coordinates));
 
         // Act
@@ -1538,8 +1683,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
         
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h=>h.Coordinates==attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h=>h.Coordinates==targetPosition.Coordinates));
 
         var weapon = attacker.Parts.Values
@@ -1571,8 +1714,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
         
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h=>h.Coordinates==attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h=>h.Coordinates==targetPosition.Coordinates));
 
         var weapon = attacker.Parts.Values
@@ -1610,8 +1751,6 @@ public class WeaponsAttackStateTests
         target2.Deploy(target2Position, null);
         
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h=>h.Coordinates==attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h=>h.Coordinates==target1Position.Coordinates));
 
         var weapon = attacker.Parts.Values
@@ -1649,8 +1788,6 @@ public class WeaponsAttackStateTests
         // Select attacker and target
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
         _sut.HandleUnitSelectionFromList(attacker);
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
         _sut.HandleUnitSelectionFromList(target);
         
@@ -1687,8 +1824,6 @@ public class WeaponsAttackStateTests
         // Select attacker and target
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
         _sut.HandleUnitSelectionFromList(attacker);
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
 
         // Act - try to select a target out of rangeBracket
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
@@ -1767,8 +1902,6 @@ public class WeaponsAttackStateTests
         
         // Set up the state
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         
         // Get two different weapons to target different enemies
         var weapons = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).Take(2).ToList();
@@ -1826,8 +1959,6 @@ public class WeaponsAttackStateTests
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
         
         // Select target
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
         
         // Select a weapon
@@ -1876,8 +2007,6 @@ public class WeaponsAttackStateTests
 
         // Select attacker and target
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
 
         // Select a weapon and set aimed shot
@@ -1923,8 +2052,6 @@ public class WeaponsAttackStateTests
 
         // Select attacker and target
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
 
         // Select a weapon without aimed shot
@@ -1963,8 +2090,6 @@ public class WeaponsAttackStateTests
         
         // Set up the state
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         
         // Select target
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
@@ -2000,8 +2125,6 @@ public class WeaponsAttackStateTests
         
         // Set up the state
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         
         // Select target but don't select any weapons
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
@@ -2024,10 +2147,7 @@ public class WeaponsAttackStateTests
         var actions = _sut.GetAvailableActions().ToList();
 
         // Assert
-        actions.Count.ShouldBe(3); // Turn Torso, Select Target, Skip Attack
-        actions[0].Label.ShouldBe("Skip Attack");
-        actions[1].Label.ShouldBe("Turn Torso");
-        actions[2].Label.ShouldBe("Select Target");
+        actions.Select(a => a.Label).ShouldBe(["Skip Attack", "Turn Torso", "Select Target"]);
     }
 
     [Fact]
@@ -2110,8 +2230,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
         
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h=>h.Coordinates==attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h=>h.Coordinates==targetPosition.Coordinates));
 
         var weapon = attacker.Parts.Values
@@ -2137,14 +2255,14 @@ public class WeaponsAttackStateTests
         // Place units next to each other
         var attackerPosition = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
         attacker.Deploy(attackerPosition, null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
         attacker.AssignPilot(_pilot);
         var targetPosition = new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom);
         target.Deploy(targetPosition, null);
         
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h=>h.Coordinates==attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h=>h.Coordinates==targetPosition.Coordinates));
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
         
         // Act
         var result = _sut.PlayerActionLabel;
@@ -2193,8 +2311,6 @@ public class WeaponsAttackStateTests
 
         // Set up the state (mirroring the reference test)
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         
         // Get two different weapons
         var weapons = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).Take(2).ToList();
@@ -2271,6 +2387,107 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
+    public void HandleHexSelection_WhenEnemyClickedDuringTorsoRotation_OnlyCancelsTorsoSelector()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var enemy = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        enemy.Deploy(new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.GetAvailableActions().First(a => a.Label == "Turn Torso").OnExecute();
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.WeaponsConfiguration);
+        _battleMapViewModel.IsDirectionSelectorVisible.ShouldBeTrue();
+
+        // Act
+        _sut.HandleHexSelection(new Hex(enemy.Position!.Coordinates));
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _battleMapViewModel.IsDirectionSelectorVisible.ShouldBeFalse();
+        _sut.Attacker.ShouldBe(attacker);
+        _sut.SelectedTarget.ShouldBeNull();
+        _battleMapViewModel.IsWeaponSelectionVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void HandleHexSelection_AfterOutOfRangeCancel_SelectsTargetDirectlyAgain()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var enemy = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        enemy.Deploy(new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(attacker);
+        _sut.HandleHexSelection(new Hex(enemy.Position!.Coordinates));
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
+        _sut.SelectedTarget.ShouldBe(enemy);
+
+        // Act - cancel with an out-of-range click, then direct-click the enemy again
+        _sut.HandleHexSelection(new Hex(new HexCoordinates(10, 10)));
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.SelectedTarget.ShouldBeNull();
+        _sut.Attacker.ShouldBe(attacker);
+        _battleMapViewModel.IsWeaponSelectionVisible.ShouldBeFalse();
+
+        _sut.HandleHexSelection(new Hex(enemy.Position!.Coordinates));
+
+        // Assert
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
+        _sut.SelectedTarget.ShouldBe(enemy);
+        _sut.Attacker.ShouldBe(attacker);
+        _battleMapViewModel.IsWeaponSelectionVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ConfirmWeaponSelections_WhenSwitchingTargetsDirectly_IncludesBothTargetAssignments()
+    {
+        // Arrange
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var attacker = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        attacker.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.Parts[PartLocation.RightTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        attacker.AssignPilot(_pilot);
+        var enemies = _battleMapViewModel.Units
+            .Where(u => u.Owner!.Id != _player.Id)
+            .Take(2)
+            .ToList();
+        var target1 = enemies[0];
+        var target2 = enemies[1];
+        target1.Deploy(new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom), null);
+        target2.Deploy(new HexPosition(new HexCoordinates(1, 3), HexDirection.Bottom), null);
+        var weapons = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).Take(2).ToList();
+        _sut.HandleUnitSelectionFromList(attacker);
+
+        // Act - assign the first weapon to target 1, switch to target 2 and assign the second
+        _sut.HandleUnitSelectionFromList(target1);
+        var weaponSelection1 = _sut.WeaponSelectionItems.First(ws => ws.Weapon == weapons[0]);
+        weaponSelection1.IsSelected = true;
+        _sut.HandleUnitSelectionFromList(target2);
+        weaponSelection1.Target.ShouldBe(target1);
+        var weaponSelection2 = _sut.WeaponSelectionItems.First(ws => ws.Weapon == weapons[1]);
+        weaponSelection2.IsSelected = true;
+        _sut.ConfirmWeaponSelections();
+
+        // Assert
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<WeaponAttackDeclarationCommand>(cmd =>
+            cmd.UnitId == attacker.Id &&
+            cmd.WeaponTargets.Count == 2 &&
+            cmd.WeaponTargets.Any(t => t.TargetId == target1.Id) &&
+            cmd.WeaponTargets.Any(t => t.TargetId == target2.Id)));
+    }
+
+    [Fact]
     public void HandleHexSelection_CancelsTargetSelection_WhenClickingOutsideWeaponRange()
     {
         // Arrange
@@ -2289,8 +2506,6 @@ public class WeaponsAttackStateTests
 
         // Select the attacker and enter target selection
         _sut.HandleUnitSelectionFromList(attacker);
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
 
         // Select a target
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
@@ -2334,8 +2549,6 @@ public class WeaponsAttackStateTests
 
         // Select the attacker and enter target selection
         _sut.HandleUnitSelectionFromList(attacker);
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
 
         // Select the first target
         _sut.HandleHexSelection(new Hex(target1Position.Coordinates));
@@ -2377,8 +2590,6 @@ public class WeaponsAttackStateTests
 
         // Select the attacker and enter target selection
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == attackerPosition.Coordinates));
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
 
         // Select target
         _sut.HandleHexSelection(_game.BattleMap.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
@@ -2438,10 +2649,11 @@ public class WeaponsAttackStateTests
         attacker.Deploy(attackerPosition, null);
         attacker.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(),[1]).ShouldBeTrue();
         attacker.AssignPilot(_pilot);
+        var target = _battleMapViewModel.Units.First(u => u.Owner!.Id != _player.Id);
+        target.Deploy(new HexPosition(new HexCoordinates(2, 1), HexDirection.Bottom), null);
         
         _sut.HandleUnitSelectionFromList(attacker);
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
+        _sut.HandleUnitSelectionFromList(target);
         
         // Act
         var result = _sut.CanExecutePlayerAction;
@@ -2531,7 +2743,6 @@ public class WeaponsAttackStateTests
         _platformService.IsMobile.Returns(true);
 
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(target.Position!.Coordinates));
 
         // Act
@@ -2581,8 +2792,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
         
         _sut.HandleUnitSelectionFromList(attacker);
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
         
         _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
@@ -2701,8 +2910,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
         
         _sut.HandleUnitSelectionFromList(attacker);
-        var selectTargetAction = _sut.GetAvailableActions().First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(_game.BattleMap!.GetHexes().First(h => h.Coordinates == targetPosition.Coordinates));
         
         // Select a weapon
@@ -2779,7 +2986,6 @@ public class WeaponsAttackStateTests
 
         // Select unit and go to target selection
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
 
         var weapon = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).First();
@@ -2847,7 +3053,6 @@ public class WeaponsAttackStateTests
 
         // Set up weapon VMs and select weapon
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
 
         var weapon = attacker.Parts.Values.SelectMany(p => p.GetComponents<Weapon>()).First();
@@ -2888,7 +3093,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
 
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
 
         // Act - the hex is highlighted because the LRM reaches it
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
@@ -2920,7 +3124,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
 
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
 
         var weaponVm = _sut.WeaponSelectionItems.First(vm => vm.Weapon is MediumLaser);
@@ -2959,7 +3162,6 @@ public class WeaponsAttackStateTests
         target.Deploy(targetPosition, null);
 
         _sut.HandleUnitSelectionFromList(attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Select Target").OnExecute();
         _sut.HandleHexSelection(new Hex(targetPosition.Coordinates));
 
         var weaponVm = _sut.WeaponSelectionItems.First(vm => vm.Weapon is MediumLaser);
