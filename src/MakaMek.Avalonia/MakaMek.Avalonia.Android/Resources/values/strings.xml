@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="hosting_notification_channel_name">Online game hosting</string>
-  <string name="hosting_notification_channel_description">Keeps an online multiplayer game available while MakaMek is in the background.</string>
+  <string name="hosting_notification_channel_name">Online game</string>
+  <string name="hosting_notification_channel_description">Keeps an online multiplayer game connected while MakaMek is in the background.</string>
   <string name="hosting_notification_title">Hosting online game</string>
   <string name="hosting_notification_text">MakaMek is hosting an online game. Tap to return.</string>
+  <string name="guest_notification_title">Playing online game</string>
+  <string name="guest_notification_text">MakaMek is in an online game. Tap to return.</string>
 </resources>

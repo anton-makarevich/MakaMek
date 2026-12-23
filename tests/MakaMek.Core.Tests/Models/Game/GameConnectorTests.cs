@@ -29,6 +29,7 @@ public class GameConnectorTests : IDisposable
     private readonly IRelayRoomClient _relayRoomClient;
     private readonly IPublisherFactory _relayPublisherFactory;
     private readonly ILogger<GameConnector> _logger;
+    private readonly IOnlineSessionLifetime _onlineSessionLifetime = Substitute.For<IOnlineSessionLifetime>();
     private readonly IOnlineStatusForwarder _forwarder = Substitute.For<IOnlineStatusForwarder>();
     private readonly BehaviorSubject<ConnectionStatus> _forwarderSubject = new(ConnectionStatus.NotConnected);
     private readonly GameConnector _sut;
@@ -55,6 +56,7 @@ public class GameConnectorTests : IDisposable
             _commandPublisher,
             _transportFactory,
             _logger,
+            _onlineSessionLifetime,
             _relayRoomClient,
             _relayPublisherFactory,
             CreateHubConfigurationProvider(),
@@ -76,6 +78,7 @@ public class GameConnectorTests : IDisposable
         _commandPublisher,
         _transportFactory,
         _logger,
+        _onlineSessionLifetime,
         onlineStatusForwarder: _forwarder);
 
     private static RelayClientPublisher CreateRelayPublisher(string roomCode, string relayTicket) =>
@@ -278,6 +281,8 @@ public class GameConnectorTests : IDisposable
         sut.OnlineError!.Code.ShouldBe(RelayClientErrorCode.ConfigurationError);
         sut.IsConnected.ShouldBeFalse();
         _transportAdapter.DidNotReceive().AddPublisher(Arg.Any<ITransportPublisher>());
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Guest);
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -288,6 +293,7 @@ public class GameConnectorTests : IDisposable
             _commandPublisher,
             _transportFactory,
             _logger,
+            _onlineSessionLifetime,
             _relayRoomClient,
             _relayPublisherFactory,
             CreateHubConfigurationProvider(baseUrl: "   "),
@@ -301,6 +307,8 @@ public class GameConnectorTests : IDisposable
         sut.OnlineError!.Code.ShouldBe(RelayClientErrorCode.ConfigurationError);
         sut.IsConnected.ShouldBeFalse();
         await _relayRoomClient.DidNotReceive().Join(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Guest);
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -317,6 +325,8 @@ public class GameConnectorTests : IDisposable
         // Assert
         _sut.OnlineError.ShouldBe(error);
         _sut.IsConnected.ShouldBeFalse();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Guest);
+        _onlineSessionLifetime.Received(1).Release();
         await _relayPublisherFactory.DidNotReceive().Create(
             Arg.Any<RelayPublisherOptions>(), Arg.Any<CancellationToken>());
         _transportAdapter.DidNotReceive().AddPublisher(Arg.Any<ITransportPublisher>());
@@ -466,6 +476,8 @@ public class GameConnectorTests : IDisposable
         _transportAdapter.Received(1).RegisterDisconnectHandler(Arg.Any<Action<ITransportPublisher>>());
         _sut.IsConnected.ShouldBeTrue();
         _sut.OnlineError.ShouldBeNull();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Guest);
+        _onlineSessionLifetime.DidNotReceive().Release();
     }
 
     [Fact]
@@ -509,6 +521,8 @@ public class GameConnectorTests : IDisposable
         _sut.OnlineError!.Code.ShouldBe(RelayClientErrorCode.NetworkError);
         _sut.IsConnected.ShouldBeFalse();
         _transportAdapter.DidNotReceive().AddPublisher(Arg.Any<ITransportPublisher>());
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Guest);
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -589,6 +603,8 @@ public class GameConnectorTests : IDisposable
         _sut.OnlineError.ShouldBeNull();
         _sut.IsConnected.ShouldBeFalse();
         _transportAdapter.DidNotReceive().AddPublisher(Arg.Any<ITransportPublisher>());
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Guest);
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -616,6 +632,7 @@ public class GameConnectorTests : IDisposable
         _sut.OnlineError.ShouldBeNull();
         _sut.IsConnected.ShouldBeFalse();
         _transportAdapter.DidNotReceive().AddPublisher(Arg.Any<ITransportPublisher>());
+        _onlineSessionLifetime.Received(1).Release();
         await _relayRoomClient.Received(1).RemoveMember(roomCode, sessionToken, deviceSessionId);
     }
 
@@ -644,6 +661,7 @@ public class GameConnectorTests : IDisposable
 
         _sut.IsConnected.ShouldBeFalse();
         _transportAdapter.DidNotReceive().AddPublisher(Arg.Any<ITransportPublisher>());
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -657,6 +675,7 @@ public class GameConnectorTests : IDisposable
             commandPublisher,
             _transportFactory,
             _logger,
+            _onlineSessionLifetime,
             _relayRoomClient,
             _relayPublisherFactory,
             CreateHubConfigurationProvider(),
@@ -701,6 +720,7 @@ public class GameConnectorTests : IDisposable
             commandPublisher,
             _transportFactory,
             _logger,
+            _onlineSessionLifetime,
             _relayRoomClient,
             _relayPublisherFactory,
             CreateHubConfigurationProvider(),
@@ -760,6 +780,7 @@ public class GameConnectorTests : IDisposable
         _transportAdapter.Received(1).RemovePublisher(publisher);
         publisher.State.ToString().ShouldBe("Disconnected");
         _sut.IsConnected.ShouldBeFalse();
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -797,6 +818,8 @@ public class GameConnectorTests : IDisposable
         _transportAdapter.Received(1).RemovePublisher(publisher);
         await publisher.Received(1).DisposeAsync();
         _sut.IsConnected.ShouldBeFalse();
+        _onlineSessionLifetime.DidNotReceive().Acquire(Arg.Any<OnlineSessionRole>());
+        _onlineSessionLifetime.DidNotReceive().Release();
     }
 
     [Fact]
@@ -869,6 +892,7 @@ public class GameConnectorTests : IDisposable
         _transportAdapter.Received(1).RemovePublisher(publisher);
         publisher.State.ToString().ShouldBe("Disconnected");
         _sut.IsConnected.ShouldBeFalse();
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -884,6 +908,7 @@ public class GameConnectorTests : IDisposable
         // Assert
         await _relayRoomClient.Received(1).RemoveMember(
             "ABCDEF", "session-token", Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -953,6 +978,7 @@ public class GameConnectorTests : IDisposable
             commandPublisher,
             _transportFactory,
             _logger,
+            _onlineSessionLifetime,
             _relayRoomClient,
             _relayPublisherFactory,
             CreateHubConfigurationProvider(),
@@ -981,6 +1007,7 @@ public class GameConnectorTests : IDisposable
         // Assert
         sut.ConnectedHostGameId.ShouldBeNull();
         sut.IsConnected.ShouldBeFalse();
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -994,6 +1021,7 @@ public class GameConnectorTests : IDisposable
             commandPublisher,
             _transportFactory,
             _logger,
+            _onlineSessionLifetime,
             _relayRoomClient,
             _relayPublisherFactory,
             CreateHubConfigurationProvider(),
@@ -1043,6 +1071,8 @@ public class GameConnectorTests : IDisposable
         await ((IAsyncDisposable)lanPublisher).Received(1).DisposeAsync();
         _sut.IsConnected.ShouldBeFalse();
         _sut.ConnectedHostGameId.ShouldBeNull();
+        _onlineSessionLifetime.DidNotReceive().Acquire(Arg.Any<OnlineSessionRole>());
+        _onlineSessionLifetime.DidNotReceive().Release();
     }
 
     // ---------- Integration: shared adapter pipeline ----------
@@ -1068,6 +1098,7 @@ public class GameConnectorTests : IDisposable
             commandPublisher,
             transportFactory ?? _transportFactory,
             _logger,
+            _onlineSessionLifetime,
             relayRoomClient ?? _relayRoomClient,
             relayPublisherFactory ?? _relayPublisherFactory,
             hubConfigurationProvider ?? CreateHubConfigurationProvider(),
@@ -1221,5 +1252,122 @@ public class GameConnectorTests : IDisposable
 
         // Assert - the forwarder is reset so no stale status survives the session
         _forwarder.Received(1).Reset();
+    }
+
+    // ---------- Online session lifetime ----------
+
+    [Fact]
+    public async Task JoinOnlineAsync_AcquiresGuestLifetimeBeforeFirstAsyncStep()
+    {
+        // Arrange
+        var lifetimeStarted = false;
+        var lifetimeStartedBeforeOptions = false;
+        _onlineSessionLifetime.When(x => x.Acquire(OnlineSessionRole.Guest))
+            .Do(_ => lifetimeStarted = true);
+        var provider = Substitute.For<IRelayHubConfigurationProvider>();
+        provider.GetActiveOptions().Returns(_ =>
+        {
+            lifetimeStartedBeforeOptions = lifetimeStarted;
+            return Task.FromResult(new RelayClientOptions
+            {
+                BaseUrl = "http://hub.local",
+                ApiKey = "api-key"
+            });
+        });
+        var sut = new GameConnector(
+            _commandPublisher,
+            _transportFactory,
+            _logger,
+            _onlineSessionLifetime,
+            _relayRoomClient,
+            _relayPublisherFactory,
+            provider,
+            _forwarder);
+
+        // Act
+        await JoinOnlineAsync(sut);
+
+        // Assert
+        lifetimeStartedBeforeOptions.ShouldBeTrue();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Guest);
+    }
+
+    [Fact]
+    public async Task JoinOnlineAsync_WhenRejoinFails_KeepsGuestLifetimeActive()
+    {
+        // Arrange
+        await JoinOnlineAsync(_sut, "AAAAAA");
+        _onlineSessionLifetime.ClearReceivedCalls();
+        var error = new RelayClientError(RelayClientErrorCode.RoomNotFound, "Room not found");
+        _relayRoomClient.Join("BBBBBB", Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(RoomSessionResult.Failed(error));
+
+        // Act
+        await _sut.JoinOnline("BBBBBB", sessionToken: null);
+
+        // Assert - the previous session is still connected, so the lifetime stays active
+        _sut.IsConnected.ShouldBeTrue();
+        _onlineSessionLifetime.DidNotReceive().Acquire(Arg.Any<OnlineSessionRole>());
+        _onlineSessionLifetime.DidNotReceive().Release();
+    }
+
+    [Fact]
+    public async Task Reconnect_AfterHostDisconnected_WhenJoinFails_ReleasesGuestLifetimeAgain()
+    {
+        // Arrange
+        var mockAdapter = Substitute.For<ICommandTransportAdapter>();
+        var commandPublisher = Substitute.For<ICommandPublisher>();
+        commandPublisher.Adapter.Returns(mockAdapter);
+        var sut = new GameConnector(
+            commandPublisher,
+            _transportFactory,
+            _logger,
+            _onlineSessionLifetime,
+            _relayRoomClient,
+            _relayPublisherFactory,
+            CreateHubConfigurationProvider(),
+            _forwarder);
+        var deviceSessionId = Guid.NewGuid();
+        const string roomCode = "ABCDEF";
+        const string sessionToken = "session-token";
+        var hostGameId = Guid.NewGuid();
+        _relayRoomClient.Join(roomCode, sessionToken: null, Arg.Any<CancellationToken>())
+            .Returns(RoomSessionResult.Succeeded(roomCode, sessionToken, "Client", deviceSessionId, RelayGameInfoFactory.Create(hostGameId)));
+        var publisher = CreateRelayPublisher(roomCode, sessionToken);
+        _relayPublisherFactory.Create(RelayOptions(roomCode), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<ITransportPublisher>(publisher));
+        Action<ITransportPublisher>? disconnectHandler = null;
+        mockAdapter.When(a => a.RegisterDisconnectHandler(Arg.Any<Action<ITransportPublisher>>()))
+            .Do(ci => disconnectHandler = ci.Arg<Action<ITransportPublisher>>());
+        await sut.JoinOnline(roomCode, sessionToken: null);
+        disconnectHandler.ShouldNotBeNull();
+        disconnectHandler.Invoke(publisher);
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Guest);
+        _onlineSessionLifetime.Received(1).Release();
+
+        // Act - the host is gone, so a reconnect failure must not leave the lifetime active
+        _relayRoomClient.Join(roomCode, sessionToken, Arg.Any<CancellationToken>())
+            .Returns(RoomSessionResult.Failed(new RelayClientError(RelayClientErrorCode.RoomNotFound, "Room not found")));
+        await sut.Reconnect();
+
+        // Assert
+        sut.IsConnected.ShouldBeFalse();
+        _onlineSessionLifetime.Received(2).Acquire(OnlineSessionRole.Guest);
+        _onlineSessionLifetime.Received(2).Release();
+        await sut.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Dispose_AfterOnlineJoin_ReleasesGuestLifetime()
+    {
+        // Arrange
+        await JoinOnlineAsync(_sut);
+        _onlineSessionLifetime.ClearReceivedCalls();
+
+        // Act
+        _sut.Dispose();
+
+        // Assert - release happens synchronously without waiting for async publisher cleanup
+        _onlineSessionLifetime.Received(1).Release();
     }
 }

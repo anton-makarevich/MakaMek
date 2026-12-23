@@ -133,6 +133,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Error, "Error stopping hosting", SkipEnabledCheck = true)]
     public static partial void LogErrorStoppingHosting(this ILogger logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "Error stopping guest online session", SkipEnabledCheck = true)]
+    public static partial void LogErrorStoppingGuestSession(this ILogger logger, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "Error probing active hub", SkipEnabledCheck = true)]
     public static partial void LogErrorProbingActiveHub(this ILogger logger, Exception exception);
 

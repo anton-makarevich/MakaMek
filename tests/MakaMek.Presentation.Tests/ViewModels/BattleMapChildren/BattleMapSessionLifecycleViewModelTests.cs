@@ -1,4 +1,5 @@
 using AsyncAwaitBestPractices.MVVM;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
@@ -19,6 +20,7 @@ public class BattleMapSessionLifecycleViewModelTests
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
     private readonly INavigationService _navigationService = Substitute.For<INavigationService>();
     private readonly IGameManager _gameManager = Substitute.For<IGameManager>();
+    private readonly IGameConnector _gameConnector = Substitute.For<IGameConnector>();
     private readonly IClientGame _game = Substitute.For<IClientGame>();
     private readonly List<string> _stateChangeNotifications = [];
     private IClientGame? _currentGame;
@@ -527,6 +529,75 @@ public class BattleMapSessionLifecycleViewModelTests
         await navigateTask;
 
         await _navigationService.DidNotReceive().NavigateToViewModelAsync(Arg.Any<EndGameViewModel>());
+    }
+
+    [Fact]
+    public async Task LeaveGame_WhenGuestConnectorAttached_DisconnectsBeforeNavigatingHome()
+    {
+        var player = Guid.NewGuid();
+        _game.LocalPlayers.Returns([player]);
+        ConfigureLeaveDialog(0);
+        _sut.SetGuestGameConnector(_gameConnector);
+
+        await ((AsyncCommand)_sut.LeaveGameCommand).ExecuteAsync();
+
+        _game.Received(1).LeaveGame(player);
+        await _gameConnector.Received(1).Disconnect(Arg.Any<CancellationToken>());
+        _game.Received(1).Dispose();
+        await _navigationService.Received(1).NavigateToRootAsync();
+    }
+
+    [Fact]
+    public async Task NavigateToEndGame_OnVictory_DisconnectsGuestConnectorBeforeShowingResults()
+    {
+        var endGameViewModel = new EndGameViewModel(
+            _localizationService,
+            Substitute.For<IMechFactory>(),
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
+        _navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
+        _sut.SetGuestGameConnector(_gameConnector);
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.Victory
+        });
+
+        await _sut.NavigateToEndGame();
+
+        await _gameConnector.Received(1).Disconnect(Arg.Any<CancellationToken>());
+        await _gameManager.Received(1).StopHosting();
+        await _navigationService.Received(1).NavigateToViewModelAsync(endGameViewModel);
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_WhenGuestConnectorAttached_DisconnectsGuestSession()
+    {
+        _sut.SetGuestGameConnector(_gameConnector);
+
+        _sut.StopHostingOnDispose();
+
+        await _gameConnector.Received(1).Disconnect(Arg.Any<CancellationToken>());
+        await _gameManager.Received(1).StopHosting();
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_WhenGuestDisconnectThrows_LogsAndCompletes()
+    {
+        var logger = Substitute.For<ILogger>();
+        _gameConnector.Disconnect(Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new InvalidOperationException("disconnect failed")));
+        var session = new BattleMapSessionLifecycleViewModel(
+            _localizationService,
+            () => _currentGame,
+            game => _currentGame = game,
+            () => _navigationService,
+            () => _stateChangeNotifications.Add("changed"),
+            logger: logger);
+        session.SetGuestGameConnector(_gameConnector);
+
+        session.StopHostingOnDispose();
+
+        await WaitForAsync(() => logger.ReceivedCalls().Any());
     }
 
     private void AllowDialog(int actionIndex = 0)
