@@ -25,10 +25,10 @@
                 <fragments1:PlayersFragment/>
             </TabItem>
             <TabItem Header="{extensions:Localize 'StartNewGame_Map'}">
-                <ScrollViewer Classes="gameScrollViewer"
-                              HorizontalScrollBarVisibility="Disabled">
-                    <fragments:MapConfigFragment DataContext="{Binding MapConfig}"/>
-                </ScrollViewer>
+                <Grid RowDefinitions="*,Auto">
+                    <fragments:MapConfigFragment Grid.Row="0" DataContext="{Binding MapConfig}"/>
+                    <fragments:BiomeOverrideControl Grid.Row="1" DataContext="{Binding MapConfig}"/>
+                </Grid>
             </TabItem>
             <TabItem Header="{extensions:Localize 'StartNewGame_Network'}">
                 <fragments1:NetworkFragment/>

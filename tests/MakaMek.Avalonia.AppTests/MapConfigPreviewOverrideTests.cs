@@ -30,11 +30,16 @@ public class MapConfigPreviewOverrideTests
         using var dispatcher = new TestDispatcherService();
         var viewModel = ActivatorUtilities.CreateInstance<MapConfigViewModel>(services, dispatcher);
         var fragment = new MapConfigFragment { DataContext = viewModel };
+        var overrideControl = new BiomeOverrideControl { DataContext = viewModel };
+        var page = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        page.Children.Add(fragment);
+        Grid.SetRow(overrideControl, 1);
+        page.Children.Add(overrideControl);
         var window = new Window
         {
             Width = 1180,
             Height = 860,
-            Content = fragment
+            Content = page
         };
 
         try
@@ -49,8 +54,8 @@ public class MapConfigPreviewOverrideTests
                     && viewModel.BiomeOptions.Count > 1,
                 "map config should load maps, biomes and previews from the local terrain pack");
 
-            var checkbox = fragment.GetVisualDescendants().OfType<CheckBox>().Single();
-            var comboBox = fragment.GetVisualDescendants().OfType<ComboBox>().Single();
+            var checkbox = overrideControl.GetVisualDescendants().OfType<CheckBox>().Single();
+            var comboBox = overrideControl.GetVisualDescendants().OfType<ComboBox>().Single();
             var tabControl = fragment.GetVisualDescendants().OfType<TabControl>().Single();
 
             var selected = viewModel.SelectedMap.ShouldNotBeNull();
