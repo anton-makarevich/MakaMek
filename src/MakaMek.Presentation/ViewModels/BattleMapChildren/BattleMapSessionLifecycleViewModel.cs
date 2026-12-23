@@ -26,6 +26,7 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
     private readonly Action _notifyStateChanged;
     private readonly IGameManager? _gameManager;
     private readonly ILogger? _logger;
+    private IGameConnector? _guestGameConnector;
     private bool _isHostingTornDown;
     private bool _leaveCommandsSent;
 
@@ -49,6 +50,13 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
     }
 
     public ICommand LeaveGameCommand { get; }
+
+    /// <summary>
+    /// Attaches the connector that owns a joined client's online/LAN session so leaving or ending
+    /// the game closes that connection and releases its background lifetime.
+    /// </summary>
+    internal void SetGuestGameConnector(IGameConnector? gameConnector) =>
+        _guestGameConnector = gameConnector;
 
     /// <summary>
     /// Gets whether the replayable game has ended, whichever path ended it. The first end wins:
@@ -152,6 +160,8 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
             await ShowHostingShutdownFailedAsync();
             if (_gameAccessor() != game || game.IsDisposed) return;
         }
+        await StopGuestSessionAsync();
+        if (_gameAccessor() != game || game.IsDisposed) return;
         await _navigationServiceAccessor().NavigateToViewModelAsync(endGameViewModel);
     }
 
@@ -161,9 +171,17 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
     /// </summary>
     internal void StopHostingOnDispose()
     {
-        if (_gameManager is null || _isHostingTornDown) return;
-        StopHostingAsync().SafeFireAndForget(
-            ex => (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingHosting(ex));
+        if (_gameManager is not null && !_isHostingTornDown)
+        {
+            StopHostingAsync().SafeFireAndForget(
+                ex => (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingHosting(ex));
+        }
+
+        if (_guestGameConnector is not null)
+        {
+            StopGuestSessionAsync().SafeFireAndForget(
+                ex => (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingGuestSession(ex));
+        }
     }
 
     private async Task LeaveGame()
@@ -236,6 +254,8 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
             return;
         }
 
+        await StopGuestSessionAsync();
+
         // Dispose of the game
         if (_gameAccessor() is { } game)
         {
@@ -244,6 +264,25 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
         }
 
         await _navigationServiceAccessor().NavigateToRootAsync();
+    }
+
+    private async Task StopGuestSessionAsync()
+    {
+        var gameConnector = _guestGameConnector;
+        if (gameConnector is null)
+        {
+            return;
+        }
+
+        _guestGameConnector = null;
+        try
+        {
+            await gameConnector.Disconnect();
+        }
+        catch (Exception ex)
+        {
+            (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingGuestSession(ex);
+        }
     }
 
     private async Task<bool> StopHostingAsync()

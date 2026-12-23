@@ -1282,6 +1282,13 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     public ICommand LeaveGameCommand => _sessionLifecycle.LeaveGameCommand;
 
     /// <summary>
+    /// Registers the connector that owns a joined client's connection so the session lifecycle
+    /// disconnects it and releases its background lifetime when the game is left or ends.
+    /// </summary>
+    internal void AttachGuestGameConnector(IGameConnector gameConnector) =>
+        _sessionLifecycle.SetGuestGameConnector(gameConnector);
+
+    /// <summary>
     /// Callback provided by the view to capture the current map as PNG bytes.
     /// Returns (PngBytes, WidthPixels, HeightPixels).
     /// </summary>

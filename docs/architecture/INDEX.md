@@ -42,3 +42,4 @@ Architectural designs for core game modules, network protocol, AI bot subsystems
 |----------|---------|
 | [game-shutdown-lifecycle.md](game-shutdown-lifecycle.md) | Designed shutdown sequence for graceful game session teardown |
 | [game-shutdown-edge-cases.md](game-shutdown-edge-cases.md) | Edge cases and failure modes in the game shutdown process |
+| [android-background-online-sessions.md](android-background-online-sessions.md) | Android host/guest online session lifetime while the app is backgrounded (foreground service, chosen behavior) |

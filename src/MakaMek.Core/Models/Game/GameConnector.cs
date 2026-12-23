@@ -21,6 +21,8 @@ public class GameConnector : IGameConnector
     private readonly IPublisherFactory? _relayPublisherFactory;
     private readonly IRelayHubConfigurationProvider? _relayHubConfigurationProvider;
     private readonly ILogger<GameConnector> _logger;
+    private readonly IOnlineSessionLifetime _onlineSessionLifetime;
+    private readonly Lock _onlineSessionGate = new();
 
     private ITransportPublisher? _relayPublisher;
     private ITransportPublisher? _lanPublisher;
@@ -29,6 +31,8 @@ public class GameConnector : IGameConnector
     private string? _sessionToken;
     private Guid? _deviceSessionId;
     private bool _isDisposed;
+    private int _pendingOnlineJoins;
+    private bool _isOnlineSessionLifetimeAcquired;
     private readonly IOnlineStatusForwarder? _forwarder;
     private readonly BehaviorSubject<ConnectionStatus> _fallbackOnlineStatus = new(ConnectionStatus.NotConnected);
 
@@ -36,6 +40,7 @@ public class GameConnector : IGameConnector
         ICommandPublisher commandPublisher,
         ITransportFactory transportFactory,
         ILogger<GameConnector> logger,
+        IOnlineSessionLifetime onlineSessionLifetime,
         IRelayRoomClient? relayRoomClient = null,
         IPublisherFactory? relayPublisherFactory = null,
         IRelayHubConfigurationProvider? relayHubConfigurationProvider = null,
@@ -44,6 +49,7 @@ public class GameConnector : IGameConnector
         _commandPublisher = commandPublisher;
         _transportFactory = transportFactory;
         _logger = logger;
+        _onlineSessionLifetime = onlineSessionLifetime;
         _relayRoomClient = relayRoomClient;
         _relayPublisherFactory = relayPublisherFactory;
         _relayHubConfigurationProvider = relayHubConfigurationProvider;
@@ -114,54 +120,102 @@ public class GameConnector : IGameConnector
         // Reset any status carried over from a previous join session before rejoining
         _forwarder?.Reset();
 
-        // Wait for persisted hub configuration before reading the active values below
-        var relayOptions = _relayHubConfigurationProvider is null
-            ? null
-            : await _relayHubConfigurationProvider.GetActiveOptions();
-
-        // Online joining requires the relay room client, publisher factory, and an active hub configuration
-        if (_relayRoomClient is null
-            || _relayPublisherFactory is null
-            || relayOptions is null
-            || string.IsNullOrWhiteSpace(relayOptions.BaseUrl))
-        {
-            OnlineError = new RelayClientError(
-                RelayClientErrorCode.ConfigurationError,
-                "Relay joining is not configured on this platform.");
-            return;
-        }
-
-        ITransportPublisher? publisher = null;
-        RelayConnectionResult? connection = null;
+        AcquireOnlineSessionLifetime();
         try
         {
-            var relayConnector = new RelayRoomConnector(
-                _relayRoomClient, _relayPublisherFactory, _commandPublisher.Adapter, _logger);
-            connection = await relayConnector.ConnectAsync(
-                roomCode, sessionToken, relayOptions, cancellationToken);
+            // Wait for persisted hub configuration before reading the active values below
+            var relayOptions = _relayHubConfigurationProvider is null
+                ? null
+                : await _relayHubConfigurationProvider.GetActiveOptions();
 
-            if (connection.Error is { } joinError)
+            // Online joining requires the relay room client, publisher factory, and an active hub configuration
+            if (_relayRoomClient is null
+                || _relayPublisherFactory is null
+                || relayOptions is null
+                || string.IsNullOrWhiteSpace(relayOptions.BaseUrl))
             {
-                OnlineError = joinError;
+                OnlineError = new RelayClientError(
+                    RelayClientErrorCode.ConfigurationError,
+                    "Relay joining is not configured on this platform.");
                 return;
             }
 
-            publisher = connection.Publisher;
-            await InstallRelayPublisher(publisher!, roomCode, connection);
+            ITransportPublisher? publisher = null;
+            RelayConnectionResult? connection = null;
+            try
+            {
+                var relayConnector = new RelayRoomConnector(
+                    _relayRoomClient, _relayPublisherFactory, _commandPublisher.Adapter, _logger);
+                connection = await relayConnector.ConnectAsync(
+                    roomCode, sessionToken, relayOptions, cancellationToken);
+
+                if (connection.Error is { } joinError)
+                {
+                    OnlineError = joinError;
+                    return;
+                }
+
+                publisher = connection.Publisher;
+                await InstallRelayPublisher(publisher!, roomCode, connection);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await publisher.RemoveAndDisposeAsync(_commandPublisher.Adapter, _logger);
+                await RemoveRelayMembershipIfJoined(roomCode, connection?.SessionToken, connection?.DeviceSessionId);
+                throw;
+            }
+            catch (Exception)
+            {
+                OnlineError = new RelayClientError(
+                    RelayClientErrorCode.NetworkError,
+                    "Failed to connect the client to the relay.");
+                await publisher.RemoveAndDisposeAsync(_commandPublisher.Adapter, _logger);
+                await RemoveRelayMembershipIfJoined(roomCode, connection?.SessionToken, connection?.DeviceSessionId);
+            }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        finally
         {
-            await publisher.RemoveAndDisposeAsync(_commandPublisher.Adapter, _logger);
-            await RemoveRelayMembershipIfJoined(roomCode, connection?.SessionToken, connection?.DeviceSessionId);
-            throw;
+            CompleteOnlineJoin();
         }
-        catch (Exception)
+    }
+
+    private void AcquireOnlineSessionLifetime()
+    {
+        lock (_onlineSessionGate)
         {
-            OnlineError = new RelayClientError(
-                RelayClientErrorCode.NetworkError,
-                "Failed to connect the client to the relay.");
-            await publisher.RemoveAndDisposeAsync(_commandPublisher.Adapter, _logger);
-            await RemoveRelayMembershipIfJoined(roomCode, connection?.SessionToken, connection?.DeviceSessionId);
+            _pendingOnlineJoins++;
+            if (_isOnlineSessionLifetimeAcquired) return;
+
+            _isOnlineSessionLifetimeAcquired = true;
+            _onlineSessionLifetime.Acquire(OnlineSessionRole.Guest);
+        }
+    }
+
+    private void CompleteOnlineJoin()
+    {
+        lock (_onlineSessionGate)
+        {
+            _pendingOnlineJoins--;
+            ReleaseOnlineSessionLifetimeIfInactiveCore();
+        }
+    }
+
+    private void ReleaseOnlineSessionLifetimeIfInactiveCore()
+    {
+        if (_pendingOnlineJoins > 0 || IsConnected || !_isOnlineSessionLifetimeAcquired) return;
+
+        _isOnlineSessionLifetimeAcquired = false;
+        _onlineSessionLifetime.Release();
+    }
+
+    private void ReleaseOnlineSessionLifetime()
+    {
+        lock (_onlineSessionGate)
+        {
+            if (!_isOnlineSessionLifetimeAcquired) return;
+
+            _isOnlineSessionLifetimeAcquired = false;
+            _onlineSessionLifetime.Release();
         }
     }
 
@@ -212,6 +266,7 @@ public class GameConnector : IGameConnector
         if (!IsConnected) return;
 
         IsConnected = false;
+        ReleaseOnlineSessionLifetime();
 
         var hostGameId = ConnectedHostGameId;
         ConnectedHostGameId = null;
@@ -289,6 +344,7 @@ public class GameConnector : IGameConnector
         _sessionToken = null;
         _deviceSessionId = null;
         _lanServerAddress = null;
+        ReleaseOnlineSessionLifetime();
 
         await relayCleanupTask;
         await lanCleanupTask;
@@ -321,6 +377,7 @@ public class GameConnector : IGameConnector
         _roomCode = null;
         _sessionToken = null;
         _deviceSessionId = null;
+        ReleaseOnlineSessionLifetime();
 
         async Task AwaitCleanupAfterMembershipRemoval()
         {

@@ -201,6 +201,7 @@ public sealed class JoinSetupController : SetupState, IAsyncDisposable
         }
 
         battleMapViewModel.Game = _deps.Session.LocalGame;
+        battleMapViewModel.AttachGuestGameConnector(_deps.GameConnector);
 
         // The lobby view is done: stop listening to game commands so this VM is not
         // invoked again during gameplay (re-navigating would recreate the battle map
