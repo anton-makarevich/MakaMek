@@ -414,6 +414,27 @@ public class BattleMapSessionLifecycleViewModelTests
         await _gameManager.Received(2).StopHosting();
     }
 
+    [Fact]
+    public async Task StopHostingOnDispose_RetriesCleanup_WhenStoppingHostingThrows()
+    {
+        var stopHostingCalls = 0;
+        _gameManager.StopHosting().Returns(_ =>
+        {
+            stopHostingCalls++;
+            if (stopHostingCalls == 1)
+                throw new InvalidOperationException("stop failed");
+            return Task.CompletedTask;
+        });
+
+        _sut.StopHostingOnDispose();
+        await WaitForAsync(() => stopHostingCalls == 1);
+
+        _sut.StopHostingOnDispose();
+        await WaitForAsync(() => stopHostingCalls == 2);
+
+        stopHostingCalls.ShouldBe(2);
+    }
+
     private void AllowDialog(int actionIndex = 0)
     {
         _navigationService
