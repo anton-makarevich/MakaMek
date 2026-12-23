@@ -103,7 +103,8 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
                 var outcome = CurrentStep.DecideWeaponsAttackSelection(value,
                     this.CanHumanPlayerAct(),
                     Game.PhaseStepState?.ActivePlayer.Id,
-                    _rangeHighlighter.WeaponRanges.Values);
+                    _rangeHighlighter.WeaponRanges.Values,
+                    AttackerCanTarget);
                 switch (outcome)
                 {
                     case WeaponsAttackSelectionOutcome.Ignore:
@@ -136,6 +137,7 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
 
     private void ApplyTargetSelection(IUnit unit)
     {
+        CurrentStep = WeaponsAttackStep.TargetSelection;
         SelectedTarget = unit;
         _presenter.Update(Attacker, unit, _rangeHighlighter);
         _viewModel.IsWeaponSelectionVisible = true;
@@ -172,22 +174,32 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
     {
         if (!this.CanHumanPlayerAct()) return;
 
-        // Two units can share a hex after a blocked domino displacement. Pick the candidate by the
-        // role the current step expects instead of taking whichever comes first.
-        var unit = FindUnitOnHex(hex);
-        if (unit == null) return;
-
         lock (_stateLock)
         {
             if (CurrentStep is WeaponsAttackStep.SelectingUnit or WeaponsAttackStep.ActionSelection)
             {
-                SelectAttackerFromHex(unit);
+                // Two units can share a hex after a blocked domino displacement. Pick the friendly
+                // candidate for attacker selection, then fall back to an enemy for direct targeting.
+                var friendly = FindUnitOnHex(hex, friendly: true);
+                if (friendly != null)
+                {
+                    SelectAttackerFromHex(friendly);
+                    return;
+                }
+
+                if (CurrentStep == WeaponsAttackStep.ActionSelection
+                    && TrySelectTargetFromHex(FindUnitOnHex(hex, friendly: false)))
+                {
+                    _viewModel.NotifyStateChanged();
+                }
+
                 return;
             }
 
             if (CurrentStep == WeaponsAttackStep.TargetSelection)
             {
-                if (TrySelectTargetFromHex(unit, hex)) _viewModel.NotifyStateChanged();
+                if (TrySelectTargetFromHex(FindUnitOnHex(hex, friendly: false)))
+                    _viewModel.NotifyStateChanged();
                 return;
             }
 
@@ -195,14 +207,13 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
         }
     }
 
-    private IUnit? FindUnitOnHex(Hex hex)
+    private IUnit? FindUnitOnHex(Hex hex, bool friendly)
     {
         var activePlayerId = Game.PhaseStepState?.ActivePlayer.Id;
-        var selectingAttacker = CurrentStep is WeaponsAttackStep.SelectingUnit or WeaponsAttackStep.ActionSelection;
 
         return _viewModel.Units.FirstOrDefault(unit =>
             unit.Position?.Coordinates == hex.Coordinates
-            && (selectingAttacker
+            && (friendly
                 ? unit.Owner?.Id == activePlayerId
                 : unit.Owner?.Id != activePlayerId));
     }
@@ -226,12 +237,19 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
     }
 
     /// <summary>
-    /// Selects the enemy under the cursor when it is inside a weapon's reach.
+    /// Selects the enemy under the cursor when it is a valid target in the current step.
     /// </summary>
-    private bool TrySelectTargetFromHex(IUnit unit, Hex hex)
+    private bool TrySelectTargetFromHex(IUnit? unit)
     {
-        if (unit.Owner == Game.PhaseStepState?.ActivePlayer) return false;
-        if (!_rangeHighlighter.IsHexInRange(hex.Coordinates)) return false;
+        if (unit == null) return false;
+
+        var outcome = CurrentStep.DecideWeaponsAttackSelection(
+            unit,
+            this.CanHumanPlayerAct(),
+            Game.PhaseStepState?.ActivePlayer.Id,
+            _rangeHighlighter.WeaponRanges.Values,
+            AttackerCanTarget);
+        if (outcome != WeaponsAttackSelectionOutcome.SelectTarget) return false;
 
         SelectedUnit = unit;
         return true;
@@ -363,6 +381,8 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
     /// </summary>
     public IReadOnlyList<Weapon> GetWeaponsInRange(HexCoordinates target) =>
         _rangeHighlighter.GetWeaponsInRange(target);
+
+    private bool AttackerCanTarget => Attacker is { CanFireWeapons: true, IsImmobile: false };
 
     public IUnit? Attacker
     {

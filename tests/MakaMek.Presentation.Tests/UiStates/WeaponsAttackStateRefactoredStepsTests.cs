@@ -177,11 +177,11 @@ public class WeaponsAttackStateRefactoredStepsTests
     }
 
     [Fact]
-    public void HandleUnitSelectionFromList_WhenTargetSelection_SelectsAnEnemyInsideTheWeaponRanges()
+    public void HandleUnitSelectionFromList_WhenActionSelection_SelectsAnEnemyInsideTheWeaponRanges()
     {
         // Arrange
         DeployUnits();
-        EnterTargetSelection();
+        SelectAttacker();
 
         // Act
         _sut.HandleUnitSelectionFromList(_enemy);
@@ -190,22 +190,25 @@ public class WeaponsAttackStateRefactoredStepsTests
         _sut.SelectedTarget.ShouldBe(_enemy);
         _sut.SelectedUnit.ShouldBe(_enemy);
         _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
+        _sut.Attacker.ShouldBe(_attacker);
     }
 
     [Fact]
-    public void HandleUnitSelectionFromList_WhenTargetSelection_IgnoresAnEnemyOutsideTheWeaponRanges()
+    public void HandleUnitSelectionFromList_WhenActionSelection_IgnoresAnEnemyOutsideTheWeaponRanges()
     {
         // Arrange - the enemy is deployed far outside every weapon's reach
         _attacker.Deploy(_attackerPosition, null);
         _ally.Deploy(_allyPosition, null);
         _enemy.Deploy(new HexPosition(new HexCoordinates(9, 9), HexDirection.Bottom), null);
-        EnterTargetSelection();
+        SelectAttacker();
 
         // Act
         _sut.HandleUnitSelectionFromList(_enemy);
 
         // Assert
         _sut.SelectedTarget.ShouldBeNull();
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
+        _sut.Attacker.ShouldBe(_attacker);
     }
 
     [Fact]
@@ -213,13 +216,15 @@ public class WeaponsAttackStateRefactoredStepsTests
     {
         // Arrange
         DeployUnits();
-        EnterTargetSelection();
+        SelectAttacker();
+        _sut.HandleUnitSelectionFromList(_enemy);
+        _sut.SelectedTarget.ShouldBe(_enemy);
 
         // Act
         _sut.HandleUnitSelectionFromList(_ally);
 
         // Assert
-        _sut.SelectedTarget.ShouldBeNull();
+        _sut.SelectedTarget.ShouldBe(_enemy);
         _sut.Attacker.ShouldBe(_attacker);
     }
 
@@ -237,17 +242,18 @@ public class WeaponsAttackStateRefactoredStepsTests
     }
 
     [Fact]
-    public void HandleHexSelection_WhenTargetSelection_SelectsTheEnemyUnderTheCursor()
+    public void HandleHexSelection_WhenActionSelection_SelectsTheEnemyUnderTheCursor()
     {
         // Arrange
         DeployUnits();
-        EnterTargetSelection();
+        SelectAttacker();
 
         // Act
         _sut.HandleHexSelection(new Hex(_enemyPosition.Coordinates));
 
         // Assert
         _sut.SelectedTarget.ShouldBe(_enemy);
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
     }
 
     [Fact]
@@ -269,7 +275,7 @@ public class WeaponsAttackStateRefactoredStepsTests
     {
         // Arrange
         DeployUnits();
-        EnterTargetSelection();
+        SelectAttacker();
         var weaponsInRange = _sut.GetWeaponsInRange(_enemyPosition.Coordinates);
 
         // Act
@@ -295,7 +301,7 @@ public class WeaponsAttackStateRefactoredStepsTests
     {
         // Arrange
         DeployUnits();
-        EnterTargetSelection();
+        SelectAttacker();
         _sut.HandleUnitSelectionFromList(_enemy);
         var row = _sut.WeaponSelectionItems.First(vm => vm.IsInRange && vm.IsEnabled);
 
@@ -332,11 +338,10 @@ public class WeaponsAttackStateRefactoredStepsTests
         _enemy.Deploy(_enemyPosition, null);
     }
 
-    private void EnterTargetSelection()
+    private void SelectAttacker()
     {
         _sut.HandleUnitSelectionFromList(_attacker);
-        _sut.GetAvailableActions().First(a => a.Label == "Action_SelectTarget").OnExecute();
-        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.TargetSelection);
+        _sut.CurrentStep.ShouldBe(WeaponsAttackStep.ActionSelection);
     }
 
     private static UnitData CreateMechData()

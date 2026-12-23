@@ -89,6 +89,58 @@ public class WeaponsAttackSelectionPolicyTests
     }
 
     [Fact]
+    public void Decide_WithEnemyInsideWeaponRangeDuringActionSelection_SelectsTarget()
+    {
+        var enemy = CreateEnemyInRange(out var coordinates);
+
+        var result = Decide(
+            WeaponsAttackStep.ActionSelection,
+            enemy,
+            canAct: true,
+            [[coordinates]]);
+
+        result.ShouldBe(WeaponsAttackSelectionOutcome.SelectTarget);
+    }
+
+    [Fact]
+    public void Decide_WithOwnUnitDuringActionSelection_SelectsAttacker()
+    {
+        var result = Decide(WeaponsAttackStep.ActionSelection, _unit, canAct: true, NoRanges);
+
+        result.ShouldBe(WeaponsAttackSelectionOutcome.SelectAttacker);
+    }
+
+    [Fact]
+    public void Decide_WithEnemyInRangeWhenAttackerCannotTarget_IgnoresTheRequest()
+    {
+        var enemy = CreateEnemyInRange(out var coordinates);
+
+        var result = Decide(
+            WeaponsAttackStep.ActionSelection,
+            enemy,
+            canAct: true,
+            [[coordinates]],
+            attackerCanTarget: false);
+
+        result.ShouldBe(WeaponsAttackSelectionOutcome.Ignore);
+    }
+
+    [Fact]
+    public void Decide_WithEnemyInRangeTargetSelectionWhenAttackerCannotTarget_IgnoresTheRequest()
+    {
+        var enemy = CreateEnemyInRange(out var coordinates);
+
+        var result = Decide(
+            WeaponsAttackStep.TargetSelection,
+            enemy,
+            canAct: true,
+            [[coordinates]],
+            attackerCanTarget: false);
+
+        result.ShouldBe(WeaponsAttackSelectionOutcome.Ignore);
+    }
+
+    [Fact]
     public void Decide_WithEnemyOutsideWeaponRange_IgnoresTheRequest()
     {
         var enemy = CreateEnemyInRange(out _);
@@ -127,6 +179,7 @@ public class WeaponsAttackSelectionPolicyTests
         WeaponsAttackStep step,
         IUnit? candidate,
         bool canAct,
-        IEnumerable<HashSet<HexCoordinates>> ranges) =>
-        step.DecideWeaponsAttackSelection(candidate, canAct, _activePlayerId, ranges);
+        IEnumerable<HashSet<HexCoordinates>> ranges,
+        bool attackerCanTarget = true) =>
+        step.DecideWeaponsAttackSelection(candidate, canAct, _activePlayerId, ranges, attackerCanTarget);
 }

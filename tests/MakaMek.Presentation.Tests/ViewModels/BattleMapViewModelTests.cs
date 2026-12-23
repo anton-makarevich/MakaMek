@@ -103,7 +103,6 @@ public class BattleMapViewModelTests
         dispatcherService.Scheduler.Returns(Scheduler.Immediate);
         var rules = new TotalWarfareRulesProvider();
         
-        _localizationService.GetString("Action_SelectTarget").Returns("Select Target");
         _localizationService.GetString("Action_SelectUnitToFire").Returns("Select unit to fire weapons");
         _localizationService.GetString("Action_SelectUnitToMove").Returns("Select unit to move");
         _localizationService.GetString("Action_SelectUnitToDeploy").Returns("Select Unit");
@@ -713,6 +712,7 @@ public class BattleMapViewModelTests
         // Arrange
         _gamePresentation.SetUnitAnimationEnabled(true);
         _localizationService.GetString("Phase_WeaponsAttack").Returns("Weapons Attack");
+        _localizationService.GetString("Action_SelectTarget").Returns("Select Target");
         try
         {
             var player = JoinPlayerWithUnit("Mover", "#FF0000");
@@ -3244,9 +3244,6 @@ public class BattleMapViewModelTests
         // Select attacker
         _sut.HandleHexSelection(game.BattleMap!.GetHexes().First(h=>h.Coordinates==attackerPosition.Coordinates));
         
-        // Select target
-        var selectTargetAction = _sut.AvailableActions.First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(game.BattleMap.GetHexes().First(h=>h.Coordinates==targetPosition.Coordinates));
         
         // Act & Assert
@@ -3334,9 +3331,6 @@ public class BattleMapViewModelTests
         // Select attacker
         _sut.HandleHexSelection(game.BattleMap!.GetHexes().First(h=>h.Coordinates==attackerPosition.Coordinates));
         
-        // Select target
-        var selectTargetAction = _sut.AvailableActions.First(a => a.Label == "Select Target");
-        selectTargetAction.OnExecute();
         _sut.HandleHexSelection(game.BattleMap.GetHexes().First(h=>h.Coordinates==targetPosition.Coordinates));
         
         // Act & Assert - Initially visible
@@ -6611,14 +6605,30 @@ public class BattleMapViewModelTests
     [InlineData(true)]
     public async Task SelectNextAvailableUnit_DuringWeaponsConfigurationOrTargetSelection_DoesNotNavigate(bool selectingTarget)
     {
-        var unit = SetUpSquadNavigation(PhaseNames.WeaponsAttack).Single();
+        var player = JoinPlayerWithUnit("Player1", "#FF0000");
+        var enemyPlayer = JoinPlayerWithUnit("Player2", "#00FF00");
+        _game.SetBattleMap(BattleMapFactory.GenerateMap(4, 5,
+            new SingleTerrainGenerator(4, 5, new ClearTerrain())));
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayerWithUnits(player.Id, 1);
+        var unit = _game.Players.Single(p => p.Id == player.Id).Units.Single();
+        var enemy = _game.Players.Single(p => p.Id == enemyPlayer.Id).Units.Single();
+        AssignConsciousPilot(unit);
+        AssignConsciousPilot(enemy);
         unit.Deploy(new HexPosition(1, 1, HexDirection.Bottom), null);
         unit.Parts[PartLocation.LeftTorso].TryAddComponent(new MediumLaser(), [1]).ShouldBeTrue();
+        enemy.Deploy(new HexPosition(2, 1, HexDirection.Bottom), null);
         _localizationService.GetString("Action_TurnTorso").Returns("Rotate torso");
         _sut.SelectedUnit = unit;
         var state = _sut.CurrentState.ShouldBeOfType<WeaponsAttackState>();
-        var actionLabel = selectingTarget ? "Select Target" : "Rotate torso";
-        _sut.AvailableActions.Single(action => action.Label == actionLabel).OnExecute();
+        if (selectingTarget)
+        {
+            _sut.SelectedUnit = enemy;
+        }
+        else
+        {
+            _sut.AvailableActions.Single(action => action.Label == "Rotate torso").OnExecute();
+        }
         var step = selectingTarget ? WeaponsAttackStep.TargetSelection : WeaponsAttackStep.WeaponsConfiguration;
         state.CurrentStep.ShouldBe(step);
         var selectedUnit = _sut.SelectedUnit;
