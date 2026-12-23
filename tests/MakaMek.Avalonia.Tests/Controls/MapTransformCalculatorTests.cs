@@ -1,6 +1,6 @@
 using Avalonia;
-using Shouldly;
 using Sanet.MakaMek.Avalonia.Controls;
+using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Controls;
 

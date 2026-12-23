@@ -1,4 +1,5 @@
 using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.BattleValue;
@@ -20,7 +21,6 @@ using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
-using Sanet.Localization;
 using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Mechanics.BattleValue;

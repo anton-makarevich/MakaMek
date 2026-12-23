@@ -1,4 +1,5 @@
 ﻿using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Rules;
@@ -6,7 +7,6 @@ using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
-using Sanet.Localization;
 using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Mechanics;
@@ -141,8 +141,7 @@ public class ConsciousnessCalculatorTests
 
         // First roll succeeds, second roll fails
         _diceRoller.Roll2D6().Returns(
-            [new DiceResult(2), new DiceResult(2)], // Total 4, >= 3 (success)
-            [new List<DiceResult>(1), new List<DiceResult>(2)] // Total 3, < 5 (failure)
+            [new DiceResult(2), new DiceResult(2)], new List<DiceResult>(1), new List<DiceResult>(2) // Total 3, < 5 (failure)
         );
 
         // Act

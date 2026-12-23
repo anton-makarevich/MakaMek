@@ -335,9 +335,9 @@ public record HexCoordinates
     public FiringArc GetFiringArc(HexCoordinates targetCoordinates, HexDirection facing)
     {
         var facingVector = GetCubeDirectionVector(facing);
-        var dx = targetCoordinates.X - this.X;
-        var dy = targetCoordinates.Y - this.Y;
-        var dz = targetCoordinates.Z - this.Z;
+        var dx = targetCoordinates.X - X;
+        var dy = targetCoordinates.Y - Y;
+        var dz = targetCoordinates.Z - Z;
 
         if (dx == 0 && dy == 0 && dz == 0)
             throw new ArgumentException("Target cannot be the same hex as the source", nameof(targetCoordinates));

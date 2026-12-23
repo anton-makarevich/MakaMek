@@ -14,6 +14,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Factories;
@@ -146,7 +147,7 @@ public class WeaponSelectionPanelTests
         return (window, view, viewModel);
     }
 
-    private static Sanet.MakaMek.Core.Models.Units.IUnit UnitOf(ClientGame game, Guid playerId) =>
+    private static IUnit UnitOf(ClientGame game, Guid playerId) =>
         game.Players.First(player => player.Id == playerId).Units.First();
 
     private static void Settle(Window window)

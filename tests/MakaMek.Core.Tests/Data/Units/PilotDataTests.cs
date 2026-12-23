@@ -1,5 +1,5 @@
-using Shouldly;
 using Sanet.MakaMek.Core.Data.Units;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Data.Units;
 

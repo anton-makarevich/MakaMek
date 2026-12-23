@@ -3,8 +3,8 @@ using System.Reflection;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
-using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Assets.ResourceProviders;
+using Sanet.MakaMek.Services;
 using Shouldly;
 
 namespace Sanet.MakaMek.Assets.Tests.ResourceProviders;

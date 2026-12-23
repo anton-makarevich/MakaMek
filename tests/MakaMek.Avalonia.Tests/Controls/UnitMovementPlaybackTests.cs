@@ -1,9 +1,12 @@
+using System.Reactive.Concurrency;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using MakaMek.Avalonia.Tests.TestHelpers;
+using Microsoft.Extensions.Logging;
 using MonacoLabs.Presto;
 using NSubstitute;
 using Sanet.Localization;
@@ -13,22 +16,22 @@ using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia.Services;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
+using Sanet.MakaMek.Core.Events;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
-using Microsoft.Extensions.Logging;
-using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 using Shouldly;
-using System.Reactive.Concurrency;
-using MakaMek.Avalonia.Tests.TestHelpers;
+using PathSegment = Sanet.MakaMek.Map.Models.PathSegment;
 
 namespace MakaMek.Avalonia.Tests.Controls;
 
@@ -145,7 +148,7 @@ public class UnitMovementPlaybackTests
     {
         using var engine = StartEngine();
         using var harness = new Harness();
-        Presto.Defaults.ReducedMotion = true;
+        TestPrestoEngine.ReducedMotion = true;
         try
         {
             harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
@@ -159,7 +162,7 @@ public class UnitMovementPlaybackTests
         }
         finally
         {
-            Presto.Defaults.ReducedMotion = false;
+            TestPrestoEngine.ReducedMotion = false;
         }
     });
 
@@ -304,7 +307,7 @@ public class UnitMovementPlaybackTests
         var observedLeft = new List<double>();
         var observedAngles = new List<double>();
         ObserveRenderedMotion(harness.Control, observedLeft, observedAngles);
-        Presto.Defaults.ReducedMotion = true;
+        TestPrestoEngine.ReducedMotion = true;
         try
         {
             harness.Control.OnMoveCommand(Move(
@@ -323,7 +326,7 @@ public class UnitMovementPlaybackTests
         }
         finally
         {
-            Presto.Defaults.ReducedMotion = false;
+            TestPrestoEngine.ReducedMotion = false;
         }
     });
 
@@ -336,7 +339,7 @@ public class UnitMovementPlaybackTests
         var observedLeft = new List<double>();
         var observedAngles = new List<double>();
         ObserveRenderedMotion(harness.Control, observedLeft, observedAngles);
-        Presto.Defaults.ReducedMotion = true;
+        TestPrestoEngine.ReducedMotion = true;
         try
         {
             harness.Control.OnMoveCommand(Move(
@@ -354,7 +357,7 @@ public class UnitMovementPlaybackTests
         }
         finally
         {
-            Presto.Defaults.ReducedMotion = false;
+            TestPrestoEngine.ReducedMotion = false;
         }
     });
 
@@ -531,7 +534,7 @@ public class UnitMovementPlaybackTests
         };
 
     private static MovementPath OverlayPath() =>
-        new(new List<Sanet.MakaMek.Map.Models.PathSegment>
+        new(new List<PathSegment>
         {
             new(new HexPosition(0, 0, HexDirection.Top),
                 new HexPosition(1, 0, HexDirection.Top),
@@ -612,9 +615,9 @@ public class UnitMovementPlaybackTests
             unit.Model.Returns(Model);
             unit.IsDeployed.Returns(true);
             unit.Position.Returns(_ => _position);
-            unit.Notifications.Returns(Array.Empty<Sanet.MakaMek.Core.Events.UiEvent>());
-            unit.Owner.Returns((Sanet.MakaMek.Core.Models.Game.Players.IPlayer?)null);
-            unit.DequeueNotification().Returns((Sanet.MakaMek.Core.Events.UiEvent?)null);
+            unit.Notifications.Returns(Array.Empty<UiEvent>());
+            unit.Owner.Returns((IPlayer?)null);
+            unit.DequeueNotification().Returns((UiEvent?)null);
 
             var imageService = Substitute.For<IImageService<Bitmap>>();
             imageService.GetImage("units/mechs", Model).Returns(Task.FromResult<Bitmap?>(StaticImage));
@@ -674,11 +677,8 @@ public class UnitMovementPlaybackTests
 
     private static TestEngine StartEngine()
     {
-        PrestoAvalonia.EnsureInitialized();
-        var frames = new ManualFrameSource();
-        var previous = Presto.Engine.FrameSource;
-        Presto.Engine.FrameSource = frames;
-        return new TestEngine(frames, () => Presto.Engine.FrameSource = previous);
+        var host = new TestPrestoEngine();
+        return new TestEngine(host.Frames, host.Dispose);
     }
 
     private sealed class TestEngine(ManualFrameSource frames, Action restore) : IDisposable

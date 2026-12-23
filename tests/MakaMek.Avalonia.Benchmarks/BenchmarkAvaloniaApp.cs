@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless;
+using MakaMek.Avalonia.Benchmarks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Assets.ResourceProviders;
@@ -9,7 +10,7 @@ using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Desktop.DependencyInjection;
 using Sanet.MVVM.DI.Avalonia.Extensions;
 
-[assembly: AvaloniaTestApplication(typeof(MakaMek.Avalonia.Benchmarks.BenchmarkAvaloniaApp))]
+[assembly: AvaloniaTestApplication(typeof(BenchmarkAvaloniaApp))]
 
 namespace MakaMek.Avalonia.Benchmarks;
 

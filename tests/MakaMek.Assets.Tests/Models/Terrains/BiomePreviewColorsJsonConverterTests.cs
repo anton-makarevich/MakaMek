@@ -94,7 +94,7 @@ public class BiomePreviewColorsJsonConverterTests
     {
         var options = new JsonSerializerOptions
         {
-            UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
             Converters = { new BiomePreviewColorsJsonConverter() }
         };
         const string json = """

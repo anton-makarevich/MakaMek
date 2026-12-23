@@ -3,10 +3,10 @@ using System.Reactive.Concurrency;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Services.Logging.Factories;
-using Sanet.MVVM.ExternalNavigation.Browser.Extensions;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Avalonia.Browser.Services;
+using Sanet.MVVM.ExternalNavigation.Browser.Extensions;
 
 namespace Sanet.MakaMek.Avalonia.Browser.DependencyInjection;
 

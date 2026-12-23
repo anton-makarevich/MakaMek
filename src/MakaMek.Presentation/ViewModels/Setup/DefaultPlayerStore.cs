@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Data.Game.Players;
@@ -33,7 +34,7 @@ public sealed class DefaultPlayerStore
             var cachedData = await _cachingService.TryGetCachedFile(DefaultPlayerCacheKey);
             if (cachedData != null)
             {
-                var json = System.Text.Encoding.UTF8.GetString(cachedData);
+                var json = Encoding.UTF8.GetString(cachedData);
                 return JsonSerializer.Deserialize<PlayerData>(json);
             }
         }
@@ -55,7 +56,7 @@ public sealed class DefaultPlayerStore
         try
         {
             var json = JsonSerializer.Serialize(playerData);
-            var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+            var bytes = Encoding.UTF8.GetBytes(json);
             await _cachingService.SaveToCache(DefaultPlayerCacheKey, bytes);
         }
         catch (Exception ex)

@@ -1,9 +1,9 @@
 using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
-using Sanet.MakaMek.Core.Services;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Maps;
 

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Media;
+using MakaMek.Avalonia.Tests.TestHelpers;
 using MonacoLabs.Presto;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Map.Models;
@@ -141,7 +142,7 @@ public class HexShapeMotionTests
     public Task UnderReducedMotionThePulseDoesNotLoopAndTheOutlineStillShows() => Dispatch(() =>
     {
         using var engine = StartEngine();
-        Presto.Defaults.ReducedMotion = true;
+        TestPrestoEngine.ReducedMotion = true;
         try
         {
             var hex = HexShapeMotion.CreateHex(HexShapeMotion.Inset, 4, Brushes.Red);
@@ -161,7 +162,7 @@ public class HexShapeMotionTests
         }
         finally
         {
-            Presto.Defaults.ReducedMotion = false;
+            TestPrestoEngine.ReducedMotion = false;
         }
     });
 
@@ -171,11 +172,8 @@ public class HexShapeMotionTests
     /// </summary>
     private static TestEngine StartEngine()
     {
-        PrestoAvalonia.EnsureInitialized();
-        var frames = new ManualFrameSource();
-        var previous = Presto.Engine.FrameSource;
-        Presto.Engine.FrameSource = frames;
-        return new TestEngine(frames, () => Presto.Engine.FrameSource = previous);
+        var host = new TestPrestoEngine();
+        return new TestEngine(host.Frames, host.Dispose);
     }
 
     private sealed class TestEngine(ManualFrameSource frames, Action restore) : IDisposable

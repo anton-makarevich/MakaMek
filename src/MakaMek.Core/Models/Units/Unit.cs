@@ -19,7 +19,6 @@ using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Map.Models;
 
-
 namespace Sanet.MakaMek.Core.Models.Units;
 
 public abstract class Unit : IUnit

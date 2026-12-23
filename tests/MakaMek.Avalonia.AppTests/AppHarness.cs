@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless;
+using MakaMek.Avalonia.AppTests;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Assets.Services;
@@ -13,7 +14,7 @@ using Sanet.MVVM.DI.Avalonia.Extensions;
 // subscribing through that scheduler in the second test posts its work to the first test's dead
 // dispatcher and receives nothing at all - silently, because an Rx subscription that never
 // delivers looks exactly like a game that never published.
-[assembly: AvaloniaTestApplication(typeof(MakaMek.Avalonia.AppTests.AppHarness))]
+[assembly: AvaloniaTestApplication(typeof(AppHarness))]
 
 namespace MakaMek.Avalonia.AppTests;
 

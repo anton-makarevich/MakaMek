@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Shouldly;
@@ -38,7 +39,7 @@ public class SkiaPdfExportServiceTests
         result.ShouldNotBeEmpty();
         result.Take(5).ShouldBe("%PDF-"u8.ToArray());
 
-        var text = System.Text.Encoding.ASCII.GetString(result);
+        var text = Encoding.ASCII.GetString(result);
         // "/Type /Page" must not match the "/Type /Pages" tree node, hence the lookahead.
         Regex.Matches(text, @"/Type\s*/Page(?!s)").Count.ShouldBe(1);
         var mediaBox = Regex.Match(text, @"/MediaBox\s*\[\s*([^\]]+)\]");

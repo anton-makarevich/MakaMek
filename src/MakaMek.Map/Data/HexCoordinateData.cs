@@ -6,4 +6,4 @@ public record HexCoordinateData(int Q, int R)
     {
         return $"{Q:D2}{R:D2}";
     }
-};
+}

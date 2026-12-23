@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using Android;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -117,9 +118,9 @@ public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
         try
         {
             if (activity.IsFinishing || activity.IsDestroyed) return;
-            if (activity.CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) == Permission.Granted) return;
+            if (activity.CheckSelfPermission(Manifest.Permission.PostNotifications) == Permission.Granted) return;
 
-            activity.RequestPermissions([global::Android.Manifest.Permission.PostNotifications], NotificationPermissionRequestCode);
+            activity.RequestPermissions([Manifest.Permission.PostNotifications], NotificationPermissionRequestCode);
         }
         catch (Exception ex)
         {

@@ -3,8 +3,8 @@ using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Assets.Models.Logger;
 using Sanet.MakaMek.Assets.Models.Terrains;
-using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Assets.ResourceProviders;
+using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Assets.Services;
 

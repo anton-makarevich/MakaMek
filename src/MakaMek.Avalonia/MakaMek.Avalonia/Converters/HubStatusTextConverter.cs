@@ -1,8 +1,8 @@
 using System;
 using System.Globalization;
 using Avalonia.Data.Converters;
-using Sanet.Transport.SignalR.Client.Relay;
 using Sanet.Localization;
+using Sanet.Transport.SignalR.Client.Relay;
 
 namespace Sanet.MakaMek.Avalonia.Converters;
 

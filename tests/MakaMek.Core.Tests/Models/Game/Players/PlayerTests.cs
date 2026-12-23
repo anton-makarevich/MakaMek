@@ -1,13 +1,14 @@
 using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Players;
-using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
-using Sanet.Localization;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Players;
 
@@ -211,7 +212,7 @@ public class PlayerTests
         // Destroy the head of the destroyed unit
         destroyedUnit.ApplyDamage([CreateHitDataForLocation(PartLocation.Head, 100)], HitDirection.Front);
         var pilotlessUnit = CreateMech();
-        pilotlessUnit.AssignPilot(new Sanet.MakaMek.Core.Models.Units.Pilots.MechWarrior("John", "Doe"));
+        pilotlessUnit.AssignPilot(new MechWarrior("John", "Doe"));
         pilotlessUnit.Pilot!.Kill();
         player.AddUnit(aliveUnit);
         player.AddUnit(destroyedUnit);

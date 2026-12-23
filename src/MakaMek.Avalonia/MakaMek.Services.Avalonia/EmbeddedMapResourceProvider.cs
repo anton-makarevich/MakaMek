@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Services;
-using Sanet.MakaMek.Assets.ResourceProviders;
 
 namespace Sanet.MakaMek.Services.Avalonia;
 

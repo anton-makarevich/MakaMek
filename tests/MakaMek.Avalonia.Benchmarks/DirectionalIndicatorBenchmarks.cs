@@ -2,13 +2,16 @@ using System.Reactive.Concurrency;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Threading;
 using BenchmarkDotNet.Attributes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using MonacoLabs.Presto;
+using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Controls;
+using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Ballistic;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Energy;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
@@ -19,6 +22,7 @@ using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
+using PathSegment = Sanet.MakaMek.Map.Models.PathSegment;
 
 namespace MakaMek.Avalonia.Benchmarks;
 
@@ -68,7 +72,7 @@ public class DirectionalIndicatorBenchmarks
         _session.Dispatch(async () =>
         {
             var services = ((App)Application.Current!).ServiceProvider!;
-            var terrainAssetService = services.GetRequiredService<Sanet.MakaMek.Assets.Services.ITerrainAssetService>();
+            var terrainAssetService = services.GetRequiredService<ITerrainAssetService>();
             var bitmaskService = new TerrainBitmaskService();
 
             _window = new Window { Width = ViewportWidth, Height = ViewportHeight };
@@ -186,7 +190,7 @@ public class DirectionalIndicatorBenchmarks
                 [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }]);
             var control = new PathSegmentControl(
                 new PathSegmentViewModel(segment, isPendingAttackEntry: i % 3 == 0),
-                global::Avalonia.Media.Color.Parse("#FF5533"),
+                Color.Parse("#FF5533"),
                 isAnimated: Kind != "MovementStatic");
             _indicators.Add(control);
             _canvas.AmbientBelowLayer.Children.Add(control);
@@ -201,7 +205,7 @@ public class DirectionalIndicatorBenchmarks
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static Sanet.MakaMek.Core.Models.Units.Components.Weapons.Weapon CreateWeapon(int index) =>
+    private static Weapon CreateWeapon(int index) =>
         (index % 3) switch
         {
             0 => new MediumLaser(),

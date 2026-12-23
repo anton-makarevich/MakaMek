@@ -55,8 +55,8 @@ internal sealed class LaserBeamControl : Canvas, IWeaponAttackEffect
         Width = width > 0 ? width : FallbackSize;
         Height = height > 0 ? height : FallbackSize * 2;
         IsHitTestVisible = false;
-        Canvas.SetLeft(this, 0);
-        Canvas.SetTop(this, 0);
+        SetLeft(this, 0);
+        SetTop(this, 0);
 
         var brush = resourcesLocator.TryFindResource(visual.ColorResourceKey) as IBrush
                     ?? Brushes.White;
@@ -284,8 +284,8 @@ internal sealed class LaserBeamControl : Canvas, IWeaponAttackEffect
             IsHitTestVisible = false,
             RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative)
         };
-        Canvas.SetLeft(flash, center.X - radius);
-        Canvas.SetTop(flash, center.Y - radius);
+        SetLeft(flash, center.X - radius);
+        SetTop(flash, center.Y - radius);
         return flash;
     }
 

@@ -7,6 +7,7 @@ using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
 using Shouldly;
@@ -112,7 +113,7 @@ public class SquadUnitTileTests
             new UnitPreview<Bitmap>(previewBitmap, new UnitPreviewMetadata(128, 128, 23, 12, 82, 108, 64, 120))));
 
         var unit = CreateUnit(Model);
-        unit.Facing.Returns(Sanet.MakaMek.Map.Models.HexDirection.BottomRight);
+        unit.Facing.Returns(HexDirection.BottomRight);
         var tile = new SquadUnitTile { DataContext = unit, ImageService = service };
 
         SourceOf(tile).ShouldBeSameAs(previewBitmap);
@@ -129,12 +130,12 @@ public class SquadUnitTileTests
         service.GetImage("units/mechs", Model).Returns(Task.FromResult<Bitmap?>(CreateBitmap()));
 
         var unit = CreateUnit(Model);
-        unit.Facing.Returns(Sanet.MakaMek.Map.Models.HexDirection.BottomRight);
+        unit.Facing.Returns(HexDirection.BottomRight);
         var tile = new SquadUnitTile { DataContext = unit, ImageService = service };
 
         tile.FindControl<Panel>("UnitIcon")!.RenderTransform
             .ShouldBeOfType<RotateTransform>()
-            .Angle.ShouldBe((int)Sanet.MakaMek.Map.Models.HexDirection.BottomRight * 60);
+            .Angle.ShouldBe((int)HexDirection.BottomRight * 60);
     });
 
     [Fact]
@@ -154,7 +155,7 @@ public class SquadUnitTileTests
         var tint = tile.FindControl<Border>("UnitTint")!;
         tint.Background.ShouldBeOfType<SolidColorBrush>().Color.ShouldBe(Color.Parse("#FF0000"));
         var mask = tint.OpacityMask.ShouldBeOfType<ImageBrush>();
-        // The square 44 px tile is filled by the 128 px canvas, so the unit rect maps 1:1 in
+        // The square 64 px tile is filled by the 128 px canvas, so the unit rect maps 1:1 in
         // relative units instead of covering the whole mask.
         mask.SourceRect.Rect.X.ShouldBe(23.0 / 128, 0.001);
         mask.SourceRect.Rect.Y.ShouldBe(12.0 / 128, 0.001);

@@ -1,4 +1,5 @@
 using System;
+using _Microsoft.Android.Resource.Designer;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -74,10 +75,10 @@ public class OnlineSessionForegroundService : Service
 
         var channel = new NotificationChannel(
             NotificationChannelId,
-            GetString(Resource.String.hosting_notification_channel_name) ?? string.Empty,
+            GetString(ResourceConstant.String.hosting_notification_channel_name) ?? string.Empty,
             NotificationImportance.Low)
         {
-            Description = GetString(Resource.String.hosting_notification_channel_description)
+            Description = GetString(ResourceConstant.String.hosting_notification_channel_description)
         };
         channel.SetShowBadge(false);
         manager.CreateNotificationChannel(channel);
@@ -98,14 +99,14 @@ public class OnlineSessionForegroundService : Service
             : new Notification.Builder(this);
 
         var titleResource = role == OnlineSessionRole.Guest
-            ? Resource.String.guest_notification_title
-            : Resource.String.hosting_notification_title;
+            ? ResourceConstant.String.guest_notification_title
+            : ResourceConstant.String.hosting_notification_title;
         var textResource = role == OnlineSessionRole.Guest
-            ? Resource.String.guest_notification_text
-            : Resource.String.hosting_notification_text;
+            ? ResourceConstant.String.guest_notification_text
+            : ResourceConstant.String.hosting_notification_text;
 
         builder
-            .SetSmallIcon(Resource.Drawable.ic_stat_hosting)
+            .SetSmallIcon(ResourceConstant.Drawable.ic_stat_hosting)
             .SetContentTitle(GetString(titleResource))
             .SetContentText(GetString(textResource))
             .SetContentIntent(contentIntent)

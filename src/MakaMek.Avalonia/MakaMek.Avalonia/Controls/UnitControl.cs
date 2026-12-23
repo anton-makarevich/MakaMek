@@ -1,29 +1,28 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Layout;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Sanet.MakaMek.Core.Models.Units;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AsyncAwaitBestPractices;
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
-using AvaloniaAnimation = Avalonia.Animation.Animation;
 using MonacoLabs.Presto;
+using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia.Converters;
 using Sanet.MakaMek.Avalonia.Services;
 using Sanet.MakaMek.Avalonia.Utils;
-using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Events;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Assets;
@@ -33,6 +32,8 @@ using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
+using AvaloniaAnimation = Avalonia.Animation.Animation;
+using Timer = MonacoLabs.Presto.Timer;
 
 namespace Sanet.MakaMek.Avalonia.Controls;
 
@@ -55,7 +56,7 @@ public class UnitControl : Grid, IDisposable
     private UnitSpriteSet? _maskedSpriteSet;
     private int _damageSignature = -1;
     private MovementPlaybackTimeline? _activeTimeline;
-    private MonacoLabs.Presto.Timer? _playbackTimer;
+    private Timer? _playbackTimer;
     private PlaybackPoint? _displayPosition;
     private double? _displayFacingDegrees;
     private bool _isPlaying;
@@ -246,7 +247,7 @@ public class UnitControl : Grid, IDisposable
             var leftPoint = new Point(0, 0);
             var rightPoint = new Point(arrowSize, 0);
 
-            context.BeginFigure(arrowEndPoint, true);
+            context.BeginFigure(arrowEndPoint);
             context.LineTo(leftPoint);
             context.LineTo(rightPoint);
             context.LineTo(arrowEndPoint);
@@ -273,10 +274,10 @@ public class UnitControl : Grid, IDisposable
         using (var context = ((StreamGeometry)destroyedCross.Data).Open())
         {
             // Diagonal line 1
-            context.BeginFigure(new Point(0, 0), true);
+            context.BeginFigure(new Point(0, 0));
             context.LineTo(new Point(crossSize, crossSize));
             // Diagonal line 2
-            context.BeginFigure(new Point(crossSize, 0), true);
+            context.BeginFigure(new Point(crossSize, 0));
             context.LineTo(new Point(0, crossSize));
         }
 
@@ -311,7 +312,7 @@ public class UnitControl : Grid, IDisposable
         // Create an observable that polls the unit's position and selection state
         _subscription = Observable
             .Interval(TimeSpan.FromMilliseconds(32)) // ~60fps
-            .Select(_ => new UnitState()
+            .Select(_ => new UnitState
             {
                 Position = _unit.Position,
                 IsDeployed = _unit.IsDeployed,
@@ -689,7 +690,7 @@ public class UnitControl : Grid, IDisposable
             // platforms and display scales.
             var rect = cropped.SourceRect;
             var atlasSize = set.Atlas.PixelSize;
-            _tintMaskBrush.Source = (IImageBrushSource)set.Atlas;
+            _tintMaskBrush.Source = set.Atlas;
             _tintMaskBrush.SourceRect = new RelativeRect(
                 rect.X / (double)atlasSize.Width,
                 rect.Y / (double)atlasSize.Height,

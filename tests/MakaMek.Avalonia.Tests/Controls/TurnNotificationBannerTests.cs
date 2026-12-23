@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using AsyncAwaitBestPractices.MVVM;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
@@ -8,7 +9,6 @@ using Avalonia.Layout;
 using Avalonia.Logging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.TemplatedControls;
 using Sanet.MakaMek.Avalonia.Services;

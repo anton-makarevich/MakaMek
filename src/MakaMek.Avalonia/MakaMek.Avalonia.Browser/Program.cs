@@ -12,7 +12,7 @@ using Sanet.MVVM.DI.Avalonia.Extensions;
 
 namespace Sanet.MakaMek.Avalonia.Browser;
 
-internal sealed partial class Program
+internal sealed class Program
 {
     private const string ViewportWidthArgumentPrefix = "--viewport-width=";
 

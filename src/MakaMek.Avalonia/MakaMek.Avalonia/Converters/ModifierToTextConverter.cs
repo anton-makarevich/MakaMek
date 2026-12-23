@@ -1,8 +1,8 @@
 using System;
 using System.Globalization;
 using Avalonia.Data.Converters;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers;
 using Sanet.Localization;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers;
 
 namespace Sanet.MakaMek.Avalonia.Converters;
 

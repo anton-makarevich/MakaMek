@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
+using MakaMek.Avalonia.Tests.TestHelpers;
 using MonacoLabs.Presto;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
@@ -11,9 +12,8 @@ using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Energy;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
-using PathSegment = Sanet.MakaMek.Map.Models.PathSegment;
 using Shouldly;
-using Path = Avalonia.Controls.Shapes.Path;
+using PathSegment = Sanet.MakaMek.Map.Models.PathSegment;
 
 namespace MakaMek.Avalonia.Tests.Controls;
 
@@ -210,8 +210,8 @@ public class WeaponAttackIndicatorControlTests
     public Task ReducedMotionLeavesWeaponDotsVisibleAndStationary() => Dispatch(() =>
     {
         using var engine = StartEngine();
-        var previous = Presto.Defaults.ReducedMotion;
-        Presto.Defaults.ReducedMotion = true;
+        var previous = TestPrestoEngine.ReducedMotion;
+        TestPrestoEngine.ReducedMotion = true;
         try
         {
             using var control = CreateControl();
@@ -228,7 +228,7 @@ public class WeaponAttackIndicatorControlTests
         }
         finally
         {
-            Presto.Defaults.ReducedMotion = previous;
+            TestPrestoEngine.ReducedMotion = previous;
         }
     });
 
@@ -290,18 +290,8 @@ public class WeaponAttackIndicatorControlTests
 
     private static TestEngine StartEngine()
     {
-        PrestoAvalonia.EnsureInitialized();
-        if (Presto.Engine.IsRunning)
-        {
-            var drain = new ManualFrameSource();
-            Presto.Engine.FrameSource = drain;
-            for (var i = 0; i < 10 && drain.IsRunning; i++)
-                drain.Advance(16);
-        }
-        var frames = new ManualFrameSource();
-        var previous = Presto.Engine.FrameSource;
-        Presto.Engine.FrameSource = frames;
-        return new TestEngine(frames, () => Presto.Engine.FrameSource = previous);
+        var host = new TestPrestoEngine();
+        return new TestEngine(host.Frames, host.Dispose);
     }
 
     private static Task Dispatch(Action action)

@@ -1,37 +1,37 @@
-using Sanet.MakaMek.Map.Factories;
+using System.Reactive.Subjects;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.AspNetCore.SignalR.Client;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
-using System.Reactive.Subjects;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game;
+using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Mechs.Falling;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.WeaponAttack;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
+using Sanet.MakaMek.Core.Services.Logging;
+using Sanet.MakaMek.Core.Services.Logging.Factories;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Services.Transport.Relay;
-using Sanet.Transport.Relay.Contracts;
-using Sanet.Transport.SignalR.Client.Relay;
+using Sanet.MakaMek.Core.Utils;
+using Sanet.MakaMek.Map.Factories;
+using Sanet.MakaMek.Map.Models;
 using Sanet.Transport;
+using Sanet.Transport.Relay.Contracts;
 using Sanet.Transport.SignalR.Client.Factories;
 using Sanet.Transport.SignalR.Client.Publishers;
+using Sanet.Transport.SignalR.Client.Relay;
 using Shouldly;
-using Sanet.MakaMek.Core.Services.Logging.Factories;
-using Sanet.MakaMek.Core.Data.Game.Commands;
-using Sanet.MakaMek.Core.Data.Game.Commands.Client;
-using Sanet.MakaMek.Core.Services.Logging;
-using Sanet.MakaMek.Core.Utils;
-using Sanet.Localization;
-using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game;
 
@@ -59,7 +59,7 @@ public class GameManagerTests : IDisposable
         var initialPublisher = Substitute.For<ITransportPublisher>(); 
         var loggerFactory = Substitute.For<ILoggerFactory>();
         loggerFactory.CreateLogger<CommandTransportAdapter>().Returns(Substitute.For<ILogger<CommandTransportAdapter>>());
-        _transportAdapter = new CommandTransportAdapter(loggerFactory, [initialPublisher]);
+        _transportAdapter = new CommandTransportAdapter(loggerFactory, initialPublisher);
         _gameFactory = Substitute.For<IGameFactory>();
         _networkHostService = Substitute.For<INetworkHostService>();
 
@@ -1849,7 +1849,7 @@ public class GameManagerTests : IDisposable
         var initialPublisher = Substitute.For<ITransportPublisher>();
         var loggerFactory = Substitute.For<ILoggerFactory>();
         loggerFactory.CreateLogger<CommandTransportAdapter>().Returns(Substitute.For<ILogger<CommandTransportAdapter>>());
-        var adapter = new CommandTransportAdapter(loggerFactory, [initialPublisher]);
+        var adapter = new CommandTransportAdapter(loggerFactory, initialPublisher);
         commandPublisher.Adapter.Returns(adapter);
         var gameFactory = Substitute.For<IGameFactory>();
         var networkHostService = Substitute.For<INetworkHostService>();
@@ -1892,7 +1892,7 @@ public class GameManagerTests : IDisposable
         var initialPublisher = Substitute.For<ITransportPublisher>();
         var loggerFactory = Substitute.For<ILoggerFactory>();
         loggerFactory.CreateLogger<CommandTransportAdapter>().Returns(Substitute.For<ILogger<CommandTransportAdapter>>());
-        var adapter = new CommandTransportAdapter(loggerFactory, [initialPublisher]);
+        var adapter = new CommandTransportAdapter(loggerFactory, initialPublisher);
         commandPublisher.Adapter.Returns(adapter);
         var gameFactory = Substitute.For<IGameFactory>();
         var networkHostService = Substitute.For<INetworkHostService>();
@@ -1927,7 +1927,7 @@ public class GameManagerTests : IDisposable
         var initialPublisher = Substitute.For<ITransportPublisher>();
         var loggerFactory = Substitute.For<ILoggerFactory>();
         loggerFactory.CreateLogger<CommandTransportAdapter>().Returns(Substitute.For<ILogger<CommandTransportAdapter>>());
-        var adapter = new CommandTransportAdapter(loggerFactory, [initialPublisher]);
+        var adapter = new CommandTransportAdapter(loggerFactory, initialPublisher);
         commandPublisher.Adapter.Returns(adapter);
         var gameFactory = Substitute.For<IGameFactory>();
         var networkHostService = Substitute.For<INetworkHostService>();

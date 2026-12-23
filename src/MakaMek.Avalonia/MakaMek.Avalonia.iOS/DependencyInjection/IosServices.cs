@@ -3,9 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Core.Services.Logging.Factories;
-using Sanet.MVVM.ExternalNavigation.iOS.Extensions;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Services;
+using Sanet.MVVM.ExternalNavigation.iOS.Extensions;
 
 namespace Sanet.MakaMek.Avalonia.iOS.DependencyInjection;
 

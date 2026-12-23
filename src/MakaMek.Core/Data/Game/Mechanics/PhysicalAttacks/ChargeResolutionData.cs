@@ -1,6 +1,6 @@
-namespace Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
-
 using Sanet.MakaMek.Core.Models.Units;
+
+namespace Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 
 /// <summary>
 /// The charge-specific part of a physical attack resolution: the outcome, the distance that drove

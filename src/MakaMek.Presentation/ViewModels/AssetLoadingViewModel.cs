@@ -1,10 +1,10 @@
 using System.Globalization;
 using AsyncAwaitBestPractices;
 using Microsoft.Extensions.Logging;
+using Sanet.Localization;
 using Sanet.MakaMek.Assets.Configuration;
 using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Assets.Services;
-using Sanet.Localization;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.ViewModels;

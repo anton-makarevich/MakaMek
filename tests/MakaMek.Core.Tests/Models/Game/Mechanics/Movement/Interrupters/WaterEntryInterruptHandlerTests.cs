@@ -247,8 +247,8 @@ public class WaterEntryInterruptHandlerTests : GamePhaseTestsBase
 
         var moveCommand = CreateMoveCommand(_unitId, MovementType.Walk,
             new PathSegment(
-                new HexPosition(new HexCoordinates(1, 2), HexDirection.Top, HexSurface.Ground),
-                new HexPosition(new HexCoordinates(2, 2), HexDirection.Top, HexSurface.Ground),
+                new HexPosition(new HexCoordinates(1, 2), HexDirection.Top),
+                new HexPosition(new HexCoordinates(2, 2), HexDirection.Top),
                 []));
 
         _sut.Check(CreateContext(moveCommand with { PlayerId = Game.Players[0].Id }, 0)).ShouldBeNull();
