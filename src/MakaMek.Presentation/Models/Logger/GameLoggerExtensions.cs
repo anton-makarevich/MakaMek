@@ -130,6 +130,9 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Error, "Error stopping hosting on detach", SkipEnabledCheck = true)]
     public static partial void LogErrorStoppingHostingOnDetach(this ILogger logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "Error stopping hosting", SkipEnabledCheck = true)]
+    public static partial void LogErrorStoppingHosting(this ILogger logger, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "Error probing active hub", SkipEnabledCheck = true)]
     public static partial void LogErrorProbingActiveHub(this ILogger logger, Exception exception);
 

@@ -65,6 +65,23 @@ public class GameManagerTests : IDisposable
 
         _forwarder.OnlineConnectionStatus.Returns(_forwarderSubject);
 
+        _serverGame = CreateServerGame();
+        _gameFactory.CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>()).Returns(_serverGame);
+        _commandPublisher.Adapter.Returns(_transportAdapter);
+
+        _sut = new GameManager(
+            _commandPublisher,
+            _gameFactory,
+            _localizationService,
+            _commandLoggerFactory,
+            _logger,
+            _hostingSessionLifetime,
+            _networkHostService,
+            onlineStatusForwarder: _forwarder);
+    }
+
+    private ServerGame CreateServerGame()
+    {
         var rulesProvider = Substitute.For<IRulesProvider>();
         var mechFactory = Substitute.For<IMechFactory>();
         var diceRoller = Substitute.For<IDiceRoller>();
@@ -76,7 +93,7 @@ public class GameManagerTests : IDisposable
         var heatEffectsCalculator = Substitute.For<IHeatEffectsCalculator>();
         var fallProcessor = Substitute.For<IFallProcessor>();
 
-        _serverGame = new ServerGame(rulesProvider,
+        return new ServerGame(rulesProvider,
             mechFactory,
             _commandPublisher,
             diceRoller,
@@ -96,18 +113,6 @@ public class GameManagerTests : IDisposable
             Substitute.For<IPhysicalAttackResolver>(),
             Substitute.For<ILogger<ServerGame>>(),
             new BattleTechPhaseManager());
-        _gameFactory.CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>()).Returns(_serverGame);
-        _commandPublisher.Adapter.Returns(_transportAdapter);
-
-        _sut = new GameManager(
-            _commandPublisher,
-            _gameFactory,
-            _localizationService,
-            _commandLoggerFactory,
-            _logger,
-            _hostingSessionLifetime,
-            _networkHostService,
-            onlineStatusForwarder: _forwarder);
     }
     
     private GameManager CreateSutWithNullHost() => new GameManager(
@@ -828,6 +833,55 @@ public class GameManagerTests : IDisposable
         await sut.InitializeLobbyOnline();
         sut.IsOnlineServerRunning.ShouldBeTrue();
         return (sut, relayRoomClient, publisher);
+    }
+
+    [Fact]
+    public async Task StopHosting_WhenHosted_DisposesServerGameAndCommandLogger()
+    {
+        var commandLogger = Substitute.For<ICommandLogger>();
+        _commandLoggerFactory.CreateLogger(_localizationService, _serverGame).Returns(commandLogger);
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+
+        await sut.StopHosting();
+
+        _serverGame.IsDisposed.ShouldBeTrue();
+        sut.IsGameStarted.ShouldBeFalse();
+        commandLogger.Received(1).Dispose();
+    }
+
+    [Fact]
+    public async Task StopHosting_WhenRelayLockFails_KeepsServerGameForRetry()
+    {
+        var (sut, relayRoomClient, _) = await CreateOnlineHostWithLockResult(
+            RoomOperationResult.Failed(new RelayClientError(RelayClientErrorCode.Unknown, "Lock failed")));
+
+        await sut.StopHosting();
+
+        _serverGame.IsDisposed.ShouldBeFalse();
+
+        relayRoomClient.Lock(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
+            .Returns(RoomOperationResult.Succeeded());
+
+        await sut.StopHosting();
+
+        _serverGame.IsDisposed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task StopHosting_ThenInitializeLocalLobby_CreatesFreshServerGame()
+    {
+        var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
+        await sut.StopHosting();
+        _serverGame.IsDisposed.ShouldBeTrue();
+        var freshServerGame = CreateServerGame();
+        _gameFactory.CreateServerGame(_commandPublisher, Arg.Any<GameServerConfig?>()).Returns(freshServerGame);
+
+        var initialized = await sut.InitializeLocalLobby();
+
+        initialized.ShouldBeTrue();
+        _serverGame.IsDisposed.ShouldBeTrue("the previous server game must stay disposed");
+        freshServerGame.IsDisposed.ShouldBeFalse();
+        sut.ServerGameId.ShouldBe(freshServerGame.Id);
     }
 
     [Fact]

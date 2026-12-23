@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
+using Microsoft.Extensions.Logging;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
@@ -23,19 +24,26 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
     private readonly Action<IClientGame?> _setGame;
     private readonly Func<INavigationService> _navigationServiceAccessor;
     private readonly Action _notifyStateChanged;
+    private readonly IGameManager? _gameManager;
+    private readonly ILogger? _logger;
+    private bool _isHostingTornDown;
 
     public BattleMapSessionLifecycleViewModel(
         ILocalizationService localizationService,
         Func<IClientGame?> gameAccessor,
         Action<IClientGame?> setGame,
         Func<INavigationService> navigationServiceAccessor,
-        Action notifyStateChanged)
+        Action notifyStateChanged,
+        IGameManager? gameManager = null,
+        ILogger? logger = null)
     {
         _localizationService = localizationService;
         _gameAccessor = gameAccessor;
         _setGame = setGame;
         _navigationServiceAccessor = navigationServiceAccessor;
         _notifyStateChanged = notifyStateChanged;
+        _gameManager = gameManager;
+        _logger = logger;
         LeaveGameCommand = new AsyncCommand(LeaveGame);
     }
 
@@ -135,7 +143,19 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
         }
 
         endGameViewModel.Initialize(game, GameEndReason);
+        await StopHostingAsync();
         await _navigationServiceAccessor().NavigateToViewModelAsync(endGameViewModel);
+    }
+
+    /// <summary>
+    /// Tears down any hosted session when the battle map is disposed without an explicit
+    /// navigation path. Repeated cleanup is idempotent in the game manager.
+    /// </summary>
+    internal void StopHostingOnDispose()
+    {
+        if (_gameManager is null || _isHostingTornDown) return;
+        StopHostingAsync().SafeFireAndForget(
+            ex => (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingHosting(ex));
     }
 
     private async Task LeaveGame()
@@ -204,6 +224,25 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
             _setGame(null);
         }
 
+        await StopHostingAsync();
         await _navigationServiceAccessor().NavigateToRootAsync();
+    }
+
+    private async Task StopHostingAsync()
+    {
+        if (_gameManager is null) return;
+
+        try
+        {
+            await _gameManager.StopHosting();
+            // A failed room lock returns with the relay session still active; keep the
+            // cleanup retryable instead of marking hosting as torn down.
+            _isHostingTornDown = !_gameManager.IsOnlineServerRunning
+                && string.IsNullOrEmpty(_gameManager.RoomCode);
+        }
+        catch (Exception ex)
+        {
+            (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingHosting(ex);
+        }
     }
 }
