@@ -1,6 +1,6 @@
 using Sanet.MakaMek.Core.Data.Units.Components;
-using Shouldly;
 using Sanet.MakaMek.Core.Models.Units.Components.Internal.Actuators;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Units.Components.Internal.Actuators;
 

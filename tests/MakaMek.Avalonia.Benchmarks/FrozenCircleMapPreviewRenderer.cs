@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Media.Imaging;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Assets.Models.Terrains;
@@ -256,9 +257,9 @@ public class FrozenCircleMapPreviewRenderer : IMapPreviewRenderer
         private static SKColor? ParseNullable(string? value)
         {
             if (value is not { Length: 7 } || value[0] != '#') return null;
-            if (!byte.TryParse(value.AsSpan(1, 2), System.Globalization.NumberStyles.HexNumber, null, out var r)) return null;
-            if (!byte.TryParse(value.AsSpan(3, 2), System.Globalization.NumberStyles.HexNumber, null, out var g)) return null;
-            if (!byte.TryParse(value.AsSpan(5, 2), System.Globalization.NumberStyles.HexNumber, null, out var b)) return null;
+            if (!byte.TryParse(value.AsSpan(1, 2), NumberStyles.HexNumber, null, out var r)) return null;
+            if (!byte.TryParse(value.AsSpan(3, 2), NumberStyles.HexNumber, null, out var g)) return null;
+            if (!byte.TryParse(value.AsSpan(5, 2), NumberStyles.HexNumber, null, out var b)) return null;
             return new SKColor(r, g, b);
         }
     }

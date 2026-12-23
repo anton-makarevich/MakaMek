@@ -3,7 +3,6 @@ using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Models;
 
-
 namespace Sanet.MakaMek.Core.Models.Units;
 
 public static class UnitExtensions

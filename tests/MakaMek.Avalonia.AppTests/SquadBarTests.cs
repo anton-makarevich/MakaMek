@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,7 @@ using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MVVM.Core.Views;
 using Shouldly;
+using Path = Avalonia.Controls.Shapes.Path;
 
 namespace MakaMek.Avalonia.AppTests;
 
@@ -68,25 +70,56 @@ public class SquadBarTests
             var unit = viewModel.LocalUnits.First();
             var tile = view.GetVisualDescendants().OfType<SquadUnitTile>().First();
 
-            tile.FindControl<TextBlock>("PilotName")!.Text.ShouldBe(unit.Pilot!.Name);
-            tile.FindControl<TextBlock>("Tonnage")!.Text.ShouldBe($"{unit.Tonnage}t");
-            tile.FindControl<TextBlock>("Heat")!.Text.ShouldBe($"Heat {unit.CurrentHeat}");
-            tile.FindControl<TextBlock>("Movement")!.Text
-                .ShouldBe($"MP {unit.AvailableWalkingPoints}/{unit.AvailableRunningPoints}");
+            var unitName = tile.FindControl<TextBlock>("UnitName")!;
+            unitName.Text.ShouldBe(unit.Name);
+            var pilotName = tile.FindControl<TextBlock>("PilotName")!;
+            pilotName.Text.ShouldBe(unit.Pilot!.Name);
+            var movement = tile.FindControl<TextBlock>("Movement")!;
+            movement.Text.ShouldBe($"MP {unit.AvailableWalkingPoints}/{unit.AvailableRunningPoints}");
             tile.FindControl<TextBlock>("Jump")!.IsVisible.ShouldBe(unit.AvailableJumpingPoints > 0);
 
             var injuries = tile.FindControl<ProgressBar>("PilotInjuries")!;
             injuries.Maximum.ShouldBe(unit.Pilot.Health);
             injuries.Value.ShouldBe(unit.Pilot.Injuries);
-            var armor = tile.FindControl<ProgressBar>("Armor")!;
-            armor.Maximum.ShouldBe(unit.TotalMaxArmor);
-            armor.Value.ShouldBe(unit.TotalCurrentArmor);
-            var structure = tile.FindControl<ProgressBar>("Structure")!;
-            structure.Maximum.ShouldBe(unit.TotalMaxStructure);
-            structure.Value.ShouldBe(unit.TotalCurrentStructure);
 
-            tile.FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.IsVisible
+            // Unit name spans the whole tile as the header, MP sits under the pilot,
+            // and the unit icon stretches to the tile's bottom edge.
+            var unitNameTop = unitName.TranslatePoint(new Point(0, 0), tile)!.Value;
+            var pilotTop = pilotName.TranslatePoint(new Point(0, 0), tile)!.Value;
+            var movementTop = movement.TranslatePoint(new Point(0, 0), tile)!.Value;
+            var icon = tile.FindControl<Panel>("UnitIcon")!;
+            icon.Bounds.Width.ShouldBe(64);
+            icon.Bounds.Height.ShouldBe(64);
+            var iconBottom = icon.TranslatePoint(new Point(0, icon.Bounds.Height), tile)!.Value.Y;
+
+            unitNameTop.Y.ShouldBeLessThan(pilotTop.Y);
+            unitName.Bounds.Width.ShouldBeGreaterThan(pilotName.Bounds.Width);
+            movementTop.Y.ShouldBeGreaterThan(pilotTop.Y);
+            movementTop.X.ShouldBe(pilotTop.X, 0.5, "MP belongs under the pilot");
+            (tile.Bounds.Height - iconBottom).ShouldBeLessThanOrEqualTo(8,
+                "the unit icon fills the tile down to its bottom padding");
+
+            // Armor, structure and heat are shown on the unit token itself; tonnage was dropped too.
+            var texts = tile.GetVisualDescendants().OfType<TextBlock>()
+                .Select(text => text.Text ?? string.Empty)
+                .ToList();
+            texts.ShouldNotContain($"{unit.Tonnage}t", "tonnage is not shown in the tile");
+            texts.ShouldNotContain($"Heat {unit.CurrentHeat}", "heat is not shown in the tile");
+            tile.GetVisualDescendants().OfType<ProgressBar>()
+                .ShouldBe([injuries], "only the pilot injury bar remains in the tile");
+
+            tile.FindControl<Path>("NotOperationalMark")!.IsVisible
                 .ShouldBeFalse("a fresh unit is operational");
+
+            using var frame = window.CaptureRenderedFrame().ShouldNotBeNull();
+            var directory = ScreenshotDirectory();
+            Directory.CreateDirectory(directory);
+            var screenshotPath = System.IO.Path.Combine(directory, "01-squad-bar-tile-layout.png");
+            using (var stream = File.Create(screenshotPath))
+            {
+                frame.Save(stream, PngBitmapEncoderOptions.Default);
+            }
+            new FileInfo(screenshotPath).Length.ShouldBeGreaterThan(0);
         }
         finally
         {
@@ -139,8 +172,29 @@ public class SquadBarTests
             tiles.Select(tile => tile.GetVisualDescendants().OfType<Border>()
                     .First(border => border.Classes.Contains("tile")).Opacity)
                 .ShouldBe([1, 0.45, 1, 1]);
-            tiles.Select(tile => tile.FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.IsVisible)
+            tiles.Select(tile => tile.FindControl<Path>("NotOperationalMark")!.IsVisible)
                 .ShouldBe([false, true, false, false], "the bar rebuilds its tiles when the state changes");
+
+            var markBounds = tiles[1]
+                .FindControl<Path>("NotOperationalMark")!.Data!.Bounds;
+            var icon = tiles[1].FindControl<Panel>("UnitIcon")!;
+            markBounds.Center.X.ShouldBe(icon.Bounds.Width / 2, 0.01,
+                "the out-of-action cross is centered on the unit icon");
+            markBounds.Center.Y.ShouldBe(icon.Bounds.Height / 2, 0.01,
+                "the out-of-action cross is centered on the unit icon");
+            markBounds.Width.ShouldBeGreaterThan(icon.Bounds.Width * 0.75,
+                "the out-of-action cross scales with the unit icon");
+            markBounds.Height.ShouldBeGreaterThan(icon.Bounds.Height * 0.75,
+                "the out-of-action cross scales with the unit icon");
+
+            using (var frame = window.CaptureRenderedFrame().ShouldNotBeNull())
+            {
+                Directory.CreateDirectory(ScreenshotDirectory());
+                var screenshotPath = System.IO.Path.Combine(
+                    ScreenshotDirectory(), "02-squad-bar-out-of-action-cross.png");
+                using var stream = File.Create(screenshotPath);
+                frame.Save(stream, PngBitmapEncoderOptions.Default);
+            }
 
             Click(window, tiles[1]);
 
@@ -244,6 +298,22 @@ public class SquadBarTests
             window.Close();
         }
     });
+
+    private static string ScreenshotDirectory()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (Directory.Exists(System.IO.Path.Combine(directory.FullName, "data")))
+            {
+                return System.IO.Path.Combine(directory.FullName, "artifacts", "app-tests", "squad-bar");
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("repository root with data/ was not found");
+    }
 
     private static List<SquadUnitTile> Tiles(BattleMapView view) =>
         view.GetVisualDescendants().OfType<SquadUnitTile>().ToList();

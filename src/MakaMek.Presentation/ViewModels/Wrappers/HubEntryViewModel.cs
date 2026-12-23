@@ -1,7 +1,7 @@
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
-using Sanet.Transport.SignalR.Client.Relay;
 using Sanet.MVVM.Core.ViewModels;
+using Sanet.Transport.SignalR.Client.Relay;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 

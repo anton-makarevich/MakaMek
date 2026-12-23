@@ -1,6 +1,6 @@
+using System.Globalization;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game.Rules;
-using System.Globalization;
 
 namespace Sanet.MakaMek.Core.Data.Community;
 

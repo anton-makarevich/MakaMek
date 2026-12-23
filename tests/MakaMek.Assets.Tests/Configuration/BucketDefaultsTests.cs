@@ -1,5 +1,5 @@
-using Shouldly;
 using Sanet.MakaMek.Assets.Configuration;
+using Shouldly;
 
 namespace Sanet.MakaMek.Assets.Tests.Configuration;
 

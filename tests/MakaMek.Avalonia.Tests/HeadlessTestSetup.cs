@@ -1,7 +1,8 @@
 using Avalonia;
 using Avalonia.Headless;
+using MakaMek.Avalonia.Tests;
 
-[assembly: AvaloniaTestApplication(typeof(MakaMek.Avalonia.Tests.HeadlessTestSetup))]
+[assembly: AvaloniaTestApplication(typeof(HeadlessTestSetup))]
 
 namespace MakaMek.Avalonia.Tests;
 

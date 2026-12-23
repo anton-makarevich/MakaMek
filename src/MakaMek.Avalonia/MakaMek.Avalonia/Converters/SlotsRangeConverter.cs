@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Avalonia.Data.Converters;
@@ -13,7 +14,7 @@ public class SlotsRangeConverter : IValueConverter
         if (value is not int[] slots || slots.Length == 0)
             return "-";
         var indices = slots.Select(i => i + 1).OrderBy(i => i).ToArray();
-        var result = new System.Collections.Generic.List<string>();
+        var result = new List<string>();
         int start = indices[0], end = indices[0];
         for (var i = 1; i < indices.Length; i++)
         {
@@ -29,7 +30,7 @@ public class SlotsRangeConverter : IValueConverter
         }
         result.Add(start == end ? $"{start}" : $"{start}-{end}");
         // Build lines up to 4 chars, then break to a new line
-        var lines = new System.Collections.Generic.List<string>();
+        var lines = new List<string>();
         var currentLine = "";
         foreach (var group in result)
         {

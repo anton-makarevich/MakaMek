@@ -1,10 +1,10 @@
+using System.Globalization;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Events;
 using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Map.Models;
-using System.Globalization;
 
 namespace Sanet.MakaMek.Core.Models.Units;
 

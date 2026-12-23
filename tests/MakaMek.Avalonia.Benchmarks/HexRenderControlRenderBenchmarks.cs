@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Map.Factories;
 using System.Reactive.Concurrency;
 using Avalonia;
 using Avalonia.Controls;
@@ -9,10 +8,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Controls;
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
+using Sanet.MakaMek.Presentation;
 
 namespace MakaMek.Avalonia.Benchmarks;
 

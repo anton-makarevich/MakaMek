@@ -1,9 +1,9 @@
 using System.Reactive.Subjects;
-using Sanet.MakaMek.Core.Services.Logger;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Exceptions;
+using Sanet.MakaMek.Core.Services.Logger;
 using Sanet.Transport;
 using Sanet.Transport.SignalR.Client.Publishers;
 
@@ -12,7 +12,7 @@ namespace Sanet.MakaMek.Core.Services.Transport;
 /// <summary>
 /// Adapter that bridges between game commands and transport messages
 /// </summary>
-public partial class CommandTransportAdapter : ICommandTransportAdapter
+public class CommandTransportAdapter : ICommandTransportAdapter
 {
     private readonly List<ITransportPublisher> _transportPublishers = [];
     private Action<IGameCommand, ITransportPublisher>? _onCommandReceived;

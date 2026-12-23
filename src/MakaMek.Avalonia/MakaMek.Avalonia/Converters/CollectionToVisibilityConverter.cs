@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections;
 using System.Globalization;
 using Avalonia.Data.Converters;
 
@@ -12,7 +13,7 @@ public class CollectionToVisibilityConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is not System.Collections.IEnumerable enumerable) return false;
+        if (value is not IEnumerable enumerable) return false;
         foreach (var _ in enumerable)
         {
             return true;

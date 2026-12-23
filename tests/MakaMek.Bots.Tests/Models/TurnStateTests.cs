@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Bots.Data;
+using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Map.Models;
 using Shouldly;
@@ -12,11 +13,11 @@ public class TurnStateTests
 {
     private readonly Guid _gameId = Guid.NewGuid();
     private const int TurnNumber = 5;
-    private readonly Bots.Models.TurnState _turnState;
+    private readonly TurnState _turnState;
 
     public TurnStateTests()
     {
-        _turnState = new Bots.Models.TurnState(_gameId, TurnNumber);
+        _turnState = new TurnState(_gameId, TurnNumber);
     }
 
     [Fact]

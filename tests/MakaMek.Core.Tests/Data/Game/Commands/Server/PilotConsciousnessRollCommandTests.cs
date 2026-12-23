@@ -1,12 +1,13 @@
 ﻿using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
-using Sanet.Localization;
 using Sanet.MakaMek.TestHelpers;
 using Shouldly;
 
@@ -43,7 +44,7 @@ public class PilotConsciousnessRollCommandTests
 
         // Setup player
         var player = Substitute.For<IPlayer>();
-        player.Units.Returns(new List<Sanet.MakaMek.Core.Models.Units.Unit> { unit });
+        player.Units.Returns(new List<Unit> { unit });
 
         // Setup game
         _game.Players.Returns(new List<IPlayer> { player });

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Media;
+using MakaMek.Avalonia.Tests.TestHelpers;
 using MonacoLabs.Presto;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Services;
@@ -199,7 +200,7 @@ public class PhysicalAttackIndicatorMotionTests
     public Task UnderReducedMotionTheBadgeStillShowsWhileThePulseStops() => Dispatch(() =>
     {
         using var engine = StartEngine();
-        Presto.Defaults.ReducedMotion = true;
+        TestPrestoEngine.ReducedMotion = true;
         try
         {
             using var indicator = CreateIndicator(PhysicalAttackType.Punch);
@@ -214,7 +215,7 @@ public class PhysicalAttackIndicatorMotionTests
         }
         finally
         {
-            Presto.Defaults.ReducedMotion = false;
+            TestPrestoEngine.ReducedMotion = false;
         }
     });
 
@@ -271,11 +272,8 @@ public class PhysicalAttackIndicatorMotionTests
     /// </summary>
     private static TestEngine StartEngine()
     {
-        PrestoAvalonia.EnsureInitialized();
-        var frames = new ManualFrameSource();
-        var previous = Presto.Engine.FrameSource;
-        Presto.Engine.FrameSource = frames;
-        return new TestEngine(frames, () => Presto.Engine.FrameSource = previous);
+        var host = new TestPrestoEngine();
+        return new TestEngine(host.Frames, host.Dispose);
     }
 
     private sealed class TestEngine(ManualFrameSource frames, Action restore) : IDisposable

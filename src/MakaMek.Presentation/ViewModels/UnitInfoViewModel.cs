@@ -1,12 +1,13 @@
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MVVM.Core.ViewModels;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
+
 namespace Sanet.MakaMek.Presentation.ViewModels;
 
 public class UnitInfoViewModel : BaseViewModel, IResultProvider<PilotEditResult?>

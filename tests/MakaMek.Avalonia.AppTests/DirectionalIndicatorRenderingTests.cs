@@ -5,7 +5,6 @@ using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using AvaloniaPath = Avalonia.Controls.Shapes.Path;
 using Microsoft.Extensions.DependencyInjection;
 using MonacoLabs.Presto;
 using NSubstitute;
@@ -34,6 +33,7 @@ using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MVVM.Core.Views;
 using Shouldly;
+using AvaloniaPath = Avalonia.Controls.Shapes.Path;
 
 namespace MakaMek.Avalonia.AppTests;
 

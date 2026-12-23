@@ -1,5 +1,5 @@
-﻿using Sanet.Localization;
-using System.Globalization;
+﻿using System.Globalization;
+using Sanet.Localization;
 
 namespace Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers.Penalties.MovementPenalties;
 

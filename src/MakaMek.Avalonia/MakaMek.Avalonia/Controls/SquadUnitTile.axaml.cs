@@ -18,7 +18,7 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 public partial class SquadUnitTile : UserControl
 {
     /// <summary>Side of the square tile image slot declared in the AXAML.</summary>
-    private const double IconSize = 44;
+    private const double IconSize = 64;
 
     private int _requestVersion;
     private bool _isPreview;

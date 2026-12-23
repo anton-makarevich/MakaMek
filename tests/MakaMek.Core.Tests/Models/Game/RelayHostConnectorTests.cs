@@ -7,7 +7,6 @@ using Sanet.MakaMek.Core.Services.Transport.Relay;
 using Sanet.Transport;
 using Sanet.Transport.Relay.Contracts;
 using Sanet.Transport.SignalR.Client.Factories;
-using Sanet.Transport.SignalR.Client.Publishers;
 using Sanet.Transport.SignalR.Client.Relay;
 using Shouldly;
 

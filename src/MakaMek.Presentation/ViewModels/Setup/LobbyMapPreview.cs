@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Services;
-using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation.Models.Logger;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 

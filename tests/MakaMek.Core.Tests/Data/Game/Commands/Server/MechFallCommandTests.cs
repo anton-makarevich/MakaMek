@@ -1,4 +1,5 @@
 using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Game.Mechanics;
@@ -11,9 +12,8 @@ using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Tests.Models.Game.Mechanics.Mechs.Falling;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
-using Sanet.Localization;
-using Sanet.MakaMek.TestHelpers;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.TestHelpers;
 using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Data.Game.Commands.Server;
@@ -320,7 +320,7 @@ public class MechFallCommandTests
         var result = sut.Render(_localizationService, _game);
 
         // Assert
-        result.ShouldContain($"LCT-1V fell and took 10 damage");
+        result.ShouldContain("LCT-1V fell and took 10 damage");
         result.ShouldNotContain(PsrDetailsText);
     }
 

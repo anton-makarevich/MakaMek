@@ -1,7 +1,7 @@
-using Sanet.MakaMek.Core.Models.Units;
 using System.Globalization;
 using System.Text;
 using Sanet.Localization;
+using Sanet.MakaMek.Core.Models.Units;
 
 namespace Sanet.MakaMek.Core.Data.Game;
 
@@ -142,4 +142,4 @@ public record LocationCriticalHitsData(
         template = localizationService.GetString(key);
         return string.Format(CultureInfo.InvariantCulture, template, localizedLocation, damageData.StructureDamage);
     }
-};
+}

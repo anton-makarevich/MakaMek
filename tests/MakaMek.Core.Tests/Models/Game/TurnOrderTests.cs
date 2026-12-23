@@ -1,4 +1,3 @@
-using Shouldly;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game;
@@ -8,6 +7,7 @@ using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.TestHelpers;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game;
 

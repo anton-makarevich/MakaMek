@@ -1,6 +1,7 @@
-using Sanet.MakaMek.Map.Factories;
+using System.Collections;
 using System.Globalization;
 using System.Reactive.Concurrency;
+using System.Reflection;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -9,9 +10,10 @@ using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Services;
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Presentation;
 using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Controls;
@@ -189,10 +191,10 @@ public class HexRenderControlBiomeLabelTests
         terrainCache.Count.ShouldBe(0);
     });
 
-    private static System.Collections.IDictionary CacheField(HexRenderControl control, string name) =>
-        (System.Collections.IDictionary)typeof(HexRenderControl)
-            .GetField(name, System.Reflection.BindingFlags.Instance |
-                            System.Reflection.BindingFlags.NonPublic)!
+    private static IDictionary CacheField(HexRenderControl control, string name) =>
+        (IDictionary)typeof(HexRenderControl)
+            .GetField(name, BindingFlags.Instance |
+                            BindingFlags.NonPublic)!
             .GetValue(control)!;
 
     private static async Task WaitUntilAsync(Func<bool> condition)

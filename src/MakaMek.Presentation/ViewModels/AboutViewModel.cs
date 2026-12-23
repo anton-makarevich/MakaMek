@@ -1,7 +1,7 @@
 ﻿using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
-using Sanet.MVVM.Core.Services;
 using Sanet.Localization;
+using Sanet.MVVM.Core.Services;
 using Sanet.MVVM.Core.ViewModels;
 
 namespace Sanet.MakaMek.Presentation.ViewModels;

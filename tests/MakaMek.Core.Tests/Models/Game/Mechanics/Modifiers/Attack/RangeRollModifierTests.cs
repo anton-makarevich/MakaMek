@@ -1,7 +1,7 @@
 using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers.Attack;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
-using Sanet.Localization;
 using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Mechanics.Modifiers.Attack;

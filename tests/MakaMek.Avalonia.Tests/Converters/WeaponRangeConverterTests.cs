@@ -1,12 +1,12 @@
 using System.Globalization;
+using MakaMek.Avalonia.Tests.TestHelpers;
 using Sanet.MakaMek.Avalonia.Converters;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
-using Shouldly;
-using MakaMek.Avalonia.Tests.TestHelpers;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Converters;
 

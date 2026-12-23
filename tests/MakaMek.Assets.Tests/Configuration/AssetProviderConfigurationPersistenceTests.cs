@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using System.Text;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Sanet.MakaMek.Assets.Configuration;
 using Sanet.MakaMek.Services;
@@ -97,7 +98,7 @@ public class AssetProviderConfigurationPersistenceTests
                 {"Id":"bucket","ProviderType":0,"AssetType":0,"UrlOrPath":"https://data.makamek.nl/units/manifest.json","IsActive":false,"IsDefault":true,"SortOrder":0}
             ]}
             """;
-        store.Store["AssetProviders"] = System.Text.Encoding.UTF8.GetBytes(staleState);
+        store.Store["AssetProviders"] = Encoding.UTF8.GetBytes(staleState);
 
         var sut = new AssetProviderConfigurationProvider(Defaults, store, Logger());
         var providers = await sut.GetProviders();

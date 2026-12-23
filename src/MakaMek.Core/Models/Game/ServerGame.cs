@@ -1,26 +1,25 @@
+using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Mechs.Falling;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.WeaponAttack;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Utils;
-using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
-
 
 namespace Sanet.MakaMek.Core.Models.Game;
 
 public sealed class ServerGame : BaseGame
 {
-    private IReadOnlyList<IPlayer> _initiativeOrder = BaseGame.NoPlayers;
+    private IReadOnlyList<IPlayer> _initiativeOrder = NoPlayers;
     private readonly ServerCommandProcessor _commandProcessor;
     private readonly ServerPhaseCoordinator _phaseCoordinator;
 
@@ -193,7 +192,7 @@ public sealed class ServerGame : BaseGame
     public void IncrementTurn()
     {
         Turn++;
-        _initiativeOrder = BaseGame.NoPlayers; // Clear initiative order at the start of new turn
+        _initiativeOrder = NoPlayers; // Clear initiative order at the start of new turn
 
         // Send a turn increment command to all clients
         CommandPublisher.PublishCommand(this.CreateTurnIncrementedCommand(Turn));

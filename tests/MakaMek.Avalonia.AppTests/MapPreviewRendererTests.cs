@@ -1,8 +1,8 @@
-using Sanet.MakaMek.Map.Factories;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Sanet.MakaMek.Avalonia.Controls.Services;
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
@@ -344,7 +344,7 @@ public class MapPreviewRendererTests
     private static async Task<RenderedImage> RenderImage(BattleMap map)
     {
         var renderer = new SkiaMapPreviewRenderer(new TerrainBitmaskService());
-        var result = await renderer.GeneratePreview(map, PreviewWidth);
+        var result = await renderer.GeneratePreview(map);
         using var bitmap = result.ShouldBeOfType<Bitmap>();
 
         var size = bitmap.PixelSize;

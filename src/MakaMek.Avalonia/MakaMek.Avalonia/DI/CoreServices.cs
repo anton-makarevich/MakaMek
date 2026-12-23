@@ -7,15 +7,19 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Sanet.Localization;
 using Sanet.Localization.Providers;
+using Sanet.MakaMek.Assets.Configuration;
+using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
-using Sanet.MakaMek.Assets.Configuration;
+using Sanet.MakaMek.Avalonia.Controls.Services;
+using Sanet.MakaMek.Avalonia.Converters;
 using Sanet.MakaMek.Avalonia.Services;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Mechs.Falling;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.WeaponAttack;
@@ -25,7 +29,6 @@ using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Core.Services.Cryptography;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Services.Transport.Relay;
-using Sanet.Transport.SignalR.Client.Relay;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Localization;
 using Sanet.MakaMek.Map.Factories;
@@ -37,13 +40,11 @@ using Sanet.MakaMek.Presentation.ViewModels.Maps;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Presentation.ViewModels.Setup;
 using Sanet.MakaMek.Services;
-using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Services.Avalonia;
-using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.Transport;
 using Sanet.Transport.Rx;
 using Sanet.Transport.SignalR.Client.Factories;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
+using Sanet.Transport.SignalR.Client.Relay;
 
 namespace Sanet.MakaMek.Avalonia.DI;
 
@@ -147,21 +148,21 @@ public static class CoreServices
         services.AddSingleton<IAvaloniaResourcesLocator, AvaloniaResourcesLocator>();
 
         // Converters that consume ILocalizationService
-        services.AddSingleton<Converters.ModifierToTextConverter>();
-        services.AddSingleton<Converters.SegmentEventToTextConverter>();
-        services.AddSingleton<Converters.ConsciousnessStatusConverter>();
-        services.AddSingleton<Converters.MovementBreakdownConverter>();
-        services.AddSingleton<Converters.HubStatusTextConverter>();
-        services.AddSingleton<Converters.ConnectionStatusTextConverter>();
-        services.AddSingleton<Converters.UnitStatusTextConverter>();
+        services.AddSingleton<ModifierToTextConverter>();
+        services.AddSingleton<SegmentEventToTextConverter>();
+        services.AddSingleton<ConsciousnessStatusConverter>();
+        services.AddSingleton<MovementBreakdownConverter>();
+        services.AddSingleton<HubStatusTextConverter>();
+        services.AddSingleton<ConnectionStatusTextConverter>();
+        services.AddSingleton<UnitStatusTextConverter>();
 
         // Converters that consume IAvaloniaResourcesLocator
-        services.AddSingleton<Converters.ComponentStatusBackgroundConverter>();
-        services.AddSingleton<Converters.EventTypeToBackgroundConverter>();
-        services.AddSingleton<Converters.ConsciousnessColorConverter>();
-        services.AddSingleton<Converters.SelectedItemToBrushConverter>();
-        services.AddSingleton<Converters.HubStatusBackgroundConverter>();
-        services.AddSingleton<Converters.ConnectionStatusBackgroundConverter>();
+        services.AddSingleton<ComponentStatusBackgroundConverter>();
+        services.AddSingleton<EventTypeToBackgroundConverter>();
+        services.AddSingleton<ConsciousnessColorConverter>();
+        services.AddSingleton<SelectedItemToBrushConverter>();
+        services.AddSingleton<HubStatusBackgroundConverter>();
+        services.AddSingleton<ConnectionStatusBackgroundConverter>();
 
         // Register RxTransportPublisher for local players
         services.AddSingleton<RxTransportPublisher>();

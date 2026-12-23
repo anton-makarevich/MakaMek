@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
@@ -12,7 +14,6 @@ using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Services.Transport;
-using Sanet.Localization;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Shouldly;
@@ -136,7 +137,7 @@ public class GameCommandJsonConverterTests
         }
         """;
 
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         reader.Read(); // Move to StartObject
 
@@ -175,7 +176,7 @@ public class GameCommandJsonConverterTests
         }
         """;
 
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         reader.Read(); // Move to StartObject
 
@@ -209,7 +210,7 @@ public class GameCommandJsonConverterTests
         }
         """;
 
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         reader.Read(); // Move to StartObject
 
@@ -241,7 +242,7 @@ public class GameCommandJsonConverterTests
         }
         """;
 
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         reader.Read(); // Move to StartObject
 
@@ -273,7 +274,7 @@ public class GameCommandJsonConverterTests
         }
         """;
 
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         reader.Read(); // Move to StartObject
 
@@ -331,7 +332,7 @@ public class GameCommandJsonConverterTests
         }
         """;
 
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         reader.Read(); // Move to StartObject
 
@@ -356,7 +357,7 @@ public class GameCommandJsonConverterTests
         // Arrange
         const string json = "null";
 
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
 
         // Act
@@ -754,7 +755,7 @@ public class GameCommandJsonConverterTests
         {
             GameOriginId = Guid.NewGuid(),
             Timestamp = DateTime.UtcNow,
-            Config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 5000 }
+            Config = new GameServerConfig { MaxBattleValuePerPlayer = 5000 }
         };
 
         var json = JsonSerializer.Serialize(original, _options);

@@ -6,11 +6,7 @@ public class HeatSink : Component
 {
     public static readonly EquipmentDefinition Definition = new(
         "Heat Sink",
-        MakaMekComponent.HeatSink,
-        0, // No battle value
-        1, // 1 slot
-        1, // 1 health point
-        true); // Removable
+        MakaMekComponent.HeatSink); // Removable
 
     public HeatSink(ComponentData? componentData = null) : base(Definition, componentData)
     {
@@ -18,7 +14,7 @@ public class HeatSink : Component
     }
 
     public HeatSink(int dissipation, string name, ComponentData? componentData = null)
-        : base(new EquipmentDefinition(name, MakaMekComponent.HeatSink, 0, 1, 1, true), componentData)
+        : base(new EquipmentDefinition(name, MakaMekComponent.HeatSink), componentData)
     {
         HeatDissipation = dissipation;
     }

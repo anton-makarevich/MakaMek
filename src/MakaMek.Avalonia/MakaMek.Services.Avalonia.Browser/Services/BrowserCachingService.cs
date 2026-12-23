@@ -155,11 +155,11 @@ public partial class BrowserCachingService : IFileCachingService
 public partial class BrowserCachingService
 {
     [JSImport("getFromCache", "cacheStorage")]
-    [return: JSMarshalAs<JSType.Promise<JSType.Object>>()]
+    [return: JSMarshalAs<JSType.Promise<JSType.Object>>]
     private static partial Task<JSObject> GetFromCacheAsObjectJs(string cacheKey);
 
     [JSImport("unwrapByteArray", "cacheStorage")]
-    [return: JSMarshalAs<JSType.Array<JSType.Number>>()]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
     private static partial byte[] UnwrapByteArrayJs(JSObject byteArrayObject);
 
     [JSImport("saveToCache", "cacheStorage")]
@@ -175,7 +175,7 @@ public partial class BrowserCachingService
     private static partial Task ClearCacheJs();
 
     [JSImport("getVersionFromCacheAsObject", "cacheStorage")]
-    [return: JSMarshalAs<JSType.Promise<JSType.Object>>()]
+    [return: JSMarshalAs<JSType.Promise<JSType.Object>>]
     private static partial Task<JSObject> GetVersionFromCacheAsObjectJs(string cacheKey);
 
     [JSImport("unwrapString", "cacheStorage")]

@@ -1,6 +1,6 @@
+using System.Globalization;
 using Sanet.MakaMek.Avalonia.Converters;
 using Shouldly;
-using System.Globalization;
 
 namespace MakaMek.Avalonia.Tests.Converters;
 
@@ -68,7 +68,7 @@ public class StringNotEmptyToBoolConverterTests
     public void ConvertBack_ThrowsNotImplementedException()
     {
         // Act & Assert
-        Should.Throw<System.NotImplementedException>(() =>
+        Should.Throw<NotImplementedException>(() =>
             _sut.ConvertBack(true, typeof(string), null, CultureInfo.InvariantCulture));
     }
 }

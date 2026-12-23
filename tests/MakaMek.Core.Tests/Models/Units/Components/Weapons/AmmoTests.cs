@@ -1,8 +1,8 @@
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Units;
-using Shouldly;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Units.Components.Weapons;
 
@@ -62,7 +62,7 @@ public class AmmoTests
 
         // Act & Assert
         Should.Throw<ArgumentException>(() => CreateAmmo(definition, 200))
-            .Message.ShouldBe($"Cannot create ammo for weapon that doesn't require it: Medium Laser");
+            .Message.ShouldBe("Cannot create ammo for weapon that doesn't require it: Medium Laser");
         
     }
 

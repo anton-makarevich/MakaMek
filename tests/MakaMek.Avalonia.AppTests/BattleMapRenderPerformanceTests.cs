@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Map.Factories;
 using System.Diagnostics;
 using System.Reactive.Concurrency;
 using Avalonia;
@@ -11,9 +10,10 @@ using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Controls;
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Map.Services;
+using Sanet.MakaMek.Presentation;
 using Shouldly;
 
 namespace MakaMek.Avalonia.AppTests;
