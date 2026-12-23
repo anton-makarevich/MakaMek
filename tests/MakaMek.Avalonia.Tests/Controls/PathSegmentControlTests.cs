@@ -1,7 +1,7 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
+using MakaMek.Avalonia.Tests.TestHelpers;
 using MonacoLabs.Presto;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Map.Models;
@@ -35,8 +35,8 @@ public class PathSegmentControlTests
     public Task TheDotsRetainTheSegmentsOpacityTreatment(bool isPending, double expectedOpacity) => Dispatch(() =>
     {
         using var engine = StartEngine();
-        var previous = Presto.Defaults.ReducedMotion;
-        Presto.Defaults.ReducedMotion = true;
+        var previous = TestPrestoEngine.ReducedMotion;
+        TestPrestoEngine.ReducedMotion = true;
         try
         {
             using var segment = CreateSegment(false, isPending);
@@ -49,7 +49,7 @@ public class PathSegmentControlTests
         }
         finally
         {
-            Presto.Defaults.ReducedMotion = previous;
+            TestPrestoEngine.ReducedMotion = previous;
         }
     });
 
@@ -71,8 +71,8 @@ public class PathSegmentControlTests
     public Task ReducedMotionLeavesMovementDotsVisibleAndStationary() => Dispatch(() =>
     {
         using var engine = StartEngine();
-        var previous = Presto.Defaults.ReducedMotion;
-        Presto.Defaults.ReducedMotion = true;
+        var previous = TestPrestoEngine.ReducedMotion;
+        TestPrestoEngine.ReducedMotion = true;
         try
         {
             using var segment = CreateSegment(false);
@@ -89,7 +89,7 @@ public class PathSegmentControlTests
         }
         finally
         {
-            Presto.Defaults.ReducedMotion = previous;
+            TestPrestoEngine.ReducedMotion = previous;
         }
     });
 
@@ -167,18 +167,8 @@ public class PathSegmentControlTests
 
     private static TestEngine StartEngine()
     {
-        PrestoAvalonia.EnsureInitialized();
-        if (Presto.Engine.IsRunning)
-        {
-            var drain = new ManualFrameSource();
-            Presto.Engine.FrameSource = drain;
-            for (var i = 0; i < 10 && drain.IsRunning; i++)
-                drain.Advance(16);
-        }
-        var frames = new ManualFrameSource();
-        var previous = Presto.Engine.FrameSource;
-        Presto.Engine.FrameSource = frames;
-        return new TestEngine(frames, () => Presto.Engine.FrameSource = previous);
+        var host = new TestPrestoEngine();
+        return new TestEngine(host.Frames, host.Dispose);
     }
 
     private static Task Dispatch(Action action)

@@ -1,6 +1,6 @@
-﻿using Sanet.MakaMek.Core.Data.Game.Mechanics;
+﻿using Sanet.Localization;
+using Sanet.MakaMek.Core.Data.Game.Mechanics;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PilotingSkillRollContexts;
-using Sanet.Localization;
 using Sanet.MakaMek.TestHelpers;
 using Shouldly;
 

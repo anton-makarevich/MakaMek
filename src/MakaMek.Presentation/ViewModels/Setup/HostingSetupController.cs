@@ -154,7 +154,7 @@ public sealed class HostingSetupController : SetupState, IDisposable
             if (value == IsBattleValueLimitEnabled) return;
             if (!CanEditBattleValueLimit)
             {
-                NotifyPropertyChanged(nameof(IsBattleValueLimitEnabled));
+                NotifyPropertyChanged();
                 return;
             }
 
@@ -169,7 +169,7 @@ public sealed class HostingSetupController : SetupState, IDisposable
         {
             if (!CanEditBattleValueLimit)
             {
-                NotifyPropertyChanged(nameof(BattleValueLimit));
+                NotifyPropertyChanged();
                 return;
             }
 
@@ -183,12 +183,12 @@ public sealed class HostingSetupController : SetupState, IDisposable
                 + GameServerConfig.MinBattleValueLimit);
             if (_battleValueLimit == stepped)
             {
-                if (value != stepped) NotifyPropertyChanged(nameof(BattleValueLimit));
+                if (value != stepped) NotifyPropertyChanged();
                 return;
             }
 
             _battleValueLimit = stepped;
-            NotifyPropertyChanged(nameof(BattleValueLimit));
+            NotifyPropertyChanged();
             if (!IsBattleValueLimitEnabled) return;
 
             ApplyBattleValueLimitConfig(stepped);

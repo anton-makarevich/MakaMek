@@ -1,6 +1,6 @@
 namespace Sanet.MakaMek.Core.Models.Units;
 
-[System.Flags]
+[Flags]
 public enum UnitStatus
 {
     None = 0,

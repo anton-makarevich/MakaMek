@@ -1,9 +1,10 @@
+using System.Collections.Specialized;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
-using System.Collections.Specialized;
-using System.Linq;
 
 namespace Sanet.MakaMek.Avalonia.Behaviors;
 
@@ -64,8 +65,8 @@ public static class AutoScrollBehavior
     }
 
     // Store per-instance state using a ConditionalWeakTable
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScrollViewer, CollectionState> States = new();
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListBox, ListBoxCollectionState> ListBoxStates = new();
+    private static readonly ConditionalWeakTable<ScrollViewer, CollectionState> States = new();
+    private static readonly ConditionalWeakTable<ListBox, ListBoxCollectionState> ListBoxStates = new();
 
     private static void OnScrollViewerPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {

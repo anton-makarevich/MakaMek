@@ -1,8 +1,9 @@
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MVVM.Core.Services;
-using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
+
 namespace Sanet.MakaMek.Presentation.ViewModels.Setup;
 
 /// <summary>

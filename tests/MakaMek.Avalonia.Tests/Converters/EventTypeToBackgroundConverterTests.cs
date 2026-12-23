@@ -1,10 +1,10 @@
 using System.Globalization;
 using Avalonia.Media;
+using NSubstitute;
+using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia.Converters;
 using Sanet.MakaMek.Core.Events;
 using Shouldly;
-using NSubstitute;
-using Sanet.MakaMek.Avalonia.Controls.Services;
 
 namespace MakaMek.Avalonia.Tests.Converters;
 

@@ -6,7 +6,6 @@ using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 
-
 namespace Sanet.MakaMek.Core.Models.Game.Rules;
 
 public class TotalWarfareRulesProvider : IRulesProvider

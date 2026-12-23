@@ -28,6 +28,7 @@ using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MVVM.Core.Views;
 using Shouldly;
+using Path = Avalonia.Controls.Shapes.Path;
 
 namespace MakaMek.Avalonia.AppTests;
 
@@ -107,13 +108,13 @@ public class SquadBarTests
             tile.GetVisualDescendants().OfType<ProgressBar>()
                 .ShouldBe([injuries], "only the pilot injury bar remains in the tile");
 
-            tile.FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.IsVisible
+            tile.FindControl<Path>("NotOperationalMark")!.IsVisible
                 .ShouldBeFalse("a fresh unit is operational");
 
             using var frame = window.CaptureRenderedFrame().ShouldNotBeNull();
             var directory = ScreenshotDirectory();
             Directory.CreateDirectory(directory);
-            var screenshotPath = Path.Combine(directory, "01-squad-bar-tile-layout.png");
+            var screenshotPath = System.IO.Path.Combine(directory, "01-squad-bar-tile-layout.png");
             using (var stream = File.Create(screenshotPath))
             {
                 frame.Save(stream, PngBitmapEncoderOptions.Default);
@@ -171,11 +172,11 @@ public class SquadBarTests
             tiles.Select(tile => tile.GetVisualDescendants().OfType<Border>()
                     .First(border => border.Classes.Contains("tile")).Opacity)
                 .ShouldBe([1, 0.45, 1, 1]);
-            tiles.Select(tile => tile.FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.IsVisible)
+            tiles.Select(tile => tile.FindControl<Path>("NotOperationalMark")!.IsVisible)
                 .ShouldBe([false, true, false, false], "the bar rebuilds its tiles when the state changes");
 
             var markBounds = tiles[1]
-                .FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.Data!.Bounds;
+                .FindControl<Path>("NotOperationalMark")!.Data!.Bounds;
             var icon = tiles[1].FindControl<Panel>("UnitIcon")!;
             markBounds.Center.X.ShouldBe(icon.Bounds.Width / 2, 0.01,
                 "the out-of-action cross is centered on the unit icon");
@@ -189,7 +190,7 @@ public class SquadBarTests
             using (var frame = window.CaptureRenderedFrame().ShouldNotBeNull())
             {
                 Directory.CreateDirectory(ScreenshotDirectory());
-                var screenshotPath = Path.Combine(
+                var screenshotPath = System.IO.Path.Combine(
                     ScreenshotDirectory(), "02-squad-bar-out-of-action-cross.png");
                 using var stream = File.Create(screenshotPath);
                 frame.Save(stream, PngBitmapEncoderOptions.Default);
@@ -303,9 +304,9 @@ public class SquadBarTests
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
         {
-            if (Directory.Exists(Path.Combine(directory.FullName, "data")))
+            if (Directory.Exists(System.IO.Path.Combine(directory.FullName, "data")))
             {
-                return Path.Combine(directory.FullName, "artifacts", "app-tests", "squad-bar");
+                return System.IO.Path.Combine(directory.FullName, "artifacts", "app-tests", "squad-bar");
             }
 
             directory = directory.Parent;

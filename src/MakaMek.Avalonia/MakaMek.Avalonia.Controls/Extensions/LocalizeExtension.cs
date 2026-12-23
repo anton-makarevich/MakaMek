@@ -1,7 +1,7 @@
-﻿using Avalonia;
-using Avalonia.Markup.Xaml;
-using System.Reactive.Disposables;
+﻿using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using Avalonia;
+using Avalonia.Markup.Xaml;
 using Sanet.Localization;
 
 namespace Sanet.MakaMek.Avalonia.Controls.Extensions;

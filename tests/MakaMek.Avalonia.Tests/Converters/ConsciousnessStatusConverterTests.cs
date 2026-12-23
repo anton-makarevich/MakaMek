@@ -1,7 +1,7 @@
 ﻿using System.Globalization;
 using NSubstitute;
-using Sanet.MakaMek.Avalonia.Converters;
 using Sanet.Localization;
+using Sanet.MakaMek.Avalonia.Converters;
 using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Converters;

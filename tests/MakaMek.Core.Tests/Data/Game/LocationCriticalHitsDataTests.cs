@@ -1,10 +1,10 @@
-﻿using Sanet.MakaMek.Core.Data.Game;
+﻿using Sanet.Localization;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
-using Sanet.Localization;
 using Sanet.MakaMek.TestHelpers;
 using Shouldly;
 

@@ -4,9 +4,9 @@ using Microsoft.Extensions.Logging;
 using Sanet.MakaMek.Avalonia.Desktop.Services;
 using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Core.Services.Logging.Factories;
-using Sanet.MVVM.ExternalNavigation.Desktop.Extensions;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Services;
+using Sanet.MVVM.ExternalNavigation.Desktop.Extensions;
 
 namespace Sanet.MakaMek.Avalonia.Desktop.DependencyInjection;
 

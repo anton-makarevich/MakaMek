@@ -1,7 +1,7 @@
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Units;
-using Shouldly;
 using Sanet.MakaMek.Core.Models.Units.Components.Engines;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Units.Components.Engines;
 

@@ -1,7 +1,7 @@
-﻿using Sanet.MakaMek.Core.Data.Units;
+﻿using Sanet.Localization;
+using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Presentation.Models;
-using Sanet.Localization;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 

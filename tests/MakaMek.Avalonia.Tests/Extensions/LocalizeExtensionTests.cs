@@ -4,9 +4,9 @@ using Avalonia.Data;
 using Avalonia.Headless;
 using Avalonia.Markup.Xaml;
 using NSubstitute;
-using Shouldly;
-using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.Localization;
+using Sanet.MakaMek.Avalonia.Controls.Extensions;
+using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Extensions;
 
@@ -103,7 +103,7 @@ public class LocalizeExtensionTests
             using (observable.Subscribe(results.Add))
             {
                 results.Count.ShouldBe(1);
-                results[0].ShouldBe((object?)localizedText);
+                results[0].ShouldBe(localizedText);
                 _localizationService.Received(1).GetString(key);
             }
         });
@@ -133,8 +133,8 @@ public class LocalizeExtensionTests
                 RaiseLanguageChanged();
 
                 results.Count.ShouldBe(2);
-                results[0].ShouldBe((object?)localizedText);
-                results[1].ShouldBe((object?)newText);
+                results[0].ShouldBe(localizedText);
+                results[1].ShouldBe(newText);
                 _localizationService.Received(2).GetString(key);
             }
         });
@@ -158,7 +158,7 @@ public class LocalizeExtensionTests
             using (observable.Subscribe(results.Add))
             {
                 results.Count.ShouldBe(1);
-                results[0].ShouldBe((object?)string.Empty);
+                results[0].ShouldBe(string.Empty);
             }
         });
     }

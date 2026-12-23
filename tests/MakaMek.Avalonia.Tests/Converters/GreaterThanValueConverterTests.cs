@@ -1,6 +1,6 @@
+using System.Globalization;
 using Sanet.MakaMek.Avalonia.Converters;
 using Shouldly;
-using System.Globalization;
 
 namespace MakaMek.Avalonia.Tests.Converters;
 
@@ -127,7 +127,7 @@ public class GreaterThanValueConverterTests
     public void ConvertBack_ThrowsNotImplementedException()
     {
         // Act & Assert
-        Should.Throw<System.NotImplementedException>(() =>
+        Should.Throw<NotImplementedException>(() =>
             _sut.ConvertBack(true, typeof(int), null, CultureInfo.InvariantCulture));
     }
 }

@@ -3,8 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.VisualTree;
 using MakaMek.Avalonia.Tests.TestHelpers;
-using Shouldly;
 using Sanet.MakaMek.Avalonia.Controls.TemplatedControls;
+using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Controls;
 

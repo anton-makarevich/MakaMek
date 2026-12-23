@@ -1,13 +1,14 @@
 ﻿using Avalonia;
 using Avalonia.Markup.Xaml;
 using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.MakaMek.Avalonia.Controls.Services;
-using Sanet.Localization;
+using Sanet.MakaMek.Avalonia.Converters;
 
 namespace MakaMek.Avalonia.Tests;
 
-public partial class TestApp : Application
+public class TestApp : Application
 {
     private static readonly IAvaloniaResourcesLocator ResourcesLocator = Substitute.For<IAvaloniaResourcesLocator>();
     private static readonly ILocalizationService LocalizationService = Substitute.For<ILocalizationService>();
@@ -25,18 +26,18 @@ public partial class TestApp : Application
     // register them like the real app does (constructor injection, static lookup order by key).
     private void RegisterConverterResources()
     {
-        Resources["HubStatusBackgroundConverter"] = new Sanet.MakaMek.Avalonia.Converters.HubStatusBackgroundConverter(ResourcesLocator);
-        Resources["HubStatusTextConverter"] = new Sanet.MakaMek.Avalonia.Converters.HubStatusTextConverter(LocalizationService);
-        Resources["ConnectionStatusBackgroundConverter"] = new Sanet.MakaMek.Avalonia.Converters.ConnectionStatusBackgroundConverter(ResourcesLocator);
-        Resources["ConnectionStatusTextConverter"] = new Sanet.MakaMek.Avalonia.Converters.ConnectionStatusTextConverter(LocalizationService);
-        Resources["UnitStatusTextConverter"] = new Sanet.MakaMek.Avalonia.Converters.UnitStatusTextConverter(LocalizationService);
-        Resources["ComponentStatusBackgroundConverter"] = new Sanet.MakaMek.Avalonia.Converters.ComponentStatusBackgroundConverter(ResourcesLocator);
-        Resources["SelectedItemToBrushConverter"] = new Sanet.MakaMek.Avalonia.Converters.SelectedItemToBrushConverter(ResourcesLocator);
-        Resources["EventTypeToBackgroundConverter"] = new Sanet.MakaMek.Avalonia.Converters.EventTypeToBackgroundConverter(ResourcesLocator);
-        Resources["ConsciousnessColorConverter"] = new Sanet.MakaMek.Avalonia.Converters.ConsciousnessColorConverter(ResourcesLocator);
-        Resources["ConsciousnessStatusConverter"] = new Sanet.MakaMek.Avalonia.Converters.ConsciousnessStatusConverter(LocalizationService);
-        Resources["ModifierToTextConverter"] = new Sanet.MakaMek.Avalonia.Converters.ModifierToTextConverter(LocalizationService);
-        Resources["SegmentEventToTextConverter"] = new Sanet.MakaMek.Avalonia.Converters.SegmentEventToTextConverter(LocalizationService);
-        Resources["MovementBreakdownConverter"] = new Sanet.MakaMek.Avalonia.Converters.MovementBreakdownConverter(LocalizationService);
+        Resources["HubStatusBackgroundConverter"] = new HubStatusBackgroundConverter(ResourcesLocator);
+        Resources["HubStatusTextConverter"] = new HubStatusTextConverter(LocalizationService);
+        Resources["ConnectionStatusBackgroundConverter"] = new ConnectionStatusBackgroundConverter(ResourcesLocator);
+        Resources["ConnectionStatusTextConverter"] = new ConnectionStatusTextConverter(LocalizationService);
+        Resources["UnitStatusTextConverter"] = new UnitStatusTextConverter(LocalizationService);
+        Resources["ComponentStatusBackgroundConverter"] = new ComponentStatusBackgroundConverter(ResourcesLocator);
+        Resources["SelectedItemToBrushConverter"] = new SelectedItemToBrushConverter(ResourcesLocator);
+        Resources["EventTypeToBackgroundConverter"] = new EventTypeToBackgroundConverter(ResourcesLocator);
+        Resources["ConsciousnessColorConverter"] = new ConsciousnessColorConverter(ResourcesLocator);
+        Resources["ConsciousnessStatusConverter"] = new ConsciousnessStatusConverter(LocalizationService);
+        Resources["ModifierToTextConverter"] = new ModifierToTextConverter(LocalizationService);
+        Resources["SegmentEventToTextConverter"] = new SegmentEventToTextConverter(LocalizationService);
+        Resources["MovementBreakdownConverter"] = new MovementBreakdownConverter(LocalizationService);
     }
 }

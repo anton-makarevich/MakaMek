@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Data.Game.Commands;
@@ -234,7 +235,7 @@ public sealed class JoinSetupController : SetupState, IAsyncDisposable
         JoinError = null;
     }
 
-    private void OnConnectionStatusPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnConnectionStatusPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ConnectionStatusViewModel.IsConnectionDegraded))
         {

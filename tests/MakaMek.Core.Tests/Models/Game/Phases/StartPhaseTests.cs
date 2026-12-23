@@ -1,4 +1,3 @@
-using Sanet.MakaMek.Map.Models;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
@@ -8,6 +7,7 @@ using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Map.Models;
 using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Phases;
@@ -232,7 +232,7 @@ public class StartPhaseTests : GamePhaseTestsBase
     [Fact]
     public void HandleCommand_WhenRequestingLobbyStatusWithNoPlayers_ShouldStillSendConfigFirst()
     {
-        var config = new Sanet.MakaMek.Core.Data.Game.GameServerConfig { MaxBattleValuePerPlayer = 4000 };
+        var config = new GameServerConfig { MaxBattleValuePerPlayer = 4000 };
         Game.TryUpdateServerConfig(config).ShouldBeTrue();
         CommandPublisher.ClearReceivedCalls();
 

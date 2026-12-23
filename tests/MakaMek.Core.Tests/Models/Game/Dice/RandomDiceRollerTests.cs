@@ -1,5 +1,5 @@
-using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Dice;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Game.Dice;
 

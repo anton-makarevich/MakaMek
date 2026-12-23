@@ -6,6 +6,7 @@ using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
 using Microsoft.Extensions.Logging;
+using Sanet.Localization;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
@@ -16,21 +17,19 @@ using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Services.Transport;
-using Sanet.Localization;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Services;
+using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.Models.Movement;
-using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 using Sanet.MakaMek.Presentation.ViewModels.BattleMapIndicators;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.ViewModels;
-
 
 namespace Sanet.MakaMek.Presentation.ViewModels;
 
@@ -510,8 +509,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         var game = Game;
         _pendingCommandsSubscription = Observable
             .FromEvent(
-                (Action handler) => game.PendingCommandsChanged += handler,
-                (Action handler) => game.PendingCommandsChanged -= handler)
+                handler => game.PendingCommandsChanged += handler,
+                handler => game.PendingCommandsChanged -= handler)
             .ObserveOn(_dispatcherService.Scheduler)
             .Subscribe(_ => NotifyPropertyChanged(nameof(AnimatePreviewMovementDots)));
     }

@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Reactive.Concurrency;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Headless;
 using NSubstitute;
@@ -75,9 +77,9 @@ public class HexRenderControlHighlightStoreTests
         store.Dispose();
     });
 
-    private static System.Collections.IDictionary HighlightCache(HexRenderControl control) =>
-        (System.Collections.IDictionary)typeof(HexRenderControl)
-            .GetField("_sortedHighlightsCache", System.Reflection.BindingFlags.Instance |
-                                                System.Reflection.BindingFlags.NonPublic)!
+    private static IDictionary HighlightCache(HexRenderControl control) =>
+        (IDictionary)typeof(HexRenderControl)
+            .GetField("_sortedHighlightsCache", BindingFlags.Instance |
+                                                BindingFlags.NonPublic)!
             .GetValue(control)!;
 }

@@ -1,13 +1,18 @@
 using ArchUnitNET.Domain;
 using ArchUnitNET.Loader;
+using Avalonia;
+using Avalonia.Controls;
 using Mono.Cecil;
 using Sanet.MakaMek.Assets.Configuration;
+using Sanet.MakaMek.Avalonia;
+using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Bots.Data;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Localization;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Services;
+using Sanet.MakaMek.Services.Avalonia;
 using Sanet.MVVM.Core.ViewModels;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using Assembly = System.Reflection.Assembly;
@@ -28,14 +33,14 @@ internal static class ArchitectureSetup
     public static readonly Assembly BotsAssembly = typeof(BotSettings).Assembly;
     public static readonly Assembly PresentationAssembly = typeof(IUiState).Assembly;
     public static readonly Assembly MvvmAssembly = typeof(BindableBase).Assembly;
-    public static readonly Assembly AvaloniaAssembly = typeof(Avalonia.App).Assembly;
+    public static readonly Assembly AvaloniaAssembly = typeof(App).Assembly;
     public static readonly Assembly AvaloniaControlsAssembly =
-        typeof(Avalonia.Controls.HexMap).Assembly;
+        typeof(HexMap).Assembly;
     public static readonly Assembly ServicesAvaloniaAssembly =
-        typeof(global::Sanet.MakaMek.Services.Avalonia.AvaloniaClipboardService).Assembly;
+        typeof(AvaloniaClipboardService).Assembly;
 
-    public static readonly Assembly AvaloniaBaseAssembly = typeof(global::Avalonia.AvaloniaObject).Assembly;
-    public static readonly Assembly AvaloniaControlsFrameworkAssembly = typeof(global::Avalonia.Controls.Control).Assembly;
+    public static readonly Assembly AvaloniaBaseAssembly = typeof(AvaloniaObject).Assembly;
+    public static readonly Assembly AvaloniaControlsFrameworkAssembly = typeof(Control).Assembly;
 
     public static readonly ArchModel Architecture = BuildArchitecture();
 

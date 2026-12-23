@@ -151,34 +151,14 @@ public class BattleMapViewMovementDotsTests
 
     private static TestEngine StartEngine()
     {
-        PrestoAvalonia.EnsureInitialized();
-        if (Presto.Engine.IsRunning)
+        var host = new TestPrestoEngine();
+        var previousReducedMotion = TestPrestoEngine.ReducedMotion;
+        TestPrestoEngine.ReducedMotion = false;
+        return new TestEngine(host.Frames, () =>
         {
-            var drain = new ManualFrameSource();
-            Presto.Engine.FrameSource = drain;
-            for (var i = 0; i < 10 && drain.IsRunning; i++)
-                drain.Advance(16);
-        }
-        var previousReducedMotion = Presto.Defaults.ReducedMotion;
-        Presto.Defaults.ReducedMotion = false;
-        var frames = new ManualFrameSource();
-        var previous = Presto.Engine.FrameSource;
-        Presto.Engine.FrameSource = frames;
-        return new TestEngine(frames, () =>
-        {
-            PrestoEngines.Restore(frames, previous, previousReducedMotion);
+            TestPrestoEngine.ReducedMotion = previousReducedMotion;
+            host.Dispose();
         });
-    }
-
-    private static class PrestoEngines
-    {
-        public static void Restore(ManualFrameSource frames, IFrameSource? previous, bool reducedMotion)
-        {
-            for (var i = 0; i < 10 && frames.IsRunning; i++)
-                frames.Advance(16);
-            Presto.Engine.FrameSource = previous!;
-            Presto.Defaults.ReducedMotion = reducedMotion;
-        }
     }
 
     private sealed class TestEngine(ManualFrameSource frames, Action restore) : IDisposable

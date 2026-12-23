@@ -69,7 +69,7 @@ public static class AnimationClipReader
             // must start from the reference pose - starting from identity would override the bind-pose rotation.
             var referenceRotation = index < referencePose.Length
                 ? referencePose[index].Rotation
-                : new CUE4Parse.UE4.Objects.Core.Math.FQuat(0, 0, 0, 1);
+                : new FQuat(0, 0, 0, 1);
 
             var bone = ReadBone(sequence.Tracks[index], frameCount, referenceRotation);
             if (bone is not null)
@@ -186,7 +186,7 @@ public static class AnimationClipReader
     private static SampledBone? ReadBone(
         CAnimTrack track,
         int frameCount,
-        CUE4Parse.UE4.Objects.Core.Math.FQuat referenceRotation)
+        FQuat referenceRotation)
     {
         var hasRotation = track.KeyQuat.Length > 0;
         var hasTranslation = track.KeyPos.Length > 0;
@@ -202,13 +202,13 @@ public static class AnimationClipReader
         var scales = hasScale ? new Vector3[frameCount] : null;
 
         var rotation = referenceRotation;
-        var translation = new CUE4Parse.UE4.Objects.Core.Math.FVector(0, 0, 0);
-        var scale = new CUE4Parse.UE4.Objects.Core.Math.FVector(1, 1, 1);
+        var translation = new FVector(0, 0, 0);
+        var scale = new FVector(1, 1, 1);
 
         for (var frame = 0; frame < frameCount; frame++)
         {
-            translation = new CUE4Parse.UE4.Objects.Core.Math.FVector(0, 0, 0);
-            scale = new CUE4Parse.UE4.Objects.Core.Math.FVector(1, 1, 1);
+            translation = new FVector(0, 0, 0);
+            scale = new FVector(1, 1, 1);
 
             track.GetBoneTransform(frame, frameCount, ref rotation, ref translation, ref scale);
 
@@ -233,10 +233,10 @@ public static class AnimationClipReader
     }
 
     /// <summary>UE (Z-up, left-handed) → glTF (Y-up): the same basis change CUE4Parse applies to bone transforms.</summary>
-    private static Quaternion SwapYz(CUE4Parse.UE4.Objects.Core.Math.FQuat quat) =>
+    private static Quaternion SwapYz(FQuat quat) =>
         Quaternion.Normalize(new Quaternion(quat.X, quat.Z, quat.Y, -quat.W));
 
-    private static Vector3 SwapYz(CUE4Parse.UE4.Objects.Core.Math.FVector vector) =>
+    private static Vector3 SwapYz(FVector vector) =>
         new(vector.X, vector.Z, vector.Y);
 
     /// <summary>True when the last key reproduces the first pose, i.e. the closing frame of a loop.</summary>

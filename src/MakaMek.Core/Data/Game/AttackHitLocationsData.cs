@@ -1,6 +1,6 @@
-namespace Sanet.MakaMek.Core.Data.Game;
-
 using Sanet.MakaMek.Core.Models.Game.Dice;
+
+namespace Sanet.MakaMek.Core.Data.Game;
 
 /// <summary>
 /// Represents all hit locations from a weapon attack

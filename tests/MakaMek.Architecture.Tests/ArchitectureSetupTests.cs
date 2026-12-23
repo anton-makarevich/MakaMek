@@ -1,4 +1,6 @@
 using ArchUnitNET.Domain;
+using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Presentation.UiStates;
 using Shouldly;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using ArchModel = ArchUnitNET.Domain.Architecture;
@@ -41,7 +43,7 @@ public class ArchitectureSetupTests
     public void UiStateRuleInput_ShouldMatchAllUiStates()
     {
         var implementations = Types().That()
-            .ImplementInterface(typeof(Presentation.UiStates.IUiState));
+            .ImplementInterface(typeof(IUiState));
 
         implementations.GetObjects(Architecture).ShouldNotBeEmpty();
     }
@@ -51,7 +53,7 @@ public class ArchitectureSetupTests
     {
         // Most commands are record structs; Types() (not Classes()) must see them.
         var implementations = Types().That()
-            .ImplementInterface(typeof(Core.Data.Game.Commands.IGameCommand));
+            .ImplementInterface(typeof(IGameCommand));
 
         implementations.GetObjects(Architecture).Count().ShouldBeGreaterThan(10);
     }

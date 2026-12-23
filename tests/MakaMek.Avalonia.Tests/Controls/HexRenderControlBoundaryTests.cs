@@ -2,6 +2,7 @@ using System.Reactive.Concurrency;
 using Avalonia.Headless;
 using Avalonia.Media;
 using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Services;
@@ -134,6 +135,6 @@ public class HexRenderControlBoundaryTests
     {
         public int RenderOrder => 42;
         public string Name => nameof(UnknownHighlight);
-        public string Render(Sanet.Localization.ILocalizationService localizationService) => Name;
+        public string Render(ILocalizationService localizationService) => Name;
     }
 }

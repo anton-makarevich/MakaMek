@@ -11,8 +11,8 @@ using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Extensions;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Presentation;
 using Sanet.MakaMek.Map.Models.Terrains;
+using Sanet.MakaMek.Presentation;
 using Shouldly;
 
 namespace MakaMek.Avalonia.AppTests;

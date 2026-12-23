@@ -2,10 +2,11 @@
 using Pulumi;
 using Pulumi.Cloudflare;
 using Pulumi.Cloudflare.Inputs;
+using Config = Pulumi.Config;
 
 return await Deployment.RunAsync(() =>
 {
-    var config = new Pulumi.Config();
+    var config = new Config();
 
     var zoneName = config.Get("zoneName") ?? "makamek.nl";
 

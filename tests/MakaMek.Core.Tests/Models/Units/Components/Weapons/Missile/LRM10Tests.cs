@@ -1,6 +1,6 @@
 using Sanet.MakaMek.Core.Data.Units.Components;
-using Shouldly;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
+using Shouldly;
 
 namespace Sanet.MakaMek.Core.Tests.Models.Units.Components.Weapons.Missile;
 

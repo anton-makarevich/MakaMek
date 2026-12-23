@@ -1,7 +1,7 @@
 using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers.Physical;
-using Sanet.Localization;
 using Sanet.MakaMek.TestHelpers;
 using Shouldly;
 

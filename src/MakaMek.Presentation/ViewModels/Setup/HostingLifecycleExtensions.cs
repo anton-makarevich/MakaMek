@@ -17,8 +17,7 @@ public static class HostingLifecycleExtensions
         /// <summary>
         /// Subscribes to the lobby map changes.
         /// </summary>
-        public void SubscribeToMapChanges(SetupDependencies deps) =>
-            GetOrCreateBroadcaster(controller, deps).Subscribe();
+        public void SubscribeToMapChanges(SetupDependencies deps) => HostingSetupController.GetOrCreateBroadcaster(controller, deps).Subscribe();
 
         /// <summary>
         /// Resets the hosting display state for the default mode of this platform.
@@ -51,7 +50,7 @@ public static class HostingLifecycleExtensions
                     ex => deps.Logger.LogErrorStoppingHostingOnDetach(ex));
             }
             controller.UnsubscribeFromOnlineStatus(deps);
-            GetOrCreateBroadcaster(controller, deps).Unsubscribe();
+            HostingSetupController.GetOrCreateBroadcaster(controller, deps).Unsubscribe();
             if (controller.CommandStreamHandler is { } handler) deps.CommandPublisher.Unsubscribe(handler);
         }
 
@@ -59,11 +58,11 @@ public static class HostingLifecycleExtensions
         {
             if (controller.IsOnlineMode)
             {
-                await InitializeOnlineLobbyAndSubscribe(controller, deps, cancellationToken);
+                await controller.InitializeOnlineLobbyAndSubscribe(deps, cancellationToken);
                 return;
             }
 
-            await InitializeLanLobbyAndSubscribe(controller, deps, cancellationToken);
+            await controller.InitializeLanLobbyAndSubscribe(deps, cancellationToken);
         }
 
         private async Task InitializeLanLobbyAndSubscribe(
@@ -200,7 +199,7 @@ public static class HostingLifecycleExtensions
             SetupDependencies deps,
             MapConfigViewModel mapConfig)
         {
-            var outcome = await GetOrCreateBroadcaster(controller, deps)
+            var outcome = await HostingSetupController.GetOrCreateBroadcaster(controller, deps)
                 .StartGameAsync(navigationService, controller.IsOnlineMode, deps.Session.LocalGame);
             if (outcome.Started || outcome.Error == null) return;
             controller.HostingError = outcome.Error;

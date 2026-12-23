@@ -1,4 +1,6 @@
 using NSubstitute;
+using Sanet.Localization;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Mechanics;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Models.Game;
@@ -11,7 +13,6 @@ using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
-using Sanet.Localization;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
@@ -475,8 +476,8 @@ public class ChargeDisplacementResolverTests
 
     private static void Destroy(IUnit unit) =>
         unit.ApplyDamage(
-            [new Sanet.MakaMek.Core.Data.Game.LocationHitData(
-                [new Sanet.MakaMek.Core.Data.Game.LocationDamageData(PartLocation.Head, 0, 50, true)],
+            [new LocationHitData(
+                [new LocationDamageData(PartLocation.Head, 0, 50, true)],
                 [], [3, 4], PartLocation.Head)],
             HitDirection.Front);
 
