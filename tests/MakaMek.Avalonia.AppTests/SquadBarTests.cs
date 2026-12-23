@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,8 +70,6 @@ public class SquadBarTests
             var tile = view.GetVisualDescendants().OfType<SquadUnitTile>().First();
 
             tile.FindControl<TextBlock>("PilotName")!.Text.ShouldBe(unit.Pilot!.Name);
-            tile.FindControl<TextBlock>("Tonnage")!.Text.ShouldBe($"{unit.Tonnage}t");
-            tile.FindControl<TextBlock>("Heat")!.Text.ShouldBe($"Heat {unit.CurrentHeat}");
             tile.FindControl<TextBlock>("Movement")!.Text
                 .ShouldBe($"MP {unit.AvailableWalkingPoints}/{unit.AvailableRunningPoints}");
             tile.FindControl<TextBlock>("Jump")!.IsVisible.ShouldBe(unit.AvailableJumpingPoints > 0);
@@ -78,15 +77,25 @@ public class SquadBarTests
             var injuries = tile.FindControl<ProgressBar>("PilotInjuries")!;
             injuries.Maximum.ShouldBe(unit.Pilot.Health);
             injuries.Value.ShouldBe(unit.Pilot.Injuries);
-            var armor = tile.FindControl<ProgressBar>("Armor")!;
-            armor.Maximum.ShouldBe(unit.TotalMaxArmor);
-            armor.Value.ShouldBe(unit.TotalCurrentArmor);
-            var structure = tile.FindControl<ProgressBar>("Structure")!;
-            structure.Maximum.ShouldBe(unit.TotalMaxStructure);
-            structure.Value.ShouldBe(unit.TotalCurrentStructure);
+
+            // Armor, structure and heat are shown on the unit token itself; tonnage was dropped too.
+            tile.FindControl<TextBlock>("Tonnage").ShouldBeNull();
+            tile.FindControl<TextBlock>("Heat").ShouldBeNull();
+            tile.FindControl<ProgressBar>("Armor").ShouldBeNull();
+            tile.FindControl<ProgressBar>("Structure").ShouldBeNull();
 
             tile.FindControl<global::Avalonia.Controls.Shapes.Path>("NotOperationalMark")!.IsVisible
                 .ShouldBeFalse("a fresh unit is operational");
+
+            using var frame = window.CaptureRenderedFrame().ShouldNotBeNull();
+            var directory = ScreenshotDirectory();
+            Directory.CreateDirectory(directory);
+            var screenshotPath = Path.Combine(directory, "01-squad-bar-without-redundant-stats.png");
+            using (var stream = File.Create(screenshotPath))
+            {
+                frame.Save(stream, PngBitmapEncoderOptions.Default);
+            }
+            new FileInfo(screenshotPath).Length.ShouldBeGreaterThan(0);
         }
         finally
         {
@@ -244,6 +253,22 @@ public class SquadBarTests
             window.Close();
         }
     });
+
+    private static string ScreenshotDirectory()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (Directory.Exists(Path.Combine(directory.FullName, "data")))
+            {
+                return Path.Combine(directory.FullName, "artifacts", "app-tests", "squad-bar");
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("repository root with data/ was not found");
+    }
 
     private static List<SquadUnitTile> Tiles(BattleMapView view) =>
         view.GetVisualDescendants().OfType<SquadUnitTile>().ToList();

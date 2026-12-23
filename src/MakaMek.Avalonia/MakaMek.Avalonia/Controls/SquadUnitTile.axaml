@@ -37,7 +37,7 @@
                 BorderThickness="2"
                 Padding="6,4"
                 Width="150">
-            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="3">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                     <Grid Width="44" Height="44">
                         <!-- Tinted and turned like the unit's token on the map. -->
@@ -74,14 +74,6 @@
                     </StackPanel>
                 </Grid>
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
-                    <TextBlock x:Name="Tonnage"
-                               Text="{Binding Tonnage, StringFormat={extensions:Localize 'BattleMap_SquadTonnage'}}"
-                               Classes="bodySmall"
-                               Foreground="{StaticResource TextLightBrush}"/>
-                    <TextBlock x:Name="Heat"
-                               Text="{Binding CurrentHeat, StringFormat={extensions:Localize 'BattleMap_SquadHeat'}}"
-                               Classes="bodySmall"
-                               Foreground="{StaticResource TextLightBrush}"/>
                     <TextBlock x:Name="Movement"
                                Classes="bodySmall"
                                Foreground="{StaticResource TextLightBrush}">
@@ -98,17 +90,6 @@
                                Classes="bodySmall"
                                Foreground="{StaticResource TextLightBrush}"/>
                 </StackPanel>
-                <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="4">
-                    <ProgressBar x:Name="Armor"
-                                 Classes="thin mechArmor"
-                                 Value="{Binding TotalCurrentArmor}"
-                                 Maximum="{Binding TotalMaxArmor}"/>
-                    <ProgressBar x:Name="Structure"
-                                 Grid.Column="1"
-                                 Classes="thin mechStructure"
-                                 Value="{Binding TotalCurrentStructure}"
-                                 Maximum="{Binding TotalMaxStructure}"/>
-                </Grid>
             </Grid>
         </Border>
     </Button>
