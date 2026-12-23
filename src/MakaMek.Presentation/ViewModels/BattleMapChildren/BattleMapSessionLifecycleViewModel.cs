@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using AsyncAwaitBestPractices.MVVM;
+using Microsoft.Extensions.Logging;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
@@ -23,19 +24,27 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
     private readonly Action<IClientGame?> _setGame;
     private readonly Func<INavigationService> _navigationServiceAccessor;
     private readonly Action _notifyStateChanged;
+    private readonly IGameManager? _gameManager;
+    private readonly ILogger? _logger;
+    private bool _isHostingTornDown;
+    private bool _leaveCommandsSent;
 
     public BattleMapSessionLifecycleViewModel(
         ILocalizationService localizationService,
         Func<IClientGame?> gameAccessor,
         Action<IClientGame?> setGame,
         Func<INavigationService> navigationServiceAccessor,
-        Action notifyStateChanged)
+        Action notifyStateChanged,
+        IGameManager? gameManager = null,
+        ILogger? logger = null)
     {
         _localizationService = localizationService;
         _gameAccessor = gameAccessor;
         _setGame = setGame;
         _navigationServiceAccessor = navigationServiceAccessor;
         _notifyStateChanged = notifyStateChanged;
+        _gameManager = gameManager;
+        _logger = logger;
         LeaveGameCommand = new AsyncCommand(LeaveGame);
     }
 
@@ -135,44 +144,68 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
         }
 
         endGameViewModel.Initialize(game, GameEndReason);
+        var hostingStopped = await StopHostingAsync();
+        // Leaving during the await disposed and cleared the game; the results must not override that.
+        if (_gameAccessor() != game || game.IsDisposed) return;
+        if (!hostingStopped)
+        {
+            await ShowHostingShutdownFailedAsync();
+            if (_gameAccessor() != game || game.IsDisposed) return;
+        }
         await _navigationServiceAccessor().NavigateToViewModelAsync(endGameViewModel);
+    }
+
+    /// <summary>
+    /// Tears down any hosted session when the battle map is disposed without an explicit
+    /// navigation path. Repeated cleanup is idempotent in the game manager.
+    /// </summary>
+    internal void StopHostingOnDispose()
+    {
+        if (_gameManager is null || _isHostingTornDown) return;
+        StopHostingAsync().SafeFireAndForget(
+            ex => (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingHosting(ex));
     }
 
     private async Task LeaveGame()
     {
-        var yesAction = new UiAction
+        if (!_leaveCommandsSent)
         {
-            Title = _localizationService.GetString("Dialog_Yes")
-        };
-
-        var noAction = new UiAction
-        {
-            Title = _localizationService.GetString("Dialog_No")
-        };
-
-        var selectedAction = await _navigationServiceAccessor().AskForActionAsync(
-            _localizationService.GetString("Dialog_LeaveGame_Title"),
-            _localizationService.GetString("Dialog_LeaveGame_Message"),
-            yesAction,
-            noAction);
-
-        // If the user didn't select "Yes", cancel the operation
-        if (selectedAction != yesAction)
-        {
-            return;
-        }
-
-        // Send PlayerLeftCommand for each local player
-        if (_gameAccessor() is { } currentGame)
-        {
-            foreach (var playerId in currentGame.LocalPlayers)
+            var yesAction = new UiAction
             {
-                if (_gameAccessor() is not { IsDisposed: false } game) return;
-                game.LeaveGame(playerId);
+                Title = _localizationService.GetString("Dialog_Yes")
+            };
+
+            var noAction = new UiAction
+            {
+                Title = _localizationService.GetString("Dialog_No")
+            };
+
+            var selectedAction = await _navigationServiceAccessor().AskForActionAsync(
+                _localizationService.GetString("Dialog_LeaveGame_Title"),
+                _localizationService.GetString("Dialog_LeaveGame_Message"),
+                yesAction,
+                noAction);
+
+            // If the user didn't select "Yes", cancel the operation
+            if (selectedAction != yesAction)
+            {
+                return;
             }
 
-            // Small delay to allow command to be sent
-            await Task.Delay(100);
+            // Send PlayerLeftCommand for each local player
+            if (_gameAccessor() is { } currentGame)
+            {
+                foreach (var playerId in currentGame.LocalPlayers)
+                {
+                    if (_gameAccessor() is not { IsDisposed: false } game) return;
+                    game.LeaveGame(playerId);
+                }
+
+                _leaveCommandsSent = true;
+
+                // Small delay to allow command to be sent
+                await Task.Delay(100);
+            }
         }
 
         await GoToMainMenu();
@@ -197,6 +230,12 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
 
     private async Task GoToMainMenu()
     {
+        if (!await StopHostingAsync())
+        {
+            await ShowHostingShutdownFailedAsync();
+            return;
+        }
+
         // Dispose of the game
         if (_gameAccessor() is { } game)
         {
@@ -205,5 +244,38 @@ public class BattleMapSessionLifecycleViewModel : BaseViewModel
         }
 
         await _navigationServiceAccessor().NavigateToRootAsync();
+    }
+
+    private async Task<bool> StopHostingAsync()
+    {
+        if (_gameManager is null) return true;
+
+        try
+        {
+            await _gameManager.StopHosting();
+            // A failed room lock returns with the relay session still active; keep the
+            // cleanup retryable instead of marking hosting as torn down.
+            _isHostingTornDown = !_gameManager.IsOnlineServerRunning
+                && string.IsNullOrEmpty(_gameManager.RoomCode);
+            return _isHostingTornDown;
+        }
+        catch (Exception ex)
+        {
+            (_logger ?? _gameAccessor()?.Logger)?.LogErrorStoppingHosting(ex);
+            return false;
+        }
+    }
+
+    private async Task ShowHostingShutdownFailedAsync()
+    {
+        var okAction = new UiAction
+        {
+            Title = _localizationService.GetString("Dialog_Ok")
+        };
+
+        await _navigationServiceAccessor().AskForActionAsync(
+            _localizationService.GetString("Dialog_HostingShutdownFailed_Title"),
+            _localizationService.GetString("Dialog_HostingShutdownFailed_Message"),
+            okAction);
     }
 }

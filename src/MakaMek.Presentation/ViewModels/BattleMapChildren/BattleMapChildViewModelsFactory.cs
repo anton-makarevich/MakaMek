@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Sanet.Localization;
+using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.Models;
@@ -23,7 +24,8 @@ public sealed class BattleMapChildViewModelsFactory(
     IPdfExportService? pdfExportService = null,
     IFileService? fileService = null,
     ITerrainBitmaskService? terrainBitmaskService = null,
-    GamePresentationService? gamePresentation = null)
+    GamePresentationService? gamePresentation = null,
+    IGameManager? gameManager = null)
 {
     /// <summary>
     /// Creates every child collaborator for one battle map.
@@ -74,9 +76,11 @@ public sealed class BattleMapChildViewModelsFactory(
             () => parent.Game,
             game => parent.Game = game,
             () => parent.NavigationService,
-            parent.NotifyStateChanged),
+            parent.NotifyStateChanged,
+            gameManager,
+            logger),
         new HeatProjectionViewModel(localizationService, rulesProvider),
         new HeatProjectionViewModel(localizationService, rulesProvider),
         new HexRenderConfigurationViewModel(),
-        new ConnectionStatusViewModel(null, dispatcherService.Scheduler, logger));
+        dispatcherService.CreateStandaloneConnectionStatus(logger));
 }

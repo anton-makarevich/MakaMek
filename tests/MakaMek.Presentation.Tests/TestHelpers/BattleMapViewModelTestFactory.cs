@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Sanet.Localization;
 using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Services;
@@ -35,7 +36,8 @@ public static class BattleMapViewModelTestFactory
         IFileService? fileService = null,
         ITerrainBitmaskService? terrainBitmaskService = null,
         IUnitSpriteService? unitSpriteService = null,
-        GamePresentationService? gamePresentation = null)
+        GamePresentationService? gamePresentation = null,
+        IGameManager? gameManager = null)
     {
         var scheduler = new PhaseAnimationScheduler(
             new PhaseAnimationGate(),
@@ -49,7 +51,8 @@ public static class BattleMapViewModelTestFactory
             pdfExportService,
             fileService,
             terrainBitmaskService,
-            gamePresentation);
+            gamePresentation,
+            gameManager);
 
         return new BattleMapViewModel(
             imageService,

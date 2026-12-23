@@ -655,6 +655,8 @@ public class LocalizationResourcesTests
     [InlineData("Dialog_HostDisconnected_Message", "The host disconnected from the game and the game was interrupted.")]
     [InlineData("Dialog_GameInterrupted_Title", "Game Interrupted")]
     [InlineData("Dialog_GameInterrupted_Message", "The game was interrupted and can no longer continue.")]
+    [InlineData("Dialog_HostingShutdownFailed_Title", "Could Not Stop Hosting")]
+    [InlineData("Dialog_HostingShutdownFailed_Message", "The hosted game could not be closed. Check your connection and try again.")]
     public void GetString_Dialogs_ReturnsExpectedString(string key, string expected)
     {
         // Arrange
