@@ -465,9 +465,35 @@ public class BattleMapSessionLifecycleViewModelTests
 
         await ((AsyncCommand)_sut.LeaveGameCommand).ExecuteAsync();
 
+        _game.Received(1).LeaveGame(player);
         _game.Received(1).Dispose();
         _currentGame.ShouldBeNull();
         await _navigationService.Received(1).NavigateToRootAsync();
+    }
+
+    [Fact]
+    public async Task NavigateToEndGame_OnVictory_WhenHostingShutdownFails_ShowsErrorBeforeResults()
+    {
+        var endGameViewModel = new EndGameViewModel(
+            _localizationService,
+            Substitute.For<IMechFactory>(),
+            Substitute.For<IBattleValueCalculator>(), Substitute.For<IImageService>());
+        _navigationService.GetNewViewModelAsync<EndGameViewModel>().Returns(endGameViewModel);
+        _gameManager.IsOnlineServerRunning.Returns(true);
+        _localizationService.GetString("Dialog_HostingShutdownFailed_Title").Returns("Could Not Stop Hosting");
+        _localizationService.GetString("Dialog_HostingShutdownFailed_Message").Returns("Try again");
+        AllowDialog();
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.Victory
+        });
+
+        await _sut.NavigateToEndGame();
+
+        await _navigationService.Received(1).AskForActionAsync(
+            "Could Not Stop Hosting", "Try again", Arg.Any<UiAction>());
+        await _navigationService.Received(1).NavigateToViewModelAsync(endGameViewModel);
     }
 
     [Fact]
