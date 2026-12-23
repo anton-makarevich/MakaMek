@@ -3,7 +3,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:viewModels1="using:Sanet.MakaMek.Presentation.ViewModels"
-             xmlns:maps="using:Sanet.MakaMek.Presentation.ViewModels.Maps"
              xmlns:converters="using:Sanet.MakaMek.Avalonia.Controls.Converters"
              xmlns:extensions="using:Sanet.MakaMek.Avalonia.Controls.Extensions"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
@@ -13,64 +12,67 @@
         <converters:BoolToBrushConverter x:Key="SelectedItemToBrushConverter"/>
     </UserControl.Resources>
     
-    <Grid RowDefinitions="*,Auto">
-    <TabControl Grid.Row="0" SelectedIndex="{Binding SelectedTabIndex}">
+    <TabControl SelectedIndex="{Binding SelectedTabIndex}">
         <!-- Tab 1: Select a Pre-existing Map -->
         <TabItem Header="{extensions:Localize 'MapConfig_SelectMap'}">
             <Grid>
-                <ItemsControl ItemsSource="{Binding AvailableMaps}" Margin="8">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.DataTemplates>
-                        <DataTemplate x:DataType="viewModels1:MapPreviewItem">
-                            <Border Margin="8" Padding="8" CornerRadius="8"
-                                    BorderThickness="2"
-                                    Cursor="Hand"
-                                    BorderBrush="{Binding IsSelected, 
-                                        Converter={StaticResource SelectedItemToBrushConverter}}"
-                                    Background="{StaticResource MapItemBackgroundBrush}"
-                                    PointerPressed="OnMapItemPressed">
-                                <StackPanel HorizontalAlignment="Center" Spacing="4">
-                                    <Image Source="{Binding PreviewImage}" 
-                                           MaxWidth="200" MaxHeight="200"
-                                           Stretch="Uniform"/>
-                                    <TextBlock Text="{Binding Name}" 
-                                               HorizontalAlignment="Center"
-                                               Classes="bodySmall"/>
-                                    <StackPanel Orientation="Horizontal" Spacing="4"
-                                                HorizontalAlignment="Center">
-                                        <TextBlock Text="{extensions:Localize 'MapConfig_Biome'}"
+                <ScrollViewer x:Name="MapListScrollViewer"
+                              Classes="gameScrollViewer"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding AvailableMaps}" Margin="8">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.DataTemplates>
+                            <DataTemplate x:DataType="viewModels1:MapPreviewItem">
+                                <Border Margin="8" Padding="8" CornerRadius="8"
+                                        BorderThickness="2"
+                                        Cursor="Hand"
+                                        BorderBrush="{Binding IsSelected,
+                                            Converter={StaticResource SelectedItemToBrushConverter}}"
+                                        Background="{StaticResource MapItemBackgroundBrush}"
+                                        PointerPressed="OnMapItemPressed">
+                                    <StackPanel HorizontalAlignment="Center" Spacing="4">
+                                        <Image Source="{Binding PreviewImage}"
+                                               MaxWidth="200" MaxHeight="200"
+                                               Stretch="Uniform"/>
+                                        <TextBlock Text="{Binding Name}"
+                                                   HorizontalAlignment="Center"
                                                    Classes="bodySmall"/>
-                                        <TextBlock Text="{Binding DefaultBiomeName}"
-                                                   Classes="bodySmall"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="4"
+                                                    HorizontalAlignment="Center">
+                                            <TextBlock Text="{extensions:Localize 'MapConfig_Biome'}"
+                                                       Classes="bodySmall"/>
+                                            <TextBlock Text="{Binding DefaultBiomeName}"
+                                                       Classes="bodySmall"/>
+                                        </StackPanel>
                                     </StackPanel>
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
+                                </Border>
+                            </DataTemplate>
 
-                        <DataTemplate x:DataType="viewModels1:LoadMapPlaceholder">
-                            <Border Margin="8" Width="100" Height="140" Classes="card">
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-                                    <Button Classes="cardAction"
-                                            Width="84" Height="84"
-                                            Command="{Binding $parent[ItemsControl].DataContext.LoadMapCommand}">
-                                        <TextBlock FontFamily="{StaticResource AwesomeFontSolid}" 
-                                                   Text="&#xf07c;" FontSize="48"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Button>
-                                    <TextBlock Classes="bodySmall" 
-                                               Text="{extensions:Localize 'MapConfig_LoadMap'}"
-                                               TextAlignment="Center" TextWrapping="Wrap"
-                                               MaxLines="2"
-                                               HorizontalAlignment="Center"/>
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.DataTemplates>
-                </ItemsControl>
+                            <DataTemplate x:DataType="viewModels1:LoadMapPlaceholder">
+                                <Border Margin="8" Width="100" Height="140" Classes="card">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                                        <Button Classes="cardAction"
+                                                Width="84" Height="84"
+                                                Command="{Binding $parent[ItemsControl].DataContext.LoadMapCommand}">
+                                            <TextBlock FontFamily="{StaticResource AwesomeFontSolid}"
+                                                       Text="&#xf07c;" FontSize="48"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Button>
+                                        <TextBlock Classes="bodySmall"
+                                                   Text="{extensions:Localize 'MapConfig_LoadMap'}"
+                                                   TextAlignment="Center" TextWrapping="Wrap"
+                                                   MaxLines="2"
+                                                   HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.DataTemplates>
+                    </ItemsControl>
+                </ScrollViewer>
                 <ProgressBar IsVisible="{Binding IsLoadingMaps}"
                              IsIndeterminate="True"
                              VerticalAlignment="Top"/>
@@ -79,123 +81,107 @@
         
         <!-- Tab 2: Generate Map -->
         <TabItem Header="{extensions:Localize 'MapConfig_GenerateMap'}">
-            <Grid ColumnDefinitions="3*,2*" ColumnSpacing="0">
-                <!-- Configuration Sliders -->
-                <StackPanel Classes="verticalSpaced" Grid.Column="0">
-                    <!-- Terrain Generation Card -->
-                    <Border Classes="card">
-                        <StackPanel Spacing="5">
-                            <TextBlock Text="{extensions:Localize 'MapConfig_TerrainGeneration'}" Classes="h3"/>
-                            <StackPanel Classes="formGroupCompact">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_ForestCoverage'}" Classes="label"/>
-                                <Slider Value="{Binding ForestCoverage}" Minimum="0" Maximum="{Binding MaxForestCoverage}" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding ForestCoverageFormatted}" Classes="bodySmall"/>
+            <ScrollViewer x:Name="GenerateMapScrollViewer"
+                          Classes="gameScrollViewer"
+                          HorizontalScrollBarVisibility="Disabled">
+                <Grid ColumnDefinitions="3*,2*" ColumnSpacing="0">
+                    <!-- Configuration Sliders -->
+                    <StackPanel Classes="verticalSpaced" Grid.Column="0">
+                        <!-- Terrain Generation Card -->
+                        <Border Classes="card">
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="{extensions:Localize 'MapConfig_TerrainGeneration'}" Classes="h3"/>
+                                <StackPanel Classes="formGroupCompact">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_ForestCoverage'}" Classes="label"/>
+                                    <Slider Value="{Binding ForestCoverage}" Minimum="0" Maximum="{Binding MaxForestCoverage}" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding ForestCoverageFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <StackPanel Classes="formGroupCompact" IsVisible="{Binding HasForest}" Margin="20,0,0,0">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_LightWoods'}" Classes="label"/>
+                                    <Slider Value="{Binding LightWoodsPercentage}" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding LightWoodsFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
+                                <StackPanel Classes="formGroupCompact">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_RoughTerrain'}" Classes="label"/>
+                                    <Slider Value="{Binding RoughCoverage}" Minimum="0" Maximum="{Binding MaxRoughCoverage}" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding RoughCoverageFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
+                                <StackPanel Classes="formGroupCompact">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_HillCoverage'}" Classes="label"/>
+                                    <Slider Value="{Binding HillCoverage}" Minimum="0" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding HillCoverageFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <StackPanel Classes="formGroupCompact" IsVisible="{Binding HasHills}" Margin="20,0,0,0">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_MaxElevation'}" Classes="label"/>
+                                    <Slider Value="{Binding MaxElevation}" Minimum="1" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding MaxElevationFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
+                                <StackPanel Classes="formGroupCompact">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_LakeCoverage'}" Classes="label"/>
+                                    <Slider Value="{Binding LakeCoverage}" Minimum="0" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding LakeCoverageFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <StackPanel Classes="formGroupCompact" IsVisible="{Binding HasLakes}" Margin="20,0,0,0">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_LakeMaxDepth'}" Classes="label"/>
+                                    <Slider Value="{Binding LakeMaxDepth}" Minimum="1" Maximum="3" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding LakeMaxDepthFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
+                                <StackPanel Classes="formGroupCompact">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_RiverCount'}" Classes="label"/>
+                                    <Slider Value="{Binding RiverCount}" Minimum="0" Maximum="3" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding RiverCountFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
+                                <StackPanel Classes="formGroupCompact">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_RoadCount'}" Classes="label"/>
+                                    <Slider Value="{Binding RoadCount}" Minimum="0" Maximum="3" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding RoadCountFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
                             </StackPanel>
-                            <StackPanel Classes="formGroupCompact" IsVisible="{Binding HasForest}" Margin="20,0,0,0">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_LightWoods'}" Classes="label"/>
-                                <Slider Value="{Binding LightWoodsPercentage}" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding LightWoodsFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                            <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
-                            <StackPanel Classes="formGroupCompact">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_RoughTerrain'}" Classes="label"/>
-                                <Slider Value="{Binding RoughCoverage}" Minimum="0" Maximum="{Binding MaxRoughCoverage}" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding RoughCoverageFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                            <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
-                            <StackPanel Classes="formGroupCompact">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_HillCoverage'}" Classes="label"/>
-                                <Slider Value="{Binding HillCoverage}" Minimum="0" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding HillCoverageFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                            <StackPanel Classes="formGroupCompact" IsVisible="{Binding HasHills}" Margin="20,0,0,0">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_MaxElevation'}" Classes="label"/>
-                                <Slider Value="{Binding MaxElevation}" Minimum="1" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding MaxElevationFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                            <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
-                            <StackPanel Classes="formGroupCompact">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_LakeCoverage'}" Classes="label"/>
-                                <Slider Value="{Binding LakeCoverage}" Minimum="0" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding LakeCoverageFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                            <StackPanel Classes="formGroupCompact" IsVisible="{Binding HasLakes}" Margin="20,0,0,0">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_LakeMaxDepth'}" Classes="label"/>
-                                <Slider Value="{Binding LakeMaxDepth}" Minimum="1" Maximum="3" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding LakeMaxDepthFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                            <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
-                            <StackPanel Classes="formGroupCompact">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_RiverCount'}" Classes="label"/>
-                                <Slider Value="{Binding RiverCount}" Minimum="0" Maximum="3" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding RiverCountFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                            <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,4"/>
-                            <StackPanel Classes="formGroupCompact">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_RoadCount'}" Classes="label"/>
-                                <Slider Value="{Binding RoadCount}" Minimum="0" Maximum="3" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding RoadCountFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <!-- Map Preview -->
-                <StackPanel
-                    Grid.Column="1"
-                    Classes="verticalSpaced">
-                    <!-- Map Size Card -->
-                    <Border Classes="card">
-                        <StackPanel Classes="verticalSpaced">
-                            <TextBlock Text="{extensions:Localize 'MapConfig_MapSize'}" Classes="h3"/>
-                            <StackPanel Classes="formGroupCompact">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_Width'}" Classes="label"/>
-                                <Slider Value="{Binding MapWidth}" Minimum="8" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding MapWidthFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                            <StackPanel Classes="formGroupCompact">
-                                <TextBlock Text="{extensions:Localize 'MapConfig_Height'}" Classes="label"/>
-                                <Slider Value="{Binding MapHeight}" Minimum="8" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
-                                <TextBlock Text="{Binding MapHeightFormatted}" Classes="bodySmall"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Panel VerticalAlignment="Top">
-                        <Image VerticalAlignment="Top" MaxWidth="400" Source="{Binding PreviewImage}"
-                               Stretch="Uniform"/>
-                        <ProgressBar
-                            IsVisible="{Binding IsGenerating}"
-                            IsIndeterminate="True"/>
-                    </Panel>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock Text="{extensions:Localize 'MapConfig_Biome'}" Classes="label"/>
-                        <TextBlock Text="{Binding GeneratedMapBiomeName}" Classes="bodySmall"/>
+                        </Border>
                     </StackPanel>
-                    <Button Classes="primary" Command="{Binding ExportMapCommand}"
-                            Content="{extensions:Localize 'MapConfig_ExportMap'}"/>
-                </StackPanel>
-                
-            </Grid>
+
+                    <!-- Map Preview -->
+                    <StackPanel
+                        Grid.Column="1"
+                        Classes="verticalSpaced">
+                        <!-- Map Size Card -->
+                        <Border Classes="card">
+                            <StackPanel Classes="verticalSpaced">
+                                <TextBlock Text="{extensions:Localize 'MapConfig_MapSize'}" Classes="h3"/>
+                                <StackPanel Classes="formGroupCompact">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_Width'}" Classes="label"/>
+                                    <Slider Value="{Binding MapWidth}" Minimum="8" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding MapWidthFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                                <StackPanel Classes="formGroupCompact">
+                                    <TextBlock Text="{extensions:Localize 'MapConfig_Height'}" Classes="label"/>
+                                    <Slider Value="{Binding MapHeight}" Minimum="8" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True" Classes="gameSlider"/>
+                                    <TextBlock Text="{Binding MapHeightFormatted}" Classes="bodySmall"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Panel VerticalAlignment="Top">
+                            <Image VerticalAlignment="Top" MaxWidth="400" Source="{Binding PreviewImage}"
+                                   Stretch="Uniform"/>
+                            <ProgressBar
+                                IsVisible="{Binding IsGenerating}"
+                                IsIndeterminate="True"/>
+                        </Panel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{extensions:Localize 'MapConfig_Biome'}" Classes="label"/>
+                            <TextBlock Text="{Binding GeneratedMapBiomeName}" Classes="bodySmall"/>
+                        </StackPanel>
+                        <Button Classes="primary" Command="{Binding ExportMapCommand}"
+                                Content="{extensions:Localize 'MapConfig_ExportMap'}"/>
+                    </StackPanel>
+
+                </Grid>
+            </ScrollViewer>
         </TabItem>
     </TabControl>
-        <StackPanel Grid.Row="1"
-                    Orientation="Horizontal"
-                    Spacing="8"
-                    Margin="8,4,8,8"
-                    IsVisible="{Binding IsBiomeOverrideVisible}">
-            <CheckBox Content="{extensions:Localize 'MapConfig_OverrideBiome'}"
-                      IsChecked="{Binding IsBiomeOverrideEnabled, Mode=TwoWay}"
-                      Classes="gameCheckBox"/>
-            <ComboBox ItemsSource="{Binding BiomeOptions}"
-                      SelectedItem="{Binding SelectedBiome, Mode=TwoWay}"
-                      IsEnabled="{Binding IsBiomeOverrideEnabled}"
-                      MinWidth="160">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="maps:BiomeOption">
-                        <TextBlock Text="{Binding Name}"/>
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-        </StackPanel>
-    </Grid>
 </UserControl>

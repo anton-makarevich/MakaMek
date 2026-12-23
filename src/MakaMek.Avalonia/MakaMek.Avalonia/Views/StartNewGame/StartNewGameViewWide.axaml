@@ -45,12 +45,15 @@
 
                 <!-- Map + Network -->
                 <Grid x:Name="StartNewGameMapNetworkPane"
-                      RowDefinitions="Auto,*,Auto">
+                      RowDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Text="{extensions:Localize 'StartNewGame_Map'}" Classes="h2" HorizontalAlignment="Center"/>
-                    <ScrollViewer Grid.Row="1" >
-                        <fragments1:MapConfigFragment Margin="{StaticResource PageMargin}" DataContext="{Binding MapConfig}"/>
-                    </ScrollViewer>
-                    <StackPanel Grid.Row="2" Margin="{StaticResource PageMargin}">
+                    <fragments1:MapConfigFragment Grid.Row="1"
+                                                  Margin="{StaticResource PageMargin}"
+                                                  DataContext="{Binding MapConfig}"/>
+                    <fragments1:BiomeOverrideControl Grid.Row="2"
+                                                     Margin="{StaticResource PageMargin}"
+                                                     DataContext="{Binding MapConfig}"/>
+                    <StackPanel Grid.Row="3" Margin="{StaticResource PageMargin}">
                         <Grid>
                             <TextBlock Text="{extensions:Localize 'Network_NetworkSettings'}" Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Button Classes="cardAction" Command="{Binding ToggleNetworkSection}"
