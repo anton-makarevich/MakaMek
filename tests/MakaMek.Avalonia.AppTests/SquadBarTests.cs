@@ -173,25 +173,14 @@ public class SquadBarTests
                     .First(border => border.Classes.Contains("tile")).Opacity)
                 .ShouldBe([1, 0.45, 1, 1]);
             tiles.Select(tile => tile.FindControl<Path>("NotOperationalMark")!.IsVisible)
-                .ShouldBe([false, true, false, false], "the bar rebuilds its tiles when the state changes");
-
-            var markBounds = tiles[1]
-                .FindControl<Path>("NotOperationalMark")!.Data!.Bounds;
-            var icon = tiles[1].FindControl<Panel>("UnitIcon")!;
-            markBounds.Center.X.ShouldBe(icon.Bounds.Width / 2, 0.01,
-                "the out-of-action cross is centered on the unit icon");
-            markBounds.Center.Y.ShouldBe(icon.Bounds.Height / 2, 0.01,
-                "the out-of-action cross is centered on the unit icon");
-            markBounds.Width.ShouldBeGreaterThan(icon.Bounds.Width * 0.75,
-                "the out-of-action cross scales with the unit icon");
-            markBounds.Height.ShouldBeGreaterThan(icon.Bounds.Height * 0.75,
-                "the out-of-action cross scales with the unit icon");
+                .ShouldBe([false, false, false, false],
+                    "a shutdown unit is unavailable, not destroyed, so it is not crossed out");
 
             using (var frame = window.CaptureRenderedFrame().ShouldNotBeNull())
             {
                 Directory.CreateDirectory(ScreenshotDirectory());
                 var screenshotPath = System.IO.Path.Combine(
-                    ScreenshotDirectory(), "02-squad-bar-out-of-action-cross.png");
+                    ScreenshotDirectory(), "02-squad-bar-shutdown-greyed.png");
                 using var stream = File.Create(screenshotPath);
                 frame.Save(stream, PngBitmapEncoderOptions.Default);
             }
@@ -199,6 +188,48 @@ public class SquadBarTests
             Click(window, tiles[1]);
 
             viewModel.SelectedUnit.ShouldBeNull("a disabled tile does not select its unit");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task TileOfADestroyedUnit_IsCrossedOut() => HarnessSession.Run(async () =>
+    {
+        var (window, view, viewModel) = await ShowBattleMapWithSquad();
+        try
+        {
+            var second = viewModel.LocalUnits.ElementAt(1);
+            second.MarkDestroyed();
+            viewModel.NotifyStateChanged();
+            Settle(window);
+
+            var tiles = Tiles(view);
+            tiles.Select(tile => tile.FindControl<Path>("NotOperationalMark")!.IsVisible)
+                .ShouldBe([false, true, false, false], "the bar rebuilds its tiles when the state changes");
+
+            var markBounds = tiles[1]
+                .FindControl<Path>("NotOperationalMark")!.Data!.Bounds;
+            var icon = tiles[1].FindControl<Panel>("UnitIcon")!;
+            markBounds.Center.X.ShouldBe(icon.Bounds.Width / 2, 0.01,
+                "the destroyed cross is centered on the unit icon");
+            markBounds.Center.Y.ShouldBe(icon.Bounds.Height / 2, 0.01,
+                "the destroyed cross is centered on the unit icon");
+            markBounds.Width.ShouldBeGreaterThan(icon.Bounds.Width * 0.75,
+                "the destroyed cross scales with the unit icon");
+            markBounds.Height.ShouldBeGreaterThan(icon.Bounds.Height * 0.75,
+                "the destroyed cross scales with the unit icon");
+
+            using (var frame = window.CaptureRenderedFrame().ShouldNotBeNull())
+            {
+                Directory.CreateDirectory(ScreenshotDirectory());
+                var screenshotPath = System.IO.Path.Combine(
+                    ScreenshotDirectory(), "03-squad-bar-destroyed-cross.png");
+                using var stream = File.Create(screenshotPath);
+                frame.Save(stream, PngBitmapEncoderOptions.Default);
+            }
         }
         finally
         {

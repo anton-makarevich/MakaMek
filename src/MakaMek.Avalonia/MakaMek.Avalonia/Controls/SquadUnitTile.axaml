@@ -59,18 +59,12 @@
                         <Image x:Name="UnitImage" Stretch="Uniform"/>
                         <Border x:Name="UnitTint" Opacity="0.7"/>
                     </Panel>
-                    <!-- Out of action: crossed out instead of described. -->
+                    <!-- Destroyed or pilot dead: crossed out instead of described. -->
                     <Path x:Name="NotOperationalMark"
                           Data="M 6,6 L 58,58 M 58,6 L 6,58"
                           Stroke="{StaticResource ErrorBrush}"
-                          StrokeThickness="4">
-                        <Path.IsVisible>
-                            <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                                <Binding Path="IsOutOfCommission"/>
-                                <Binding Path="IsShutdown"/>
-                            </MultiBinding>
-                        </Path.IsVisible>
-                    </Path>
+                          StrokeThickness="4"
+                          IsVisible="{Binding IsOutOfCommission}"/>
                 </Grid>
                 <TextBlock Grid.Row="1"
                            Grid.Column="1"
