@@ -22,7 +22,7 @@ public class GameManager : IGameManager
     private readonly RelayHostConnector _relay;
     private readonly LanHostController _lan;
     private readonly ServerGameHost _server;
-    private readonly IHostingSessionLifetime _hostingSessionLifetime;
+    private readonly IOnlineSessionLifetime _onlineSessionLifetime;
     private readonly SemaphoreSlim _hostingLifecycleGate = new(1, 1);
     private readonly Lock _hostingStateGate = new();
     private int _pendingOnlineInitializations;
@@ -34,7 +34,7 @@ public class GameManager : IGameManager
         ILocalizationService localizationService,
         ICommandLoggerFactory commandLoggerFactory,
         ILogger<GameManager> logger,
-        IHostingSessionLifetime hostingSessionLifetime,
+        IOnlineSessionLifetime onlineSessionLifetime,
         INetworkHostService? networkHostService = null,
         IRelayRoomClient? relayRoomClient = null,
         IPublisherFactory? relayPublisherFactory = null,
@@ -51,7 +51,7 @@ public class GameManager : IGameManager
             new LanHostController(commandPublisher, networkHostService, logger),
             new ServerGameHost(commandPublisher, gameFactory, localizationService, commandLoggerFactory),
             logger,
-            hostingSessionLifetime)
+            onlineSessionLifetime)
     {
     }
 
@@ -64,13 +64,13 @@ public class GameManager : IGameManager
         LanHostController lan,
         ServerGameHost server,
         ILogger<GameManager> logger,
-        IHostingSessionLifetime hostingSessionLifetime)
+        IOnlineSessionLifetime onlineSessionLifetime)
     {
         _logger = logger;
         _relay = relay;
         _lan = lan;
         _server = server;
-        _hostingSessionLifetime = hostingSessionLifetime;
+        _onlineSessionLifetime = onlineSessionLifetime;
     }
 
     public async Task ResetForNewGame()
@@ -154,7 +154,7 @@ public class GameManager : IGameManager
         lock (_hostingStateGate)
         {
             _pendingOnlineInitializations++;
-            _hostingSessionLifetime.Acquire();
+            _onlineSessionLifetime.Acquire(OnlineSessionRole.Host);
         }
 
         try
@@ -249,7 +249,7 @@ public class GameManager : IGameManager
         {
             if (!_relay.IsActive && _pendingOnlineInitializations == 0)
             {
-                _hostingSessionLifetime.Release();
+                _onlineSessionLifetime.Release();
             }
         }
     }
@@ -337,7 +337,7 @@ public class GameManager : IGameManager
         // Release the relay connector's own fallback status subject
         _relay.Dispose();
 
-        _hostingSessionLifetime.Release();
+        _onlineSessionLifetime.Release();
 
         GC.SuppressFinalize(this);
     }
@@ -370,7 +370,7 @@ public class GameManager : IGameManager
         // Release the relay connector's own fallback status subject
         _relay.Dispose();
 
-        _hostingSessionLifetime.Release();
+        _onlineSessionLifetime.Release();
 
         GC.SuppressFinalize(this);
     }

@@ -49,7 +49,7 @@ public class GameManagerTests : IDisposable
     private readonly ICommandLoggerFactory _commandLoggerFactory = Substitute.For<ICommandLoggerFactory>();
     private readonly ILogger<GameManager> _logger = Substitute.For<ILogger<GameManager>>();
     private readonly IOnlineStatusForwarder _forwarder = Substitute.For<IOnlineStatusForwarder>();
-    private readonly IHostingSessionLifetime _hostingSessionLifetime = Substitute.For<IHostingSessionLifetime>();
+    private readonly IOnlineSessionLifetime _onlineSessionLifetime = Substitute.For<IOnlineSessionLifetime>();
     private readonly BehaviorSubject<ConnectionStatus> _forwarderSubject = new(ConnectionStatus.NotConnected);
 
     public GameManagerTests()
@@ -75,7 +75,7 @@ public class GameManagerTests : IDisposable
             _localizationService,
             _commandLoggerFactory,
             _logger,
-            _hostingSessionLifetime,
+            _onlineSessionLifetime,
             _networkHostService,
             onlineStatusForwarder: _forwarder);
     }
@@ -121,7 +121,7 @@ public class GameManagerTests : IDisposable
         _localizationService,
         _commandLoggerFactory,
         _logger,
-        _hostingSessionLifetime,
+        _onlineSessionLifetime,
         onlineStatusForwarder: _forwarder);
 
     private GameManager CreateSutWithRelay(
@@ -148,7 +148,7 @@ public class GameManagerTests : IDisposable
             _localizationService,
             _commandLoggerFactory,
             logger ?? _logger,
-            _hostingSessionLifetime,
+            _onlineSessionLifetime,
             networkHostService,
             relayRoomClient,
             relayPublisherFactory,
@@ -929,8 +929,8 @@ public class GameManagerTests : IDisposable
 
         await sut.InitializeLobbyOnline();
 
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.Received(1).Release();
         sut.OnlineError.ShouldNotBeNull();
         sut.OnlineError!.Code.ShouldBe(RelayClientErrorCode.ConfigurationError);
         sut.RoomCode.ShouldBeNull();
@@ -1203,8 +1203,8 @@ public class GameManagerTests : IDisposable
 
         await sut.InitializeLobbyOnline();
 
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.Received(1).Release();
         sut.OnlineError.ShouldNotBeNull();
         sut.OnlineError!.Code.ShouldBe(RelayClientErrorCode.Unknown);
         sut.RoomCode.ShouldBeNull();
@@ -1343,8 +1343,8 @@ public class GameManagerTests : IDisposable
         await Should.ThrowAsync<OperationCanceledException>(
             () => sut.InitializeLobbyOnline(cts.Token));
 
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.Received(1).Release();
         sut.RoomCode.ShouldBeNull();
         sut.ServerGameId.ShouldBeNull();
         sut.IsOnlineServerRunning.ShouldBeFalse();
@@ -1856,7 +1856,7 @@ public class GameManagerTests : IDisposable
         var logger = Substitute.For<ILogger<GameManager>>();
         var gameManager = new GameManager(
             commandPublisher, gameFactory, _localizationService, _commandLoggerFactory,
-            logger, _hostingSessionLifetime, networkHostService);
+            logger, _onlineSessionLifetime, networkHostService);
 
         var networkPublisher = Substitute.For<ITransportPublisher>();
         networkHostService.CanStart.Returns(true);
@@ -1899,7 +1899,7 @@ public class GameManagerTests : IDisposable
         var logger = Substitute.For<ILogger<GameManager>>();
         var gameManager = new GameManager(
             commandPublisher, gameFactory, _localizationService, _commandLoggerFactory,
-            logger, _hostingSessionLifetime, networkHostService);
+            logger, _onlineSessionLifetime, networkHostService);
 
         var networkPublisher = Substitute.For<ITransportPublisher>();
         networkHostService.CanStart.Returns(true);
@@ -1934,7 +1934,7 @@ public class GameManagerTests : IDisposable
         var logger = Substitute.For<ILogger<GameManager>>();
         var gameManager = new GameManager(
             commandPublisher, gameFactory, _localizationService, _commandLoggerFactory,
-            logger, _hostingSessionLifetime, networkHostService);
+            logger, _onlineSessionLifetime, networkHostService);
 
         var networkPublisher = Substitute.For<ITransportPublisher>();
         networkHostService.CanStart.Returns(true);
@@ -1970,7 +1970,7 @@ public class GameManagerTests : IDisposable
         const string sessionToken = "session-token";
         var lifetimeStarted = false;
         var lifetimeStartedBeforeOptions = false;
-        _hostingSessionLifetime.When(x => x.Acquire()).Do(_ => lifetimeStarted = true);
+        _onlineSessionLifetime.When(x => x.Acquire(OnlineSessionRole.Host)).Do(_ => lifetimeStarted = true);
         provider.GetActiveOptions().Returns(_ =>
         {
             lifetimeStartedBeforeOptions = lifetimeStarted;
@@ -1996,8 +1996,8 @@ public class GameManagerTests : IDisposable
         await sut.InitializeLobbyOnline();
 
         lifetimeStartedBeforeOptions.ShouldBeTrue();
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.DidNotReceive().Release();
         await sut.DisposeAsync();
     }
 
@@ -2006,8 +2006,8 @@ public class GameManagerTests : IDisposable
     {
         var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
 
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.DidNotReceive().Release();
 
         await sut.DisposeAsync();
     }
@@ -2020,15 +2020,15 @@ public class GameManagerTests : IDisposable
 
         await sut.StopHosting();
 
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.DidNotReceive().Release();
 
         relayRoomClient.Lock(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
             .Returns(RoomOperationResult.Succeeded());
 
         await sut.StopHosting();
 
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -2036,18 +2036,18 @@ public class GameManagerTests : IDisposable
     {
         var (sut, relayRoomClient, _) = await CreateOnlineHostWithLockResult(
             RoomOperationResult.Failed(new RelayClientError(RelayClientErrorCode.Unknown, "Lock failed")));
-        _hostingSessionLifetime.ClearReceivedCalls();
+        _onlineSessionLifetime.ClearReceivedCalls();
 
         await sut.InitializeLobbyOnline();
 
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.DidNotReceive().Release();
 
         relayRoomClient.Lock(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<RelayClientOptions?>())
             .Returns(RoomOperationResult.Succeeded());
         await sut.StopHosting();
 
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -2075,12 +2075,12 @@ public class GameManagerTests : IDisposable
         var sut = CreateSutWithRelay(relayRoomClient, relayPublisherFactory, hubConfigurationProvider: provider);
 
         var initialization = sut.InitializeLobbyOnline();
-        _hostingSessionLifetime.Received(1).Acquire();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
 
         var stopTask = sut.StopHosting();
 
         stopTask.IsCompleted.ShouldBeFalse();
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.DidNotReceive().Release();
 
         optionsTcs.SetResult(new RelayClientOptions
         {
@@ -2092,7 +2092,7 @@ public class GameManagerTests : IDisposable
         await stopTask;
 
         sut.IsOnlineServerRunning.ShouldBeFalse();
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
         await sut.DisposeAsync();
     }
 
@@ -2116,7 +2116,7 @@ public class GameManagerTests : IDisposable
             .Returns(Task.FromResult<ITransportPublisher>(firstPublisher), Task.FromResult<ITransportPublisher>(secondPublisher));
         var sut = CreateSutWithRelay(relayRoomClient, relayPublisherFactory);
         await sut.InitializeLobbyOnline();
-        _hostingSessionLifetime.ClearReceivedCalls();
+        _onlineSessionLifetime.ClearReceivedCalls();
 
         var stopLockStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stopLockTcs = new TaskCompletionSource<RoomOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2131,21 +2131,21 @@ public class GameManagerTests : IDisposable
 
         var rehostTask = sut.InitializeLobbyOnline();
 
-        _hostingSessionLifetime.Received(1).Acquire();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
         stopTask.IsCompleted.ShouldBeFalse();
         rehostTask.IsCompleted.ShouldBeFalse();
 
         stopLockTcs.SetResult(RoomOperationResult.Succeeded());
         await stopTask;
 
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.DidNotReceive().Release();
 
         await rehostTask;
 
         sut.IsOnlineServerRunning.ShouldBeTrue();
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.DidNotReceive().Release();
         await sut.StopHosting();
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
         await sut.DisposeAsync();
     }
 
@@ -2273,17 +2273,17 @@ public class GameManagerTests : IDisposable
         using var onlineCts = new CancellationTokenSource();
         var onlineTask = sut.InitializeLobbyOnline(onlineCts.Token);
 
-        _hostingSessionLifetime.Received(1).Acquire();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
         await localCts.CancelAsync();
         stopTcs.SetResult();
 
         (await localTask).ShouldBeFalse();
         await onlineReachedOptions.Task;
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.DidNotReceive().Release();
 
         optionsTcs.SetCanceled();
         await Should.ThrowAsync<OperationCanceledException>(() => onlineTask);
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
         sut.Dispose();
     }
 
@@ -2291,7 +2291,7 @@ public class GameManagerTests : IDisposable
     public async Task InitializeLobbyOnline_CancelledWhileWaitingForGate_ReleasesLifetimeWithoutHosting()
     {
         var (sut, relayRoomClient, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
-        _hostingSessionLifetime.ClearReceivedCalls();
+        _onlineSessionLifetime.ClearReceivedCalls();
 
         var stopLockStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stopLockTcs = new TaskCompletionSource<RoomOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2308,16 +2308,16 @@ public class GameManagerTests : IDisposable
         using var onlineCts = new CancellationTokenSource();
         var onlineTask = sut.InitializeLobbyOnline(onlineCts.Token);
 
-        _hostingSessionLifetime.Received(1).Acquire();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
         await onlineCts.CancelAsync();
         await Should.ThrowAsync<OperationCanceledException>(() => onlineTask);
 
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.DidNotReceive().Release();
 
         stopLockTcs.SetResult(RoomOperationResult.Succeeded());
         await stopTask;
 
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
         await sut.DisposeAsync();
     }
 
@@ -2325,12 +2325,12 @@ public class GameManagerTests : IDisposable
     public async Task LockAndStartGameTransitions_DoNotStopHostingLifetime()
     {
         var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
-        _hostingSessionLifetime.ClearReceivedCalls();
+        _onlineSessionLifetime.ClearReceivedCalls();
 
         (await sut.LockOnlineRoom()).ShouldBeTrue();
         sut.TryStartGame();
 
-        _hostingSessionLifetime.DidNotReceive().Release();
+        _onlineSessionLifetime.DidNotReceive().Release();
         await sut.DisposeAsync();
     }
 
@@ -2341,8 +2341,8 @@ public class GameManagerTests : IDisposable
 
         await sut.InitializeLocalLobby();
 
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
@@ -2352,52 +2352,52 @@ public class GameManagerTests : IDisposable
 
         await sut.InitializeLobby();
 
-        _hostingSessionLifetime.Received(1).Acquire();
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Acquire(OnlineSessionRole.Host);
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
     public async Task StopHosting_WhenRelayLockSucceeds_ReleasesHostingLifetime()
     {
         var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
-        _hostingSessionLifetime.ClearReceivedCalls();
+        _onlineSessionLifetime.ClearReceivedCalls();
 
         await sut.StopHosting();
 
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
     public async Task Dispose_ReleasesHostingLifetime()
     {
         var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
-        _hostingSessionLifetime.ClearReceivedCalls();
+        _onlineSessionLifetime.ClearReceivedCalls();
 
         sut.Dispose();
 
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
     public async Task DisposeAsync_ReleasesHostingLifetime()
     {
         var (sut, _, _) = await CreateOnlineHostWithLockResult(RoomOperationResult.Succeeded());
-        _hostingSessionLifetime.ClearReceivedCalls();
+        _onlineSessionLifetime.ClearReceivedCalls();
 
         await sut.DisposeAsync();
 
-        _hostingSessionLifetime.Received(1).Release();
+        _onlineSessionLifetime.Received(1).Release();
     }
 
     [Fact]
-    public void NoOpHostingSessionLifetime_RepeatedStartAndStop_DoesNotThrow()
+    public void NoOpOnlineSessionLifetime_RepeatedAcquireAndRelease_DoesNotThrow()
     {
-        var lifetime = new NoOpHostingSessionLifetime();
+        var lifetime = new NoOpOnlineSessionLifetime();
 
         Should.NotThrow(() =>
         {
-            lifetime.Acquire();
-            lifetime.Acquire();
+            lifetime.Acquire(OnlineSessionRole.Host);
+            lifetime.Acquire(OnlineSessionRole.Guest);
             lifetime.Release();
             lifetime.Release();
         });

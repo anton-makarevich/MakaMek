@@ -10,36 +10,36 @@ using Sanet.MakaMek.Core.Services.Transport;
 
 namespace Sanet.MakaMek.Avalonia.Android;
 
-public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposable
+public class AndroidOnlineSessionLifetime : IOnlineSessionLifetime, IDisposable
 {
-    private const string LogTag = "MakaMekHosting";
+    private const string LogTag = "MakaMekOnlineSession";
     private const int NotificationPermissionRequestCode = 2084;
     private readonly Context _context;
-    private readonly ILogger<AndroidHostingSessionLifetime> _logger;
+    private readonly ILogger<AndroidOnlineSessionLifetime> _logger;
     private readonly Func<Activity?> _getActivity;
     private readonly Lock _gate = new();
     private bool _isActive;
 
-    public AndroidHostingSessionLifetime(
+    public AndroidOnlineSessionLifetime(
         Context context,
-        ILogger<AndroidHostingSessionLifetime> logger,
+        ILogger<AndroidOnlineSessionLifetime> logger,
         Func<Activity?> getActivity)
     {
         _context = context;
         _logger = logger;
         _getActivity = getActivity;
-        HostingForegroundService.ForegroundStartFailed += OnForegroundStartFailed;
+        OnlineSessionForegroundService.ForegroundStartFailed += OnForegroundStartFailed;
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        HostingForegroundService.ForegroundStartFailed -= OnForegroundStartFailed;
+        OnlineSessionForegroundService.ForegroundStartFailed -= OnForegroundStartFailed;
         GC.SuppressFinalize(this);
     }
 
     /// <inheritdoc />
-    public void Acquire()
+    public void Acquire(OnlineSessionRole role)
     {
         lock (_gate)
         {
@@ -49,13 +49,14 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
 
             try
             {
-                var intent = new Intent(_context, typeof(HostingForegroundService));
+                var intent = new Intent(_context, typeof(OnlineSessionForegroundService));
+                intent.PutExtra(OnlineSessionForegroundService.ExtraSessionRole, (int)role);
                 var componentName = Build.VERSION.SdkInt >= BuildVersionCodes.O
                     ? _context.StartForegroundService(intent)
                     : _context.StartService(intent);
                 if (componentName is null)
                 {
-                    const string message = "Failed to start the hosting foreground service: service not resolved.";
+                    const string message = "Failed to start the online session foreground service: service not resolved.";
                     _logger.LogWarning(message);
                     Log.Warn(LogTag, message);
                     return;
@@ -65,8 +66,8 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Failed to start the hosting foreground service.");
-                Log.Warn(LogTag, $"Failed to start the hosting foreground service: {ex}");
+                _logger.LogWarning(ex, "Failed to start the online session foreground service.");
+                Log.Warn(LogTag, $"Failed to start the online session foreground service: {ex}");
             }
         }
     }
@@ -80,12 +81,12 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
 
             try
             {
-                _context.StopService(new Intent(_context, typeof(HostingForegroundService)));
+                _context.StopService(new Intent(_context, typeof(OnlineSessionForegroundService)));
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Failed to stop the hosting foreground service.");
-                Log.Warn(LogTag, $"Failed to stop the hosting foreground service: {ex}");
+                _logger.LogWarning(ex, "Failed to stop the online session foreground service.");
+                Log.Warn(LogTag, $"Failed to stop the online session foreground service: {ex}");
             }
             finally
             {
@@ -107,7 +108,7 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to request the hosting notification permission.");
+            _logger.LogWarning(ex, "Failed to request the online game notification permission.");
         }
     }
 
@@ -122,7 +123,7 @@ public class AndroidHostingSessionLifetime : IHostingSessionLifetime, IDisposabl
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to request the hosting notification permission.");
+            _logger.LogWarning(ex, "Failed to request the online game notification permission.");
         }
     }
 
