@@ -65,8 +65,8 @@ public static class AutoScrollBehavior
     }
 
     // Store per-instance state using a ConditionalWeakTable
-    private static readonly ConditionalWeakTable<ScrollViewer, CollectionState> States = new();
-    private static readonly ConditionalWeakTable<ListBox, ListBoxCollectionState> ListBoxStates = new();
+    private static readonly ConditionalWeakTable<ScrollViewer, CollectionState> States = [];
+    private static readonly ConditionalWeakTable<ListBox, ListBoxCollectionState> ListBoxStates = [];
 
     private static void OnScrollViewerPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
