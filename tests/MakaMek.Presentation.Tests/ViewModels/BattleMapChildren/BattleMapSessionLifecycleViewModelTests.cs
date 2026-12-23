@@ -18,6 +18,7 @@ public class BattleMapSessionLifecycleViewModelTests
 {
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
     private readonly INavigationService _navigationService = Substitute.For<INavigationService>();
+    private readonly IGameManager _gameManager = Substitute.For<IGameManager>();
     private readonly IClientGame _game = Substitute.For<IClientGame>();
     private readonly List<string> _stateChangeNotifications = [];
     private IClientGame? _currentGame;
@@ -34,7 +35,8 @@ public class BattleMapSessionLifecycleViewModelTests
             () => _currentGame,
             game => _currentGame = game,
             () => _navigationService,
-            () => _stateChangeNotifications.Add("changed"));
+            () => _stateChangeNotifications.Add("changed"),
+            _gameManager);
     }
 
     [Fact]
@@ -117,6 +119,7 @@ public class BattleMapSessionLifecycleViewModelTests
         _game.Received(1).LeaveGame(firstPlayer);
         _game.Received(1).LeaveGame(secondPlayer);
         _game.Received(1).Dispose();
+        await _gameManager.Received(1).StopHosting();
         _currentGame.ShouldBeNull();
         await _navigationService.Received(1).NavigateToRootAsync();
     }
@@ -220,6 +223,7 @@ public class BattleMapSessionLifecycleViewModelTests
         await _navigationService.Received(1)
             .AskForActionAsync("Host left", "Host is gone", Arg.Any<UiAction>());
         _game.Received(1).Dispose();
+        await _gameManager.Received(1).StopHosting();
         await _navigationService.Received(1).NavigateToRootAsync();
     }
 
@@ -309,6 +313,7 @@ public class BattleMapSessionLifecycleViewModelTests
 
         await _navigationService.Received(1).GetNewViewModelAsync<EndGameViewModel>();
         await _navigationService.Received(1).NavigateToViewModelAsync(endGameViewModel);
+        await _gameManager.Received(1).StopHosting();
         endGameViewModel.Players.ShouldNotBeNull();
     }
 
@@ -367,6 +372,46 @@ public class BattleMapSessionLifecycleViewModelTests
 
         changed.ShouldContain(nameof(BattleMapSessionLifecycleViewModel.IsGameOver));
         changed.ShouldContain(nameof(BattleMapSessionLifecycleViewModel.GameEndReason));
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_StopsHosting_WhenNavigationDidNotAlreadyCleanUp()
+    {
+        _sut.StopHostingOnDispose();
+
+        await _gameManager.Received(1).StopHosting();
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_DoesNotRepeatCleanup_AfterSuccessfulNavigationCleanup()
+    {
+        AllowDialog();
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.HostDisconnected
+        });
+
+        _sut.StopHostingOnDispose();
+
+        await _gameManager.Received(1).StopHosting();
+    }
+
+    [Fact]
+    public async Task StopHostingOnDispose_RetriesCleanup_WhenRelayLockKeptHostingActive()
+    {
+        AllowDialog();
+        _gameManager.IsOnlineServerRunning.Returns(true);
+        _gameManager.RoomCode.Returns("ABCDEF");
+        await _sut.ProcessGameEnded(new GameEndedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Reason = GameEndReason.HostDisconnected
+        });
+
+        _sut.StopHostingOnDispose();
+
+        await _gameManager.Received(2).StopHosting();
     }
 
     private void AllowDialog(int actionIndex = 0)

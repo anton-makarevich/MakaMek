@@ -6,6 +6,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
+using Sanet.MakaMek.Presentation.Models.Logger;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.ViewModels;
@@ -21,15 +22,18 @@ public class EndGameViewModel : BaseViewModel
     private readonly ILocalizationService _localizationService;
     private readonly IMechFactory _mechFactory;
     private readonly IBattleValueCalculator _battleValueCalculator;
+    private readonly IGameManager? _gameManager;
     private IClientGame? _game;
     private GameEndReason _endReason;
 
     public EndGameViewModel(ILocalizationService localizationService, IMechFactory mechFactory,
-        IBattleValueCalculator battleValueCalculator, IImageService imageService)
+        IBattleValueCalculator battleValueCalculator, IImageService imageService,
+        IGameManager? gameManager = null)
     {
         _localizationService = localizationService;
         _mechFactory = mechFactory;
         _battleValueCalculator = battleValueCalculator;
+        _gameManager = gameManager;
         ImageService = imageService;
         ReturnToMenuCommand = new AsyncCommand(ReturnToMenu);
         ShowUnitInfoCommand = new AsyncCommand<EndGameUnitViewModel>(ShowUnitInfo);
@@ -119,6 +123,20 @@ public class EndGameViewModel : BaseViewModel
 
     private async Task ReturnToMenu()
     {
+        // Release any hosted online session before disposing the local game. If the
+        // room lock failed earlier, this retries the teardown.
+        if (_gameManager is not null)
+        {
+            try
+            {
+                await _gameManager.StopHosting();
+            }
+            catch (Exception ex)
+            {
+                _game?.Logger.LogErrorStoppingHosting(ex);
+            }
+        }
+
         // Dispose the game
         _game?.Dispose();
 

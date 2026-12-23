@@ -117,6 +117,22 @@ public class PresentationServicesTests
     }
 
     [Fact]
+    public void AddBattleMapServices_InjectsGameManagerForHostingTeardown()
+    {
+        // Arrange
+        var dispatcherService = Substitute.For<IDispatcherService>();
+        var gameManager = Substitute.For<IGameManager>();
+        using var provider = BuildBattleMapProvider(dispatcherService, gameManager);
+        var board = provider.GetRequiredService<BattleMapViewModel>();
+
+        // Act
+        board.Dispose();
+
+        // Assert
+        gameManager.Received(1).StopHosting();
+    }
+
+    [Fact]
     public void AddBattleMapServices_ReturnsTheSameCollection()
     {
         // Arrange
@@ -129,7 +145,9 @@ public class PresentationServicesTests
         result.ShouldBeSameAs(services);
     }
 
-    private static ServiceProvider BuildBattleMapProvider(IDispatcherService dispatcherService)
+    private static ServiceProvider BuildBattleMapProvider(
+        IDispatcherService dispatcherService,
+        IGameManager? gameManager = null)
     {
         var localizationService = Substitute.For<ILocalizationService>();
         localizationService.GetString(Arg.Any<string>()).Returns("{0}");
@@ -153,6 +171,7 @@ public class PresentationServicesTests
         var commandPublisher = Substitute.For<ICommandPublisher>();
         commandPublisher.Adapter.Returns(adapter);
         services.AddSingleton(commandPublisher);
+        services.AddSingleton(gameManager ?? Substitute.For<IGameManager>());
         services.AddCombatUiStateFactory();
         services.AddBattleMapServices();
         services.AddTransient<BattleMapViewModel>();

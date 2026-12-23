@@ -29,6 +29,7 @@ public class EndGameViewModelTests
 {
     private readonly EndGameViewModel _sut;
     private readonly INavigationService _navigationService;
+    private readonly IGameManager _gameManager = Substitute.For<IGameManager>();
     private readonly ClientGame _game;
     private readonly MechFactory _mechFactory;
     private readonly IImageService _imageService = Substitute.For<IImageService>();
@@ -45,7 +46,8 @@ public class EndGameViewModelTests
             new ClassicBattletechComponentProvider(),
             localizationService);
         _sut = new EndGameViewModel(
-            localizationService, _mechFactory, new MechBattleValueCalculator(rulesProvider), _imageService);
+            localizationService, _mechFactory, new MechBattleValueCalculator(rulesProvider), _imageService,
+            _gameManager);
         _sut.SetNavigationService(_navigationService);
 
         var commandPublisher = Substitute.For<ICommandPublisher>();
@@ -366,6 +368,36 @@ public class EndGameViewModelTests
         await ((IAsyncCommand)_sut.ReturnToMenuCommand).ExecuteAsync();
 
         // Assert
+        await _navigationService.Received(1).NavigateToRootAsync();
+    }
+
+    [Fact]
+    public async Task ReturnToMenuCommand_ShouldStopHostingAndDisposeTheGame()
+    {
+        // Arrange
+        _sut.Initialize(_game, GameEndReason.Victory);
+
+        // Act
+        await ((IAsyncCommand)_sut.ReturnToMenuCommand).ExecuteAsync();
+
+        // Assert
+        await _gameManager.Received(1).StopHosting();
+        _game.IsDisposed.ShouldBeTrue();
+        await _navigationService.Received(1).NavigateToRootAsync();
+    }
+
+    [Fact]
+    public async Task ReturnToMenuCommand_StillDisposesAndNavigates_WhenStopHostingThrows()
+    {
+        // Arrange
+        _gameManager.StopHosting().Returns(_ => Task.FromException(new InvalidOperationException("lock failed")));
+        _sut.Initialize(_game, GameEndReason.Victory);
+
+        // Act
+        await ((IAsyncCommand)_sut.ReturnToMenuCommand).ExecuteAsync();
+
+        // Assert
+        _game.IsDisposed.ShouldBeTrue();
         await _navigationService.Received(1).NavigateToRootAsync();
     }
 
