@@ -6,7 +6,6 @@ permissions:
 on:
   pull_request:
     paths:
-      - '.github/workflows/pr-review.yml'
       - '.github/workflows/bt-rules-review.yml'
       - '.github/workflows/review-result.yml'
       - 'tools/review-result/**'
@@ -14,7 +13,6 @@ on:
     branches:
       - main
     paths:
-      - '.github/workflows/pr-review.yml'
       - '.github/workflows/bt-rules-review.yml'
       - '.github/workflows/review-result.yml'
       - 'tools/review-result/**'

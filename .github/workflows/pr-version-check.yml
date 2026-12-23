@@ -1,5 +1,8 @@
 name: PR Version Check
 
+# Thin caller for the shared Sanet.Forge version gate. Callers own the trigger
+# and path filters; the shared workflow owns version comparison.
+
 on:
   pull_request:
     branches: [main]
@@ -8,36 +11,13 @@ on:
       # Agent instruction files are docs, not shipped code — no version bump needed.
       - '!src/**/AGENTS.md'
 
+permissions: {}
+
 jobs:
   check-version:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Get version from current branch
-        id: current-version
-        run: |
-          version=$(grep '<VersionPrefix>' Directory.Build.props | sed 's/.*<VersionPrefix>\(.*\)<\/VersionPrefix>.*/\1/')
-          echo "Current version: $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Get version from main branch
-        id: main-version
-        run: |
-          version=$(git show origin/main:Directory.Build.props | grep '<VersionPrefix>' | sed 's/.*<VersionPrefix>\(.*\)<\/VersionPrefix>.*/\1/')
-          echo "Main version: $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Compare versions
-        run: |
-          current="${{ steps.current-version.outputs.version }}"
-          main="${{ steps.main-version.outputs.version }}"
-          echo "Current: $current"
-          echo "Main:    $main"
-          if [ "$current" = "$main" ]; then
-            echo "::error::VersionPrefix ($current) must be bumped before merging into main."
-            exit 1
-          fi
-          echo "Version differs — check passed."
+    uses: anton-makarevich/Sanet.Forge/.github/workflows/pr-version-check.yml@93d102c89fca6b00e66f5894a116a18c0bf652fb
+    permissions:
+      contents: read
+    with:
+      version_file: Directory.Build.props
+      version_property: VersionPrefix
