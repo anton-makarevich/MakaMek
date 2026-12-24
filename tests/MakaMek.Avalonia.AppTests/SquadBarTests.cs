@@ -1,5 +1,8 @@
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -74,6 +77,8 @@ public class SquadBarTests
 
             var unitName = tile.FindControl<TextBlock>("UnitName")!;
             unitName.Text.ShouldBe(unit.Model);
+            var button = tile.GetVisualDescendants().OfType<Button>().First();
+            AutomationProperties.GetName(button).ShouldBe($"{unit.Pilot!.Name} {unit.Model}");
             var pilotName = tile.FindControl<TextBlock>("PilotName")!;
             pilotName.Text.ShouldBe(unit.Pilot!.Name);
             var movement = tile.FindControl<TextBlock>("Movement")!;
@@ -150,16 +155,26 @@ public class SquadBarTests
 
             var tile = Tiles(view).First();
             var healthBar = tile.FindControl<SegmentedProgressBar>("PilotInjuries")!;
-            healthBar.Maximum.ShouldBe(pilot.Health);
-            healthBar.Value.ShouldBe(pilot.Injuries);
+            ((int)healthBar.Maximum).ShouldBe(pilot.Health);
+            ((int)healthBar.Value).ShouldBe(pilot.Injuries);
+
+            var peer = ControlAutomationPeer.CreatePeerForElement(healthBar).ShouldNotBeNull();
+            var rangeProvider = peer.GetProvider<IRangeValueProvider>().ShouldNotBeNull();
+            rangeProvider.Value.ShouldBe(pilot.Injuries);
+            rangeProvider.Maximum.ShouldBe(pilot.Health);
+            rangeProvider.IsReadOnly.ShouldBeTrue();
 
             using var frame = window.CaptureRenderedFrame().ShouldNotBeNull();
             var pixels = CopyPixels(frame);
             var origin = healthBar.TranslatePoint(new Point(0, 0), window)!.Value;
             var scale = frame.PixelSize.Width / window.Bounds.Width;
-            var segments = healthBar.Maximum;
+            var segments = (int)healthBar.Maximum;
             var segmentWidth = (healthBar.Bounds.Width - healthBar.Gap * (segments - 1)) / segments;
             var y = (int)Math.Round((origin.Y + healthBar.Bounds.Height / 2) * scale);
+
+            var tileOrigin = tile.TranslatePoint(new Point(0, 0), window)!.Value;
+            var backgroundX = (int)Math.Round((tileOrigin.X + tile.Bounds.Width - 4) * scale);
+            var backgroundPixel = PixelBytes(pixels, frame.PixelSize.Width, backgroundX, y);
 
             var hitOutlineColor = Color.Parse("#D32F2F");
             var healthyColor = Color.Parse("#6B8E23");
@@ -176,6 +191,8 @@ public class SquadBarTests
                     continue;
                 }
 
+                PixelBytes(pixels, frame.PixelSize.Width, x, y).ShouldBe(backgroundPixel,
+                    $"hit segment {index} shows the tile background through its interior");
                 PixelMatches(pixels, frame.PixelSize.Width, x, y, healthyColor)
                     .ShouldBeFalse($"hit segment {index} is empty, not filled as healthy");
                 PixelMatches(pixels, frame.PixelSize.Width, x, y, hitOutlineColor)
@@ -455,6 +472,12 @@ public class SquadBarTests
         }
 
         return pixels;
+    }
+
+    private static byte[] PixelBytes(byte[] pixels, int width, int x, int y)
+    {
+        var offset = (y * width + x) * 4;
+        return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
     }
 
     private static bool PixelMatches(byte[] pixels, int width, int x, int y, Color color)
