@@ -39,5 +39,9 @@ public class TestApp : Application
         Resources["ModifierToTextConverter"] = new ModifierToTextConverter(LocalizationService);
         Resources["SegmentEventToTextConverter"] = new SegmentEventToTextConverter(LocalizationService);
         Resources["MovementBreakdownConverter"] = new MovementBreakdownConverter(LocalizationService);
+        Resources["FirstNonEmptyStringConverter"] = new FirstNonEmptyStringConverter();
+        Resources["SquadTileAccessibleNameConverter"] = new SquadTileAccessibleNameConverter();
+        Resources["BoolToGridRowSpanConverter"] = new BoolToGridRowSpanConverter();
+        Resources["SquadTileActiveConverter"] = new SquadTileActiveConverter();
     }
 }
