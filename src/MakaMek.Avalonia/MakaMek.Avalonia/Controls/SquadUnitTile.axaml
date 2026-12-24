@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:units="using:Sanet.MakaMek.Core.Models.Units"
+             xmlns:controls="using:Sanet.MakaMek.Avalonia.Controls"
              xmlns:extensions="using:Sanet.MakaMek.Avalonia.Controls.Extensions"
              x:Class="Sanet.MakaMek.Avalonia.Controls.SquadUnitTile"
              x:Name="SquadTile"
@@ -27,10 +28,16 @@
     <!-- For finding and identifying a unit quickly. Details belong to the record sheet. -->
     <Button Command="{Binding #SquadTile.SelectCommand}"
             CommandParameter="{Binding}"
-            AutomationProperties.Name="{Binding Name}"
             Classes="cardAction"
             Padding="0"
             HorizontalContentAlignment="Stretch">
+        <AutomationProperties.Name>
+            <MultiBinding Converter="{StaticResource SquadTileAccessibleNameConverter}">
+                <Binding Path="Pilot.Name"/>
+                <Binding Path="Model"/>
+                <Binding Path="Chassis"/>
+            </MultiBinding>
+        </AutomationProperties.Name>
         <Border Background="{StaticResource SurfaceBrush}"
                 Classes="card tile"
                 Classes.active="{Binding #SquadTile.IsActive}"
@@ -43,13 +50,24 @@
                   ColumnSpacing="6">
                 <TextBlock Grid.Row="0"
                            Grid.ColumnSpan="2"
-                           x:Name="UnitName"
-                           Text="{Binding Name}"
+                           x:Name="PilotName"
+                           Text="{Binding Pilot.Name}"
                            Classes="labelLarge"
                            Foreground="{StaticResource TextLightBrush}"
                            TextTrimming="CharacterEllipsis"/>
-                <Grid Grid.Row="1"
-                      Grid.RowSpan="3"
+                <!-- Pilot health: healthy points filled, injuries are empty outlined blocks on the right. -->
+                <controls:SegmentedProgressBar
+                    Grid.Column="0"
+                    Grid.Row="1"
+                                               Grid.ColumnSpan="2"
+                                               x:Name="PilotInjuries"
+                                               Height="4"
+                                               Maximum="{Binding Pilot.Health}"
+                                               Value="{Binding Pilot.Injuries}"
+                                               Foreground="{StaticResource ErrorBrush}"
+                                               Background="{StaticResource SuccessBrush}"/>
+                <Grid Grid.Row="2"
+                      Grid.RowSpan="2"
                       Grid.Column="0"
                       Width="64"
                       Height="64"
@@ -66,22 +84,19 @@
                           StrokeThickness="4"
                           IsVisible="{Binding IsOutOfCommission}"/>
                 </Grid>
-                <TextBlock Grid.Row="1"
+                <TextBlock Grid.Row="2"
                            Grid.Column="1"
-                           x:Name="PilotName"
-                           Text="{Binding Pilot.Name}"
+                           x:Name="UnitName"
                            Classes="labelLarge"
                            Foreground="{StaticResource TextLightBrush}"
-                           TextTrimming="CharacterEllipsis"/>
-                <!-- Pilot health: a full bar that injuries eat into from the left. -->
-                <ProgressBar Grid.Row="2"
-                             Grid.Column="1"
-                             x:Name="PilotInjuries"
-                             Classes="thin"
-                             Value="{Binding Pilot.Injuries}"
-                             Maximum="{Binding Pilot.Health}"
-                             Foreground="{StaticResource ErrorBrush}"
-                             Background="{StaticResource SuccessBrush}"/>
+                           TextTrimming="CharacterEllipsis">
+                    <TextBlock.Text>
+                        <MultiBinding Converter="{StaticResource FirstNonEmptyStringConverter}">
+                            <Binding Path="Model"/>
+                            <Binding Path="Chassis"/>
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
                 <Grid Grid.Row="3"
                       Grid.Column="1"
                       ColumnDefinitions="Auto,Auto"
