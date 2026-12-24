@@ -25,8 +25,8 @@ public class PlayerViewModel : BindableBase
     private readonly Func<UnitData, int>? _calculateBattleValue;
     private readonly Func<PlayerViewModel, bool>? _canAddRandomUnits;
     private readonly Func<PlayerViewModel, Task<bool>>? _addRandomUnits;
+    private readonly Func<PilotData>? _createDefaultPilot;
     private int? _battleValueLimit;
-    private bool _hasRandomAddWarning;
     private bool _isRandomFillInProgress;
     private float _aggressivenessIndex;
 
@@ -118,7 +118,8 @@ public class PlayerViewModel : BindableBase
         Func<Player, Task>? onPlayerTintChanged = null,
         Func<UnitData, int>? calculateBattleValue = null,
         Func<PlayerViewModel, bool>? canAddRandomUnits = null,
-        Func<PlayerViewModel, Task<bool>>? addRandomUnits = null)
+        Func<PlayerViewModel, Task<bool>>? addRandomUnits = null,
+        Func<PilotData>? createDefaultPilot = null)
     {
         Player = player;
         _editableName = player.Name;
@@ -136,6 +137,7 @@ public class PlayerViewModel : BindableBase
         _calculateBattleValue = calculateBattleValue;
         _canAddRandomUnits = canAddRandomUnits;
         _addRandomUnits = addRandomUnits;
+        _createDefaultPilot = createDefaultPilot;
 
         Units = [];
         //AddUnitCommand = new AsyncCommand();
@@ -186,8 +188,8 @@ public class PlayerViewModel : BindableBase
     /// </summary>
     public bool HasRandomAddWarning
     {
-        get => _hasRandomAddWarning;
-        private set => SetProperty(ref _hasRandomAddWarning, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     public int UsedBattleValue => Units.Sum(u => u.BattleValue);
@@ -359,7 +361,7 @@ public class PlayerViewModel : BindableBase
         {
             unit = unit with { Id = Guid.NewGuid() };
         }
-        var resolvedPilot = pilotData ?? PilotData.CreateDefaultPilot("MechWarrior","");
+        var resolvedPilot = pilotData ?? _createDefaultPilot?.Invoke() ?? PilotData.CreateDefaultPilot("MechWarrior","");
         var resolvedBattleValue = battleValue ?? _calculateBattleValue?.Invoke(unit) ?? 0;
         Units.Add(new UnitViewModel(unit, resolvedPilot, battleValue: resolvedBattleValue));
 

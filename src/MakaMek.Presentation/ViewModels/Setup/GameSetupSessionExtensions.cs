@@ -16,6 +16,11 @@ public static class GameSetupSessionExtensions
     extension(GameSetupSession session)
     {
         /// <summary>
+        /// Creates a pilot for a unit added to a local player without an explicit pilot assignment.
+        /// </summary>
+        public PilotData CreateDefaultPilot() => session.PilotProvider.CreatePilot();
+
+        /// <summary>
         /// Runs a server command on the UI thread through the injected dispatcher.
         /// </summary>
         public void Dispatch(IGameCommand command, Func<IGameCommand, Task> handler) =>
