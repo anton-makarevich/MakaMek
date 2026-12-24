@@ -22,6 +22,7 @@ using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.Services;
 using Shouldly;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 
@@ -102,7 +103,8 @@ public class MainMenuViewModelTests
                     Substitute.For<IBattleValueCalculator>(),
                     tint => new ColorPickerViewModel(tint)),
                 new LocalPlayerCommands(botManager),
-                new RandomUnitSelector()),
+                new RandomUnitSelector(),
+                Substitute.For<IPilotProvider>()),
             new SetupDependenciesFactory(
                 Substitute.For<IGameManager>(),
                 Substitute.For<ICommandPublisher>(),
@@ -146,7 +148,8 @@ public class MainMenuViewModelTests
                     Substitute.For<IBattleValueCalculator>(),
                     tint => new ColorPickerViewModel(tint)),
                 new LocalPlayerCommands(botManager),
-                new RandomUnitSelector()),
+                new RandomUnitSelector(),
+                Substitute.For<IPilotProvider>()),
             new SetupDependenciesFactory(
                 Substitute.For<IGameManager>(),
                 Substitute.For<ICommandPublisher>(),

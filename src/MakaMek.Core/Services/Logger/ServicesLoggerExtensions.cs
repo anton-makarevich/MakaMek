@@ -66,4 +66,7 @@ public static partial class ServicesLoggerExtensions
 
     [LoggerMessage(LogLevel.Warning, "Failed to save relay hub configurations to cache", SkipEnabledCheck = true)]
     public static partial void LogFailedToSaveRelayHubConfigurationsToCache(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Pilot names resource is missing, empty, or exhausted; falling back to the default pilot name", SkipEnabledCheck = true)]
+    public static partial void LogPilotNamesFallback(this ILogger logger);
 }

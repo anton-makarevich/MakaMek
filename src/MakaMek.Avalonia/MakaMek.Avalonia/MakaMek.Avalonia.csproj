@@ -64,6 +64,7 @@
         <EmbeddedResource Include="Resources\Maps\open-terrain-2.json" />
         <EmbeddedResource Include="Resources\Maps\4sw-woodland.json" />
         <EmbeddedResource Include="Resources\Maps\hills.json" />
+        <EmbeddedResource Include="Resources\Pilots\pilot-names.txt" />
     </ItemGroup>
 
     <Import Project="DemoHubDefaults.targets" />

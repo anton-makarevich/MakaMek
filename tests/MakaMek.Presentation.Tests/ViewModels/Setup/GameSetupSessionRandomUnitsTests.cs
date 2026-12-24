@@ -12,6 +12,7 @@ using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels;
@@ -53,7 +54,8 @@ public class GameSetupSessionRandomUnitsTests
             new DefaultPlayerStore(Substitute.For<IFileCachingService>()),
             new GameSetupDialogService(factory, _battleValueCalculator, tint => new ColorPickerViewModel(tint)),
             new LocalPlayerCommands(Substitute.For<IBotManager>()),
-            new RandomUnitSelector(_ => 0));
+            new RandomUnitSelector(_ => 0),
+            Substitute.For<IPilotProvider>());
     }
 
     [Fact]
@@ -360,7 +362,8 @@ public class GameSetupSessionRandomUnitsTests
             new DefaultPlayerStore(Substitute.For<IFileCachingService>()),
             new GameSetupDialogService(factory, _battleValueCalculator, tint => new ColorPickerViewModel(tint)),
             new LocalPlayerCommands(Substitute.For<IBotManager>()),
-            selector);
+            selector,
+            Substitute.For<IPilotProvider>());
     }
 
     private async Task LoadCatalogueAsync(params (string Model, int BattleValue)[] designs)
