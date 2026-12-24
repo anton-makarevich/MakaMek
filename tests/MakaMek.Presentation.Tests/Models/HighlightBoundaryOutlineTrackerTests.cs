@@ -81,6 +81,27 @@ public class HighlightBoundaryOutlineTrackerTests
     }
 
     [Fact]
+    public void BuildForRegions_OutlinesAdjacentMovementTypesSeparately()
+    {
+        // Arrange
+        var tracker = new HighlightBoundaryOutlineTracker(new TerrainBitmaskService());
+        var walk = new HexCoordinates(2, 2);
+        var run = walk.GetNeighbour(HexDirection.Top);
+
+        // Act
+        tracker.BuildForRegions(new Dictionary<HexCoordinates, IHexHighlightType>
+        {
+            { walk, new MovementReachableHighlight(MovementType.Walk) },
+            { run, new MovementReachableHighlight(MovementType.Run) }
+        });
+
+        // Assert: neither hex shares its region, so all six edges of both are drawn.
+        tracker.Outlines[walk].EdgeMask.ShouldBe((byte)0b111111);
+        tracker.Outlines[run].EdgeMask.ShouldBe((byte)0b111111);
+        tracker.Outlines[run].HighlightType.ShouldBe(new MovementReachableHighlight(MovementType.Run));
+    }
+
+    [Fact]
     public void BuildForRegions_ReplacesThePreviousOutlines()
     {
         // Arrange

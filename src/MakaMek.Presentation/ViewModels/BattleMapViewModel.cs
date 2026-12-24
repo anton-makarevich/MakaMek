@@ -820,6 +820,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     private void TransitionToState(IUiState newState)
     {
+        (CurrentState as MovementState)?.ClearHighlighting();
         CurrentState = newState;
         NotifyStateChanged();
         NotifySelectedUnitChanged();

@@ -307,6 +307,7 @@ public class LocalizationResourcesTests
     // Movement actions
     [InlineData("Action_SelectUnitToMove", "Select unit to move")]
     [InlineData("Action_SelectMovementType", "Select movement type")]
+    [InlineData("Action_SelectTargetHexOrMovementType", "Select a target hex or a movement type")]
     [InlineData("Action_SelectTargetHex", "Select target hex")]
     [InlineData("Action_SelectFacingDirection", "Select facing direction")]
     [InlineData("Action_MoveUnit", "Move Unit")]

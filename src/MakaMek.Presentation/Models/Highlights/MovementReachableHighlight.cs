@@ -5,12 +5,13 @@ namespace Sanet.MakaMek.Presentation.Models.Highlights;
 
 /// <summary>
 /// Highlight for hexes reachable during the movement phase.
-/// Rendered with light blue stroke/fill.
+/// Each movement type is rendered with its own stroke/fill and forms its own region.
 /// </summary>
 public record MovementReachableHighlight(MovementType MovementType) : IHexHighlightType
 {
     public int RenderOrder => 0;
     public string Name => nameof(MovementReachableHighlight);
+    public string RegionKey { get; } = $"{nameof(MovementReachableHighlight)}.{MovementType}";
 
     public string Render(ILocalizationService localizationService) =>
         MovementType switch

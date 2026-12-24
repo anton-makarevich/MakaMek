@@ -19,6 +19,8 @@ namespace MakaMek.Avalonia.Tests.Controls;
 public class HexRenderControlBoundaryTests
 {
     private readonly SolidColorBrush _movementStroke = new(Colors.Lime);
+    private readonly SolidColorBrush _runStroke = new(Colors.Teal);
+    private readonly SolidColorBrush _jumpStroke = new(Colors.Olive);
     private readonly SolidColorBrush _attackStroke = new(Colors.Fuchsia);
     private readonly SolidColorBrush _losStroke = new(Colors.Navy);
     private readonly SolidColorBrush _whiteStroke = new(Colors.White);
@@ -33,7 +35,9 @@ public class HexRenderControlBoundaryTests
     private HexRenderControl CreateSut()
     {
         var resources = Substitute.For<IAvaloniaResourcesLocator>();
-        resources.TryFindResource("MovementReachableStrokeBrush").Returns(_movementStroke);
+        resources.TryFindResource("WalkReachableStrokeBrush").Returns(_movementStroke);
+        resources.TryFindResource("RunReachableStrokeBrush").Returns(_runStroke);
+        resources.TryFindResource("JumpReachableStrokeBrush").Returns(_jumpStroke);
         resources.TryFindResource("AttackReachableStrokeBrush").Returns(_attackStroke);
         resources.TryFindResource("LosBlockingStrokeBrush").Returns(_losStroke);
         resources.TryFindResource("WhiteHighlightBrush").Returns(_whiteStroke);
@@ -69,6 +73,29 @@ public class HexRenderControlBoundaryTests
         sut.BoundaryPenFor(movement).Brush.ShouldBeSameAs(_movementStroke);
         sut.BoundaryPenFor(attack).Brush.ShouldBeSameAs(_attackStroke);
         sut.BoundaryPenFor(los).Brush.ShouldBeSameAs(_losStroke);
+    });
+
+    [Fact]
+    public Task SetBoundaryOutlines_ShouldUseAPenPerMovementType() => Dispatch(() =>
+    {
+        // Arrange
+        var sut = CreateSut();
+        var walk = new HighlightBoundaryOutline(0b000001, new MovementReachableHighlight(MovementType.Walk), 2);
+        var run = new HighlightBoundaryOutline(0b000001, new MovementReachableHighlight(MovementType.Run), 2);
+        var jump = new HighlightBoundaryOutline(0b000001, new MovementReachableHighlight(MovementType.Jump), 2);
+
+        // Act
+        sut.SetBoundaryOutlines(new Dictionary<HexCoordinates, HighlightBoundaryOutline>
+        {
+            [new HexCoordinates(1, 1)] = walk,
+            [new HexCoordinates(2, 1)] = run,
+            [new HexCoordinates(3, 1)] = jump
+        });
+
+        // Assert
+        sut.BoundaryPenFor(walk).Brush.ShouldBeSameAs(_movementStroke);
+        sut.BoundaryPenFor(run).Brush.ShouldBeSameAs(_runStroke);
+        sut.BoundaryPenFor(jump).Brush.ShouldBeSameAs(_jumpStroke);
     });
 
     [Fact]

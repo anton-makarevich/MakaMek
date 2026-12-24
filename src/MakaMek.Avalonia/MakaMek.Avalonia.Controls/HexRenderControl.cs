@@ -42,7 +42,7 @@ public class HexRenderControl : Control
     private readonly Dictionary<HexCoordinates, FormattedText> _coordLabelCache = [];
     private readonly Dictionary<HexCoordinates, FormattedText?> _terrainLabelCache = [];
     private readonly Dictionary<HexCoordinates, List<IHexHighlightType>> _sortedHighlightsCache = [];
-    private readonly Dictionary<(Type HighlightType, double Thickness), Pen> _boundaryPenCache = [];
+    private readonly Dictionary<(string RegionKey, double Thickness), Pen> _boundaryPenCache = [];
     private Task? _prefetchTask;
 
     private readonly Pen _whiteOutlinePen;
@@ -52,7 +52,9 @@ public class HexRenderControl : Control
     private Pen _labelOutlinePen;
     private int _biomeLabelsRequestId;
     private Color? _appliedLabelColor;
-    private readonly (Pen Pen, IBrush Fill) _movementHighlight;
+    private readonly (Pen Pen, IBrush Fill) _walkHighlight;
+    private readonly (Pen Pen, IBrush Fill) _runHighlight;
+    private readonly (Pen Pen, IBrush Fill) _jumpHighlight;
     private readonly (Pen Pen, IBrush Fill) _attackHighlight;
     private readonly (Pen Pen, IBrush Fill) _losBlockingHighlight;
 
@@ -83,9 +85,17 @@ public class HexRenderControl : Control
         _labelBrush = _whiteHighlightBrush;
         _labelOutlinePen = _whiteOutlinePen;
 
-        var movementStroke = FindBrush(resourcesLocator, "MovementReachableStrokeBrush", new SolidColorBrush(Color.Parse("#00BFFF")));
-        var movementFill = FindBrush(resourcesLocator, "MovementReachableFillBrush", new SolidColorBrush(Color.Parse("#3300BFFF")));
-        _movementHighlight = (new Pen(movementStroke), movementFill);
+        var walkStroke = FindBrush(resourcesLocator, "WalkReachableStrokeBrush", new SolidColorBrush(Color.Parse("#00BFFF")));
+        var walkFill = FindBrush(resourcesLocator, "WalkReachableFillBrush", new SolidColorBrush(Color.Parse("#3300BFFF")));
+        _walkHighlight = (new Pen(walkStroke), walkFill);
+
+        var runStroke = FindBrush(resourcesLocator, "RunReachableStrokeBrush", new SolidColorBrush(Color.Parse("#4D5BFF")));
+        var runFill = FindBrush(resourcesLocator, "RunReachableFillBrush", new SolidColorBrush(Color.Parse("#404D5BFF")));
+        _runHighlight = (new Pen(runStroke), runFill);
+
+        var jumpStroke = FindBrush(resourcesLocator, "JumpReachableStrokeBrush", new SolidColorBrush(Color.Parse("#C77DFF")));
+        var jumpFill = FindBrush(resourcesLocator, "JumpReachableFillBrush", new SolidColorBrush(Color.Parse("#40C77DFF")));
+        _jumpHighlight = (new Pen(jumpStroke), jumpFill);
 
         var attackStroke = FindBrush(resourcesLocator, "AttackReachableStrokeBrush", new SolidColorBrush(Color.Parse("#FFB347")));
         var attackFill = FindBrush(resourcesLocator, "AttackReachableFillBrush", new SolidColorBrush(Color.Parse("#33FFB347")));
@@ -160,7 +170,7 @@ public class HexRenderControl : Control
         foreach (var (coordinates, boundary) in outlines)
         {
             _sortedBoundaryOutlines.Add((coordinates, boundary));
-            var key = (boundary.HighlightType.GetType(), boundary.Thickness);
+            var key = (boundary.HighlightType.RegionKey, boundary.Thickness);
             if (_boundaryPenCache.ContainsKey(key)) continue;
             var (highlightPen, _) = GetHighlightPenAndFill(boundary.HighlightType);
             _boundaryPenCache[key] = new Pen(highlightPen?.Brush, boundary.Thickness);
@@ -176,7 +186,7 @@ public class HexRenderControl : Control
     /// resolved from themed resources when the outlines are set, not when they are drawn.
     /// </summary>
     internal Pen BoundaryPenFor(HighlightBoundaryOutline boundary) =>
-        _boundaryPenCache[(boundary.HighlightType.GetType(), boundary.Thickness)];
+        _boundaryPenCache[(boundary.HighlightType.RegionKey, boundary.Thickness)];
 
     /// <summary>
     /// Sets the Presentation highlight store the renderer reads per-hex highlights from and
@@ -888,7 +898,7 @@ public class HexRenderControl : Control
         {
             if (boundary.EdgeMask == 0 || !_scene.HexData.ContainsKey(coords)) continue;
 
-            var bp = _boundaryPenCache[(boundary.HighlightType.GetType(), boundary.Thickness)];
+            var bp = _boundaryPenCache[(boundary.HighlightType.RegionKey, boundary.Thickness)];
             for (var i = 0; i < allDirections.Length; i++)
             {
                 if ((boundary.EdgeMask & (1 << i)) == 0) continue;
@@ -949,7 +959,9 @@ public class HexRenderControl : Control
     {
         return highlight switch
         {
-            MovementReachableHighlight => _movementHighlight,
+            MovementReachableHighlight { MovementType: MovementType.Run } => _runHighlight,
+            MovementReachableHighlight { MovementType: MovementType.Jump } => _jumpHighlight,
+            MovementReachableHighlight => _walkHighlight,
             AttackReachableHighlight => _attackHighlight,
             LosBlockingHighlight => _losBlockingHighlight,
             _ => (_whiteHighlightPen, null)
