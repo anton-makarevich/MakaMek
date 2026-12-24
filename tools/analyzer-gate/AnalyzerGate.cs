@@ -1,12 +1,15 @@
 // Diff-scoped analyzer gate (issues #1714 and #1921).
 //
-// Runs two diff-scoped `dotnet format` passes over only the C# files changed against a base ref
-// (default: origin/main), and fails when any finding remains after applying the explicit allowlist
-// in tools/analyzer-gate/exclusions.txt:
+// Runs two diff-scoped `dotnet format` passes plus a source rule over only the C# files changed
+// against a base ref (default: origin/main), and fails when any finding remains after applying the
+// explicit allowlist in tools/analyzer-gate/exclusions.txt:
 //
 //   dotnet format analyzers ...  compiler/Sonar analyzer rules (CA1501/CA1502/CA1505/CA1506, S3776)
 //   dotnet format style ...      opted-in code-style rules (.editorconfig; IDE0005, collection
 //                                expressions, file-scoped namespaces, pattern matching)
+//   AG0001                       custom source rule: record members using arrays/collection
+//                                types with reference equality (Rider's suspicious-equality
+//                                inspection, which dotnet format cannot report)
 //
 // The reusable libraries run both passes; the shared Avalonia projects run only the style pass.
 // IDE0005 is not reported on build without GenerateDocumentationFile, so the style formatter is the
@@ -86,6 +89,40 @@ internal static class Program
     ];
 
     private static readonly string[] GatedRules = [.. AnalyzerRules, .. StyleRules];
+
+    /// <summary>
+    /// Custom source rule for record members whose type uses reference equality (for example
+    /// `List&lt;T&gt;` or arrays). A record's synthesized equality compares such members by
+    /// reference, which is almost always a bug; Rider reports it as
+    /// `TypeWithSuspiciousEqualityIsUsedInRecord`, which `dotnet format` cannot enforce.
+    /// </summary>
+    private const string SuspiciousRecordEqualityRule = "AG0001";
+
+    private static readonly HashSet<string> SuspiciousRecordEqualityTypes = new(StringComparer.Ordinal)
+    {
+        "List", "LinkedList", "Dictionary", "SortedDictionary", "SortedList",
+        "HashSet", "SortedSet", "Queue", "Stack",
+        "ConcurrentBag", "ConcurrentDictionary", "ConcurrentQueue", "ConcurrentStack",
+        "ObservableCollection", "ReadOnlyCollection", "Collection", "KeyedCollection",
+        "ArrayList", "Hashtable", "BitArray",
+        "IList", "ICollection", "IEnumerable", "IReadOnlyList", "IReadOnlyCollection",
+        "ISet", "IReadOnlySet", "IDictionary", "IReadOnlyDictionary", "ILookup", "IGrouping",
+        "ImmutableArray", "ImmutableList", "ImmutableDictionary", "ImmutableHashSet",
+        "ImmutableSortedDictionary", "ImmutableSortedSet", "ImmutableQueue", "ImmutableStack",
+        "FrozenSet", "FrozenDictionary"
+    };
+
+    private static readonly Regex RecordDeclarationPattern = new(
+        @"^(?:(?:public|private|protected|internal|static|sealed|abstract|partial|readonly|ref|file|unsafe|new)\s+)*record(?:\s+(?:struct|class))?\s+(?<name>@?[A-Za-z_][A-Za-z0-9_]*)\b",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex RecordBodyMemberPattern = new(
+        @"^(?:(?:public|private|protected|internal|static|sealed|abstract|partial|readonly|required|new|volatile|const|virtual|override)\s+)*(?<type>@?[A-Za-z_][A-Za-z0-9_\.]*(?:\s*<[^;{}()=]+>)?(?:\s*\[[,\s]*\])?\??)\s+(?<name>@?[A-Za-z_][A-Za-z0-9_]*)\s*(?:$|\{|=>|=|;)",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex RecordCustomEqualityPattern = new(
+        @"\b(?:bool\s+Equals\s*\(|operator\s*(?:==|!=)\s*\()",
+        RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A type declaration. The name is the stable anchor a suppression is attributed to.
@@ -320,6 +357,18 @@ internal static class Program
                     {
                         failures.Add(finding);
                     }
+                }
+            }
+
+            foreach (var finding in FindSuspiciousRecordEqualityFindings(repoRoot, projects))
+            {
+                if (exclusions.IsExcluded(finding))
+                {
+                    excluded.Add(finding);
+                }
+                else
+                {
+                    failures.Add(finding);
                 }
             }
         }
@@ -882,6 +931,338 @@ internal static class Program
         }
 
         return types;
+    }
+
+    private static readonly Regex RecordParameterPattern = new(
+        @"^(?<type>.+?)\s+(?<name>@?[A-Za-z_][A-Za-z0-9_]*)$",
+        RegexOptions.CultureInvariant);
+
+    internal static string SuspiciousRecordEqualityMessage(string record, string member, string type) =>
+        $"Record '{record}' member '{member}' uses type '{type}' with suspicious equality.";
+
+    /// <summary>
+    /// Finds record members (positional parameters, properties and fields) whose declared type has
+    /// suspicious reference-based equality, matching the JetBrains Rider inspection
+    /// `TypeWithSuspiciousEqualityIsUsedInRecord`. Records with explicit custom equality are skipped.
+    /// </summary>
+    internal static List<(int Line, string Record, string Member, string Type)> FindSuspiciousRecordMembers(string? source)
+    {
+        var results = new List<(int Line, string Record, string Member, string Type)>();
+        if (string.IsNullOrEmpty(source)) return results;
+
+        var masked = MaskLiteralsAndComments(source);
+        var lines = ReadLines(masked);
+        var seen = new HashSet<(string Record, string Member)>();
+
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            var trimmed = line.Text.TrimStart();
+            var declaration = RecordDeclarationPattern.Match(trimmed);
+            if (!declaration.Success) continue;
+
+            var leadingWhitespace = line.Text.Length - trimmed.Length;
+            var nameStart = line.Offset + leadingWhitespace + declaration.Groups["name"].Index;
+            var nameEnd = nameStart + declaration.Groups["name"].Length;
+            var recordName = declaration.Groups["name"].Value.TrimStart('@');
+
+            var parameters = FindRecordPrimaryParameterRange(masked, nameEnd);
+            var body = FindRecordBody(masked, parameters?.Close + 1 ?? nameEnd);
+            if (body is { } bodyRange
+                && RecordCustomEqualityPattern.IsMatch(masked[bodyRange.Start..(bodyRange.End + 1)]))
+            {
+                continue;
+            }
+
+            var recordLine = LineAt(source, line.Offset);
+            if (parameters is { } parameterRange)
+            {
+                foreach (var (type, member) in ParseRecordParameters(masked[(parameterRange.Open + 1)..parameterRange.Close]))
+                {
+                    if (!HasSuspiciousRecordEqualityType(type)) continue;
+                    if (seen.Add((recordName, member)))
+                    {
+                        results.Add((recordLine, recordName, member, Compact(type)));
+                    }
+                }
+            }
+
+            if (body is not { } range) continue;
+            var directDepth = line.Depth + 1;
+            for (var memberIndex = index + 1; memberIndex < lines.Count; memberIndex++)
+            {
+                var memberLine = lines[memberIndex];
+                if (memberLine.Offset >= range.End) break;
+                if (memberLine.Offset <= range.Start || memberLine.Depth != directDepth) continue;
+
+                var memberTrimmed = memberLine.Text.TrimStart();
+                if (memberTrimmed.Length == 0
+                    || memberTrimmed[0] is '[' or '#' or '}' or '{' or ';' or ')'
+                    || RecordDeclarationPattern.IsMatch(memberTrimmed))
+                {
+                    continue;
+                }
+
+                var memberMatch = RecordBodyMemberPattern.Match(memberTrimmed);
+                if (!memberMatch.Success) continue;
+
+                var type = memberMatch.Groups["type"].Value.Trim();
+                if (!HasSuspiciousRecordEqualityType(type)) continue;
+
+                var member = memberMatch.Groups["name"].Value.TrimStart('@');
+                if (seen.Add((recordName, member)))
+                {
+                    results.Add((LineAt(source, memberLine.Offset), recordName, member, Compact(type)));
+                }
+            }
+        }
+
+        return results;
+    }
+
+    private static (int Open, int Close)? FindRecordPrimaryParameterRange(string code, int start)
+    {
+        var index = start;
+        while (index < code.Length && char.IsWhiteSpace(code[index])) index++;
+        if (index < code.Length && code[index] == '<')
+        {
+            var depth = 0;
+            for (; index < code.Length; index++)
+            {
+                if (code[index] == '<') depth++;
+                else if (code[index] == '>' && --depth == 0)
+                {
+                    index++;
+                    break;
+                }
+            }
+            while (index < code.Length && char.IsWhiteSpace(code[index])) index++;
+        }
+
+        if (index >= code.Length || code[index] != '(') return null;
+        var close = FindMatchingParenthesis(code, index);
+        return close < 0 ? null : (index, close);
+    }
+
+    private static (int Start, int End)? FindRecordBody(string code, int start)
+    {
+        var parenthesisDepth = 0;
+        var bracketDepth = 0;
+        for (var index = start; index < code.Length; index++)
+        {
+            switch (code[index])
+            {
+                case '(':
+                    parenthesisDepth++;
+                    break;
+                case ')' when parenthesisDepth > 0:
+                    parenthesisDepth--;
+                    break;
+                case '[':
+                    bracketDepth++;
+                    break;
+                case ']' when bracketDepth > 0:
+                    bracketDepth--;
+                    break;
+                case '{' when parenthesisDepth == 0 && bracketDepth == 0:
+                    var braceDepth = 0;
+                    for (var end = index; end < code.Length; end++)
+                    {
+                        if (code[end] == '{') braceDepth++;
+                        else if (code[end] == '}' && --braceDepth == 0)
+                        {
+                            return (index, end);
+                        }
+                    }
+                    return null;
+                case ';' when parenthesisDepth == 0 && bracketDepth == 0:
+                    return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<(string Type, string Member)> ParseRecordParameters(string parameterList)
+    {
+        foreach (var rawParameter in SplitRecordTopLevel(parameterList))
+        {
+            var parameter = StripLeadingAttributes(rawParameter).Trim();
+            parameter = CutAtTopLevelEquals(parameter).TrimEnd();
+            var changed = true;
+            while (changed && parameter.Length > 0)
+            {
+                changed = false;
+                foreach (var modifier in new[] { "params", "this", "ref", "in", "out", "scoped", "readonly" })
+                {
+                    if (!parameter.StartsWith(modifier + " ", StringComparison.Ordinal)) continue;
+                    parameter = parameter[(modifier.Length + 1)..].TrimStart();
+                    changed = true;
+                    break;
+                }
+            }
+
+            var match = RecordParameterPattern.Match(parameter);
+            if (!match.Success) continue;
+            yield return (
+                match.Groups["type"].Value.Trim(),
+                match.Groups["name"].Value.TrimStart('@'));
+        }
+    }
+
+    private static IEnumerable<string> SplitRecordTopLevel(string text)
+    {
+        var start = 0;
+        var parenthesisDepth = 0;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+        var angleDepth = 0;
+        for (var index = 0; index < text.Length; index++)
+        {
+            switch (text[index])
+            {
+                case '(':
+                    parenthesisDepth++;
+                    break;
+                case ')':
+                    parenthesisDepth--;
+                    break;
+                case '[':
+                    bracketDepth++;
+                    break;
+                case ']':
+                    bracketDepth--;
+                    break;
+                case '{':
+                    braceDepth++;
+                    break;
+                case '}':
+                    braceDepth--;
+                    break;
+                case '<':
+                    angleDepth++;
+                    break;
+                case '>' when angleDepth > 0:
+                    angleDepth--;
+                    break;
+                case ','
+                    when parenthesisDepth == 0
+                         && bracketDepth == 0
+                         && braceDepth == 0
+                         && angleDepth == 0:
+                    yield return text[start..index];
+                    start = index + 1;
+                    break;
+            }
+        }
+
+        yield return text[start..];
+    }
+
+    private static string StripLeadingAttributes(string text)
+    {
+        var index = 0;
+        while (true)
+        {
+            while (index < text.Length && char.IsWhiteSpace(text[index])) index++;
+            if (index >= text.Length || text[index] != '[') break;
+
+            var depth = 0;
+            for (; index < text.Length; index++)
+            {
+                if (text[index] == '[') depth++;
+                else if (text[index] == ']' && --depth == 0)
+                {
+                    index++;
+                    break;
+                }
+            }
+        }
+
+        return text[index..];
+    }
+
+    private static string CutAtTopLevelEquals(string text)
+    {
+        var parenthesisDepth = 0;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+        var angleDepth = 0;
+        for (var index = 0; index < text.Length; index++)
+        {
+            switch (text[index])
+            {
+                case '(':
+                    parenthesisDepth++;
+                    break;
+                case ')':
+                    parenthesisDepth--;
+                    break;
+                case '[':
+                    bracketDepth++;
+                    break;
+                case ']':
+                    bracketDepth--;
+                    break;
+                case '{':
+                    braceDepth++;
+                    break;
+                case '}':
+                    braceDepth--;
+                    break;
+                case '<':
+                    angleDepth++;
+                    break;
+                case '>' when angleDepth > 0:
+                    angleDepth--;
+                    break;
+                case '='
+                    when parenthesisDepth == 0
+                         && bracketDepth == 0
+                         && braceDepth == 0
+                         && angleDepth == 0:
+                    return text[..index];
+            }
+        }
+
+        return text;
+    }
+
+    private static bool HasSuspiciousRecordEqualityType(string type)
+    {
+        var compact = Compact(type).TrimEnd('?');
+        if (compact.Length == 0) return false;
+        if (compact.Contains('[') && compact.EndsWith(']')) return true;
+
+        var genericStart = compact.IndexOf('<');
+        var name = genericStart >= 0 ? compact[..genericStart] : compact;
+        var namespaceSeparator = name.LastIndexOf('.');
+        if (namespaceSeparator >= 0) name = name[(namespaceSeparator + 1)..];
+        return SuspiciousRecordEqualityTypes.Contains(name);
+    }
+
+    private static IEnumerable<Finding> FindSuspiciousRecordEqualityFindings(
+        string repoRoot,
+        SortedDictionary<string, List<string>> projects)
+    {
+        var files = projects.Values
+            .SelectMany(projectFiles => projectFiles)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            var path = Path.Combine(repoRoot, file);
+            if (!File.Exists(path)) continue;
+
+            foreach (var member in FindSuspiciousRecordMembers(File.ReadAllText(path)))
+            {
+                yield return new Finding(
+                    file,
+                    member.Line,
+                    SuspiciousRecordEqualityRule,
+                    SuspiciousRecordEqualityMessage(member.Record, member.Member, member.Type));
+            }
+        }
     }
 
     /// <summary>

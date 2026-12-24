@@ -64,6 +64,32 @@
         <EmbeddedResource Include="Resources\Maps\open-terrain-2.json" />
         <EmbeddedResource Include="Resources\Maps\4sw-woodland.json" />
         <EmbeddedResource Include="Resources\Maps\hills.json" />
+        <EmbeddedResource Include="Resources\Maps\mountain-lake.json" />
+        <EmbeddedResource Include="Resources\Maps\river-valley.json" />
+        <EmbeddedResource Include="Resources\Maps\lake-area.json" />
+        <EmbeddedResource Include="Resources\Maps\scattered-woods.json" />
+        <EmbeddedResource Include="Resources\Maps\desert-mountain-1.json" />
+        <EmbeddedResource Include="Resources\Maps\desert-mountain-2.json" />
+        <EmbeddedResource Include="Resources\Maps\desert-sinkhole-1.json" />
+        <EmbeddedResource Include="Resources\Maps\desert-sinkhole-2.json" />
+        <EmbeddedResource Include="Resources\Maps\rolling-hills-1.json" />
+        <EmbeddedResource Include="Resources\Maps\rolling-hills-2.json" />
+        <EmbeddedResource Include="Resources\Maps\city-hills-residential-1.json" />
+        <EmbeddedResource Include="Resources\Maps\city-hills-residential-2.json" />
+        <EmbeddedResource Include="Resources\Maps\heavy-forest-1.json" />
+        <EmbeddedResource Include="Resources\Maps\heavy-forest-2.json" />
+        <EmbeddedResource Include="Resources\Maps\city-street-grid-park-1.json" />
+        <EmbeddedResource Include="Resources\Maps\city-street-grid-park-2.json" />
+        <EmbeddedResource Include="Resources\Maps\large-lakes-1.json" />
+        <EmbeddedResource Include="Resources\Maps\large-lakes-2.json" />
+        <EmbeddedResource Include="Resources\Maps\river-delta-1.json" />
+        <EmbeddedResource Include="Resources\Maps\river-delta-2.json" />
+        <EmbeddedResource Include="Resources\Maps\deep-canyon-1.json" />
+        <EmbeddedResource Include="Resources\Maps\deep-canyon-2.json" />
+        <EmbeddedResource Include="Resources\Maps\large-mountain-1.json" />
+        <EmbeddedResource Include="Resources\Maps\large-mountain-2.json" />
+        <EmbeddedResource Include="Resources\Maps\moonscape-1.json" />
+        <EmbeddedResource Include="Resources\Maps\moonscape-2.json" />
         <EmbeddedResource Include="Resources\Pilots\pilot-names.txt" />
     </ItemGroup>
 
