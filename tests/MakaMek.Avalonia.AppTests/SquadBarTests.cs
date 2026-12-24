@@ -230,6 +230,25 @@ public class SquadBarTests
     });
 
     [Fact]
+    public Task TileCreatedForAnAlreadyInjuredPilot_ShowsAllInjuries() => HarnessSession.Run(async () =>
+    {
+        var (window, view, _) = await ShowBattleMapWithSquad(firstPilotInjuries: 3);
+        try
+        {
+            var tile = Tiles(view).First();
+            var healthBar = tile.FindControl<SegmentedProgressBar>("PilotInjuries")!;
+
+            ((int)healthBar.Maximum).ShouldBe(6);
+            ((int)healthBar.Value).ShouldBe(3,
+                "a tile realized after the pilot was already injured keeps all three injuries");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
     public Task ClickingATile_SelectsItsUnit_AndOutlinesOnlyThatTile() => HarnessSession.Run(async () =>
     {
         var (window, view, viewModel) = await ShowBattleMapWithSquad();
@@ -538,7 +557,7 @@ public class SquadBarTests
     }
 
     private static async Task<(Window Window, BattleMapView View, BattleMapViewModel ViewModel)>
-        ShowBattleMapWithSquad(int width = 1280, int height = 800)
+        ShowBattleMapWithSquad(int width = 1280, int height = 800, int firstPilotInjuries = 0)
     {
         var services = ((App)Application.Current!).ServiceProvider!;
         var viewModel = ActivatorUtilities.CreateInstance<BattleMapViewModel>(
@@ -565,7 +584,12 @@ public class SquadBarTests
         var hex = 1;
         foreach (var unit in game.Players.SelectMany(p => p.Units))
         {
-            unit.AssignPilot(new MechWarrior("Ann", $"Lee {hex}"));
+            var pilot = new MechWarrior("Ann", $"Lee {hex}");
+            if (hex == 1 && firstPilotInjuries > 0)
+            {
+                pilot.Hit(firstPilotInjuries);
+            }
+            unit.AssignPilot(pilot);
             game.HandleCommand(new DeployUnitCommand
             {
                 GameOriginId = Guid.NewGuid(),

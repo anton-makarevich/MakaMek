@@ -28,13 +28,9 @@ public sealed class SegmentedProgressBar : RangeBase
     static SegmentedProgressBar()
     {
         AffectsRender<SegmentedProgressBar>(
-            ValueProperty, MaximumProperty, ForegroundProperty, BackgroundProperty, GapProperty,
-            OutlineThicknessProperty);
-    }
-
-    public SegmentedProgressBar()
-    {
-        Maximum = 1;
+            ValueProperty, MinimumProperty, MaximumProperty, ForegroundProperty, BackgroundProperty,
+            GapProperty, OutlineThicknessProperty);
+        AffectsMeasure<SegmentedProgressBar>(OutlineThicknessProperty);
     }
 
     public double Gap
@@ -56,7 +52,13 @@ public sealed class SegmentedProgressBar : RangeBase
         var width = double.IsInfinity(availableSize.Width)
             ? DefaultWidth
             : Math.Min(DefaultWidth, availableSize.Width);
-        return new Size(Math.Max(0, width), Math.Max(DefaultHeight, OutlineThickness));
+        var height = Math.Max(DefaultHeight, OutlineThickness);
+        if (!double.IsInfinity(availableSize.Height))
+        {
+            height = Math.Min(height, Math.Max(0, availableSize.Height));
+        }
+
+        return new Size(Math.Max(0, width), Math.Max(0, height));
     }
 
     public override void Render(DrawingContext context)

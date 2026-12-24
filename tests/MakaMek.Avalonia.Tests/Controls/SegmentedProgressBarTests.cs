@@ -29,6 +29,29 @@ public class SegmentedProgressBarTests
         bar.DesiredSize.Height.ShouldBe(4);
     });
 
+    [Fact]
+    public Task Measure_WithNarrowAvailableHeight_ClampsToAvailableHeight() => Dispatch(() =>
+    {
+        var bar = new SegmentedProgressBar();
+
+        bar.Measure(new Size(100, 2));
+
+        bar.DesiredSize.Height.ShouldBe(2);
+    });
+
+    [Fact]
+    public Task Measure_WhenOutlineThicknessChanges_UpdatesDesiredHeight() => Dispatch(() =>
+    {
+        var bar = new SegmentedProgressBar();
+        bar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        bar.DesiredSize.Height.ShouldBe(4);
+
+        bar.OutlineThickness = 8;
+        bar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+
+        bar.DesiredSize.Height.ShouldBe(8);
+    });
+
     private static Task Dispatch(Action action) =>
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(SegmentedProgressBarTests).Assembly)
             .Dispatch(action, CancellationToken.None);
