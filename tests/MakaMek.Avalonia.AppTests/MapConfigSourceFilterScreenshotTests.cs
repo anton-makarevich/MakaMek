@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -47,6 +48,27 @@ public class MapConfigSourceFilterScreenshotTests
                 .ShouldContain("Map Set 2");
             allMaps.Select(map => map.Source).Distinct(StringComparer.OrdinalIgnoreCase)
                 .ShouldContain("Map Set 3");
+
+            var cardBorders = fragment.GetVisualDescendants().OfType<Border>()
+                .Where(border => border.DataContext is MapPreviewItem)
+                .ToList();
+            cardBorders.Count.ShouldBe(allMaps.Count);
+            foreach (var card in cardBorders)
+            {
+                card.Bounds.Width.ShouldBe(180, "every map preview tile should have a fixed width");
+                card.Bounds.Height.ShouldBe(280, "every map preview tile should have a fixed height");
+            }
+
+            var longSourceCard = cardBorders
+                .Single(border => ((MapPreviewItem)border.DataContext!).Name == "4sw-woodland");
+            var cardTexts = longSourceCard.GetVisualDescendants().OfType<TextBlock>().ToList();
+            cardTexts.Select(text => text.Text).ShouldNotContain("Source",
+                "the redundant Source label prefix should be removed from map tiles");
+            cardTexts.ShouldContain(text => text.Text == "BattlePack: Fourth Succession War");
+            cardTexts.Single(text => text.Text == "4sw-woodland")
+                .TextTrimming.ShouldBe(TextTrimming.CharacterEllipsis);
+            cardTexts.Single(text => text.Text == "BattlePack: Fourth Succession War")
+                .TextTrimming.ShouldBe(TextTrimming.CharacterEllipsis);
 
             var comboBox = fragment.GetVisualDescendants().OfType<ComboBox>().Single();
             comboBox.ItemsSource.ShouldBe(viewModel.SourceFilter.Options);
