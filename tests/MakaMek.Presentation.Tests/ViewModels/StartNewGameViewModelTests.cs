@@ -1318,6 +1318,110 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
     }
 
     [Fact]
+    public async Task EnableMultiplayerCommand_BeforeAnyPlayerJoins_IsEnabledAndReasonHidden()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+
+        _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeTrue();
+        _sut.IsMultiplayerLockedReasonVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task EnableMultiplayerCommand_AfterAcceptedLocalJoin_IsDisabledAndReasonVisible()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        var canExecuteChanges = 0;
+        _sut.EnableMultiplayerCommand.CanExecuteChanged += (_, _) => canExecuteChanges++;
+        var propertyChanges = new List<string?>();
+        _sut.PropertyChanged += (_, e) => propertyChanges.Add(e.PropertyName);
+
+        _sut.HandleServerCommand(new UpdatePlayerStatusCommand
+        {
+            PlayerId = _sut.Players.First().Player.Id,
+            PlayerStatus = PlayerStatus.Joined,
+            GameOriginId = _serverGameId
+        });
+
+        _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeFalse();
+        _sut.IsMultiplayerLockedReasonVisible.ShouldBeTrue();
+        canExecuteChanges.ShouldBeGreaterThan(0);
+        propertyChanges.ShouldContain(nameof(StartNewGameViewModel.IsMultiplayerLockedReasonVisible));
+    }
+
+    [Fact]
+    public async Task EnableMultiplayerCommand_AfterAcceptedRemoteJoin_IsDisabledAndReasonVisible()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        var canExecuteChanges = 0;
+        _sut.EnableMultiplayerCommand.CanExecuteChanged += (_, _) => canExecuteChanges++;
+        var playerId = Guid.NewGuid();
+
+        _sut.HandleServerCommand(new JoinGameCommand
+        {
+            PlayerId = playerId,
+            PlayerName = "RemotePlayer",
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#00FF00",
+            GameOriginId = _serverGameId,
+            PilotAssignments = []
+        });
+        _sut.HandleServerCommand(new UpdatePlayerStatusCommand
+        {
+            PlayerId = playerId,
+            PlayerStatus = PlayerStatus.Ready,
+            GameOriginId = _serverGameId
+        });
+
+        _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeFalse();
+        _sut.IsMultiplayerLockedReasonVisible.ShouldBeTrue();
+        canExecuteChanges.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task EnableMultiplayerCommand_WhenLastJoinedPlayerReturnsToNotJoined_IsEnabledAgain()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        var localPlayerId = _sut.Players.First().Player.Id;
+
+        _sut.HandleServerCommand(new UpdatePlayerStatusCommand
+        {
+            PlayerId = localPlayerId,
+            PlayerStatus = PlayerStatus.Joined,
+            GameOriginId = _serverGameId
+        });
+        _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeFalse();
+
+        _sut.HandleServerCommand(new UpdatePlayerStatusCommand
+        {
+            PlayerId = localPlayerId,
+            PlayerStatus = PlayerStatus.NotJoined,
+            GameOriginId = _serverGameId
+        });
+
+        _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeTrue();
+        _sut.IsMultiplayerLockedReasonVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task EnableMultiplayerCommand_WhenStatusCommandIsIgnored_DoesNotChangeState()
+    {
+        await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
+        var canExecuteChanges = 0;
+        _sut.EnableMultiplayerCommand.CanExecuteChanged += (_, _) => canExecuteChanges++;
+
+        _sut.HandleServerCommand(new UpdatePlayerStatusCommand
+        {
+            PlayerId = _sut.Players.First().Player.Id,
+            PlayerStatus = PlayerStatus.Joined,
+            GameOriginId = Guid.NewGuid()
+        });
+
+        _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeTrue();
+        _sut.IsMultiplayerLockedReasonVisible.ShouldBeFalse();
+        canExecuteChanges.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task CopyRoomCodeCommand_WhenRoomCodeAvailable_CanExecuteAndRuns()
     {
         var gameManager = CreateOnlineGameManager();

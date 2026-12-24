@@ -67,6 +67,13 @@
                 IsVisible="{Binding !IsMultiplayerEnabled}"
                 Classes="primary"/>
 
+        <TextBlock x:Name="MultiplayerLockedReasonText"
+                   Text="{extensions:Localize 'Network_MultiplayerLockedAfterJoin'}"
+                   IsVisible="{Binding IsMultiplayerLockedReasonVisible}"
+                   Classes="bodySmall"
+                   TextWrapping="Wrap"
+                   Foreground="{StaticResource WarningBrush}"/>
+
         <TextBlock Text="{Binding HostingStatusText}"
                    Classes="bodySmall"
                    FontStyle="Italic"/>
