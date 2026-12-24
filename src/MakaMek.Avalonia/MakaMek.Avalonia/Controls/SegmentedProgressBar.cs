@@ -11,11 +11,12 @@ namespace Sanet.MakaMek.Avalonia.Controls;
 /// A thin bar split into one segment per unit of <see cref="RangeBase.Maximum"/>. Healthy segments
 /// from the left are filled with <see cref="TemplatedControl.Background"/>; the last
 /// <see cref="RangeBase.Value"/> segments are hits, drawn as transparent blocks outlined with
-/// <see cref="TemplatedControl.Foreground"/>. It measures to a natural height of 4 when no explicit
-/// height is set.
+/// <see cref="TemplatedControl.Foreground"/>. It measures to a natural size of 100 × 4 when its
+/// container does not constrain it.
 /// </summary>
 public sealed class SegmentedProgressBar : RangeBase
 {
+    private const double DefaultWidth = 100;
     private const double DefaultHeight = 4;
 
     public static readonly StyledProperty<double> GapProperty =
@@ -52,15 +53,20 @@ public sealed class SegmentedProgressBar : RangeBase
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        return new Size(0, Math.Max(DefaultHeight, OutlineThickness));
+        var width = double.IsInfinity(availableSize.Width)
+            ? DefaultWidth
+            : Math.Min(DefaultWidth, availableSize.Width);
+        return new Size(Math.Max(0, width), Math.Max(DefaultHeight, OutlineThickness));
     }
 
     public override void Render(DrawingContext context)
     {
         base.Render(context);
 
-        var segments = Math.Max(1, (int)Math.Round(Maximum));
-        var filled = Math.Clamp((int)Math.Round(Value), 0, segments);
+        var minimum = Minimum;
+        var range = Maximum - minimum;
+        var segments = Math.Max(1, (int)Math.Round(range));
+        var filled = Math.Clamp((int)Math.Round(Value - minimum), 0, segments);
         var gap = Math.Max(0, Gap);
         var width = Bounds.Width;
         var height = Bounds.Height;
