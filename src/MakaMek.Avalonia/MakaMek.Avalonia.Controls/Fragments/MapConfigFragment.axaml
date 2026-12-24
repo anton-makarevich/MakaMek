@@ -42,34 +42,39 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.DataTemplates>
                             <DataTemplate x:DataType="viewModels1:MapPreviewItem">
-                                <Border Margin="8" Padding="8" CornerRadius="8"
+                                <Border Margin="8" Padding="8" Width="180" Height="280"
+                                        CornerRadius="8"
                                         BorderThickness="2"
                                         Cursor="Hand"
                                         BorderBrush="{Binding IsSelected,
                                             Converter={StaticResource SelectedItemToBrushConverter}}"
                                         Background="{StaticResource MapItemBackgroundBrush}"
                                         PointerPressed="OnMapItemPressed">
-                                    <StackPanel HorizontalAlignment="Center" Spacing="4">
+                                    <StackPanel HorizontalAlignment="Stretch" Spacing="4">
                                         <Image Source="{Binding PreviewImage}"
-                                               MaxWidth="200" MaxHeight="200"
+                                               Width="160" Height="200"
                                                Stretch="Uniform"/>
                                         <TextBlock Text="{Binding Name}"
-                                                   HorizontalAlignment="Center"
+                                                   HorizontalAlignment="Stretch"
+                                                   TextAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
                                                    Classes="bodySmall"/>
-                                        <StackPanel Orientation="Horizontal" Spacing="4"
-                                                    HorizontalAlignment="Center">
-                                            <TextBlock Text="{extensions:Localize 'MapConfig_Biome'}"
-                                                       Classes="bodySmall"/>
-                                            <TextBlock Text="{Binding DefaultBiomeName}"
-                                                       Classes="bodySmall"/>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Spacing="4"
-                                                    HorizontalAlignment="Center">
-                                            <TextBlock Text="{extensions:Localize 'MapConfig_MapSource'}"
-                                                       Classes="bodySmall"/>
-                                            <TextBlock Text="{Binding Source}"
-                                                       Classes="bodySmall"/>
-                                        </StackPanel>
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{extensions:Localize 'MapConfig_Biome'}"
+                                                       Classes="bodySmall"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding DefaultBiomeName}"
+                                                       Classes="bodySmall"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       Margin="4,0,0,0"/>
+                                        </Grid>
+                                        <TextBlock Text="{Binding Source}"
+                                                   HorizontalAlignment="Stretch"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Classes="bodySmall"/>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
