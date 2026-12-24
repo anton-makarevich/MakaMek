@@ -79,11 +79,16 @@ public class MapConfigSourceFilterScreenshotTests
             await WaitUntilAsync(window, () =>
                     viewModel.SourceFilter.SelectedOption?.Source == "Map Set 3"
                     && viewModel.AvailableMaps.OfType<MapPreviewItem>()
-                        .All(map => map.Source == "Map Set 3"),
+                        .All(map => map.Source == "Map Set 3")
+                    && RenderedMapCards(fragment).Count == 8
+                    && RenderedMapCards(fragment).All(map => map.Source == "Map Set 3")
+                    && HasRenderedPlaceholder(fragment),
                 "selecting a source should show only matching map cards");
 
             viewModel.AvailableMaps.OfType<MapPreviewItem>().Count().ShouldBe(8);
             viewModel.AvailableMaps.Last().ShouldBeOfType<LoadMapPlaceholder>();
+            RenderedMapCards(fragment).ShouldBe(allMaps.Where(map => map.Source == "Map Set 3").ToList());
+            HasRenderedPlaceholder(fragment).ShouldBeTrue();
             viewModel.SelectedMap.ShouldNotBeNull();
             viewModel.SelectedMap!.Source.ShouldBe("Map Set 3");
             viewModel.SelectedMap.IsSelected.ShouldBeTrue();
@@ -94,10 +99,15 @@ public class MapConfigSourceFilterScreenshotTests
             Settle(window);
             await WaitUntilAsync(window, () =>
                     viewModel.AvailableMaps.OfType<MapPreviewItem>()
-                        .All(map => map.Source == "Map Set 2"),
+                        .All(map => map.Source == "Map Set 2")
+                    && RenderedMapCards(fragment).Count == 6
+                    && RenderedMapCards(fragment).All(map => map.Source == "Map Set 2")
+                    && HasRenderedPlaceholder(fragment),
                 "switching source should update the visible map cards");
 
             viewModel.AvailableMaps.OfType<MapPreviewItem>().Count().ShouldBe(6);
+            RenderedMapCards(fragment).ShouldBe(allMaps.Where(map => map.Source == "Map Set 2").ToList());
+            HasRenderedPlaceholder(fragment).ShouldBeTrue();
             viewModel.SelectedMap.ShouldNotBeNull();
             viewModel.SelectedMap!.Source.ShouldBe("Map Set 2");
             SaveFrame(window, "02-filter-map-set-2.png");
@@ -106,8 +116,12 @@ public class MapConfigSourceFilterScreenshotTests
             comboBox.SelectedItem = allOption;
             Settle(window);
             await WaitUntilAsync(window, () =>
-                    viewModel.AvailableMaps.OfType<MapPreviewItem>().Count() == allMaps.Count,
+                    viewModel.AvailableMaps.OfType<MapPreviewItem>().Count() == allMaps.Count
+                    && RenderedMapCards(fragment).Count == allMaps.Count,
                 "selecting All sources should restore every bundled map");
+
+            RenderedMapCards(fragment).ShouldBe(allMaps);
+            HasRenderedPlaceholder(fragment).ShouldBeTrue();
             SaveFrame(window, "03-filter-all-sources.png");
         }
         finally
@@ -116,6 +130,66 @@ public class MapConfigSourceFilterScreenshotTests
             window.Close();
         }
     });
+
+    [Fact]
+    public Task MapConfig_SourceSelectorFitsNarrowViewports_AssembledApp() => HarnessSession.Run(async () =>
+    {
+        var services = ((App)Application.Current!).ServiceProvider!;
+        using var dispatcher = new TestDispatcherService();
+        var viewModel = ActivatorUtilities.CreateInstance<MapConfigViewModel>(services, dispatcher);
+        var fragment = new MapConfigFragment { DataContext = viewModel };
+        var window = new Window
+        {
+            Width = 320,
+            Height = 720,
+            Content = fragment
+        };
+
+        try
+        {
+            window.Show();
+            await WaitUntilAsync(window, () =>
+                    !viewModel.IsLoadingMaps
+                    && !viewModel.IsGenerating
+                    && viewModel.SelectedMap?.PreviewImage is Bitmap
+                    && viewModel.SourceFilter.Options.Count > 2,
+                "map config should load bundled maps and build source filter options");
+
+            var comboBox = fragment.GetVisualDescendants().OfType<ComboBox>().Single();
+            var longSourceOption = viewModel.SourceFilter.Options
+                .Single(option => option.Source == "BattlePack: Fourth Succession War");
+            comboBox.SelectedItem = longSourceOption;
+
+            foreach (var width in new[] { 320, 400 })
+            {
+                window.Width = width;
+                Settle(window);
+                var origin = comboBox.TranslatePoint(default, window).ShouldNotBeNull();
+                (origin.X + comboBox.Bounds.Width).ShouldBeLessThanOrEqualTo(
+                    window.ClientSize.Width + 0.5,
+                    $"the source selector should fit within a {width}px viewport");
+                var selectedLabel = comboBox.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(text => text.Text == longSourceOption.Label);
+                selectedLabel.TextTrimming.ShouldBe(TextTrimming.CharacterEllipsis);
+                SaveFrame(window, $"04-source-selector-{width}.png");
+            }
+        }
+        finally
+        {
+            viewModel.Dispose();
+            window.Close();
+        }
+    });
+
+    private static List<MapPreviewItem> RenderedMapCards(Control root) =>
+        root.GetVisualDescendants().OfType<Border>()
+            .Select(border => border.DataContext)
+            .OfType<MapPreviewItem>()
+            .ToList();
+
+    private static bool HasRenderedPlaceholder(Control root) =>
+        root.GetVisualDescendants().OfType<Border>()
+            .Any(border => border.DataContext is LoadMapPlaceholder);
 
     private static async Task WaitUntilAsync(Window window, Func<bool> condition, string message)
     {

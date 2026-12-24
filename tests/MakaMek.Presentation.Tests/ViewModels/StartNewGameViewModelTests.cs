@@ -1556,6 +1556,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
                 _fileService,
                 _dispatcherService,
                 Substitute.For<ILogger<AvailableMapsService>>()),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             Substitute.For<ILogger<MapConfigViewModel>>(),
             _localizationService);

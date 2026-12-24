@@ -88,6 +88,7 @@ public class MapConfigViewModelTests
                 _fileService,
                 _dispatcherService,
                 _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService);
@@ -1370,6 +1371,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1420,6 +1422,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1460,6 +1463,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1515,6 +1519,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1578,6 +1583,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1636,6 +1642,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1679,6 +1686,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1733,6 +1741,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1785,6 +1794,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1849,6 +1859,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1920,6 +1931,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1973,6 +1985,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -2032,6 +2045,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -2124,6 +2138,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -2185,6 +2200,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,

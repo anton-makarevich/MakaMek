@@ -50,7 +50,6 @@ public class SuspiciousRecordEqualityTests
     [InlineData("public record struct Example(List<int> Items);", "Items", "List<int>")]
     [InlineData("public sealed record Example<T>(HashSet<T> Items);", "Items", "HashSet<T>")]
     [InlineData("public record Example\n{\n    private readonly int[] _values = [];\n}", "_values", "int[]")]
-    [InlineData("public record Example\n{\n    public IReadOnlyDictionary<string, int> Map => new Dictionary<string, int>();\n}", "Map", "IReadOnlyDictionary<string,int>")]
     public void FindsArraysAndCollectionsInPrimaryConstructorOrBody(
         string source,
         string expectedMember,
@@ -60,6 +59,46 @@ public class SuspiciousRecordEqualityTests
 
         findings.ShouldHaveSingleItem().Member.ShouldBe(expectedMember);
         findings.ShouldHaveSingleItem().Type.ShouldBe(expectedType);
+    }
+
+    [Fact]
+    public void FindsCollectionMemberDeclaredOnRecordDeclarationLine()
+    {
+        const string source = """
+            public record Example { public List<int> Items { get; init; } = []; }
+            """;
+
+        var findings = Program.FindSuspiciousRecordMembers(source);
+
+        findings.ShouldHaveSingleItem().Member.ShouldBe("Items");
+    }
+
+    [Fact]
+    public void FindsCollectionParameterAfterDefaultComparisonExpression()
+    {
+        const string source = """
+            public record Example(bool Flag = 1 < 2, List<int>? Items = null);
+            """;
+
+        var findings = Program.FindSuspiciousRecordMembers(source);
+
+        findings.ShouldHaveSingleItem().Member.ShouldBe("Items");
+    }
+
+    [Fact]
+    public void IgnoresComputedAndStaticMembers()
+    {
+        const string source = """
+            public record Example
+            {
+                private static readonly List<int> Cache = [];
+                public static List<int> StaticProperty { get; init; } = [];
+                public IReadOnlyDictionary<string, int> Map => new Dictionary<string, int>();
+                public const string Label = "value";
+            }
+            """;
+
+        Program.FindSuspiciousRecordMembers(source).ShouldBeEmpty();
     }
 
     [Fact]
@@ -128,6 +167,67 @@ public class SuspiciousRecordEqualityTests
                     ReferenceEquals(left, right);
                 public static bool operator !=(WithOperator? left, WithOperator? right) =>
                     !(left == right);
+            }
+            """;
+
+        Program.FindSuspiciousRecordMembers(source).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void DoesNotExemptUnrelatedEqualsOverloadOrNestedEquals()
+    {
+        const string source = """
+            public record WrongParameter(List<int> Items)
+            {
+                public bool Equals(int value) => false;
+            }
+
+            public record NestedOwner(List<int> Items)
+            {
+                private sealed class Nested
+                {
+                    public bool Equals(NestedOwner? other) => false;
+                }
+            }
+            """;
+
+        var findings = Program.FindSuspiciousRecordMembers(source);
+
+        findings.Select(finding => finding.Member).ShouldBe(["Items", "Items"]);
+    }
+
+    [Fact]
+    public void ResolvesExplicitEqualityInAnotherPartialDeclarationSource()
+    {
+        const string declaration = """
+            public partial record Example(List<int> Items);
+            """;
+        const string equality = """
+            public partial record Example
+            {
+                public virtual bool Equals(Example? other) =>
+                    other is not null && Items.SequenceEqual(other.Items);
+
+                public override int GetHashCode() => 0;
+            }
+            """;
+
+        Program.FindSuspiciousRecordMembersInSources([declaration, equality]).ShouldBeEmpty();
+        Program.FindSuspiciousRecordMembersInSources([declaration, "public partial record Example;"])
+            .Select(finding => finding.Member)
+            .ShouldBe(["Items"]);
+    }
+
+    [Fact]
+    public void ResolvesExplicitEqualityInAnotherPartialDeclarationOfSameSource()
+    {
+        const string source = """
+            public partial record Example(List<int> Items);
+
+            public partial record Example
+            {
+                public virtual bool Equals(Example? other) => other is not null;
+                public override int GetHashCode() => 0;
             }
             """;
 

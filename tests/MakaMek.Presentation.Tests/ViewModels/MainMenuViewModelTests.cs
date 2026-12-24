@@ -183,6 +183,7 @@ public class MainMenuViewModelTests
                 return Task.CompletedTask;
             });
 
+        var localization = Substitute.For<ILocalizationService>();
         return new MapConfigViewModel(
             new MapGenerationService(
                 Substitute.For<IBattleMapFactory>(),
@@ -194,9 +195,10 @@ public class MainMenuViewModelTests
                 Substitute.For<IFileService>(),
                 dispatcher,
                 Substitute.For<ILogger<AvailableMapsService>>()),
+            new MapSourceFilter(localization),
             dispatcher,
             Substitute.For<ILogger<MapConfigViewModel>>(),
-            Substitute.For<ILocalizationService>());
+            localization);
     }
 
     [Fact]

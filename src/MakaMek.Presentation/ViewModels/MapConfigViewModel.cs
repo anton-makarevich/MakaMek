@@ -54,6 +54,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     public MapConfigViewModel(
         MapGenerationService mapGeneration,
         AvailableMapsService availableMaps,
+        MapSourceFilter sourceFilter,
         IDispatcherService dispatcherService,
         ILogger<MapConfigViewModel> logger,
         ILocalizationService localizationService,
@@ -61,11 +62,11 @@ public class MapConfigViewModel : BindableBase, IDisposable
     {
         _mapGeneration = mapGeneration;
         _availableMaps = availableMaps;
+        _sourceFilter = sourceFilter;
         _terrainAssetService = terrainAssetService;
         _dispatcherService = dispatcherService;
         _logger = logger;
         _localizationService = localizationService;
-        _sourceFilter = new MapSourceFilter(localizationService);
         _sourceFilter.SelectionChanged += RebuildVisibleMaps;
 
         LoadMapCommand = new AsyncCommand(LoadMap);

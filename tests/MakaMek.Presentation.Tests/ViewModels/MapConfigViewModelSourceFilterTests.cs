@@ -69,6 +69,7 @@ public class MapConfigViewModelSourceFilterTests
                 _fileService,
                 _dispatcherService,
                 Substitute.For<ILogger<AvailableMapsService>>()),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService);
