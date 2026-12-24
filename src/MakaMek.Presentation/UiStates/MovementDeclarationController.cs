@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Models;
 
@@ -9,22 +10,29 @@ namespace Sanet.MakaMek.Presentation.UiStates;
 /// </summary>
 internal static class MovementDeclarationController
 {
+    /// <summary>
+    /// Finds the attack targets for the supplied paths. A target reachable by several movement types
+    /// keeps the candidate of the first path, so the paths must be ordered by preference.
+    /// </summary>
     public static void UpdateCandidates(
         IMovementHost host,
         MovementAttackCoordinator attacks,
-        MovementType movementType,
-        int remainingMp)
+        IReadOnlyList<MovementPath> paths)
     {
-        if (host.Game is not { } game)
+        var candidates = new Dictionary<IUnit, MovementAttackCandidate>();
+        host.AttackCandidates = candidates;
+        if (host.Game is not { } game || paths.Count == 0) return;
+
+        foreach (var path in paths)
         {
-            host.AttackCandidates = new Dictionary<IUnit, MovementAttackCandidate>();
-            return;
+            var found = MovementAttackCoordinator.FindCandidates(
+                game, host.SelectedUnit, path, host.Board, path.MovementType,
+                path.RemainingMovementPoints(host.SelectedUnit), candidates.Keys);
+            foreach (var (target, candidate) in found)
+                candidates[target] = candidate;
         }
 
-        var candidates = MovementAttackCoordinator.FindCandidates(
-            game, host.SelectedUnit, host.SelectedPath, host.Board, movementType, remainingMp);
-        host.AttackCandidates = candidates;
-        attacks.Highlight(candidates, movementType);
+        attacks.Highlight(candidates, paths[0].MovementType);
     }
 
     public static bool TryHandleEnemyHex(IMovementHost host, MovementAttackCoordinator attacks, Hex hex)

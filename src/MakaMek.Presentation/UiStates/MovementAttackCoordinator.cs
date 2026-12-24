@@ -23,7 +23,8 @@ public sealed class MovementAttackCoordinator(BattleMapViewModel viewModel)
         MovementPath? path,
         MovementBoard board,
         MovementType movementType,
-        int remainingMp)
+        int remainingMp,
+        IReadOnlyCollection<IUnit>? resolvedTargets = null)
     {
         var candidates = new Dictionary<IUnit, MovementAttackCandidate>();
 
@@ -43,6 +44,10 @@ public sealed class MovementAttackCoordinator(BattleMapViewModel viewModel)
 
         foreach (var target in potentialTargets)
         {
+            if (resolvedTargets?.Contains(target) == true) continue;
+            // Every hex entered costs at least one MP, so a farther target needs no path search.
+            if (startPosition.Coordinates.DistanceTo(target.Position!.Coordinates) > remainingMp) continue;
+
             var cheapest = FindCheapestAttackPath(
                 game, unit, path, board, target, attackType, movementType, remainingMp,
                 allUnits, map, startPosition, canMoveBackward);

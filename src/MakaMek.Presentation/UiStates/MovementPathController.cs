@@ -1,6 +1,7 @@
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Map;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Highlights;
 
@@ -13,6 +14,11 @@ namespace Sanet.MakaMek.Presentation.UiStates;
 /// </summary>
 internal static class MovementPathController
 {
+    /// <summary>
+    /// The movement types a target hex can select, cheapest first.
+    /// </summary>
+    private static readonly MovementType[] PreviewedMovementTypes = [MovementType.Walk, MovementType.Run];
+
     public static void SelectMovementType(IMovementHost host, MovementType movementType)
     {
         if (!host.CanPlayerAct) return;
@@ -29,42 +35,103 @@ internal static class MovementPathController
             return;
         }
 
-        host.SelectedPath = new MovementPath([
-                new PathSegment(unit.Position, unit.Position, [])],
-            movementType);
+        host.SelectedPath = MovementPath.CreateSingleSegmentPath(unit.Position, movementType);
         host.HighlightReachableHexes();
         host.TransitionTo(MovementStep.SelectingTargetHex);
     }
 
+    /// <summary>
+    /// Handles a hex picked before a movement type: the cheapest previewed type that reaches it is
+    /// selected as if it was picked from the menu, and the hex becomes its first target.
+    /// </summary>
+    public static void HandlePreviewHex(IMovementHost host, Hex hex, MovementAttackCoordinator attacks)
+    {
+        if (host.SelectedPath != null || host.SelectedUnit?.Position is not { } position) return;
+        if (hex.Coordinates == position.Coordinates) return;
+        if (MovementDeclarationController.TryHandleEnemyHex(host, attacks, hex)) return;
+
+        foreach (var movementType in PreviewedMovementTypes)
+        {
+            if (!host.Reachability.TryGetValue(movementType, out var area)
+                || !area.IsHexReachable(hex.Coordinates)) continue;
+
+            SelectMovementType(host, movementType);
+            HandleTargetHex(host, hex, attacks);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Highlights what the selected path can still reach, or every previewed movement type while no
+    /// type is selected.
+    /// </summary>
     public static void Highlight(IMovementHost host, MovementAttackCoordinator attacks)
     {
-        if (host.SelectedPath is not { } path) return;
-        var movementType = path.MovementType;
+        // Until the first target is picked the unit has not moved, so the previewed areas stay valid.
+        var known = host.Step == MovementStep.SelectingMovementType
+            ? host.Reachability
+            : new Dictionary<MovementType, ReachableArea>();
 
         ClearHighlighting(host);
 
         if (host.SelectedUnit is { } unit && host.Game?.BattleMap is { } battleMap)
         {
-            var reachable = battleMap.GetReachableMovement(
-                unit, path, host.Board.ProhibitedHexes, host.Board.FriendlyUnitHexes);
-            host.Reachability = reachable.Area;
+            var paths = host.SelectedPath is { } path ? [path] : GetPreviewPaths(unit);
+            host.Reachability = paths.ToDictionary(
+                item => item.MovementType,
+                item => known.TryGetValue(item.MovementType, out var area)
+                    ? area
+                    : battleMap.GetReachableMovement(
+                        unit, item, host.Board.ProhibitedHexes, host.Board.FriendlyUnitHexes).Area);
 
-            host.ViewModel.HighlightCoordinates(
-                reachable.Area.AllReachableCoordinates,
-                new MovementReachableHighlight(movementType));
-
-            MovementDeclarationController.UpdateCandidates(
-                host, attacks, movementType, reachable.RemainingMovementPoints);
+            host.ViewModel.HighlightRegions(BuildRegions(paths, host.Reachability));
+            MovementDeclarationController.UpdateCandidates(host, attacks, paths);
         }
 
         host.ViewModel.NotifyStateChanged();
     }
 
+    private static List<MovementPath> GetPreviewPaths(IUnit unit)
+    {
+        if (unit.Position is not { } position
+            || unit.IsImmobile
+            || unit.GetMovementPoints(MovementType.Walk) < 1) return [];
+
+        return
+        [
+            .. PreviewedMovementTypes
+                .Where(type => type != MovementType.Run || unit is Mech { CanRun: true })
+                .Select(type => MovementPath.CreateSingleSegmentPath(position, type))
+        ];
+    }
+
+    /// <summary>
+    /// One highlight per hex: a hex several types can reach belongs to the first of them.
+    /// </summary>
+    private static Dictionary<HexCoordinates, IHexHighlightType> BuildRegions(
+        IReadOnlyList<MovementPath> paths,
+        IReadOnlyDictionary<MovementType, ReachableArea> reachability)
+    {
+        var regions = new Dictionary<HexCoordinates, IHexHighlightType>();
+        foreach (var movementType in paths.Select(path => path.MovementType))
+        {
+            var highlight = new MovementReachableHighlight(movementType);
+            foreach (var coordinates in reachability[movementType].AllReachableCoordinates)
+                regions.TryAdd(coordinates, highlight);
+        }
+
+        return regions;
+    }
+
     public static void ClearHighlighting(IMovementHost host)
     {
-        if (host.Reachability is { } reachability)
-            host.ViewModel.RemoveHighlight<MovementReachableHighlight>(reachability.AllReachableCoordinates);
-        host.Reachability = null;
+        if (host.Reachability.Count > 0)
+        {
+            host.ViewModel.RemoveHighlight<MovementReachableHighlight>(
+                host.Reachability.Values.SelectMany(area => area.AllReachableCoordinates).ToHashSet());
+        }
+
+        host.Reachability = new Dictionary<MovementType, ReachableArea>();
         ClearAttackCandidates(host);
     }
 
@@ -77,9 +144,9 @@ internal static class MovementPathController
     public static void HandleTargetHex(IMovementHost host, Hex hex, MovementAttackCoordinator attacks)
     {
         if (host.SelectedUnit?.Position == null
-            || host.SelectedPath == null
+            || host.SelectedPath is not { } selectedPath
             || host.Game == null
-            || host.Reachability is not { } reachability) return;
+            || !host.Reachability.TryGetValue(selectedPath.MovementType, out var reachability)) return;
 
         // An enemy hex is never reachable. If it can be legally charged or DFA'd it opens the
         // declaration; an ineligible enemy is ignored instead of cancelling the move.
@@ -124,7 +191,7 @@ internal static class MovementPathController
         if (host.Game is not { } game
             || host.SelectedUnit is not { } unit
             || host.SelectedPath is not { } path
-            || host.Reachability is not { } reachability) return;
+            || !host.Reachability.TryGetValue(path.MovementType, out var reachability)) return;
 
         host.PossibleDirections = game.BattleMap is { } map
             ? map.GetPathsToHex(
@@ -220,7 +287,9 @@ internal static class MovementPathController
 
         // Reset selection if clicked outside reachable hexes during the confirmation step
         // This matches the behavior in the target and direction steps
-        if (host.Reachability is { } reachability && !reachability.IsHexReachable(hex.Coordinates))
+        if (host.SelectedPath is { } selectedPath
+            && host.Reachability.TryGetValue(selectedPath.MovementType, out var reachability)
+            && !reachability.IsHexReachable(hex.Coordinates))
         {
             MovementUnitSelectionController.Reset(host);
             return;

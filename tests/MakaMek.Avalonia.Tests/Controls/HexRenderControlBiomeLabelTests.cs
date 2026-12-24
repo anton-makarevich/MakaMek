@@ -46,7 +46,7 @@ public class HexRenderControlBiomeLabelTests
     {
         var resources = Substitute.For<IAvaloniaResourcesLocator>();
         resources.TryFindResource("WhiteHighlightBrush").Returns(_whiteBrush);
-        resources.TryFindResource("MovementReachableStrokeBrush").Returns(_movementStroke);
+        resources.TryFindResource("WalkReachableStrokeBrush").Returns(_movementStroke);
 
         return new HexRenderControl(service, null, Scheduler.CurrentThread, resources);
     }
