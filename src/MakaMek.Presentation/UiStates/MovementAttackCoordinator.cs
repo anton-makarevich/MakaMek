@@ -24,7 +24,7 @@ public sealed class MovementAttackCoordinator(BattleMapViewModel viewModel)
         MovementBoard board,
         MovementType movementType,
         int remainingMp,
-        IReadOnlyCollection<IUnit>? resolvedTargets = null)
+        IReadOnlyDictionary<IUnit, MovementAttackCandidate>? resolvedTargets = null)
     {
         var candidates = new Dictionary<IUnit, MovementAttackCandidate>();
 
@@ -44,7 +44,7 @@ public sealed class MovementAttackCoordinator(BattleMapViewModel viewModel)
 
         foreach (var target in potentialTargets)
         {
-            if (resolvedTargets?.Contains(target) == true) continue;
+            if (resolvedTargets?.ContainsKey(target) == true) continue;
             // Every hex entered costs at least one MP, so a farther target needs no path search.
             if (startPosition.Coordinates.DistanceTo(target.Position!.Coordinates) > remainingMp) continue;
 
