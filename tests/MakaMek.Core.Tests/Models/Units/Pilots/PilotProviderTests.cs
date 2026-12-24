@@ -186,6 +186,56 @@ public class PilotProviderTests
         streamOpenCount.ShouldBe(1);
     }
 
+    [Fact]
+    public void PublicConstructor_WithDefaultShuffle_DrawsEachNameOnceBeforeFallback()
+    {
+        const string content = "Alpha One\nBeta Two\nGamma Three\n";
+        var logger = Substitute.For<ILogger<PilotProvider>>();
+        var sut = new PilotProvider(
+            () => new MemoryStream(Encoding.UTF8.GetBytes(content)),
+            logger);
+
+        var pilots = Enumerable.Range(0, 3)
+            .Select(_ => sut.CreatePilot())
+            .ToList();
+        var names = pilots.Select(p => $"{p.FirstName} {p.LastName}").ToList();
+
+        names.ShouldBeUnique();
+        names.ShouldBe(["Alpha One", "Beta Two", "Gamma Three"], ignoreOrder: true);
+
+        var fallback = sut.CreatePilot();
+        fallback.FirstName.ShouldBe("MechWarrior");
+        fallback.LastName.ShouldBe(string.Empty);
+        logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public void PublicConstructor_WhenNamesStreamIsNull_LogsFallbackOnce()
+    {
+        var logger = Substitute.For<ILogger<PilotProvider>>();
+        var sut = new PilotProvider(() => null, logger);
+
+        var first = sut.CreatePilot();
+        var second = sut.CreatePilot();
+
+        first.FirstName.ShouldBe("MechWarrior");
+        first.LastName.ShouldBe(string.Empty);
+        second.FirstName.ShouldBe("MechWarrior");
+        second.LastName.ShouldBe(string.Empty);
+
+        logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Any<object>(),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
     private static PilotProvider CreateSut(
         string content,
         ILogger<PilotProvider>? logger = null,
