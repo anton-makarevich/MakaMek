@@ -88,6 +88,7 @@ public class MapConfigViewModelTests
                 _fileService,
                 _dispatcherService,
                 _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService);
@@ -110,7 +111,7 @@ public class MapConfigViewModelTests
     [Fact]
     public void Constructor_SetsDefaultValues()
     {
-        _sut.MapWidth.ShouldBe(16);
+        _sut.MapWidth.ShouldBe(15);
         _sut.MapHeight.ShouldBe(17);
         _sut.ForestCoverage.ShouldBe(20);
         _sut.LightWoodsPercentage.ShouldBe(30);
@@ -238,7 +239,7 @@ public class MapConfigViewModelTests
     [Fact]
     public void MapWidthFormatted_ReturnsFormattedValue()
     {
-        _sut.MapWidthFormatted.ShouldBe("Width: 16 hexes");
+        _sut.MapWidthFormatted.ShouldBe("Width: 15 hexes");
     }
 
     [Fact]
@@ -1359,8 +1360,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1370,6 +1371,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1409,8 +1411,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1420,6 +1422,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1460,6 +1463,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1515,6 +1519,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1578,6 +1583,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1636,6 +1642,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1664,8 +1671,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1679,6 +1686,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1714,8 +1722,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1733,6 +1741,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1770,8 +1779,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1785,6 +1794,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1820,8 +1830,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -1849,6 +1859,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1920,6 +1931,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -1973,6 +1985,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -2032,6 +2045,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -2104,8 +2118,8 @@ public class MapConfigViewModelTests
         terrainAssetService.GetBiomeManifest("makamek.biomes.desert")
             .Returns(new BiomeManifest { Id = "makamek.biomes.desert", Name = "Desert" });
 
-        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.grasslands");
-        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(16, 17, "makamek.biomes.desert");
+        var generatedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.grasslands");
+        var overriddenMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, "makamek.biomes.desert");
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(generatedMap);
         _mapFactory.CreateWithBiome(generatedMap, "makamek.biomes.desert").Returns(overriddenMap);
@@ -2124,6 +2138,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,
@@ -2185,6 +2200,7 @@ public class MapConfigViewModelTests
         var sut = new MapConfigViewModel(
             new MapGenerationService(_mapFactory, _previewRenderer, terrainAssetService),
             new AvailableMapsService(_mapResourceProvider, _mapFactory, _previewRenderer, _fileService, _dispatcherService, _availableMapsLogger),
+            new MapSourceFilter(_localizationService),
             _dispatcherService,
             _logger,
             _localizationService,

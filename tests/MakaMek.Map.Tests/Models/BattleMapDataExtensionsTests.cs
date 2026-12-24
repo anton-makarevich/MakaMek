@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -36,6 +37,8 @@ public class BattleMapDataExtensionsTests
 
         // Assert
         mapData.Biome.ShouldBe(sut.Biome);
+        mapData.Source.ShouldBe("custom");
+        mapData.JoinColumn.ShouldBeNull();
         mapData.HexData.Count.ShouldBe(4);
 
         var hexData1 = mapData.HexData.First(h => h.Coordinates is { Q: 1, R: 1 });
@@ -55,6 +58,36 @@ public class BattleMapDataExtensionsTests
         hexData4.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.Clear);
         hexData4.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.LightWoods);
         hexData4.Terrains.Select(t => t.Type).ShouldContain(MakaMekTerrains.HeavyWoods);
+    }
+
+    [Fact]
+    public void ToData_WithCatalogueMetadata_IncludesSourceAndJoinColumn()
+    {
+        IBattleMap sut = new BattleMapFactory().CreateEmpty(2, 2);
+        List<HexData> joinColumn =
+        [
+            new HexData
+            {
+                Coordinates = new HexCoordinateData(3, 1),
+                Terrains = [new TerrainData { Type = MakaMekTerrains.Clear }]
+            }
+        ];
+
+        var mapData = sut.ToData("  Map Set 2  ", joinColumn);
+
+        mapData.Source.ShouldBe("Map Set 2");
+        mapData.JoinColumn.ShouldBe(joinColumn);
+    }
+
+    [Fact]
+    public void ToData_WithBlankSourceAndEmptyJoinColumn_UsesDefaults()
+    {
+        IBattleMap sut = new BattleMapFactory().CreateEmpty(2, 2);
+
+        var mapData = sut.ToData("   ", []);
+
+        mapData.Source.ShouldBe("custom");
+        mapData.JoinColumn.ShouldBeNull();
     }
 
     [Fact]

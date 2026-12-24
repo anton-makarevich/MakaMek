@@ -311,6 +311,7 @@ public static class CoreServices
         // collaborators itself.
         services.AddTransient<MapGenerationService>();
         services.AddTransient<AvailableMapsService>();
+        services.AddTransient<MapSourceFilter>();
         services.AddTransient<MapConfigViewModel>();
 
         // New-game setup graph: the lobby session and its helpers, plus the factory that bundles the

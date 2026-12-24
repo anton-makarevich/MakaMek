@@ -103,6 +103,7 @@ public class MapConfigViewModelBiomeTests
                 _fileService,
                 dispatcherService,
                 Substitute.For<ILogger<AvailableMapsService>>()),
+            new MapSourceFilter(_localizationService),
             dispatcherService,
             _logger,
             _localizationService);
