@@ -1,24 +1,14 @@
 using Sanet.MakaMek.Map.Data;
+using Sanet.MakaMek.Map.Factories;
 
 namespace Sanet.MakaMek.Map.Models.Terrains;
 
 /// <summary>
-/// Map-owned terrain coverage policy with built-in support for the shipped Desert and Moon biomes
-/// and optional lookup into already loaded custom manifests.
+/// Map-owned terrain coverage policy backed exclusively by already loaded biome manifests.
+/// No biome is assumed to be available or restricted by default.
 /// </summary>
 public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibilityPolicy
 {
-    private static readonly HashSet<string> BuiltInBiomeIds =
-    [
-        BiomeIds.Grasslands,
-        BiomeIds.Snow,
-        BiomeIds.Desert,
-        BiomeIds.Moon
-    ];
-
-    private static readonly IReadOnlySet<MakaMekTerrains> DesertAndMoonTerrains =
-        new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough };
-
     private readonly IBiomeTerrainSupportLookup? _lookup;
 
     /// <summary>
@@ -32,17 +22,15 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
     /// <inheritdoc />
     public bool IsKnownBiome(string biomeId) =>
         !string.IsNullOrWhiteSpace(biomeId)
-        && (BuiltInBiomeIds.Contains(biomeId)
-            || (_lookup is not null && _lookup.TryGetSupportedTerrains(biomeId, out _)));
+        && _lookup is not null
+        && _lookup.TryGetSupportedTerrains(biomeId, out _);
 
     /// <inheritdoc />
     public IReadOnlySet<MakaMekTerrains>? GetSupportedTerrains(string biomeId)
     {
         if (string.IsNullOrWhiteSpace(biomeId)) return null;
-        if (biomeId == BiomeIds.Grasslands) return null;
         if (_lookup is not null && _lookup.TryGetSupportedTerrains(biomeId, out var supported))
             return supported;
-        if (biomeId is BiomeIds.Desert or BiomeIds.Moon) return DesertAndMoonTerrains;
 
         return null;
     }
@@ -86,18 +74,24 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
     /// <inheritdoc />
     public string ResolveEffectiveBiome(string declaredBiome, IReadOnlyList<HexData> hexData)
     {
-        if (IsKnownBiome(declaredBiome) && !IsCompatible(declaredBiome, hexData))
-            return BiomeIds.Grasslands;
+        if (string.IsNullOrWhiteSpace(declaredBiome)) return declaredBiome;
+        if (!IsKnownBiome(declaredBiome) || IsCompatible(declaredBiome, hexData))
+            return declaredBiome;
 
-        return string.IsNullOrWhiteSpace(declaredBiome) ? BiomeIds.Grasslands : declaredBiome;
+        return IsKnownBiome(BattleMapFactory.DefaultBiome)
+            ? BattleMapFactory.DefaultBiome
+            : declaredBiome;
     }
 
     /// <inheritdoc />
     public string ResolveEffectiveBiome(IBattleMap map)
     {
         ArgumentNullException.ThrowIfNull(map);
-        return IsKnownBiome(map.Biome) && !IsCompatible(map.Biome, map)
-            ? BiomeIds.Grasslands
+        if (!IsKnownBiome(map.Biome) || IsCompatible(map.Biome, map))
+            return map.Biome;
+
+        return IsKnownBiome(BattleMapFactory.DefaultBiome)
+            ? BattleMapFactory.DefaultBiome
             : map.Biome;
     }
 

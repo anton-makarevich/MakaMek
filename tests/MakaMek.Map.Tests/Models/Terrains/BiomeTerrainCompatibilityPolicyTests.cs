@@ -8,26 +8,50 @@ namespace Sanet.MakaMek.Map.Tests.Models.Terrains;
 
 public class BiomeTerrainCompatibilityPolicyTests
 {
+    private const string Grasslands = "makamek.biomes.grasslands";
+    private const string Snow = "makamek.biomes.snow";
+    private const string Desert = "makamek.biomes.desert";
+    private const string Moon = "makamek.biomes.moon";
+
     private static readonly IReadOnlySet<MakaMekTerrains> ClearAndRough =
         new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough };
 
     private static readonly IReadOnlySet<MakaMekTerrains> CustomClearOnly =
         new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear };
 
-    private readonly BiomeTerrainCompatibilityPolicy _sut = new();
+    private readonly BiomeTerrainCompatibilityPolicy _sut =
+        new(new StubLookup(
+            (Grasslands, null),
+            (Snow, null),
+            (Desert, ClearAndRough),
+            (Moon, ClearAndRough)));
 
     [Fact]
-    public void BuiltInSupport_DesertAndMoonAllowOnlyClearAndRough_AndGrasslandsIsUniversal()
+    public void PolicyWithoutLookup_DoesNotAssumeAnyBiomeIsKnownOrRestricted()
     {
-        _sut.IsKnownBiome(BiomeIds.Desert).ShouldBeTrue();
-        _sut.IsKnownBiome(BiomeIds.Moon).ShouldBeTrue();
-        _sut.IsKnownBiome(BiomeIds.Grasslands).ShouldBeTrue();
+        var policy = new BiomeTerrainCompatibilityPolicy();
+
+        foreach (var biomeId in new[] { Grasslands, Snow, Desert, Moon, "custom.missing" })
+        {
+            policy.IsKnownBiome(biomeId).ShouldBeFalse();
+            policy.GetSupportedTerrains(biomeId).ShouldBeNull();
+        }
+
+        policy.IsCompatible(Desert, Data(MakaMekTerrains.Water)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void LoadedManifests_DriveCapabilities()
+    {
+        _sut.IsKnownBiome(Desert).ShouldBeTrue();
+        _sut.IsKnownBiome(Moon).ShouldBeTrue();
+        _sut.IsKnownBiome(Grasslands).ShouldBeTrue();
         _sut.IsKnownBiome("custom.missing").ShouldBeFalse();
 
-        _sut.GetSupportedTerrains(BiomeIds.Desert).ShouldBe(ClearAndRough, ignoreOrder: true);
-        _sut.GetSupportedTerrains(BiomeIds.Moon).ShouldBe(ClearAndRough, ignoreOrder: true);
-        _sut.GetSupportedTerrains(BiomeIds.Grasslands).ShouldBeNull();
-        _sut.GetSupportedTerrains(BiomeIds.Snow).ShouldBeNull();
+        _sut.GetSupportedTerrains(Desert).ShouldBe(ClearAndRough, ignoreOrder: true);
+        _sut.GetSupportedTerrains(Moon).ShouldBe(ClearAndRough, ignoreOrder: true);
+        _sut.GetSupportedTerrains(Grasslands).ShouldBeNull();
+        _sut.GetSupportedTerrains(Snow).ShouldBeNull();
     }
 
     [Fact]
@@ -50,8 +74,8 @@ public class BiomeTerrainCompatibilityPolicyTests
     [InlineData(MakaMekTerrains.Rough)]
     public void DesertAndMoon_SupportClearAndRough(MakaMekTerrains terrain)
     {
-        _sut.IsCompatible(BiomeIds.Desert, Data(terrain)).ShouldBeTrue();
-        _sut.IsCompatible(BiomeIds.Moon, Data(terrain)).ShouldBeTrue();
+        _sut.IsCompatible(Desert, Data(terrain)).ShouldBeTrue();
+        _sut.IsCompatible(Moon, Data(terrain)).ShouldBeTrue();
     }
 
     [Theory]
@@ -64,7 +88,7 @@ public class BiomeTerrainCompatibilityPolicyTests
     [InlineData(MakaMekTerrains.Rubble)]
     public void MoonRejectsWoodsWaterAndOtherTerrains(MakaMekTerrains terrain)
     {
-        _sut.IsCompatible(BiomeIds.Moon, Data(terrain)).ShouldBeFalse();
+        _sut.IsCompatible(Moon, Data(terrain)).ShouldBeFalse();
     }
 
     [Fact]
@@ -81,8 +105,8 @@ public class BiomeTerrainCompatibilityPolicyTests
             ]
         };
 
-        _sut.IsCompatible(BiomeIds.Desert, [mixed]).ShouldBeFalse();
-        _sut.IsCompatible(BiomeIds.Moon, [mixed]).ShouldBeFalse();
+        _sut.IsCompatible(Desert, [mixed]).ShouldBeFalse();
+        _sut.IsCompatible(Moon, [mixed]).ShouldBeFalse();
     }
 
     [Fact]
@@ -91,30 +115,39 @@ public class BiomeTerrainCompatibilityPolicyTests
         var hex = new Hex(new HexCoordinates(1, 1), 4);
         hex.AddTerrain(new ClearTerrain());
         hex.AddTerrain(new RoughTerrain());
-        var map = new BattleMapFactory().CreateEmpty(2, 2, BiomeIds.Grasslands);
+        var map = new BattleMapFactory().CreateEmpty(2, 2, Grasslands);
         ((BattleMap)map).AddHex(hex);
 
-        _sut.IsCompatible(BiomeIds.Desert, map).ShouldBeTrue();
-        _sut.IsCompatible(BiomeIds.Moon, map).ShouldBeTrue();
+        _sut.IsCompatible(Desert, map).ShouldBeTrue();
+        _sut.IsCompatible(Moon, map).ShouldBeTrue();
     }
 
     [Fact]
-    public void ResolveEffectiveBiome_NormalizesKnownIncompatibleBiomeToGrasslands_ButPreservesUnknown()
+    public void ResolveEffectiveBiome_NormalizesKnownIncompatibleBiomeToLoadedGrasslands_ButPreservesUnknown()
     {
         var water = Data(MakaMekTerrains.Water);
 
-        _sut.ResolveEffectiveBiome(BiomeIds.Desert, water).ShouldBe(BiomeIds.Grasslands);
-        _sut.ResolveEffectiveBiome(BiomeIds.Moon, water).ShouldBe(BiomeIds.Grasslands);
+        _sut.ResolveEffectiveBiome(Desert, water).ShouldBe(Grasslands);
+        _sut.ResolveEffectiveBiome(Moon, water).ShouldBe(Grasslands);
         _sut.ResolveEffectiveBiome("custom.unknown", water).ShouldBe("custom.unknown");
-        _sut.ResolveEffectiveBiome(BiomeIds.Desert, Data(MakaMekTerrains.Rough)).ShouldBe(BiomeIds.Desert);
+        _sut.ResolveEffectiveBiome(Desert, Data(MakaMekTerrains.Rough)).ShouldBe(Desert);
+    }
+
+    [Fact]
+    public void ResolveEffectiveBiome_DoesNotAssumeGrasslandsFallbackIsAvailable()
+    {
+        var policy = new BiomeTerrainCompatibilityPolicy(new StubLookup((Desert, ClearAndRough)));
+
+        policy.ResolveEffectiveBiome(Desert, Data(MakaMekTerrains.Water)).ShouldBe(Desert);
     }
 
     [Fact]
     public void CreateFromData_NormalizesIncompatibleDesertBiome_PreservingSparseData()
     {
+        var factory = new BattleMapFactory(compatibilityPolicy: _sut);
         var mapData = new BattleMapData
         {
-            Biome = BiomeIds.Desert,
+            Biome = Desert,
             HexData =
             [
                 new HexData
@@ -136,20 +169,20 @@ public class BiomeTerrainCompatibilityPolicyTests
             ]
         };
 
-        var map = new BattleMapFactory().CreateFromData(mapData);
+        var map = factory.CreateFromData(mapData);
 
         map.Width.ShouldBe(8);
         map.Height.ShouldBe(7);
-        map.Biome.ShouldBe(BiomeIds.Grasslands);
+        map.Biome.ShouldBe(Grasslands);
         map.GetHexes().Count().ShouldBe(2);
 
         var first = map.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull();
-        first.Biome.ShouldBe(BiomeIds.Grasslands);
+        first.Biome.ShouldBe(Grasslands);
         first.Level.ShouldBe(2);
         first.GetTerrain(MakaMekTerrains.Rough).ShouldNotBeNull();
 
         var second = map.GetHex(new HexCoordinates(8, 7)).ShouldNotBeNull();
-        second.Biome.ShouldBe(BiomeIds.Grasslands);
+        second.Biome.ShouldBe(Grasslands);
         second.Level.ShouldBe(1);
         second.GetTerrain(MakaMekTerrains.Water).ShouldNotBeNull().Height.ShouldBe(0);
         var bridge = second.GetTerrain(MakaMekTerrains.Bridge).ShouldNotBeNull();
@@ -161,23 +194,37 @@ public class BiomeTerrainCompatibilityPolicyTests
     [Fact]
     public void CreateFromData_KeepsCompatibleDeclaredBiome_AndStampsHexes()
     {
+        var factory = new BattleMapFactory(compatibilityPolicy: _sut);
         var mapData = new BattleMapData
         {
-            Biome = BiomeIds.Moon,
+            Biome = Moon,
             HexData = Data(MakaMekTerrains.Rough)
         };
 
-        var map = new BattleMapFactory().CreateFromData(mapData);
+        var map = factory.CreateFromData(mapData);
 
-        map.Biome.ShouldBe(BiomeIds.Moon);
-        map.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome.ShouldBe(BiomeIds.Moon);
+        map.Biome.ShouldBe(Moon);
+        map.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome.ShouldBe(Moon);
+    }
+
+    [Fact]
+    public void CreateFromData_PreservesUnloadedDeclaredBiome()
+    {
+        var factory = new BattleMapFactory(compatibilityPolicy: _sut);
+        var mapData = new BattleMapData
+        {
+            Biome = "custom.unknown",
+            HexData = Data(MakaMekTerrains.Water)
+        };
+
+        factory.CreateFromData(mapData).Biome.ShouldBe("custom.unknown");
     }
 
     [Fact]
     public void CreateWithBiome_RejectsUnknownTarget_BeforeCopying()
     {
-        var source = new BattleMapFactory().CreateEmpty(3, 3, BiomeIds.Grasslands);
-        var sut = new BattleMapFactory();
+        var source = new BattleMapFactory().CreateEmpty(3, 3, Grasslands);
+        var sut = new BattleMapFactory(compatibilityPolicy: _sut);
 
         var exception = Should.Throw<ArgumentException>(() => sut.CreateWithBiome(source, "custom.missing"));
 
@@ -187,44 +234,47 @@ public class BiomeTerrainCompatibilityPolicyTests
     [Fact]
     public void CreateWithBiome_RejectsIncompatibleTarget_BeforeCopying()
     {
-        var source = new BattleMapFactory().CreateEmpty(3, 3, BiomeIds.Grasslands);
+        var source = new BattleMapFactory().CreateEmpty(3, 3, Grasslands);
         ((BattleMap)source).AddHex(HexWith(new HexCoordinates(1, 1), new WaterTerrain(0)));
-        var sut = new BattleMapFactory();
+        var sut = new BattleMapFactory(compatibilityPolicy: _sut);
 
-        Should.Throw<InvalidOperationException>(() => sut.CreateWithBiome(source, BiomeIds.Moon));
-        source.Biome.ShouldBe(BiomeIds.Grasslands);
+        Should.Throw<InvalidOperationException>(() => sut.CreateWithBiome(source, Moon));
+        source.Biome.ShouldBe(Grasslands);
     }
 
     [Fact]
     public void CreateWithBiome_AllowsRestrictedTarget_WhenMapOnlyUsesSupportedTerrains()
     {
-        var source = new BattleMapFactory().CreateEmpty(3, 3, BiomeIds.Grasslands);
+        var source = new BattleMapFactory().CreateEmpty(3, 3, Grasslands);
         ((BattleMap)source).AddHex(HexWith(new HexCoordinates(1, 1), new ClearTerrain(), new RoughTerrain()));
-        var sut = new BattleMapFactory();
+        var sut = new BattleMapFactory(compatibilityPolicy: _sut);
 
-        var copy = sut.CreateWithBiome(source, BiomeIds.Desert);
+        var copy = sut.CreateWithBiome(source, Desert);
 
-        copy.Biome.ShouldBe(BiomeIds.Desert);
-        copy.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome.ShouldBe(BiomeIds.Desert);
+        copy.Biome.ShouldBe(Desert);
+        copy.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome.ShouldBe(Desert);
         copy.GetHex(new HexCoordinates(1, 1))!.HasTerrain(MakaMekTerrains.Rough).ShouldBeTrue();
     }
 
     [Fact]
-    public void NormalizeBiome_ReturnsSameMapWhenCompatible_AndCopyWhenIncompatible()
+    public void NormalizeBiome_ReturnsSameMapWhenCompatibleOrUnloaded_AndCopyWhenIncompatible()
     {
-        var sut = new BattleMapFactory();
-        var compatible = sut.CreateEmpty(2, 2, BiomeIds.Desert);
+        var sut = new BattleMapFactory(compatibilityPolicy: _sut);
+        var compatible = sut.CreateEmpty(2, 2, Desert);
         sut.NormalizeBiome(compatible).ShouldBeSameAs(compatible);
 
-        var incompatible = sut.CreateEmpty(2, 2, BiomeIds.Desert);
+        var unloaded = sut.CreateEmpty(2, 2, "custom.unknown");
+        sut.NormalizeBiome(unloaded).ShouldBeSameAs(unloaded);
+
+        var incompatible = sut.CreateEmpty(2, 2, Desert);
         ((BattleMap)incompatible).AddHex(HexWith(new HexCoordinates(1, 1), new LightWoodsTerrain()));
 
         var normalized = sut.NormalizeBiome(incompatible);
 
         normalized.ShouldNotBeSameAs(incompatible);
-        normalized.Biome.ShouldBe(BiomeIds.Grasslands);
-        normalized.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome.ShouldBe(BiomeIds.Grasslands);
-        incompatible.Biome.ShouldBe(BiomeIds.Desert);
+        normalized.Biome.ShouldBe(Grasslands);
+        normalized.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome.ShouldBe(Grasslands);
+        incompatible.Biome.ShouldBe(Desert);
     }
 
     private static List<HexData> Data(MakaMekTerrains terrain) =>

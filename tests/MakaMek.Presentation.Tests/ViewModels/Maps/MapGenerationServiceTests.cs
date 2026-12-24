@@ -17,22 +17,29 @@ public class MapGenerationServiceTests
     private readonly IMapPreviewRenderer _previewRenderer = Substitute.For<IMapPreviewRenderer>();
     private readonly ITerrainAssetService _terrainAssetService = Substitute.For<ITerrainAssetService>();
 
+    private const string Grasslands = "makamek.biomes.grasslands";
+    private const string Desert = "makamek.biomes.desert";
+
     [Fact]
-    public async Task LoadBiomesAsync_ShouldReadTypedSupportAndNames()
+    public async Task LoadBiomesAsync_ShouldReadTypedSupportAndNamesFromManifests()
     {
+        var desertSupport = new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough };
         var customSupport = new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Road };
         _terrainAssetService.GetLoadedBiomes().Returns(
             Task.FromResult<IEnumerable<string>>(
             [
-                BiomeIds.Grasslands,
-                BiomeIds.Desert,
+                Grasslands,
+                Desert,
                 "custom.restricted",
                 "custom.legacy"
             ]));
-        _terrainAssetService.GetBiomeManifest(BiomeIds.Grasslands).Returns(
-            Task.FromResult<BiomeManifest?>(new BiomeManifest { Id = BiomeIds.Grasslands, Name = "Grasslands" }));
-        _terrainAssetService.GetBiomeManifest(BiomeIds.Desert).Returns(
-            Task.FromResult<BiomeManifest?>(new BiomeManifest { Id = BiomeIds.Desert, Name = "Desert" }));
+        _terrainAssetService.GetBiomeManifest(Grasslands).Returns(
+            Task.FromResult<BiomeManifest?>(new BiomeManifest { Id = Grasslands, Name = "Grasslands" }));
+        _terrainAssetService.GetBiomeManifest(Desert).Returns(
+            Task.FromResult<BiomeManifest?>
+            (
+                new BiomeManifest { Id = Desert, Name = "Desert", SupportedTerrains = desertSupport }
+            ));
         _terrainAssetService.GetBiomeManifest("custom.restricted").Returns(
             Task.FromResult<BiomeManifest?>(new BiomeManifest
             {
@@ -49,11 +56,9 @@ public class MapGenerationServiceTests
 
         options.Select(option => option.Name).ShouldBe(
             ["Grasslands", "Desert", "Custom Restricted", "Custom Legacy"]);
-        options.Single(option => option.Id == BiomeIds.Grasslands).SupportedTerrains.ShouldBeNull();
-        options.Single(option => option.Id == BiomeIds.Desert).SupportedTerrains
-            .ShouldNotBeNull().ShouldBe(
-                [MakaMekTerrains.Clear, MakaMekTerrains.Rough],
-                ignoreOrder: true);
+        options.Single(option => option.Id == Grasslands).SupportedTerrains.ShouldBeNull();
+        options.Single(option => option.Id == Desert).SupportedTerrains
+            .ShouldBe(desertSupport);
         options.Single(option => option.Id == "custom.restricted").SupportedTerrains
             .ShouldBe(customSupport);
         options.Single(option => option.Id == "custom.legacy").SupportedTerrains.ShouldBeNull();

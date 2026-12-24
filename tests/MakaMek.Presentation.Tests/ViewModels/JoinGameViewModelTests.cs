@@ -676,8 +676,13 @@ public class JoinGameViewModelTests
         ConnectAndAckLobby();
         var navigationService = Substitute.For<INavigationService>();
         _sut.SetNavigationService(navigationService);
+        var lookup = new TestBiomeLookup(
+            ("makamek.biomes.grasslands", null),
+            ("makamek.biomes.moon", new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough }));
+        var factory = new BattleMapFactory(
+            compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(lookup));
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
-            .Returns(ci => new BattleMapFactory().CreateFromData(ci.Arg<BattleMapData>()));
+            .Returns(ci => factory.CreateFromData(ci.Arg<BattleMapData>()));
 
         _sut.HandleServerCommand(new SetBattleMapCommand
         {
@@ -2152,5 +2157,20 @@ public class JoinGameViewModelTests
         player.IsOverBattleValueBudget.ShouldBeTrue();
         player.CanJoin.ShouldBeFalse();
         raisedEvents.ShouldContain(nameof(NewGameViewModel.BattleValueSettingsSummary));
+    }
+
+    private sealed class TestBiomeLookup : IBiomeTerrainSupportLookup
+    {
+        private readonly Dictionary<string, IReadOnlySet<MakaMekTerrains>?> _entries;
+
+        public TestBiomeLookup(params (string Id, IReadOnlySet<MakaMekTerrains>? Supported)[] entries)
+        {
+            _entries = entries.ToDictionary(entry => entry.Id, entry => entry.Supported);
+        }
+
+        public bool TryGetSupportedTerrains(
+            string biomeId,
+            out IReadOnlySet<MakaMekTerrains>? supportedTerrains) =>
+            _entries.TryGetValue(biomeId, out supportedTerrains);
     }
 }
