@@ -117,11 +117,19 @@ internal static class Program
         RegexOptions.CultureInvariant);
 
     private static readonly Regex RecordBodyMemberPattern = new(
-        @"^(?:(?:public|private|protected|internal|static|sealed|abstract|partial|readonly|required|new|volatile|const|virtual|override)\s+)*(?<type>@?[A-Za-z_][A-Za-z0-9_\.]*(?:\s*<[^;{}()=]+>)?(?:\s*\[[,\s]*\])?\??)\s+(?<name>@?[A-Za-z_][A-Za-z0-9_]*)\s*(?:$|\{|=>|=|;)",
+        @"^(?<modifiers>(?:(?:public|private|protected|internal|static|sealed|abstract|partial|readonly|required|new|volatile|const|virtual|override)\s+)*)(?<type>@?[A-Za-z_][A-Za-z0-9_\.]*(?:\s*<[^;{}()=]+>)?(?:\s*\[[,\s]*\])?\??)\s+(?<name>@?[A-Za-z_][A-Za-z0-9_]*)\s*(?<tail>=>|\{|$|=|;)",
         RegexOptions.CultureInvariant);
 
-    private static readonly Regex RecordCustomEqualityPattern = new(
-        @"\b(?:bool\s+Equals\s*\(|operator\s*(?:==|!=)\s*\()",
+    private static readonly Regex RecordTypedEqualsPattern = new(
+        @"\bbool\s+(?:[^;{}()]*\.\s*)?Equals\s*\((?<parameters>[^)]*)\)",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex RecordEqualityOperatorPattern = new(
+        @"\boperator\s*(?:==|!=)\s*\(",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex ComputedPropertyPattern = new(
+        @"^\{\s*(?:\[[^\]]*\]\s*)*(?:get|init)\s*=>",
         RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -945,14 +953,49 @@ internal static class Program
     /// suspicious reference-based equality, matching the JetBrains Rider inspection
     /// `TypeWithSuspiciousEqualityIsUsedInRecord`. Records with explicit custom equality are skipped.
     /// </summary>
-    internal static List<(int Line, string Record, string Member, string Type)> FindSuspiciousRecordMembers(string? source)
+    internal static List<(int Line, string Record, string Member, string Type)> FindSuspiciousRecordMembers(string? source) =>
+        FindSuspiciousRecordMembersInSources([source])
+            .Select(finding => (finding.Line, finding.Record, finding.Member, finding.Type))
+            .ToList();
+
+    internal static List<(int FileIndex, int Line, string Record, string Member, string Type)> FindSuspiciousRecordMembersInSources(
+        IReadOnlyList<string?> sources)
     {
-        var results = new List<(int Line, string Record, string Member, string Type)>();
-        if (string.IsNullOrEmpty(source)) return results;
+        var records = new List<ParsedRecord>();
+        for (var fileIndex = 0; fileIndex < sources.Count; fileIndex++)
+        {
+            records.AddRange(FindRecordDeclarations(fileIndex, sources[fileIndex]));
+        }
+
+        var explicitEqualityRecords = records
+            .Where(record => record.HasCustomEquality)
+            .Select(record => (record.Namespace, record.Name))
+            .ToHashSet();
+
+        var results = new List<(int FileIndex, int Line, string Record, string Member, string Type)>();
+        var seen = new HashSet<(int FileIndex, string Namespace, string Record, string Member)>();
+        foreach (var record in records)
+        {
+            if (explicitEqualityRecords.Contains((record.Namespace, record.Name))) continue;
+
+            foreach (var (line, member, type) in record.Members)
+            {
+                if (!seen.Add((record.FileIndex, record.Namespace, record.Name, member))) continue;
+                results.Add((record.FileIndex, line, record.Name, member, type));
+            }
+        }
+
+        return results;
+    }
+
+    private static List<ParsedRecord> FindRecordDeclarations(int fileIndex, string? source)
+    {
+        var records = new List<ParsedRecord>();
+        if (string.IsNullOrEmpty(source)) return records;
 
         var masked = MaskLiteralsAndComments(source);
         var lines = ReadLines(masked);
-        var seen = new HashSet<(string Record, string Member)>();
+        var (fileNamespace, namespaces) = FindNamespaces(lines);
 
         for (var index = 0; index < lines.Count; index++)
         {
@@ -968,57 +1011,144 @@ internal static class Program
 
             var parameters = FindRecordPrimaryParameterRange(masked, nameEnd);
             var body = FindRecordBody(masked, parameters?.Close + 1 ?? nameEnd);
-            if (body is { } bodyRange
-                && RecordCustomEqualityPattern.IsMatch(masked[bodyRange.Start..(bodyRange.End + 1)]))
-            {
-                continue;
-            }
-
             var recordLine = LineAt(source, line.Offset);
+            var namespaceName = NamespaceAt(lines, fileNamespace, namespaces, line.Offset);
+            var members = new List<(int Line, string Member, string Type)>();
+            var seenMembers = new HashSet<string>(StringComparer.Ordinal);
+
             if (parameters is { } parameterRange)
             {
                 foreach (var (type, member) in ParseRecordParameters(masked[(parameterRange.Open + 1)..parameterRange.Close]))
                 {
                     if (!HasSuspiciousRecordEqualityType(type)) continue;
-                    if (seen.Add((recordName, member)))
+                    if (seenMembers.Add(member))
                     {
-                        results.Add((recordLine, recordName, member, Compact(type)));
+                        members.Add((recordLine, member, Compact(type)));
                     }
                 }
             }
 
-            if (body is not { } range) continue;
-            var directDepth = line.Depth + 1;
-            for (var memberIndex = index + 1; memberIndex < lines.Count; memberIndex++)
+            var hasCustomEquality = false;
+            if (body is { } range)
             {
-                var memberLine = lines[memberIndex];
-                if (memberLine.Offset >= range.End) break;
-                if (memberLine.Offset <= range.Start || memberLine.Depth != directDepth) continue;
-
-                var memberTrimmed = memberLine.Text.TrimStart();
-                if (memberTrimmed.Length == 0
-                    || memberTrimmed[0] is '[' or '#' or '}' or '{' or ';' or ')'
-                    || RecordDeclarationPattern.IsMatch(memberTrimmed))
+                foreach (var candidate in EnumerateRecordMemberCandidates(masked, lines, source, index, line.Depth, range))
                 {
-                    continue;
+                    var candidateTrimmed = candidate.Text.TrimStart();
+                    if (candidateTrimmed.Length == 0
+                        || candidateTrimmed[0] is '[' or '#' or '}' or '{' or ';' or ')'
+                        || RecordDeclarationPattern.IsMatch(candidateTrimmed)
+                        || TypeDeclarationPattern.IsMatch(candidateTrimmed))
+                    {
+                        continue;
+                    }
+
+                    if (!hasCustomEquality && IsCustomEqualityDeclaration(candidateTrimmed, recordName))
+                    {
+                        hasCustomEquality = true;
+                    }
+
+                    var memberMatch = RecordBodyMemberPattern.Match(candidateTrimmed);
+                    if (!memberMatch.Success) continue;
+
+                    var modifiers = memberMatch.Groups["modifiers"].Value;
+                    if (HasModifier(modifiers, "static") || HasModifier(modifiers, "const")) continue;
+
+                    var tail = memberMatch.Groups["tail"].Value;
+                    if (tail == "=>") continue;
+
+                    var memberNameEnd = memberMatch.Groups["name"].Index + memberMatch.Groups["name"].Length;
+                    if (tail == "{" && ComputedPropertyPattern.IsMatch(candidateTrimmed[memberNameEnd..].TrimStart()))
+                    {
+                        continue;
+                    }
+
+                    var type = memberMatch.Groups["type"].Value.Trim();
+                    if (!HasSuspiciousRecordEqualityType(type)) continue;
+
+                    var member = memberMatch.Groups["name"].Value.TrimStart('@');
+                    if (seenMembers.Add(member))
+                    {
+                        members.Add((candidate.Line, member, Compact(type)));
+                    }
                 }
+            }
 
-                var memberMatch = RecordBodyMemberPattern.Match(memberTrimmed);
-                if (!memberMatch.Success) continue;
+            records.Add(new ParsedRecord(fileIndex, recordLine, namespaceName, recordName, hasCustomEquality, members));
+        }
 
-                var type = memberMatch.Groups["type"].Value.Trim();
-                if (!HasSuspiciousRecordEqualityType(type)) continue;
+        return records;
+    }
 
-                var member = memberMatch.Groups["name"].Value.TrimStart('@');
-                if (seen.Add((recordName, member)))
+    private static IEnumerable<(int Line, string Text)> EnumerateRecordMemberCandidates(
+        string masked,
+        IReadOnlyList<SourceLine> lines,
+        string source,
+        int declarationIndex,
+        int declarationDepth,
+        (int Start, int End) body)
+    {
+        var openingLine = lines.FirstOrDefault(line =>
+            line.Offset <= body.Start && body.Start < line.Offset + line.Text.Length);
+        if (openingLine is not null)
+        {
+            var snippetStart = body.Start + 1;
+            var snippetEnd = Math.Min(openingLine.Offset + openingLine.Text.Length, body.End);
+            if (snippetEnd > snippetStart)
+            {
+                var snippet = masked[snippetStart..snippetEnd];
+                if (!string.IsNullOrWhiteSpace(snippet))
                 {
-                    results.Add((LineAt(source, memberLine.Offset), recordName, member, Compact(type)));
+                    var leading = snippet.Length - snippet.TrimStart().Length;
+                    yield return (LineAt(source, snippetStart + leading), snippet);
                 }
             }
         }
 
-        return results;
+        var directDepth = declarationDepth + 1;
+        for (var memberIndex = declarationIndex + 1; memberIndex < lines.Count; memberIndex++)
+        {
+            var memberLine = lines[memberIndex];
+            if (memberLine.Offset >= body.End) break;
+            if (memberLine.Offset <= body.Start || memberLine.Depth != directDepth) continue;
+            yield return (LineAt(source, memberLine.Offset), memberLine.Text);
+        }
     }
+
+    private static bool IsCustomEqualityDeclaration(string declaration, string recordName)
+    {
+        if (RecordEqualityOperatorPattern.IsMatch(declaration)) return true;
+
+        var match = RecordTypedEqualsPattern.Match(declaration);
+        if (!match.Success) return false;
+
+        var parameters = ParseRecordParameters(match.Groups["parameters"].Value).ToList();
+        return parameters.Count == 1
+            && string.Equals(GetSimpleTypeName(parameters[0].Type), recordName, StringComparison.Ordinal);
+    }
+
+    private static bool HasModifier(string modifiers, string modifier) =>
+        modifiers.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains(modifier, StringComparer.Ordinal);
+
+    private static string GetSimpleTypeName(string type)
+    {
+        var compact = Compact(type).TrimEnd('?');
+        var genericStart = compact.IndexOf('<');
+        var name = genericStart >= 0 ? compact[..genericStart] : compact;
+        if (name.StartsWith("global::", StringComparison.Ordinal))
+        {
+            name = name["global::".Length..];
+        }
+        var namespaceSeparator = name.LastIndexOf('.');
+        return namespaceSeparator >= 0 ? name[(namespaceSeparator + 1)..] : name;
+    }
+
+    private sealed record ParsedRecord(
+        int FileIndex,
+        int Line,
+        string Namespace,
+        string Name,
+        bool HasCustomEquality,
+        List<(int Line, string Member, string Type)> Members);
 
     private static (int Open, int Close)? FindRecordPrimaryParameterRange(string code, int start)
     {
@@ -1117,6 +1247,7 @@ internal static class Program
         var bracketDepth = 0;
         var braceDepth = 0;
         var angleDepth = 0;
+        var inDefaultValue = false;
         for (var index = 0; index < text.Length; index++)
         {
             switch (text[index])
@@ -1139,7 +1270,13 @@ internal static class Program
                 case '}':
                     braceDepth--;
                     break;
-                case '<':
+                case '=' when parenthesisDepth == 0
+                              && bracketDepth == 0
+                              && braceDepth == 0
+                              && angleDepth == 0:
+                    inDefaultValue = true;
+                    break;
+                case '<' when !inDefaultValue:
                     angleDepth++;
                     break;
                 case '>' when angleDepth > 0:
@@ -1152,6 +1289,7 @@ internal static class Program
                          && angleDepth == 0:
                     yield return text[start..index];
                     start = index + 1;
+                    inDefaultValue = false;
                     break;
             }
         }
@@ -1234,34 +1372,58 @@ internal static class Program
         if (compact.Length == 0) return false;
         if (compact.Contains('[') && compact.EndsWith(']')) return true;
 
-        var genericStart = compact.IndexOf('<');
-        var name = genericStart >= 0 ? compact[..genericStart] : compact;
-        var namespaceSeparator = name.LastIndexOf('.');
-        if (namespaceSeparator >= 0) name = name[(namespaceSeparator + 1)..];
-        return SuspiciousRecordEqualityTypes.Contains(name);
+        return SuspiciousRecordEqualityTypes.Contains(GetSimpleTypeName(type));
     }
 
     private static IEnumerable<Finding> FindSuspiciousRecordEqualityFindings(
         string repoRoot,
         SortedDictionary<string, List<string>> projects)
     {
-        var files = projects.Values
+        var analyzedFiles = projects.Values
             .SelectMany(projectFiles => projectFiles)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal);
-        foreach (var file in files)
+            .Select(NormalizePath)
+            .ToHashSet(StringComparer.Ordinal);
+        var contextFiles = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (project, files) in projects)
         {
-            var path = Path.Combine(repoRoot, file);
-            if (!File.Exists(path)) continue;
+            foreach (var file in files) contextFiles.Add(NormalizePath(file));
+            foreach (var file in EnumerateProjectSourceFiles(repoRoot, project)) contextFiles.Add(file);
+        }
 
-            foreach (var member in FindSuspiciousRecordMembers(File.ReadAllText(path)))
+        var orderedFiles = contextFiles.ToList();
+        var sources = orderedFiles
+            .Select(file =>
             {
-                yield return new Finding(
-                    file,
-                    member.Line,
-                    SuspiciousRecordEqualityRule,
-                    SuspiciousRecordEqualityMessage(member.Record, member.Member, member.Type));
-            }
+                var path = Path.Combine(repoRoot, file);
+                return File.Exists(path) ? File.ReadAllText(path) : null;
+            })
+            .ToList();
+
+        foreach (var finding in FindSuspiciousRecordMembersInSources(sources))
+        {
+            var file = orderedFiles[finding.FileIndex];
+            if (!analyzedFiles.Contains(file)) continue;
+
+            yield return new Finding(
+                file,
+                finding.Line,
+                SuspiciousRecordEqualityRule,
+                SuspiciousRecordEqualityMessage(finding.Record, finding.Member, finding.Type));
+        }
+    }
+
+    private static IEnumerable<string> EnumerateProjectSourceFiles(string repoRoot, string projectFile)
+    {
+        var projectDirectory = Path.GetDirectoryName(Path.Combine(repoRoot, projectFile));
+        if (string.IsNullOrEmpty(projectDirectory) || !Directory.Exists(projectDirectory)) yield break;
+
+        foreach (var path in Directory.EnumerateFiles(projectDirectory, "*.cs", SearchOption.AllDirectories))
+        {
+            var segments = Path.GetRelativePath(projectDirectory, path)
+                .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Any(segment => segment is "bin" or "obj")) continue;
+
+            yield return NormalizePath(Path.GetRelativePath(repoRoot, path));
         }
     }
 

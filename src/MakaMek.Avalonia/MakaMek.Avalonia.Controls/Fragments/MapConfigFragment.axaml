@@ -17,19 +17,23 @@
         <!-- Tab 1: Select a Pre-existing Map -->
         <TabItem Header="{extensions:Localize 'MapConfig_SelectMap'}">
             <Grid RowDefinitions="Auto,*">
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="8">
-                    <TextBlock Text="{extensions:Localize 'MapConfig_MapSource'}" Classes="label"
+                <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="8">
+                    <TextBlock Grid.Column="0"
+                               Text="{extensions:Localize 'MapConfig_MapSource'}" Classes="label"
                                VerticalAlignment="Center"/>
-                    <ComboBox ItemsSource="{Binding SourceFilter.Options}"
+                    <ComboBox Grid.Column="1"
+                              ItemsSource="{Binding SourceFilter.Options}"
                               SelectedItem="{Binding SourceFilter.SelectedOption, Mode=TwoWay}"
+                              HorizontalAlignment="Left"
                               MinWidth="180">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="maps:MapSourceFilterOption">
-                                <TextBlock Text="{Binding Label}"/>
+                                <TextBlock Text="{Binding Label}"
+                                           TextTrimming="CharacterEllipsis"/>
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                </StackPanel>
+                </Grid>
                 <ScrollViewer Grid.Row="1"
                               x:Name="MapListScrollViewer"
                               Classes="gameScrollViewer"
