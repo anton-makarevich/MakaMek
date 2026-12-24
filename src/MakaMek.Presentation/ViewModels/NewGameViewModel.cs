@@ -178,7 +178,8 @@ public abstract class NewGameViewModel : BaseViewModel
                 : null,
             calculateBattleValue: _session.CalculateDesignBattleValue,
             canAddRandomUnits: _session.CanAddRandomUnits,
-            addRandomUnits: _session.AddRandomUnitsAsync);
+            addRandomUnits: _session.AddRandomUnitsAsync,
+            createDefaultPilot: _session.CreateDefaultPilot);
 
     /// <summary>
     /// Removes a player from the game setup

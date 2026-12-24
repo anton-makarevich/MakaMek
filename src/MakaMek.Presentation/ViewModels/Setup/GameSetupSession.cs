@@ -8,6 +8,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
@@ -32,6 +33,7 @@ public sealed class GameSetupSession
     private readonly GameSetupDialogService _dialogs;
     private readonly LocalPlayerCommands _localPlayerCommands;
     private readonly RandomUnitSelector _randomUnitSelector;
+    private readonly IPilotProvider _pilotProvider;
     private IReadOnlyList<UnitData> _availableUnits = [];
     private GameServerConfig _serverConfig = GameServerConfig.Unlimited;
     private int _availableUnitsLoadsInProgress;
@@ -49,7 +51,8 @@ public sealed class GameSetupSession
         DefaultPlayerStore defaultPlayerStore,
         GameSetupDialogService dialogs,
         LocalPlayerCommands localPlayerCommands,
-        RandomUnitSelector randomUnitSelector)
+        RandomUnitSelector randomUnitSelector,
+        IPilotProvider pilotProvider)
     {
         _unitsLoader = unitsLoader;
         Dispatcher = dispatcherService;
@@ -61,6 +64,7 @@ public sealed class GameSetupSession
         _dialogs = dialogs;
         _localPlayerCommands = localPlayerCommands;
         _randomUnitSelector = randomUnitSelector;
+        _pilotProvider = pilotProvider;
     }
 
     /// <summary>
@@ -94,6 +98,11 @@ public sealed class GameSetupSession
         var unit = _mechFactory.Create(unitData);
         return _battleValueCalculator.CalculateBattleValue(unit).Total;
     }
+
+    /// <summary>
+    /// The lobby session's pilot provider; shared by every local player in this session.
+    /// </summary>
+    internal IPilotProvider PilotProvider => _pilotProvider;
 
     /// <summary>
     /// Applies the server configuration shown on this screen and refreshes every player's budget.
@@ -225,7 +234,7 @@ public sealed class GameSetupSession
         var isDefaultPlayer = playerData != null;
 
         // Generate a vibrant random tint for a fresh player.
-        playerData ??= PlayerData.CreateDefault() with { Tint = PlayerTint.Generate() };
+        playerData ??= PlayerData.CreateDefault().WithRandomTint();
 
         var newPlayer = new Player(playerData.Value, controlType, Guid.NewGuid());
         var playerVm = createPlayerViewModel(newPlayer, isDefaultPlayer);
