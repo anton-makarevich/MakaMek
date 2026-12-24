@@ -1,14 +1,8 @@
 name: PR Review (fork notice)
 
-# Fork PRs cannot post comments from a `pull_request` run: the token is read-only
-# for forks. `pull_request_target` runs from the default branch with a writable
-# token, and this workflow deliberately does NOT check out any repository
-# content — it only posts a notice. Never add a checkout to this file.
-#
-# `synchronize` is intentionally omitted so that a follow-up push does not
-# overwrite an existing review result with the notice. Automatic reviews only
-# run for PRs targeting main; `edited` is included so a fork PR retargeted to
-# main gets the notice too, while unrelated edits are ignored.
+# Thin caller for the shared Sanet.Forge fork notice. `pull_request_target`
+# runs from the default branch with a writable token for forks; the shared
+# workflow deliberately does not check out any repository content.
 
 on:
   pull_request_target:
@@ -19,25 +13,10 @@ permissions: {}
 
 jobs:
   notice:
-    runs-on: ubuntu-latest
     if: |
       (github.event.action != 'edited' || github.event.changes.base != null) &&
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name != github.repository
+    uses: anton-makarevich/Sanet.Forge/.github/workflows/pr-review-fork-notice.yml@93d102c89fca6b00e66f5894a116a18c0bf652fb
     permissions:
       pull-requests: write
-    steps:
-      - name: Notice that the review is available on request
-        uses: marocchino/sticky-pull-request-comment@v4
-        with:
-          header: pr-review
-          message: |
-            ### Code Review
-
-            This PR comes from a fork, so the code review does not run
-            automatically — the reviewer needs repository secrets that are not
-            exposed to fork-triggered workflows. Automatic reviews only run for
-            PRs targeting `main`.
-
-            A maintainer can run it by commenting `/code-review` on this PR,
-            including when it targets another branch.
