@@ -28,10 +28,15 @@
     <!-- For finding and identifying a unit quickly. Details belong to the record sheet. -->
     <Button Command="{Binding #SquadTile.SelectCommand}"
             CommandParameter="{Binding}"
-            AutomationProperties.Name="{Binding Name}"
             Classes="cardAction"
             Padding="0"
             HorizontalContentAlignment="Stretch">
+        <AutomationProperties.Name>
+            <MultiBinding StringFormat="{}{0} {1}">
+                <Binding Path="Pilot.Name"/>
+                <Binding Path="Model"/>
+            </MultiBinding>
+        </AutomationProperties.Name>
         <Border Background="{StaticResource SurfaceBrush}"
                 Classes="card tile"
                 Classes.active="{Binding #SquadTile.IsActive}"
@@ -81,10 +86,16 @@
                 <TextBlock Grid.Row="2"
                            Grid.Column="1"
                            x:Name="UnitName"
-                           Text="{Binding Model}"
                            Classes="labelLarge"
                            Foreground="{StaticResource TextLightBrush}"
-                           TextTrimming="CharacterEllipsis"/>
+                           TextTrimming="CharacterEllipsis">
+                    <TextBlock.Text>
+                        <MultiBinding Converter="{StaticResource FirstNonEmptyStringConverter}">
+                            <Binding Path="Model"/>
+                            <Binding Path="Chassis"/>
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
                 <Grid Grid.Row="3"
                       Grid.Column="1"
                       ColumnDefinitions="Auto,Auto"

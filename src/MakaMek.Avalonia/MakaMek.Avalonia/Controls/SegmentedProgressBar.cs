@@ -1,28 +1,22 @@
 using System;
 using Avalonia;
-using Avalonia.Controls;
+using Avalonia.Automation.Peers;
+using Avalonia.Controls.Automation.Peers;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 
 namespace Sanet.MakaMek.Avalonia.Controls;
 
 /// <summary>
-/// A thin bar split into one segment per unit of <see cref="Maximum"/>. Healthy segments from the
-/// left are filled with <see cref="Background"/>; the last <see cref="Value"/> segments are hits,
-/// drawn as transparent blocks outlined with <see cref="Foreground"/>.
+/// A thin bar split into one segment per unit of <see cref="RangeBase.Maximum"/>. Healthy segments
+/// from the left are filled with <see cref="TemplatedControl.Background"/>; the last
+/// <see cref="RangeBase.Value"/> segments are hits, drawn as transparent blocks outlined with
+/// <see cref="TemplatedControl.Foreground"/>. It measures to a natural height of 4 when no explicit
+/// height is set.
 /// </summary>
-public sealed class SegmentedProgressBar : Control
+public sealed class SegmentedProgressBar : RangeBase
 {
-    public static readonly StyledProperty<int> ValueProperty =
-        AvaloniaProperty.Register<SegmentedProgressBar, int>(nameof(Value));
-
-    public static readonly StyledProperty<int> MaximumProperty =
-        AvaloniaProperty.Register<SegmentedProgressBar, int>(nameof(Maximum), 1);
-
-    public static readonly StyledProperty<IBrush?> ForegroundProperty =
-        AvaloniaProperty.Register<SegmentedProgressBar, IBrush?>(nameof(Foreground));
-
-    public static readonly StyledProperty<IBrush?> BackgroundProperty =
-        AvaloniaProperty.Register<SegmentedProgressBar, IBrush?>(nameof(Background));
+    private const double DefaultHeight = 4;
 
     public static readonly StyledProperty<double> GapProperty =
         AvaloniaProperty.Register<SegmentedProgressBar, double>(nameof(Gap), 1);
@@ -37,28 +31,9 @@ public sealed class SegmentedProgressBar : Control
             OutlineThicknessProperty);
     }
 
-    public int Value
+    public SegmentedProgressBar()
     {
-        get => GetValue(ValueProperty);
-        set => SetValue(ValueProperty, value);
-    }
-
-    public int Maximum
-    {
-        get => GetValue(MaximumProperty);
-        set => SetValue(MaximumProperty, value);
-    }
-
-    public IBrush? Foreground
-    {
-        get => GetValue(ForegroundProperty);
-        set => SetValue(ForegroundProperty, value);
-    }
-
-    public IBrush? Background
-    {
-        get => GetValue(BackgroundProperty);
-        set => SetValue(BackgroundProperty, value);
+        Maximum = 1;
     }
 
     public double Gap
@@ -73,12 +48,19 @@ public sealed class SegmentedProgressBar : Control
         set => SetValue(OutlineThicknessProperty, value);
     }
 
+    protected override AutomationPeer OnCreateAutomationPeer() => new ProgressBarAutomationPeer(this);
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        return new Size(0, Math.Max(DefaultHeight, OutlineThickness));
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
 
-        var segments = Math.Max(1, Maximum);
-        var filled = Math.Clamp(Value, 0, segments);
+        var segments = Math.Max(1, (int)Math.Round(Maximum));
+        var filled = Math.Clamp((int)Math.Round(Value), 0, segments);
         var gap = Math.Max(0, Gap);
         var width = Bounds.Width;
         var height = Bounds.Height;
