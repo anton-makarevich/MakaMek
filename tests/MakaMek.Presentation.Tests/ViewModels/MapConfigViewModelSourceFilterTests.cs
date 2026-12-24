@@ -329,6 +329,31 @@ public class MapConfigViewModelSourceFilterTests
         sut.SourceFilter.Options.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task PreviewRenderedAfterDispose_IsDisposedAndCleared()
+    {
+        SetupAvailableMaps(("A", "Map Set 2", Grasslands));
+        var itemMap = Substitute.For<IBattleMap>();
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(itemMap);
+        var renderResult = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => ReferenceEquals(callInfo.Arg<IBattleMap>(), itemMap)
+                ? renderResult.Task
+                : Task.FromResult<object?>(new object()));
+        var sut = CreateSut();
+        await WaitUntilAsync(() => sut.SourceFilter.AllMaps.Count == 1 && sut.IsLoadingMaps);
+        var item = sut.SourceFilter.AllMaps[0];
+        var preview = Substitute.For<IDisposable>();
+        var disposed = false;
+        preview.When(p => p.Dispose()).Do(_ => disposed = true);
+
+        sut.Dispose();
+        renderResult.SetResult(preview);
+
+        await WaitUntilAsync(() => disposed && item.PreviewImage is null);
+        preview.Received(1).Dispose();
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200; attempt++)

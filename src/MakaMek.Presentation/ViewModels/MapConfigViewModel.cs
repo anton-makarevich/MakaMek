@@ -465,19 +465,21 @@ public class MapConfigViewModel : BindableBase, IDisposable
         try
         {
             var items = await _availableMaps.GetAvailableMapsAsync();
-            var tasks = new List<Task>(items.Count);
-
             foreach (var item in items)
             {
                 item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
                 _pendingInitialPreviews.Add(item);
-
-                // Create preview generation task
-                tasks.Add(RenderAvailablePreviewAsync(item));
             }
 
             _sourceFilter.ReplaceAll(items, previousFilterSource);
             RebuildVisibleMaps();
+
+            var tasks = new List<Task>(items.Count);
+            foreach (var item in items)
+            {
+                // Create preview generation task
+                tasks.Add(RenderAvailablePreviewAsync(item));
+            }
 
             // Execute all preview generation in parallel
             await Task.WhenAll(tasks);
@@ -827,9 +829,16 @@ public class MapConfigViewModel : BindableBase, IDisposable
         await _dispatcherService.InvokeOnUIThread(() =>
         {
             _pendingInitialPreviews.Remove(item);
-            if (!_isDisposed
-                && SelectedTabIndex == 0
-                && ReferenceEquals(SelectedMap, item))
+            var stillOwned = !_isDisposed
+                && _sourceFilter.AllMaps.Any(candidate => ReferenceEquals(candidate, item));
+            if (!stillOwned)
+            {
+                (item.PreviewImage as IDisposable)?.Dispose();
+                item.PreviewImage = null;
+                return;
+            }
+
+            if (SelectedTabIndex == 0 && ReferenceEquals(SelectedMap, item))
             {
                 RequestSelectedMapPreview();
             }
