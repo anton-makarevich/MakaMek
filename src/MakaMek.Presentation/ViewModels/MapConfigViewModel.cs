@@ -31,6 +31,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private MapPreviewItem? _overridePreviewItem;
     private object? _overridePreviewOriginal;
     private readonly List<MapPreviewItem> _pendingInitialPreviews = [];
+    private readonly MapSourceFilter _sourceFilter;
     private bool _isDisposed;
     private readonly MapGenerationService _mapGeneration;
     private readonly AvailableMapsService _availableMaps;
@@ -53,6 +54,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     public MapConfigViewModel(
         MapGenerationService mapGeneration,
         AvailableMapsService availableMaps,
+        MapSourceFilter sourceFilter,
         IDispatcherService dispatcherService,
         ILogger<MapConfigViewModel> logger,
         ILocalizationService localizationService,
@@ -60,10 +62,12 @@ public class MapConfigViewModel : BindableBase, IDisposable
     {
         _mapGeneration = mapGeneration;
         _availableMaps = availableMaps;
+        _sourceFilter = sourceFilter;
         _terrainAssetService = terrainAssetService;
         _dispatcherService = dispatcherService;
         _logger = logger;
         _localizationService = localizationService;
+        _sourceFilter.SelectionChanged += RebuildVisibleMaps;
 
         LoadMapCommand = new AsyncCommand(LoadMap);
 
@@ -138,9 +142,14 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
     /// <summary>
     /// Collection of pre-existing maps available for selection,
-    /// with a trailing <see cref="LoadMapPlaceholder"/> sentinel
+    /// with a trailing load-map placeholder sentinel
     /// </summary>
     public ObservableCollection<object> AvailableMaps { get; } = [];
+
+    /// <summary>
+    /// Source filter state derived from the loaded map catalogue.
+    /// </summary>
+    public MapSourceFilter SourceFilter => _sourceFilter;
 
     /// <summary>
     /// Biome choices loaded from <see cref="ITerrainAssetService"/>, plus the active map's
@@ -236,7 +245,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
             NotifyPropertyChanged(nameof(MapWidthFormatted));
             StartMapUpdate();
         }
-    } = 16;
+    } = 15;
 
     private void StartMapUpdate()
     {
@@ -401,7 +410,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     /// </summary>
     public void SelectMap(MapPreviewItem item)
     {
-        foreach (var map in AvailableMaps.OfType<MapPreviewItem>())
+        foreach (var map in _sourceFilter.AllMaps)
         {
             map.IsSelected = map == item;
         }
@@ -415,7 +424,10 @@ public class MapConfigViewModel : BindableBase, IDisposable
     public IAsyncCommand ExportMapCommand => field ??= new AsyncCommand(async () =>
     {
         if (Map == null) return;
-        await _availableMaps.Export(Map, _localizationService.GetString("EditMap_ExportMapDialogTitle"));
+        await _availableMaps.Export(
+            Map,
+            SelectedTabIndex == 0 ? SelectedMap : null,
+            _localizationService.GetString("EditMap_ExportMapDialogTitle"));
     });
 
     private async Task LoadMap()
@@ -429,16 +441,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
             }
 
             item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
-            var placeholder = AvailableMaps.OfType<LoadMapPlaceholder>().FirstOrDefault();
-            if (placeholder is not null)
-            {
-                var idx = AvailableMaps.IndexOf(placeholder);
-                AvailableMaps.Insert(idx, item);
-            }
-            else
-            {
-                AvailableMaps.Add(item);
-            }
+            _sourceFilter.Add(item);
+            RebuildVisibleMaps();
             SelectedTabIndex = 0;
             SelectMap(item);
         }
@@ -456,38 +460,29 @@ public class MapConfigViewModel : BindableBase, IDisposable
         IsLoadingMaps = true;
         CancelSelectedPreviewRequest();
         RestoreSelectedOverridePreview();
+        var previousFilterSource = _sourceFilter.SelectedSource;
         ClearAvailableMaps();
         try
         {
             var items = await _availableMaps.GetAvailableMapsAsync();
-            var tasks = new List<Task>(items.Count);
-
             foreach (var item in items)
             {
                 item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
-                AvailableMaps.Add(item);
                 _pendingInitialPreviews.Add(item);
+            }
 
+            _sourceFilter.ReplaceAll(items, previousFilterSource);
+            RebuildVisibleMaps();
+
+            var tasks = new List<Task>(items.Count);
+            foreach (var item in items)
+            {
                 // Create preview generation task
                 tasks.Add(RenderAvailablePreviewAsync(item));
             }
 
             // Execute all preview generation in parallel
             await Task.WhenAll(tasks);
-
-            // Append the "Load Map" placeholder card sentinel at the end
-            AvailableMaps.Add(new LoadMapPlaceholder());
-
-            // Preselect the first item to avoid NREs - UI appears instantly
-            var firstMap = AvailableMaps.OfType<MapPreviewItem>().FirstOrDefault();
-            if (firstMap is not null)
-            {
-                SelectMap(firstMap);
-            }
-            else if (SelectedTabIndex == 0)
-            {
-                ResetBiomeOverride();
-            }
         }
         catch (Exception ex)
         {
@@ -512,7 +507,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
                 _availableBiomes.Clear();
                 _availableBiomes.AddRange(loaded);
 
-                foreach (var item in AvailableMaps.OfType<MapPreviewItem>())
+                foreach (var item in _sourceFilter.AllMaps)
                 {
                     item.DefaultBiomeName = ResolveBiomeName(item.Map.Biome);
                 }
@@ -683,7 +678,18 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
         try
         {
-            var generatedMap = _mapGeneration.Generate(CreateGenerationSettings());
+            var generatedMap = _mapGeneration.Generate(
+                MapWidth,
+                MapHeight,
+                ForestCoverage,
+                LightWoodsPercentage,
+                RoughCoverage,
+                HillCoverage,
+                MaxElevation,
+                LakeCoverage,
+                LakeMaxDepth,
+                RiverCount,
+                RoadCount);
             if (token.IsCancellationRequested) return;
 
             IBattleMap? previewTarget = null;
@@ -823,9 +829,16 @@ public class MapConfigViewModel : BindableBase, IDisposable
         await _dispatcherService.InvokeOnUIThread(() =>
         {
             _pendingInitialPreviews.Remove(item);
-            if (!_isDisposed
-                && SelectedTabIndex == 0
-                && ReferenceEquals(SelectedMap, item))
+            var stillOwned = !_isDisposed
+                && _sourceFilter.AllMaps.Any(candidate => ReferenceEquals(candidate, item));
+            if (!stillOwned)
+            {
+                (item.PreviewImage as IDisposable)?.Dispose();
+                item.PreviewImage = null;
+                return;
+            }
+
+            if (SelectedTabIndex == 0 && ReferenceEquals(SelectedMap, item))
             {
                 RequestSelectedMapPreview();
             }
@@ -962,19 +975,6 @@ public class MapConfigViewModel : BindableBase, IDisposable
         }
     }
 
-    private MapGenerationSettings CreateGenerationSettings() => new(
-        MapWidth,
-        MapHeight,
-        ForestCoverage,
-        LightWoodsPercentage,
-        RoughCoverage,
-        HillCoverage,
-        MaxElevation,
-        LakeCoverage,
-        LakeMaxDepth,
-        RiverCount,
-        RoadCount);
-
     public void Dispose()
     {
         _isDisposed = true;
@@ -993,14 +993,48 @@ public class MapConfigViewModel : BindableBase, IDisposable
 
     private void ClearAvailableMaps()
     {
-        foreach (var item in AvailableMaps.OfType<MapPreviewItem>())
+        AvailableMaps.Clear();
+        foreach (var item in _sourceFilter.AllMaps)
         {
             (item.PreviewImage as IDisposable)?.Dispose();
         }
+        _sourceFilter.Clear();
         _overridePreviewItem = null;
         _overridePreviewOriginal = null;
         _pendingInitialPreviews.Clear();
+        SelectedMap = null;
+    }
+
+    private void RebuildVisibleMaps()
+    {
+        var visibleItems = _sourceFilter.GetVisibleItems();
         AvailableMaps.Clear();
+        foreach (var item in visibleItems)
+        {
+            if (item is MapPreviewItem map)
+            {
+                map.IsSelected = ReferenceEquals(map, SelectedMap);
+            }
+            AvailableMaps.Add(item);
+        }
+
+        var visibleMaps = visibleItems.OfType<MapPreviewItem>().ToList();
+        if (SelectedMap is not null && visibleMaps.Any(item => ReferenceEquals(item, SelectedMap)))
+        {
+            return;
+        }
+
+        if (visibleMaps.Count > 0)
+        {
+            SelectMap(visibleMaps[0]);
+            return;
+        }
+
+        SelectedMap = null;
+        if (SelectedTabIndex == 0)
+        {
+            ResetBiomeOverride();
+        }
     }
 }
 

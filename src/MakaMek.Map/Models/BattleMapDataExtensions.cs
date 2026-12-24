@@ -11,14 +11,16 @@ public static class BattleMapDataExtensions
     extension(IBattleMap map)
     {
         /// <summary>
-        /// Converts the battle map to a data object including biome and hex data.
+        /// Converts the battle map to a data object including biome, hex data and optional catalogue metadata.
         /// </summary>
-        public BattleMapData ToData()
+        public BattleMapData ToData(string? source = null, List<HexData>? joinColumn = null)
         {
             return new BattleMapData
             {
                 Biome = map.Biome,
-                HexData = [.. map.GetHexes().Select(hex => hex.ToData())]
+                Source = BattleMapData.NormalizeSource(source),
+                HexData = [.. map.GetHexes().Select(hex => hex.ToData())],
+                JoinColumn = joinColumn is { Count: > 0 } ? joinColumn : null
             };
         }
     }

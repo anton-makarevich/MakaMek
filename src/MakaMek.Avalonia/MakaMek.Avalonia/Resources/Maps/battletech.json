@@ -1,5 +1,6 @@
 {
   "Biome": "makamek.biomes.grasslands",
+  "Source": "Map Set 2",
   "HexData": [
     {
       "Coordinates": {
@@ -3314,6 +3315,144 @@
           "Height": null
         }
       ],
+      "Level": 0
+    }
+  ],
+  "JoinColumn": [
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 1
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 2
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 3
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 4
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 5
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 6
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 7
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 8
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 9
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 10
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 11
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 12
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 13
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 14
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 15
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 16
+      },
+      "Terrains": [{ "Type": 0 }],
+      "Level": 0
+    },
+    {
+      "Coordinates": {
+        "Q": 16,
+        "R": 17
+      },
+      "Terrains": [{ "Type": 0 }],
       "Level": 0
     }
   ]
