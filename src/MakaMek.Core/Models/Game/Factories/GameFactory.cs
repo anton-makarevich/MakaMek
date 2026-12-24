@@ -112,7 +112,8 @@ public class GameFactory : IGameFactory
             _physicalAttackResolver,
             logger,
             _phaseManager,
-            serverConfig);
+            serverConfig,
+            _battleMapFactory);
     }
 
     public ClientGame CreateClientGame(ICommandPublisher commandPublisher, Guid? serverGameId = null)

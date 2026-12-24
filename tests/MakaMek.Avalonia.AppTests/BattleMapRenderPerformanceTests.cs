@@ -108,6 +108,9 @@ public class BattleMapRenderPerformanceTests
         public Task<BiomeManifest?> GetBiomeManifest(string biomeId) =>
             inner.GetBiomeManifest(biomeId);
 
+        public bool TryGetSupportedTerrains(string biomeId, out IReadOnlySet<Sanet.MakaMek.Map.Models.Terrains.MakaMekTerrains>? supportedTerrains) =>
+            inner.TryGetSupportedTerrains(biomeId, out supportedTerrains);
+
         public Task<IEnumerable<string>> GetLoadedBiomes() => inner.GetLoadedBiomes();
 
         public Task<int> GetCachedCount(string providerId) => inner.GetCachedCount(providerId);

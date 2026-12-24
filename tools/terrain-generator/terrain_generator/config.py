@@ -40,6 +40,18 @@ class BiomeConfig:
         return self.data["tiles"]
 
     @property
+    def supported_terrains(self) -> frozenset[str] | None:
+        """Declared terrain set, or None for legacy configs that emit every terrain family."""
+        if "supportedTerrains" not in self.manifest:
+            return None
+        value = self.manifest["supportedTerrains"]
+        if not isinstance(value, list) or not value:
+            raise ValueError("manifest.supportedTerrains must be a non-empty array of terrain identifiers")
+        if any(not isinstance(item, str) for item in value):
+            raise ValueError("manifest.supportedTerrains entries must be strings")
+        return frozenset(value)
+
+    @property
     def bleed(self) -> float:
         """Pixels painted past the hex edge by base, water and road tiles to hide seam hairlines."""
         return float(self.data["tiles"].get("bleed", 1.5))

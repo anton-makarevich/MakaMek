@@ -24,6 +24,7 @@ public class MapConfigViewModelBiomeTests
     private const string Grasslands = "makamek.biomes.grasslands";
     private const string Snow = "makamek.biomes.snow";
     private const string Desert = "makamek.biomes.desert";
+    private const string Moon = "makamek.biomes.moon";
 
     private readonly IBattleMapFactory _mapFactory = Substitute.For<IBattleMapFactory>();
     private readonly BattleMapFactory _realMapFactory = new();
@@ -71,12 +72,50 @@ public class MapConfigViewModelBiomeTests
         }
     }
 
+    private void SetupBiomesWithSupport(
+        params (string Id, string? Name, IReadOnlySet<MakaMekTerrains>? SupportedTerrains)[] biomes)
+    {
+        _terrainAssetService.GetLoadedBiomes()
+            .Returns(Task.FromResult<IEnumerable<string>>(biomes.Select(biome => biome.Id)));
+        foreach (var (id, name, supported) in biomes)
+        {
+            var manifest = name == null
+                ? null
+                : new BiomeManifest { Id = id, Name = name, SupportedTerrains = supported };
+            _terrainAssetService.GetBiomeManifest(id)
+                .Returns(Task.FromResult<BiomeManifest?>(manifest));
+        }
+    }
+
     private void SetupAvailableMaps(params (string Name, string Biome)[] maps)
     {
         _mapResourceProvider.GetAvailableMapsAsync()
             .Returns(Task.FromResult<IReadOnlyList<(string Name, BattleMapData MapData)>>(
                 maps.Select(map => (map.Name, CreateMapData(map.Biome))).ToList()));
     }
+
+    private void SetupAvailableMapsWithTerrains(params (string Name, string Biome, TerrainData[] Terrains)[] maps)
+    {
+        _mapResourceProvider.GetAvailableMapsAsync()
+            .Returns(Task.FromResult<IReadOnlyList<(string Name, BattleMapData MapData)>>(
+                maps.Select(map => (map.Name, CreateMapDataWithTerrains(map.Biome, map.Terrains))).ToList()));
+    }
+
+    private static BattleMapData CreateMapDataWithTerrains(string biome, params TerrainData[] terrains) => new()
+    {
+        Biome = biome,
+        HexData =
+        [
+            new HexData
+            {
+                Coordinates = new HexCoordinateData(1, 1),
+                Terrains = terrains
+            }
+        ]
+    };
+
+    private static IReadOnlySet<MakaMekTerrains> ClearAndRough() =>
+        new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough };
 
     private static BattleMapData CreateMapData(string biome) => new()
     {
@@ -1030,6 +1069,145 @@ public class MapConfigViewModelBiomeTests
             Arg.Any<IBattleMap>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BiomeOptions_FilterRestrictedBiomesAgainstActiveMapTerrains()
+    {
+        SetupBiomesWithSupport(
+            (Grasslands, "Grasslands", null),
+            (Snow, "Snow", null),
+            (Desert, "Desert", ClearAndRough()),
+            (Moon, "Moon", ClearAndRough()));
+        SetupAvailableMapsWithTerrains(
+            ("Compatible", Grasslands, [new TerrainData { Type = MakaMekTerrains.Clear }, new TerrainData { Type = MakaMekTerrains.Rough }]),
+            ("Wooded", Grasslands, [new TerrainData { Type = MakaMekTerrains.LightWoods }]),
+            ("Wet", Grasslands, [new TerrainData { Type = MakaMekTerrains.Water, Height = 0 }]),
+            ("Mixed", Grasslands, [new TerrainData { Type = MakaMekTerrains.Rough }, new TerrainData { Type = MakaMekTerrains.Water, Height = -1 }]));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps && sut.AvailableMaps.OfType<MapPreviewItem>().Count() == 4);
+        var maps = sut.AvailableMaps.OfType<MapPreviewItem>().ToList();
+
+        sut.SelectMap(maps[0]);
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Snow, Desert, Moon], ignoreOrder: true);
+
+        sut.SelectMap(maps[1]);
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Snow], ignoreOrder: true);
+        sut.IsBiomeOverrideVisible.ShouldBeTrue();
+
+        sut.SelectMap(maps[2]);
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Snow], ignoreOrder: true);
+
+        sut.SelectMap(maps[3]);
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Snow], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task BiomeOptions_HideOverride_WhenNoCompatibleAlternativeIsLoaded()
+    {
+        SetupBiomesWithSupport((Moon, "Moon", ClearAndRough()));
+        SetupAvailableMapsWithTerrains(
+            ("Wet Custom", "custom.missing", [new TerrainData { Type = MakaMekTerrains.Water, Height = 0 }]));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps && sut.SelectedMap != null);
+
+        sut.IsBiomeOverrideVisible.ShouldBeFalse();
+        sut.SelectedBiome.ShouldNotBeNull().Id.ShouldBe("custom.missing");
+        sut.SelectedBiome.IsAvailable.ShouldBeFalse();
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.Map.ShouldBeSameAs(sut.SelectedMap!.Map);
+        sut.Map!.Biome.ShouldBe("custom.missing");
+    }
+
+    [Fact]
+    public async Task GenerateTab_OverrideStaysWhileCompatible_ThenTurnsOffAndRefreshesWhenRegenerationInvalidatesIt()
+    {
+        SetupBiomesWithSupport(
+            (Grasslands, "Grasslands", null),
+            (Snow, "Snow", null),
+            (Desert, "Desert", ClearAndRough()),
+            (Moon, "Moon", ClearAndRough()));
+
+        var compatibleMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, Grasslands);
+        compatibleMap.AddHex(CreateHex(new MakaMekTerrains[] { MakaMekTerrains.Clear, MakaMekTerrains.Rough }));
+        var woodedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, Grasslands);
+        woodedMap.AddHex(CreateHex(new MakaMekTerrains[] { MakaMekTerrains.Clear, MakaMekTerrains.LightWoods }));
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(compatibleMap);
+        IBattleMap? previewedMap = null;
+        _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                previewedMap = ci.Arg<IBattleMap>();
+                return Task.FromResult<object?>(new object());
+            });
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        sut.SelectedTabIndex = 1;
+        await WaitForGeneratingToFinish(sut);
+
+        sut.IsBiomeOverrideEnabled = true;
+        sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Desert);
+        sut.Map.ShouldNotBeNull().Biome.ShouldBe(Desert);
+
+        sut.MapHeight = 20;
+        await Task.Delay(450);
+        await WaitForGeneratingToFinish(sut);
+        sut.IsBiomeOverrideEnabled.ShouldBeTrue();
+        sut.SelectedBiome!.Id.ShouldBe(Desert);
+        sut.Map.ShouldNotBeNull().Biome.ShouldBe(Desert);
+
+        _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
+            .Returns(woodedMap);
+        sut.MapHeight = 21;
+        await Task.Delay(450);
+        await WaitForGeneratingToFinish(sut);
+
+        sut.IsBiomeOverrideEnabled.ShouldBeFalse();
+        sut.SelectedBiome.ShouldNotBeNull().Id.ShouldBe(Grasslands);
+        sut.Map.ShouldBeSameAs(woodedMap);
+        sut.Map!.Biome.ShouldBe(Grasslands);
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Snow], ignoreOrder: true);
+        await WaitUntilAsync(() => ReferenceEquals(previewedMap, woodedMap));
+    }
+
+    [Fact]
+    public async Task BiomeMetadataRefresh_RecomputesCompatibleOptions()
+    {
+        SetupBiomesWithSupport((Grasslands, "Grasslands", null));
+        SetupAvailableMapsWithTerrains(
+            ("Compatible", Grasslands, [new TerrainData { Type = MakaMekTerrains.Rough }]));
+
+        var sut = CreateSut();
+        await sut.LoadBiomesAsync();
+        await WaitUntilAsync(() => !sut.IsLoadingMaps && sut.SelectedMap != null);
+        sut.IsBiomeOverrideVisible.ShouldBeFalse();
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands]);
+
+        SetupBiomesWithSupport(
+            (Grasslands, "Grasslands", null),
+            (Desert, "Desert", ClearAndRough()));
+        await sut.LoadBiomesAsync();
+
+        sut.IsBiomeOverrideVisible.ShouldBeTrue();
+        sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Desert], ignoreOrder: true);
+    }
+
+    private static Hex CreateHex(MakaMekTerrains[] terrains)
+    {
+        var hex = new Hex(new HexCoordinates(1, 1));
+        foreach (var terrain in terrains)
+        {
+            hex.AddTerrain(Terrain.CreateTerrainOfType(terrain));
+        }
+
+        return hex;
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

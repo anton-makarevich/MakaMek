@@ -13,6 +13,7 @@ using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Utils;
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Core.Models.Game;
@@ -22,6 +23,7 @@ public sealed class ServerGame : BaseGame
     private IReadOnlyList<IPlayer> _initiativeOrder = NoPlayers;
     private readonly ServerCommandProcessor _commandProcessor;
     private readonly ServerPhaseCoordinator _phaseCoordinator;
+    private readonly IBattleMapFactory? _battleMapFactory;
 
     public bool IsAutoRoll { get; set; } = true;
     public IDiceRoller DiceRoller { get; }
@@ -46,9 +48,11 @@ public sealed class ServerGame : BaseGame
         IPhysicalAttackResolver physicalAttackResolver,
         ILogger<ServerGame> logger,
         IPhaseManager phaseManager,
-        GameServerConfig? serverConfig = null)
+        GameServerConfig? serverConfig = null,
+        IBattleMapFactory? battleMapFactory = null)
         : base(rulesProvider, mechFactory, commandPublisher, toHitCalculator, pilotingSkillCalculator, consciousnessCalculator, heatEffectsCalculator, battleValueCalculator, physicalAttackEligibility, physicalAttackCalculator, movementAttackValidator, logger)
     {
+        _battleMapFactory = battleMapFactory;
         DiceRoller = diceRoller;
         DamageTransferCalculator = damageTransferCalculator;
         CriticalHitsCalculator = criticalHitsCalculator;
@@ -64,13 +68,7 @@ public sealed class ServerGame : BaseGame
     
     public bool IsDisposed { get; private set; }
 
-    public GameServerConfig ServerConfig { get; private set; }
-
-    /// <summary>
-    /// Serializes lobby admission with configuration updates, so a join is always validated
-    /// against the configuration that is in force when the player is added.
-    /// </summary>
-    internal Lock LobbyLock { get; } = new();
+    public GameServerConfig ServerConfig { get; internal set; }
 
     public IDamageTransferCalculator DamageTransferCalculator { get; }
 
@@ -91,10 +89,11 @@ public sealed class ServerGame : BaseGame
     public override void SetBattleMap(IBattleMap map)
     {
         if (TurnPhase!= PhaseNames.Start) return; // Prevent changing map mid-game
-        BattleMap = map;
-        
+        var effectiveMap = _battleMapFactory?.NormalizeBiome(map) ?? map;
+        BattleMap = effectiveMap;
+
         // Create and publish a command to send the map to all clients
-        CommandPublisher.PublishCommand(this.CreateSetBattleMapCommand(map));
+        CommandPublisher.PublishCommand(this.CreateSetBattleMapCommand(effectiveMap));
     }
 
     /// <summary>
@@ -137,15 +136,8 @@ public sealed class ServerGame : BaseGame
     /// Replaces the server configuration while no player has joined.
     /// </summary>
     /// <returns><see langword="false"/> when a player has already joined.</returns>
-    public bool TryUpdateServerConfig(GameServerConfig config)
-    {
-        lock (LobbyLock)
-        {
-            if (Players.Count > 0) return false;
-            ServerConfig = config;
-            return true;
-        }
-    }
+    public bool TryUpdateServerConfig(GameServerConfig config) =>
+        _commandProcessor.TryUpdateServerConfig(config);
 
     protected override PlayerControlType? GetLocalPlayerControlType(Guid playerId)
     {

@@ -1,13 +1,14 @@
 using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.Terrains;
 
 namespace Sanet.MakaMek.Assets.Services;
 
 /// <summary>
 /// Service for caching and retrieving terrain assets from MMTX packages
 /// </summary>
-public interface ITerrainAssetService : IProgressReporting
+public interface ITerrainAssetService : IProgressReporting, IBiomeTerrainSupportLookup
 {
     /// <summary>
     /// Gets the manifest for a loaded biome.

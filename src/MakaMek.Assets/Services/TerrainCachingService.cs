@@ -5,6 +5,7 @@ using Sanet.MakaMek.Assets.Models.Logger;
 using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.Terrains;
 
 namespace Sanet.MakaMek.Assets.Services;
 
@@ -71,6 +72,20 @@ public class TerrainCachingService : PackageCacheCore<TerrainCachingService.Terr
     {
         var state = await EnsureInitialized();
         return state.BiomeManifests.GetValueOrDefault(biomeId);
+    }
+
+    /// <inheritdoc />
+    public bool TryGetSupportedTerrains(string biomeId, out IReadOnlySet<MakaMekTerrains>? supportedTerrains)
+    {
+        var state = CurrentState;
+        if (state.BiomeManifests.TryGetValue(biomeId, out var manifest))
+        {
+            supportedTerrains = manifest.SupportedTerrains;
+            return true;
+        }
+
+        supportedTerrains = null;
+        return false;
     }
 
     /// <inheritdoc />

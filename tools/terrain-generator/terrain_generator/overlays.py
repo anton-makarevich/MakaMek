@@ -29,7 +29,10 @@ def generate_overlay_variants(
 ) -> list[tuple[str, Image.Image | bytes]]:
     results: list[tuple[str, Image.Image | bytes]] = []
     overlays = config.tiles["overlays"]
+    supported = config.supported_terrains
     for category, recipe in overlays.items():
+        if supported is not None and category not in supported:
+            continue
         variant_count = int(recipe["variants"])
         if recipe.get("layout") == "import":
             results.extend(_import_overlay_variants(category, recipe, variant_count))

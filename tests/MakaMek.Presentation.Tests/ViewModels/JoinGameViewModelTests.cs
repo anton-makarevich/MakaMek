@@ -30,6 +30,7 @@ using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
+using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Setup;
@@ -666,6 +667,41 @@ public class JoinGameViewModelTests
         _sut.HasLobbyMapPreview.ShouldBeTrue();
         navigationService.DidNotReceive().GetViewModel<BattleMapViewModel>();
         await navigationService.DidNotReceive().NavigateToViewModelAsync(Arg.Any<BattleMapViewModel>());
+    }
+
+    [Fact]
+    public async Task HandleCommandInternal_SetBattleMapCommand_NormalizesIncompatibleDeclaredBiome()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+        var navigationService = Substitute.For<INavigationService>();
+        _sut.SetNavigationService(navigationService);
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
+            .Returns(ci => new BattleMapFactory().CreateFromData(ci.Arg<BattleMapData>()));
+
+        _sut.HandleServerCommand(new SetBattleMapCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            MapData = new BattleMapData
+            {
+                Biome = "makamek.biomes.moon",
+                HexData =
+                [
+                    new HexData
+                    {
+                        Coordinates = new HexCoordinateData(1, 1),
+                        Terrains = [new TerrainData { Type = MakaMekTerrains.Water, Height = 0 }]
+                    }
+                ]
+            }
+        });
+
+        var preview = _sut.PreviewMap.ShouldNotBeNull();
+        preview.Biome.ShouldBe("makamek.biomes.grasslands");
+        preview.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome
+            .ShouldBe("makamek.biomes.grasslands");
+        navigationService.DidNotReceive().GetViewModel<BattleMapViewModel>();
+        await Task.CompletedTask;
     }
 
     [Fact]

@@ -35,6 +35,8 @@ def _manifest_bytes(config: BiomeConfig) -> bytes:
         ordered["labelsColor"] = manifest["labelsColor"]
     if "previewColors" in manifest:
         ordered["previewColors"] = manifest["previewColors"]
+    if "supportedTerrains" in manifest:
+        ordered["supportedTerrains"] = manifest["supportedTerrains"]
     ordered["provenance"] = manifest.get("provenance", "")
     return (json.dumps(ordered, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 

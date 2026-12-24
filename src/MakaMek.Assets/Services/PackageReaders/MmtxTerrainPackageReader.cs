@@ -49,12 +49,16 @@ public class MmtxTerrainPackageReader
             throw new InvalidOperationException("MMTX package manifest missing id");
         }
 
+        MmtxDeclaredTerrainValidator.ValidateManifest(manifest);
+
         var assets = new List<TerrainAssetEntry>();
         await ExtractImagesFromDirectory(archive, "", TerrainAssetType.Base, assets, cancellationToken);
         await ExtractImagesFromDirectory(archive, "terrains/", TerrainAssetType.Overlay, assets, cancellationToken);
         await ExtractImagesFromDirectory(archive, "terrains/water/", TerrainAssetType.Water, assets, cancellationToken);
         await ExtractImagesFromDirectory(archive, "terrains/road/", TerrainAssetType.Road, assets, cancellationToken);
         await ExtractEdgeImages(archive, assets, cancellationToken);
+
+        MmtxDeclaredTerrainValidator.ValidateArtwork(manifest, assets);
 
         return new TerrainPackage(manifest, assets);
     }

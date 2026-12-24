@@ -2460,6 +2460,52 @@ public class ClientGameTests
     }
 
     [Fact]
+    public void HandleCommand_ShouldNormalizeIncompatibleDeclaredBiome_WhenSetBattleMapCommandIsReceived()
+    {
+        var realFactory = new BattleMapFactory();
+        var client = new ClientGame(_rulesProvider,
+            new MechFactory(_rulesProvider, _componentProvider, Substitute.For<ILocalizationService>()),
+            _commandPublisher,
+            Substitute.For<IToHitCalculator>(),
+            Substitute.For<IPilotingSkillCalculator>(),
+            Substitute.For<IConsciousnessCalculator>(),
+            Substitute.For<IHeatEffectsCalculator>(),
+            Substitute.For<IBattleValueCalculator>(),
+            new PhysicalAttackEligibility(),
+            Substitute.For<IPhysicalAttackCalculator>(),
+            Substitute.For<IMovementAttackValidator>(),
+            realFactory,
+            _hashService,
+            _logger,
+            null,
+            CommandAckTimeout);
+        var mapData = new BattleMapData
+        {
+            Biome = "makamek.biomes.moon",
+            HexData =
+            [
+                new HexData
+                {
+                    Coordinates = new HexCoordinateData(1, 1),
+                    Terrains = [new TerrainData { Type = MakaMekTerrains.LightWoods }]
+                }
+            ]
+        };
+
+        client.HandleCommand(new SetBattleMapCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            MapData = mapData
+        });
+
+        client.BattleMap.ShouldNotBeNull();
+        client.BattleMap.Biome.ShouldBe("makamek.biomes.grasslands");
+        client.BattleMap.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome
+            .ShouldBe("makamek.biomes.grasslands");
+        client.Dispose();
+    }
+
+    [Fact]
     public void HandleCommand_ShouldShutDownUnit_WhenUnitShutdownCommandIsReceived()
     {
         // Arrange
