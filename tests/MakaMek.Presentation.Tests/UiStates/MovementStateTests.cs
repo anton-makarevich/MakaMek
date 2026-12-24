@@ -73,6 +73,7 @@ public class MovementStateTests
         // Mock localization service responses
         _localizationService.GetString("Action_SelectUnitToMove").Returns("Select unit to move");
         _localizationService.GetString("Action_SelectMovementType").Returns("Select movement type");
+        _localizationService.GetString("Action_SelectTargetHexOrMovementType").Returns("Select target hex or movement type");
         _localizationService.GetString("Action_SelectTargetHex").Returns("Select target hex");
         _localizationService.GetString("Action_SelectTargetHexOrEnemy").Returns("Select target hex or enemy");
         _localizationService.GetString("Action_ConfirmMovementAttack").Returns("Confirm or cancel the attack declaration");
@@ -320,7 +321,7 @@ public class MovementStateTests
 
         // Assert
         _battleMapViewModel.SelectedUnit.ShouldBe(unit);
-        state.ActionLabel.ShouldBe("Select movement type");
+        state.ActionLabel.ShouldBe("Select target hex or movement type");
     }
 
     [Fact]
@@ -341,7 +342,7 @@ public class MovementStateTests
 
         // Assert
         _battleMapViewModel.SelectedUnit.ShouldBe(unit);
-        state.ActionLabel.ShouldBe("Select movement type");
+        state.ActionLabel.ShouldBe("Select target hex or movement type");
     }
 
     [Fact]
@@ -3875,8 +3876,8 @@ public class MovementStateTests
         MovementDeclarationController.UpdateCandidates(
             _sut.Session,
             new MovementAttackCoordinator(_battleMapViewModel),
-            MovementType.Walk,
-            0);
+            [MovementPath.CreateSingleSegmentPath(
+                new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), MovementType.Walk)]);
 
         // Assert
         _sut.Session.AttackCandidates.ShouldBeEmpty();
@@ -4107,5 +4108,303 @@ public class MovementStateTests
         // Assert
         candidates.ShouldBeEmpty();
     }
-}
 
+    #region Movement type selected by the target hex
+
+    // The unit has 8 walking and 12 running MP, so straight ahead of (1,1) row 9 is the last walking
+    // hex and row 10 is the first one only running can reach.
+    private static readonly HexCoordinates WalkTarget = new(1, 4);
+    private static readonly HexCoordinates LastWalkHex = new(1, 9);
+    private static readonly HexCoordinates FirstRunHex = new(1, 10);
+
+    private void SelectUnitForPreview()
+    {
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        _unit1.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        _sut.HandleUnitSelectionFromList(_unit1);
+    }
+
+    private bool IsHighlightedAs(HexCoordinates coordinates, MovementType movementType) =>
+        _battleMapViewModel.Highlights.Has(coordinates, new MovementReachableHighlight(movementType));
+
+    private bool HasAnyMovementHighlight() =>
+        _game.BattleMap!.GetHexes().Any(hex =>
+            _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(hex.Coordinates));
+
+    [Fact]
+    public void UnitSelection_HighlightsWalkAndRunOnlyHexes_WithTheirOwnType()
+    {
+        // Act
+        SelectUnitForPreview();
+
+        // Assert
+        IsHighlightedAs(LastWalkHex, MovementType.Walk).ShouldBeTrue();
+        IsHighlightedAs(LastWalkHex, MovementType.Run).ShouldBeFalse();
+        IsHighlightedAs(FirstRunHex, MovementType.Run).ShouldBeTrue();
+        IsHighlightedAs(FirstRunHex, MovementType.Walk).ShouldBeFalse();
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingMovementType);
+        _sut.ActionLabel.ShouldBe("Select target hex or movement type");
+        _sut.GetAvailableActions().Count().ShouldBe(4);
+    }
+
+    [Fact]
+    public void UnitSelection_HighlightsBackwardOnlyHexesAsWalk()
+    {
+        // Arrange: the hexes behind the unit are closer in reverse than after turning around.
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        _unit1.Deploy(new HexPosition(new HexCoordinates(1, 10), HexDirection.Bottom), null);
+
+        // Act
+        _sut.HandleUnitSelectionFromList(_unit1);
+
+        // Assert
+        var behind = new HexCoordinates(1, 2);
+        var walk = _sut.Session.Reachability[MovementType.Walk];
+        walk.IsBackwardReachable(behind).ShouldBeTrue();
+        walk.IsForwardReachable(behind).ShouldBeFalse();
+        IsHighlightedAs(behind, MovementType.Walk).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void UnitSelection_DoesNotPreviewRun_WhenTheUnitCannotRun()
+    {
+        // Arrange
+        var leg = _unit1.Parts[PartLocation.LeftLeg];
+        leg.ApplyDamage(leg.CurrentArmor + leg.CurrentStructure, HitDirection.Front);
+        ((Mech)_unit1).CanRun.ShouldBeFalse();
+        _unit1.GetMovementPoints(MovementType.Walk).ShouldBeGreaterThan(0);
+
+        // Act
+        SelectUnitForPreview();
+
+        // Assert
+        _sut.Session.Reachability.Keys.ShouldBe([MovementType.Walk]);
+    }
+
+    [Fact]
+    public void UnitSelection_DoesNotPreview_WhenTheUnitIsProne()
+    {
+        // Arrange
+        ((Mech)_unit1).SetProne();
+
+        // Act
+        SelectUnitForPreview();
+        _sut.HandleHexSelection(new Hex(WalkTarget));
+
+        // Assert
+        HasAnyMovementHighlight().ShouldBeFalse();
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingMovementType);
+        _sut.ActionLabel.ShouldBe("Select movement type");
+    }
+
+    [Theory]
+    [InlineData(9, MovementType.Walk)]
+    [InlineData(10, MovementType.Run)]
+    public void HandleHexSelection_InPreview_SelectsTheCheapestTypeReachingTheHex(int row, MovementType expected)
+    {
+        // Arrange
+        SelectUnitForPreview();
+
+        // Act
+        _sut.HandleHexSelection(new Hex(new HexCoordinates(1, row)));
+
+        // Assert
+        _sut.Session.SelectedPath.ShouldNotBeNull().MovementType.ShouldBe(expected);
+        _sut.CurrentMovementStep.ShouldBeOneOf(MovementStep.SelectingDirection, MovementStep.ConfirmMovement);
+        _sut.Session.Reachability.Keys.ShouldBeSubsetOf([expected]);
+    }
+
+    [Fact]
+    public void HandleHexSelection_InPreview_WalkIsNotUpgradedToRun()
+    {
+        // Arrange
+        SelectUnitForPreview();
+
+        // Act
+        _sut.HandleHexSelection(new Hex(WalkTarget));
+
+        // Assert: the run-only region is gone and its hexes are out of reach for the locked walk.
+        IsHighlightedAs(FirstRunHex, MovementType.Run).ShouldBeFalse();
+        _battleMapViewModel.Highlights.Has<MovementReachableHighlight>(FirstRunHex).ShouldBeFalse();
+        _sut.HandleFacingSelection(HexDirection.Bottom);
+        _sut.HandleHexSelection(new Hex(FirstRunHex));
+        _battleMapViewModel.SelectedUnit.ShouldBeNull();
+    }
+
+    [Fact]
+    public void HandleHexSelection_InPreview_SubmitsTheSameMoveAsTheMenu()
+    {
+        // Arrange
+        MoveUnitCommand? sent = null;
+        _game.MoveUnit(Arg.Do<MoveUnitCommand>(command => sent = command));
+        SelectUnitForPreview();
+
+        // Act
+        _sut.HandleHexSelection(new Hex(FirstRunHex));
+        if (_sut.CurrentMovementStep == MovementStep.SelectingDirection)
+            _sut.HandleFacingSelection(HexDirection.Bottom);
+        _sut.ExecutePlayerAction();
+
+        // Assert
+        sent.ShouldNotBeNull().MovementType.ShouldBe(MovementType.Run);
+        HasAnyMovementHighlight().ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(20, 20)]
+    public void HandleHexSelection_InPreview_IgnoresTheOwnHexAndUnreachableHexes(int q, int r)
+    {
+        // Arrange
+        SelectUnitForPreview();
+
+        // Act
+        _sut.HandleHexSelection(new Hex(new HexCoordinates(q, r)));
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingMovementType);
+        _sut.Session.SelectedPath.ShouldBeNull();
+        _battleMapViewModel.SelectedUnit.ShouldBe(_unit1);
+        IsHighlightedAs(FirstRunHex, MovementType.Run).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(MovementType.Walk)]
+    [InlineData(MovementType.Run)]
+    [InlineData(MovementType.Jump)]
+    public void HandleMovementTypeSelection_AfterPreview_LeavesOnlyTheChosenType(MovementType movementType)
+    {
+        // Arrange
+        SelectUnitForPreview();
+
+        // Act
+        _sut.HandleMovementTypeSelection(movementType);
+
+        // Assert
+        _sut.Session.Reachability.Keys.ShouldBe([movementType]);
+        _battleMapViewModel.Highlights.GetAll().Values
+            .SelectMany(highlights => highlights)
+            .OfType<MovementReachableHighlight>()
+            .Select(highlight => highlight.MovementType)
+            .Distinct()
+            .ShouldBe([movementType]);
+    }
+
+    [Fact]
+    public void HandleMovementTypeSelection_Run_KeepsRunForAHexWithinWalkingRange()
+    {
+        // Arrange
+        SelectUnitForPreview();
+        _sut.HandleMovementTypeSelection(MovementType.Run);
+
+        // Act
+        _sut.HandleHexSelection(new Hex(WalkTarget));
+
+        // Assert
+        _sut.Session.SelectedPath.ShouldNotBeNull().MovementType.ShouldBe(MovementType.Run);
+    }
+
+    [Fact]
+    public void HandleUnitSelectionFromList_IgnoresTheUnitThatIsAlreadySelected()
+    {
+        // Arrange
+        SelectUnitForPreview();
+        _sut.HandleHexSelection(new Hex(WalkTarget));
+        _sut.HandleFacingSelection(HexDirection.Bottom);
+        var path = _sut.Session.SelectedPath;
+
+        // Act
+        _sut.HandleUnitSelectionFromList(_unit1);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _sut.Session.SelectedPath.ShouldBeSameAs(path);
+    }
+
+    [Fact]
+    public void CancelAction_ThenReselecting_RestoresThePreview()
+    {
+        // Arrange
+        SelectUnitForPreview();
+        _sut.HandleHexSelection(new Hex(WalkTarget));
+        _sut.HandleFacingSelection(HexDirection.Bottom);
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        HasAnyMovementHighlight().ShouldBeFalse();
+        _sut.HandleUnitSelectionFromList(_unit1);
+        _sut.Session.SelectedPath.ShouldBeNull();
+        IsHighlightedAs(FirstRunHex, MovementType.Run).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void CancellingTheSurfaceSelector_InPreview_KeepsTheSelectedType()
+    {
+        // Arrange
+        var targetHex = _game.BattleMap!.GetHex(new HexCoordinates(1, 7))!;
+        targetHex.AddTerrain(new BridgeTerrain(2, 0));
+        _game.BattleMap.GetHex(new HexCoordinates(1, 6))!.AddTerrain(new RoadTerrain());
+        SelectUnitForPreview();
+        _sut.HandleHexSelection(targetHex);
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingSurface);
+
+        // Act
+        _battleMapViewModel.SurfaceSelector.ShouldNotBeNull().CancelCommand.Execute(null);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingTargetHex);
+        _sut.Session.SelectedPath.ShouldNotBeNull().MovementType.ShouldBe(MovementType.Walk);
+        _sut.Session.Reachability.Keys.ShouldBe([MovementType.Walk]);
+    }
+
+    [Theory]
+    [InlineData(4, MovementType.Walk)]
+    [InlineData(11, MovementType.Run)]
+    public void HandleHexSelection_InPreview_ChargesWithTheCheapestTypeAndCancelRestoresThePreview(
+        int targetRow, MovementType expected)
+    {
+        // Arrange
+        var target = new HexPosition(new HexCoordinates(1, targetRow), HexDirection.Top);
+        _unit2.Deploy(target, null);
+        _unit2.Move(MovementPath.CreateSingleSegmentPath(target), null);
+        _game.PhysicalAttackCalculator.Returns(new PhysicalAttackCalculator(_rulesProvider));
+        SelectUnitForPreview();
+        _battleMapViewModel.Highlights.Has<AttackReachableHighlight>(target.Coordinates).ShouldBeTrue();
+
+        // Act
+        _sut.HandleHexSelection(new Hex(target.Coordinates));
+
+        // Assert
+        _sut.DeclarationTarget.ShouldBe(_unit2);
+        _sut.Session.PendingAttack.ShouldNotBeNull().Path.MovementType.ShouldBe(expected);
+
+        // Act
+        _sut.CancelAction();
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingMovementType);
+        _sut.Session.SelectedPath.ShouldBeNull();
+        _sut.Session.Reachability.Keys.ShouldBe([MovementType.Walk, MovementType.Run], ignoreOrder: true);
+        _sut.GetAvailableActions().ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void ClearHighlighting_RemovesEveryPreviewedArea()
+    {
+        // Arrange
+        SelectUnitForPreview();
+
+        // Act
+        _sut.ClearHighlighting();
+
+        // Assert
+        HasAnyMovementHighlight().ShouldBeFalse();
+        _sut.Session.Reachability.ShouldBeEmpty();
+    }
+
+    #endregion
+}

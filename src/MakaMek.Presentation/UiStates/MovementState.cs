@@ -70,6 +70,17 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
         }
     }
 
+    /// <summary>
+    /// Removes this state's highlights when another state replaces it with a unit still selected.
+    /// </summary>
+    internal void ClearHighlighting()
+    {
+        lock (_stateLock)
+        {
+            _session.ClearHighlighting();
+        }
+    }
+
     public void HandleHexSelection(Hex hex)
     {
         if (IsPresentationCatchingUp) return;
@@ -92,6 +103,9 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
         {
             switch (_session.Step)
             {
+                case MovementStep.SelectingMovementType:
+                    _session.HandlePreviewHex(hex);
+                    break;
                 case MovementStep.SelectingTargetHex:
                 case MovementStep.SelectingDirection:
                     _session.HandleTargetHex(hex);
@@ -155,7 +169,9 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     private string StepActionLabel => _session.Step switch
     {
         MovementStep.SelectingUnit => GetString("Action_SelectUnitToMove"),
-        MovementStep.SelectingMovementType => GetString("Action_SelectMovementType"),
+        MovementStep.SelectingMovementType => GetString(_session.Reachability.Count > 0
+            ? "Action_SelectTargetHexOrMovementType"
+            : "Action_SelectMovementType"),
         MovementStep.SelectingTargetHex => GetString("Action_SelectTargetHexOrEnemy"),
         MovementStep.SelectingSurface => GetString("Action_SelectSurface"),
         MovementStep.SelectingDirection => GetString("Action_SelectFacingDirection"),

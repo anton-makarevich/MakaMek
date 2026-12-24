@@ -65,8 +65,12 @@
     <Color x:Key="MovementColor">#4FC3F7</Color>
 
     <!-- Hex Highlight Colors -->
-    <Color x:Key="MovementReachableStrokeColor">#00BFFF</Color>
-    <Color x:Key="MovementReachableFillColor">#3300BFFF</Color>
+    <Color x:Key="WalkReachableStrokeColor">#00BFFF</Color>
+    <Color x:Key="WalkReachableFillColor">#3300BFFF</Color>
+    <Color x:Key="RunReachableStrokeColor">#4D5BFF</Color>
+    <Color x:Key="RunReachableFillColor">#404D5BFF</Color>
+    <Color x:Key="JumpReachableStrokeColor">#C77DFF</Color>
+    <Color x:Key="JumpReachableFillColor">#40C77DFF</Color>
     <Color x:Key="AttackReachableStrokeColor">#FFB347</Color>
     <Color x:Key="AttackReachableFillColor">#33FFB347</Color>
     <Color x:Key="LosBlockingStrokeColor">#8B0000</Color>
@@ -136,8 +140,12 @@
     <SolidColorBrush x:Key="TargetingBrush" Color="{StaticResource TargetingColor}"/>
     <SolidColorBrush x:Key="MovementBrush" Color="{StaticResource MovementColor}"/>
 
-    <SolidColorBrush x:Key="MovementReachableStrokeBrush" Color="{StaticResource MovementReachableStrokeColor}"/>
-    <SolidColorBrush x:Key="MovementReachableFillBrush" Color="{StaticResource MovementReachableFillColor}"/>
+    <SolidColorBrush x:Key="WalkReachableStrokeBrush" Color="{StaticResource WalkReachableStrokeColor}"/>
+    <SolidColorBrush x:Key="WalkReachableFillBrush" Color="{StaticResource WalkReachableFillColor}"/>
+    <SolidColorBrush x:Key="RunReachableStrokeBrush" Color="{StaticResource RunReachableStrokeColor}"/>
+    <SolidColorBrush x:Key="RunReachableFillBrush" Color="{StaticResource RunReachableFillColor}"/>
+    <SolidColorBrush x:Key="JumpReachableStrokeBrush" Color="{StaticResource JumpReachableStrokeColor}"/>
+    <SolidColorBrush x:Key="JumpReachableFillBrush" Color="{StaticResource JumpReachableFillColor}"/>
     <SolidColorBrush x:Key="AttackReachableStrokeBrush" Color="{StaticResource AttackReachableStrokeColor}"/>
     <SolidColorBrush x:Key="AttackReachableFillBrush" Color="{StaticResource AttackReachableFillColor}"/>
     <SolidColorBrush x:Key="LosBlockingStrokeBrush" Color="{StaticResource LosBlockingStrokeColor}"/>
