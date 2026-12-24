@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
@@ -17,6 +18,7 @@ internal sealed class ServerCommandProcessor
     private readonly ServerGame _game;
     private readonly IMechFactory _mechFactory;
     private readonly ConcurrentDictionary<Guid, byte> _processedCommandKeys = new();
+    private readonly Lock _lobbyLock = new();
 
     public ServerCommandProcessor(ServerGame game, IMechFactory mechFactory)
     {
@@ -29,6 +31,16 @@ internal sealed class ServerCommandProcessor
         _processedCommandKeys.Clear();
     }
 
+    public bool TryUpdateServerConfig(GameServerConfig config)
+    {
+        lock (_lobbyLock)
+        {
+            if (_game.Players.Count > 0) return false;
+            _game.ServerConfig = config;
+            return true;
+        }
+    }
+
     public void Process(IGameCommand command)
     {
         if (command is not IClientCommand and not RequestGameLobbyStatusCommand) return;
@@ -36,7 +48,7 @@ internal sealed class ServerCommandProcessor
 
         if (command is JoinGameCommand or RequestGameLobbyStatusCommand)
         {
-            lock (_game.LobbyLock)
+            lock (_lobbyLock)
             {
                 ProcessCommand(command);
             }

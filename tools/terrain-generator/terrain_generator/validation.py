@@ -55,6 +55,19 @@ OVERLAY_RE = re.compile(r"^terrains/([a-z0-9]+)(?:-([1-9]\d*))?\.png\Z")
 BITMASK_RE = re.compile(r"^terrains/(water|road)/([01]{6})\.png\Z")
 EDGE_RE = re.compile(r"^edges/(top|bottom)-([0-5])(?:-([1-9]\d*))?\.png\Z")
 REQUIRED_OVERLAYS = ("lightwoods", "heavywoods", "rough", "rubble")
+SUPPORTED_TERRAIN_NAMES = (
+    "clear",
+    "lightwoods",
+    "heavywoods",
+    "rough",
+    "water",
+    "road",
+    "pavement",
+    "bridge",
+    "rubble",
+)
+ROAD_TERRAIN_NAMES = ("road", "pavement", "bridge")
+GRASSLANDS_ID = "makamek.biomes.grasslands"
 
 
 @dataclass
@@ -103,6 +116,7 @@ def validate_package(package_path: Path) -> ValidationReport:
     files = load_package_files(package_path)
 
     _validate_manifest(files, report)
+    supported = _read_supported_terrains(files)
     categories = _classify_entries(files, report)
     images = _load_and_validate_pngs(files, report)
 
@@ -113,19 +127,37 @@ def validate_package(package_path: Path) -> ValidationReport:
         report.error("expected base.png plus at least one numbered base variant")
 
     overlays = categories["overlays"]
-    for category in REQUIRED_OVERLAYS:
+    required_overlays = (
+        REQUIRED_OVERLAYS
+        if supported is None
+        else tuple(category for category in REQUIRED_OVERLAYS if category in supported)
+    )
+    for category in required_overlays:
         variants = overlays.get(category, {})
         if len(variants) < 3:
             report.error(f"overlay {category!r} needs at least 3 variants, found {len(variants)}")
+    if supported is not None:
+        for category in sorted(overlays):
+            if category not in required_overlays:
+                report.error(f"overlay {category!r} is not declared in supportedTerrains")
 
     bitmasks = categories["bitmasks"]
     expected_masks = {mask_name(mask) for mask in CANONICAL_MASKS}
+    required_bitmask_kinds = {"water", "road"} if supported is None else set()
+    if supported is not None:
+        if "water" in supported:
+            required_bitmask_kinds.add("water")
+        if any(name in supported for name in ROAD_TERRAIN_NAMES):
+            required_bitmask_kinds.add("road")
     for kind in ("water", "road"):
         found = set(bitmasks[kind])
-        missing = sorted(expected_masks - found)
+        if kind in required_bitmask_kinds:
+            missing = sorted(expected_masks - found)
+            if missing:
+                report.error(f"terrains/{kind} is missing canonical masks: {', '.join(missing)}")
+        elif found:
+            report.error(f"terrains/{kind} is not declared in supportedTerrains")
         extra = sorted(found - expected_masks)
-        if missing:
-            report.error(f"terrains/{kind} is missing canonical masks: {', '.join(missing)}")
         if extra:
             report.error(f"terrains/{kind} contains non-canonical masks: {', '.join(extra)}")
 
@@ -145,6 +177,8 @@ def validate_package(package_path: Path) -> ValidationReport:
     report.checks["waterMasks"] = len(bitmasks["water"])
     report.checks["roadMasks"] = len(bitmasks["road"])
     report.checks["edgeFiles"] = sum(len(variants) for variants in edges.values())
+    if supported is not None:
+        report.checks["supportedTerrains"] = sorted(supported)
     return report
 
 
@@ -189,7 +223,63 @@ def _validate_manifest(files: dict[str, bytes], report: ValidationReport) -> Non
                 report.error(
                     f"manifest.json {key}.{color_key} {color!r} must be an opaque #RRGGBB string"
                 )
+    for key, supported in manifest.items():
+        if not isinstance(key, str) or key.lower() != "supportedterrains":
+            continue
+        parsed = _validate_supported_terrains(supported, key, report)
+        if parsed is not None and identifier == GRASSLANDS_ID and parsed != set(SUPPORTED_TERRAIN_NAMES):
+            report.error(
+                f"manifest.json {key} must not restrict reserved universal biome {GRASSLANDS_ID!r}"
+            )
     report.checks["manifest"] = manifest
+
+
+def _validate_supported_terrains(value, key: str, report: ValidationReport) -> set[str] | None:
+    if not isinstance(value, list):
+        report.error(f"manifest.json {key} must be a non-empty array of terrain identifiers")
+        return None
+    if not value:
+        report.error(f"manifest.json {key} must not be empty")
+        return None
+    valid = True
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str) or item not in SUPPORTED_TERRAIN_NAMES:
+            report.error(
+                f"manifest.json {key} contains unknown terrain identifier {item!r}; "
+                f"expected one of {', '.join(SUPPORTED_TERRAIN_NAMES)}"
+            )
+            valid = False
+            continue
+        if item in seen:
+            report.error(f"manifest.json {key} contains duplicate terrain identifier {item!r}")
+            valid = False
+            continue
+        seen.add(item)
+    return seen if valid else None
+
+
+def _read_supported_terrains(files: dict[str, bytes]) -> set[str] | None:
+    raw = files.get("manifest.json")
+    if raw is None:
+        return None
+    try:
+        manifest = json.loads(raw.decode("utf-8"))
+    except Exception:  # noqa: BLE001 - manifest validation reports the parse failure
+        return None
+    if not isinstance(manifest, dict):
+        return None
+    for key, value in manifest.items():
+        if not isinstance(key, str) or key.lower() != "supportedterrains":
+            continue
+        if not isinstance(value, list) or not value:
+            return None
+        if any(not isinstance(item, str) or item not in SUPPORTED_TERRAIN_NAMES for item in value):
+            return None
+        if len(set(value)) != len(value):
+            return None
+        return set(value)
+    return None
 
 
 def _classify_entries(files: dict[str, bytes], report: ValidationReport) -> dict:

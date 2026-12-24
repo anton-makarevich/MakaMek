@@ -28,6 +28,13 @@ public interface IBattleMapFactory
     /// <summary>
     /// Creates a separate copy of <paramref name="source"/> using <paramref name="biome"/> for the
     /// map and its hexes while preserving dimensions, coordinates, levels and terrain.
+    /// Throws when the target biome is unknown or cannot represent the map's terrain.
     /// </summary>
     IBattleMap CreateWithBiome(IBattleMap source, string biome);
+
+    /// <summary>
+    /// Applies the map compatibility policy to an assembled map, returning the same instance when
+    /// its biome is already effective or a normalized copy (Grasslands fallback) otherwise.
+    /// </summary>
+    IBattleMap NormalizeBiome(IBattleMap map);
 }

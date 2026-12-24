@@ -11,20 +11,23 @@ namespace Sanet.MakaMek.Map.Factories;
 /// </summary>
 public class BattleMapFactory : IBattleMapFactory
 {
-    public const string DefaultBiome = "makamek.biomes.grasslands";
+    public const string DefaultBiome = BiomeIds.Grasslands;
 
     private readonly IHexMovementRules _movementRules;
     private readonly IHexJumpRules _jumpRules;
     private readonly BattleMapCollaboratorFactories _collaboratorFactories;
+    private readonly IBiomeTerrainCompatibilityPolicy _compatibilityPolicy;
 
     public BattleMapFactory(
         IHexMovementRules? movementRules = null,
         IHexJumpRules? jumpRules = null,
-        BattleMapCollaboratorFactories? collaboratorFactories = null)
+        BattleMapCollaboratorFactories? collaboratorFactories = null,
+        IBiomeTerrainCompatibilityPolicy? compatibilityPolicy = null)
     {
         _movementRules = movementRules ?? new HexMovementRules();
         _jumpRules = jumpRules ?? new HexJumpRules();
         _collaboratorFactories = collaboratorFactories ?? new BattleMapCollaboratorFactories();
+        _compatibilityPolicy = compatibilityPolicy ?? new BiomeTerrainCompatibilityPolicy();
     }
 
     /// <summary>
@@ -60,15 +63,17 @@ public class BattleMapFactory : IBattleMapFactory
     /// </summary>
     public IBattleMap CreateFromData(BattleMapData mapData)
     {
+        ArgumentNullException.ThrowIfNull(mapData);
+        var biome = _compatibilityPolicy.ResolveEffectiveBiome(mapData.Biome, mapData.HexData);
         if (mapData.HexData.Count == 0)
         {
-            return CreateMapCore(0, 0, mapData.Biome);
+            return CreateMapCore(0, 0, biome);
         }
 
         var map = CreateMapCore(
             mapData.HexData.Max(h => h.Coordinates.Q),
             mapData.HexData.Max(h => h.Coordinates.R),
-            mapData.Biome);
+            biome);
 
         foreach (var hex in mapData.HexData)
         {
@@ -85,6 +90,7 @@ public class BattleMapFactory : IBattleMapFactory
     public IBattleMap CreateWithBiome(IBattleMap source, string biome)
     {
         ArgumentNullException.ThrowIfNull(source);
+        _compatibilityPolicy.EnsureCompatibleTarget(source, biome);
 
         var map = CreateMapCore(source.Width, source.Height, biome);
         foreach (var hex in source.GetHexes())
@@ -93,6 +99,16 @@ public class BattleMapFactory : IBattleMapFactory
         }
 
         return map;
+    }
+
+    /// <summary>
+    /// Normalizes an assembled map through the shared compatibility policy.
+    /// </summary>
+    public IBattleMap NormalizeBiome(IBattleMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var effectiveBiome = _compatibilityPolicy.ResolveEffectiveBiome(map);
+        return effectiveBiome == map.Biome ? map : CreateWithBiome(map, effectiveBiome);
     }
 
     private BattleMap CreateMapCore(int width, int height, string biome)
