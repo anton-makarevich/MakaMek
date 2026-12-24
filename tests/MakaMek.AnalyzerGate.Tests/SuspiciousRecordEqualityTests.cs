@@ -102,6 +102,243 @@ public class SuspiciousRecordEqualityTests
     }
 
     [Fact]
+    public void IgnoresBlockBodiedComputedPropertiesButReportsBackedOnes()
+    {
+        const string source = """
+            public record Example
+            {
+                public List<int> Computed { get { return []; } }
+                public List<int> NextLineComputed
+                {
+                    get
+                    {
+                        return [];
+                    }
+                }
+                public List<int> ExprAccessor { get => []; }
+                public List<int> Auto { get; init; }
+                public List<int> WithField { get { return field; } }
+            }
+            """;
+
+        var findings = Program.FindSuspiciousRecordMembers(source);
+
+        findings.Select(finding => finding.Member).ShouldBe(["Auto", "WithField"]);
+    }
+
+    [Fact]
+    public void AcceptsGlobalQualifiedMemberType()
+    {
+        const string source = """
+            public record Example
+            {
+                public global::System.Collections.Generic.List<int> Items { get; init; }
+            }
+            """;
+
+        Program.FindSuspiciousRecordMembers(source).ShouldHaveSingleItem().Member.ShouldBe("Items");
+    }
+
+    [Fact]
+    public void EnumeratesEveryDirectMemberOnSameLine()
+    {
+        const string source = """
+            public record Example { public int First { get; init; } public List<int> Items { get; init; } }
+            """;
+
+        Program.FindSuspiciousRecordMembers(source).ShouldHaveSingleItem().Member.ShouldBe("Items");
+    }
+
+    [Fact]
+    public void IgnoresInactiveEqualityAndMemberDeclarations()
+    {
+        const string source = """
+            public partial record Example(List<int> Items);
+
+            #if false
+            public partial record Example
+            {
+                public virtual bool Equals(Example? other) => true;
+                public override int GetHashCode() => 0;
+            }
+            #endif
+
+            public record Active
+            {
+            #if false
+                public List<int> Hidden { get; init; }
+            #endif
+                public List<int> Visible { get; init; }
+            }
+            """;
+
+        var findings = Program.FindSuspiciousRecordMembers(source);
+
+        findings.Select(finding => (finding.Record, finding.Member))
+            .ShouldBe([("Example", "Items"), ("Active", "Visible")]);
+    }
+
+    [Fact]
+    public void IgnoresMultilineTypedEqualsSignature()
+    {
+        const string source = """
+            public record Example(List<int> Items)
+            {
+                public virtual bool Equals(
+                    Example? other) =>
+                    other is not null && Items.SequenceEqual(other.Items);
+
+                public override int GetHashCode() => 0;
+            }
+            """;
+
+        Program.FindSuspiciousRecordMembers(source).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void KeepsNestedAndGenericRecordsWithSameNameSeparate()
+    {
+        const string source = """
+            namespace Sample;
+
+            public class First
+            {
+                public record Payload(List<int> Items);
+            }
+
+            public class Second
+            {
+                public record Payload(List<int> Items)
+                {
+                    public virtual bool Equals(Payload? other) => other is not null;
+                    public override int GetHashCode() => 0;
+                }
+            }
+
+            public record Pair(List<int> Items);
+            public record Pair<T>(List<int> Items)
+            {
+                public virtual bool Equals(Pair<T>? other) => other is not null;
+                public override int GetHashCode() => 0;
+            }
+            """;
+
+        var findings = Program.FindSuspiciousRecordMembers(source);
+
+        findings.Select(finding => finding.Member).ShouldBe(["Items", "Items"]);
+    }
+
+    [Fact]
+    public void KeepsRecordIdentitiesScopedToTheirProject()
+    {
+        const string withoutEquality = """
+            namespace Sample;
+            public partial record Example(List<int> Items);
+            """;
+        const string withEquality = """
+            namespace Sample;
+            public partial record Example
+            {
+                public virtual bool Equals(Example? other) => other is not null;
+                public override int GetHashCode() => 0;
+            }
+            """;
+
+        Program.FindSuspiciousRecordMembersInSources(
+                [withoutEquality, withEquality], [0, 1])
+            .Select(finding => finding.Member)
+            .ShouldBe(["Items"]);
+        Program.FindSuspiciousRecordMembersInSources(
+                [withoutEquality, withEquality], [0, 0])
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ReportsUnchangedPartialMembersWhenEqualityIsRemoved()
+    {
+        const string memberSource = """
+            namespace Sample;
+            public partial record Example(List<int> Items);
+            """;
+        const string equalitySource = """
+            namespace Sample;
+            public partial record Example
+            {
+                public virtual bool Equals(Example? other) => other is not null;
+                public override int GetHashCode() => 0;
+            }
+            """;
+        const string withoutEquality = """
+            namespace Sample;
+            public partial record Example;
+            """;
+
+        var findings = Program.FindSuspiciousRecordMembersInChanges(
+            [memberSource, withoutEquality],
+            [0, 0],
+            [equalitySource],
+            [0],
+            new HashSet<int> { 1 });
+
+        findings.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            finding => finding.FileIndex.ShouldBe(0),
+            finding => finding.Member.ShouldBe("Items"));
+    }
+
+    [Fact]
+    public void ReportsUnchangedPartialMembersWhenEqualityFileIsDeleted()
+    {
+        const string memberSource = """
+            namespace Sample;
+            public partial record Example(List<int> Items);
+            """;
+        const string equalitySource = """
+            namespace Sample;
+            public partial record Example
+            {
+                public virtual bool Equals(Example? other) => other is not null;
+                public override int GetHashCode() => 0;
+            }
+            """;
+
+        var findings = Program.FindSuspiciousRecordMembersInChanges(
+            [memberSource],
+            [0],
+            [equalitySource],
+            [0],
+            new HashSet<int>());
+
+        findings.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            finding => finding.FileIndex.ShouldBe(0),
+            finding => finding.Member.ShouldBe("Items"));
+    }
+
+    [Fact]
+    public void DoesNotReportUnchangedMembersWhileEqualityRemains()
+    {
+        const string memberSource = """
+            namespace Sample;
+            public partial record Example(List<int> Items);
+            """;
+        const string equalitySource = """
+            namespace Sample;
+            public partial record Example
+            {
+                public virtual bool Equals(Example? other) => other is not null;
+                public override int GetHashCode() => 0;
+            }
+            """;
+
+        Program.FindSuspiciousRecordMembersInChanges(
+                [memberSource, equalitySource],
+                [0, 0],
+                [equalitySource],
+                [0],
+                new HashSet<int> { 1 })
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
     public void IgnoresStructurallyComparableAndScalarMembers()
     {
         const string source = """
