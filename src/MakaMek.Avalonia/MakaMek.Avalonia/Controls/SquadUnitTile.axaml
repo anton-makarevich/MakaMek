@@ -50,7 +50,9 @@
                            Foreground="{StaticResource TextLightBrush}"
                            TextTrimming="CharacterEllipsis"/>
                 <!-- Pilot health: one thin segment per health point, red for each injury. -->
-                <controls:SegmentedProgressBar Grid.Row="1"
+                <controls:SegmentedProgressBar
+                    Grid.Column="0"
+                    Grid.Row="1"
                                                Grid.ColumnSpan="2"
                                                x:Name="PilotInjuries"
                                                Height="4"
@@ -79,7 +81,7 @@
                 <TextBlock Grid.Row="2"
                            Grid.Column="1"
                            x:Name="UnitName"
-                           Text="{Binding Name}"
+                           Text="{Binding Model}"
                            Classes="labelLarge"
                            Foreground="{StaticResource TextLightBrush}"
                            TextTrimming="CharacterEllipsis"/>
