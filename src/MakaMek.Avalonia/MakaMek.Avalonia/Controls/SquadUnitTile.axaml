@@ -32,9 +32,10 @@
             Padding="0"
             HorizontalContentAlignment="Stretch">
         <AutomationProperties.Name>
-            <MultiBinding StringFormat="{}{0} {1}">
+            <MultiBinding Converter="{StaticResource SquadTileAccessibleNameConverter}">
                 <Binding Path="Pilot.Name"/>
                 <Binding Path="Model"/>
+                <Binding Path="Chassis"/>
             </MultiBinding>
         </AutomationProperties.Name>
         <Border Background="{StaticResource SurfaceBrush}"
@@ -61,8 +62,8 @@
                                                Grid.ColumnSpan="2"
                                                x:Name="PilotInjuries"
                                                Height="4"
-                                               Value="{Binding Pilot.Injuries}"
                                                Maximum="{Binding Pilot.Health}"
+                                               Value="{Binding Pilot.Injuries}"
                                                Foreground="{StaticResource ErrorBrush}"
                                                Background="{StaticResource SuccessBrush}"/>
                 <Grid Grid.Row="2"

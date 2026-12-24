@@ -17,6 +17,7 @@
             <converters:ActionToCommandConverter x:Key="ActionToCommandConverter"/>
             <converters:StringNotEmptyToBoolConverter x:Key="StringNotEmptyToBoolConverter"/>
             <converters:FirstNonEmptyStringConverter x:Key="FirstNonEmptyStringConverter"/>
+            <converters:SquadTileAccessibleNameConverter x:Key="SquadTileAccessibleNameConverter"/>
             <converters:BoolToGridRowSpanConverter x:Key="BoolToGridRowSpanConverter"/>
             <converters:SquadTileActiveConverter x:Key="SquadTileActiveConverter"/>
             <!-- DI-injected converters (ModifierToTextConverter, ...ConnectionStatusBackgroundConverter)
