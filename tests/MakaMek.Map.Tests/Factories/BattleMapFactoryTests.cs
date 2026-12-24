@@ -120,6 +120,43 @@ public class BattleMapFactoryTests
     }
 
     [Fact]
+    public void CreateFromData_IgnoresJoinColumnAndUsesActiveHexBounds()
+    {
+        var data = new BattleMapData
+        {
+            Biome = "makamek.biomes.grasslands",
+            HexData =
+            [
+                new HexData
+                {
+                    Coordinates = new HexCoordinateData(1, 1),
+                    Terrains = [new TerrainData { Type = MakaMekTerrains.Clear }]
+                },
+                new HexData
+                {
+                    Coordinates = new HexCoordinateData(15, 17),
+                    Terrains = [new TerrainData { Type = MakaMekTerrains.Clear }]
+                }
+            ],
+            JoinColumn =
+            [
+                new HexData
+                {
+                    Coordinates = new HexCoordinateData(16, 1),
+                    Terrains = [new TerrainData { Type = MakaMekTerrains.Water, Height = -1 }]
+                }
+            ]
+        };
+
+        var map = _sut.CreateFromData(data);
+
+        map.Width.ShouldBe(15);
+        map.Height.ShouldBe(17);
+        map.GetHex(new HexCoordinates(16, 1)).ShouldBeNull();
+        map.GetHexes().Count().ShouldBe(2);
+    }
+
+    [Fact]
     public void CreateFromData_ShouldPreserveWaterDepth()
     {
         // Arrange

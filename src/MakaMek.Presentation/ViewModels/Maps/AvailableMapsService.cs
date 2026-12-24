@@ -57,6 +57,8 @@ public sealed class AvailableMapsService
             {
                 Name = name,
                 Map = _mapFactory.CreateFromData(mapData),
+                Source = mapData.Source,
+                JoinColumn = mapData.JoinColumn,
                 PreviewImage = null
             });
         }
@@ -112,18 +114,31 @@ public sealed class AvailableMapsService
         {
             Name = mapName,
             Map = battleMap,
+            Source = mapData.Source,
+            JoinColumn = mapData.JoinColumn,
             PreviewImage = await _previewRenderer.GeneratePreview(battleMap)
         };
     }
 
     /// <summary>
-    /// Serialises <paramref name="map"/> and saves it through the file service.
+    /// Serialises <paramref name="map"/> with the catalogue metadata of <paramref name="catalogueItem"/>
+    /// (or custom metadata when none is selected) and saves it through the file service.
     /// </summary>
-    public async Task Export(IBattleMap map, string dialogTitle)
+    public Task Export(IBattleMap map, MapPreviewItem? catalogueItem, string dialogTitle) =>
+        Export(
+            map,
+            catalogueItem?.Source ?? BattleMapData.DefaultSource,
+            catalogueItem?.JoinColumn,
+            dialogTitle);
+
+    /// <summary>
+    /// Serialises <paramref name="map"/> with its catalogue metadata and saves it through the file service.
+    /// </summary>
+    public async Task Export(IBattleMap map, string source, List<HexData>? joinColumn, string dialogTitle)
     {
         try
         {
-            var data = map.ToData();
+            var data = map.ToData(source, joinColumn);
             var json = JsonSerializer.Serialize(data, ExportOptions);
             await _fileService.SaveJsonFile(dialogTitle, "map.json", json);
         }

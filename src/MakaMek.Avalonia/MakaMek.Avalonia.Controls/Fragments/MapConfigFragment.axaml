@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:viewModels1="using:Sanet.MakaMek.Presentation.ViewModels"
+             xmlns:maps="using:Sanet.MakaMek.Presentation.ViewModels.Maps"
              xmlns:converters="using:Sanet.MakaMek.Avalonia.Controls.Converters"
              xmlns:extensions="using:Sanet.MakaMek.Avalonia.Controls.Extensions"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
@@ -15,8 +16,22 @@
     <TabControl SelectedIndex="{Binding SelectedTabIndex}">
         <!-- Tab 1: Select a Pre-existing Map -->
         <TabItem Header="{extensions:Localize 'MapConfig_SelectMap'}">
-            <Grid>
-                <ScrollViewer x:Name="MapListScrollViewer"
+            <Grid RowDefinitions="Auto,*">
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="8">
+                    <TextBlock Text="{extensions:Localize 'MapConfig_MapSource'}" Classes="label"
+                               VerticalAlignment="Center"/>
+                    <ComboBox ItemsSource="{Binding SourceFilter.Options}"
+                              SelectedItem="{Binding SourceFilter.SelectedOption, Mode=TwoWay}"
+                              MinWidth="180">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="maps:MapSourceFilterOption">
+                                <TextBlock Text="{Binding Label}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1"
+                              x:Name="MapListScrollViewer"
                               Classes="gameScrollViewer"
                               HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding AvailableMaps}" Margin="8">
@@ -48,6 +63,13 @@
                                             <TextBlock Text="{Binding DefaultBiomeName}"
                                                        Classes="bodySmall"/>
                                         </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="4"
+                                                    HorizontalAlignment="Center">
+                                            <TextBlock Text="{extensions:Localize 'MapConfig_MapSource'}"
+                                                       Classes="bodySmall"/>
+                                            <TextBlock Text="{Binding Source}"
+                                                       Classes="bodySmall"/>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
@@ -73,7 +95,7 @@
                         </ItemsControl.DataTemplates>
                     </ItemsControl>
                 </ScrollViewer>
-                <ProgressBar IsVisible="{Binding IsLoadingMaps}"
+                <ProgressBar Grid.Row="1" IsVisible="{Binding IsLoadingMaps}"
                              IsIndeterminate="True"
                              VerticalAlignment="Top"/>
             </Grid>

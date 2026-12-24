@@ -47,6 +47,31 @@ public sealed class MapGenerationService
     /// Generates a map for the supplied parameters, applying every terrain layer that is enabled
     /// (coverage above zero).
     /// </summary>
+    public IBattleMap? Generate(
+        int width,
+        int height,
+        int forestCoverage,
+        int lightWoodsPercentage,
+        int roughCoverage,
+        int hillCoverage,
+        int maxElevation,
+        int lakeCoverage,
+        int lakeMaxDepth,
+        int riverCount,
+        int roadCount) =>
+        Generate(new MapGenerationSettings(
+            width,
+            height,
+            forestCoverage,
+            lightWoodsPercentage,
+            roughCoverage,
+            hillCoverage,
+            maxElevation,
+            lakeCoverage,
+            lakeMaxDepth,
+            riverCount,
+            roadCount));
+
     public IBattleMap? Generate(MapGenerationSettings settings)
     {
         var builder = new MapGeneratorBuilder(settings.Width, settings.Height)

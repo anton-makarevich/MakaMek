@@ -663,6 +663,9 @@
   <data name="MapConfig_RoadCount_Formatted" xml:space="preserve"><value>Roads: {0}</value></data>
   <data name="MapConfig_ExportMap" xml:space="preserve"><value>Export Map</value></data>
   <data name="MapConfig_Biome" xml:space="preserve"><value>Biome</value></data>
+  <data name="MapConfig_MapSource" xml:space="preserve"><value>Source</value></data>
+  <data name="MapConfig_AllSources" xml:space="preserve"><value>All sources</value></data>
+  <data name="MapConfig_Source_Custom" xml:space="preserve"><value>Custom</value></data>
   <data name="MapConfig_OverrideBiome" xml:space="preserve"><value>Override biome</value></data>
   <data name="EditMap_ExportMapDialogTitle" xml:space="preserve"><value>Export Map File</value></data>
   <data name="Network_NetworkSettings" xml:space="preserve"><value>Network Settings</value></data>
