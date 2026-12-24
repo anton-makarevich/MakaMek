@@ -19,9 +19,13 @@ internal static class MovementAttackDeclarationExtensions
         public void OpenDeclaration(MovementAttackCoordinator attacks, MovementAttackCandidate candidate)
         {
             if (host.SelectedUnit is not { } attacker
-                || attacker.Pilot is null
-                || host.SelectedPath is not { } selectedPath
-                || selectedPath.Destination.Coordinates != candidate.Path.Start.Coordinates
+                || attacker.Pilot is null) return;
+
+            // Without a chosen movement type the candidate supplies it. The selected path stays
+            // empty so cancelling the declaration returns to the type preview.
+            var selectedPath = host.SelectedPath
+                ?? MovementPath.CreateSingleSegmentPath(candidate.Path.Start, candidate.Path.MovementType);
+            if (selectedPath.Destination.Coordinates != candidate.Path.Start.Coordinates
                 || host.Game is not { } game
                 || game.BattleMap is not { } map) return;
 
@@ -123,7 +127,9 @@ internal static class MovementAttackDeclarationExtensions
             }
             else
             {
-                host.TransitionTo(MovementStep.SelectingTargetHex);
+                host.TransitionTo(host.SelectedPath == null
+                    ? MovementStep.SelectingMovementType
+                    : MovementStep.SelectingTargetHex);
             }
 
             host.HighlightReachableHexes();

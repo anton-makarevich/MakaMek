@@ -164,6 +164,7 @@ internal static class MovementRecoveryExtensions
 
             host.DeferredUnitId = unitId;
 
+            host.ClearHighlighting();
             host.TransitionTo(MovementStep.SelectingMovementType);
             host.ViewModel.NotifySelectedUnitChanged();
         }

@@ -330,6 +330,7 @@
   <data name="Action_DeclareAttack" xml:space="preserve"><value>Declare Attack</value></data>
   <data name="Action_SelectUnitToMove" xml:space="preserve"><value>Select unit to move</value></data>
   <data name="Action_SelectMovementType" xml:space="preserve"><value>Select movement type</value></data>
+  <data name="Action_SelectTargetHexOrMovementType" xml:space="preserve"><value>Select a target hex or a movement type</value></data>
   <data name="Action_SelectTargetHex" xml:space="preserve"><value>Select target hex</value></data>
   <data name="Action_SelectTargetHexOrEnemy" xml:space="preserve"><value>Select a target hex or an enemy to attack</value></data>
   <data name="Action_ConfirmMovementAttack" xml:space="preserve"><value>Confirm or cancel the attack declaration</value></data>

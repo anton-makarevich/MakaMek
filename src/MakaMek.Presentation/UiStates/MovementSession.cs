@@ -90,7 +90,8 @@ internal sealed class MovementSession : IMovementHost
 
     public HexCoordinates? TargetHex { get; set; }
 
-    public ReachableArea? Reachability { get; set; }
+    public IReadOnlyDictionary<MovementType, ReachableArea> Reachability { get; set; } =
+        new Dictionary<MovementType, ReachableArea>();
 
     public IReadOnlyList<HexReachabilityData> AvailableSurfaces { get; set; } = [];
 
@@ -144,6 +145,9 @@ internal sealed class MovementSession : IMovementHost
     public void HighlightReachableHexes() => MovementPathController.Highlight(this, _attacks);
 
     public void ClearHighlighting() => MovementPathController.ClearHighlighting(this);
+
+    public void HandlePreviewHex(Hex hex) =>
+        MovementPathController.HandlePreviewHex(this, hex, _attacks);
 
     public void HandleTargetHex(Hex hex) =>
         MovementPathController.HandleTargetHex(this, hex, _attacks);

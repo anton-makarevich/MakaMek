@@ -41,26 +41,26 @@ public sealed class HighlightBoundaryOutlineTracker
 
     /// <summary>
     /// Rebuilds the outlines for a set of per-hex highlights. Coordinates are grouped by highlight
-    /// type first because a boundary only exists between hexes of the same group.
+    /// region first because a boundary only exists between hexes of the same region.
     /// </summary>
     public bool BuildForRegions(IReadOnlyDictionary<HexCoordinates, IHexHighlightType> perHexHighlights)
     {
         if (_terrainBitmaskService == null) return Clear();
 
-        var groups = new Dictionary<Type, (IHexHighlightType Highlight, HashSet<HexCoordinates> Coords)>();
+        var groups = new Dictionary<string, (IHexHighlightType Highlight, HashSet<HexCoordinates> Coords)>();
         foreach (var (coordinates, highlight) in perHexHighlights)
         {
-            var highlightType = highlight.GetType();
-            if (!groups.TryGetValue(highlightType, out _))
-                groups[highlightType] = (highlight, []);
-            groups[highlightType].Coords.Add(coordinates);
+            var regionKey = highlight.RegionKey;
+            if (!groups.TryGetValue(regionKey, out _))
+                groups[regionKey] = (highlight, []);
+            groups[regionKey].Coords.Add(coordinates);
         }
 
         var merged = new Dictionary<HexCoordinates, HighlightBoundaryOutline>();
         foreach (var (highlight, coordinates) in groups.Values)
         {
             var outlines = BuildFor(coordinates, highlight);
-            // Sets are disjoint per type, so simple addition is safe
+            // Sets are disjoint per region, so simple addition is safe
             foreach (var (coordinatesKey, outline) in outlines)
                 merged[coordinatesKey] = outline;
         }

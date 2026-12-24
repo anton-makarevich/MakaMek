@@ -25,6 +25,10 @@ internal interface IMovementHost
 
     IUnit? SelectedUnit { get; set; }
 
+    /// <summary>
+    /// The movement built so far, which also carries the chosen movement type. Null until a type is
+    /// chosen, either from the menu or by the first target hex.
+    /// </summary>
     MovementPath? SelectedPath { get; set; }
 
     Guid? DeferredUnitId { get; set; }
@@ -33,7 +37,11 @@ internal interface IMovementHost
 
     HexCoordinates? TargetHex { get; set; }
 
-    ReachableArea? Reachability { get; set; }
+    /// <summary>
+    /// The reachable area per movement type: every previewed type while none is chosen, then only
+    /// the chosen one.
+    /// </summary>
+    IReadOnlyDictionary<MovementType, ReachableArea> Reachability { get; set; }
 
     IReadOnlyList<HexReachabilityData> AvailableSurfaces { get; set; }
 

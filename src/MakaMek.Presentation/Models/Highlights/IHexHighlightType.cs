@@ -19,6 +19,12 @@ public interface IHexHighlightType
     string Name { get; }
 
     /// <summary>
+    /// Identifies the region this highlight belongs to. Hexes with the same key share one boundary
+    /// outline and one outline color.
+    /// </summary>
+    string RegionKey => Name;
+
+    /// <summary>
     /// Localized text describing this highlight for UI display.
     /// </summary>
     string Render(ILocalizationService localizationService);

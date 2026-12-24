@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Presentation.UiStates;
@@ -40,13 +41,27 @@ internal static class MovementUnitSelectionController
         if (!CanSelect(host, value)) return;
 
         if (value.HasMoved && value.Id != host.DeferredUnitId) return;
+        if (value == host.SelectedUnit && host.Step != MovementStep.SelectingUnit) return;
 
+        host.ClearHighlighting();
         host.SelectedUnit = value;
         host.Builder.SetUnit(value);
         host.IsPostStandupMovement = false;
         host.TransitionTo(MovementStep.SelectingMovementType);
+        if (CanPreviewMovement(host, value))
+        {
+            host.SelectedPath = null;
+            host.HighlightReachableHexes();
+        }
         host.ViewModel.NotifySelectedUnitChanged();
     }
+
+    /// <summary>
+    /// A prone unit has to stand up first and a fallen unit keeps its declared movement type, so
+    /// neither can choose the type by its target hex.
+    /// </summary>
+    private static bool CanPreviewMovement(IMovementHost host, IUnit unit) =>
+        host.DeferredUnitId == null && unit is not Mech { IsProne: true };
 
     public static bool HandleFromHex(IMovementHost host, Hex hex)
     {
