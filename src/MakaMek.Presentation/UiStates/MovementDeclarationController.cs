@@ -27,7 +27,7 @@ internal static class MovementDeclarationController
         {
             var found = MovementAttackCoordinator.FindCandidates(
                 game, host.SelectedUnit, path, host.Board, path.MovementType,
-                path.RemainingMovementPoints(host.SelectedUnit), candidates.Keys);
+                path.RemainingMovementPoints(host.SelectedUnit), candidates);
             foreach (var (target, candidate) in found)
                 candidates[target] = candidate;
         }

@@ -2444,6 +2444,29 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void ResumeMovementAfterFall_ClearsThePreviewedReachabilityAndHighlights()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        mech!.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+
+        _sut.HandleUnitSelectionFromList(mech);
+        _sut.Session.Reachability.ShouldNotBeEmpty();
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        mech.SetProne();
+
+        // Act
+        _sut.ResumeMovementAfterFall(mech.Id);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingMovementType);
+        _sut.Session.Reachability.ShouldBeEmpty();
+        HasAnyMovementHighlight().ShouldBeFalse();
+    }
+
+    [Fact]
     public void ResumeMovementAfterFall_ShouldCompleteMovement_WhenMovementTypeWasJump()
     {
         // Arrange
@@ -4174,13 +4197,28 @@ public class MovementStateTests
         var leg = _unit1.Parts[PartLocation.LeftLeg];
         leg.ApplyDamage(leg.CurrentArmor + leg.CurrentStructure, HitDirection.Front);
         ((Mech)_unit1).CanRun.ShouldBeFalse();
-        _unit1.GetMovementPoints(MovementType.Walk).ShouldBeGreaterThan(0);
+        _unit1.GetMovementPoints(MovementType.Walk).ShouldBe(1);
 
         // Act
         SelectUnitForPreview();
 
-        // Assert
+        // Assert: only walk is previewed, highlighted and offered in the menu.
         _sut.Session.Reachability.Keys.ShouldBe([MovementType.Walk]);
+        _battleMapViewModel.Highlights.GetAll().Values
+            .SelectMany(highlights => highlights)
+            .OfType<MovementReachableHighlight>()
+            .Select(highlight => highlight.MovementType)
+            .Distinct()
+            .ShouldBe([MovementType.Walk]);
+        _sut.GetAvailableActions().ShouldNotContain(action => action.Label.StartsWith("Run"));
+
+        // Act: a hex outside walking range is ignored, a walking hex picks walk.
+        _sut.HandleHexSelection(new Hex(FirstRunHex));
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingMovementType);
+        _sut.Session.SelectedPath.ShouldBeNull();
+
+        _sut.HandleHexSelection(new Hex(new HexCoordinates(1, 2)));
+        _sut.Session.SelectedPath.ShouldNotBeNull().MovementType.ShouldBe(MovementType.Walk);
     }
 
     [Fact]
