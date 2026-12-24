@@ -11,7 +11,7 @@ namespace Sanet.MakaMek.Map.Factories;
 /// </summary>
 public class BattleMapFactory : IBattleMapFactory
 {
-    public const string DefaultBiome = BiomeIds.Grasslands;
+    public const string DefaultBiome = "makamek.biomes.grasslands";
 
     private readonly IHexMovementRules _movementRules;
     private readonly IHexJumpRules _jumpRules;

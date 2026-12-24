@@ -34,16 +34,13 @@ public sealed class MapGenerationService
     private readonly IBattleMapFactory _mapFactory;
     private readonly IMapPreviewRenderer _previewRenderer;
     private readonly ITerrainAssetService? _terrainAssetService;
-    private readonly IBiomeTerrainCompatibilityPolicy _compatibilityPolicy;
 
     public MapGenerationService(IBattleMapFactory mapFactory, IMapPreviewRenderer previewRenderer,
-        ITerrainAssetService? terrainAssetService = null,
-        IBiomeTerrainCompatibilityPolicy? compatibilityPolicy = null)
+        ITerrainAssetService? terrainAssetService = null)
     {
         _mapFactory = mapFactory;
         _previewRenderer = previewRenderer;
         _terrainAssetService = terrainAssetService;
-        _compatibilityPolicy = compatibilityPolicy ?? new BiomeTerrainCompatibilityPolicy(terrainAssetService);
     }
 
     /// <summary>
@@ -137,8 +134,7 @@ public sealed class MapGenerationService
 
             var manifest = await service.GetBiomeManifest(id);
             var name = string.IsNullOrWhiteSpace(manifest?.Name) ? id : manifest.Name;
-            var supportedTerrains = manifest?.SupportedTerrains ?? _compatibilityPolicy.GetSupportedTerrains(id);
-            options.Add(new BiomeOption(id, name, supportedTerrains: supportedTerrains));
+            options.Add(new BiomeOption(id, name, supportedTerrains: manifest?.SupportedTerrains));
         }
 
         return options;

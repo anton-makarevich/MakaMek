@@ -1,5 +1,5 @@
 using Sanet.MakaMek.Assets.Models.Terrains;
-using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models.Terrains;
 
 namespace Sanet.MakaMek.Assets.Services.PackageReaders;
@@ -28,12 +28,12 @@ internal static class MmtxDeclaredTerrainValidator
 
     public static void ValidateManifest(BiomeManifest manifest)
     {
-        if (manifest.Id != BiomeIds.Grasslands || manifest.SupportedTerrains is null) return;
+        if (manifest.Id != BattleMapFactory.DefaultBiome || manifest.SupportedTerrains is null) return;
 
         if (!MakaMekTerrainsExtensions.AllTerrains.All(manifest.SupportedTerrains.Contains))
         {
             throw new InvalidOperationException(
-                $"Reserved biome '{BiomeIds.Grasslands}' must remain universal and cannot declare a restricted supportedTerrains list");
+                $"Reserved biome '{BattleMapFactory.DefaultBiome}' must remain universal and cannot declare a restricted supportedTerrains list");
         }
     }
 
