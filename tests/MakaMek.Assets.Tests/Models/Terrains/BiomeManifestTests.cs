@@ -127,4 +127,60 @@ public class BiomeManifestTests
 
         Should.Throw<JsonException>(() => JsonSerializer.Deserialize<BiomeManifest>(json));
     }
+
+    [Fact]
+    public void Deserialize_WhenSupportedTerrainsArrayIsNotTerminated_ShouldThrow()
+    {
+        const string json = """
+                             {
+                               "id": "makamek.biomes.test",
+                               "name": "Test",
+                               "version": "1.0.0",
+                               "supportedTerrains": ["clear"
+                             """;
+
+        Should.Throw<JsonException>(() => JsonSerializer.Deserialize<BiomeManifest>(json));
+    }
+
+    [Fact]
+    public void Serialize_WhenSupportedTerrainsIsNull_ShouldWriteNull()
+    {
+        var manifest = new BiomeManifest
+        {
+            Id = "makamek.biomes.test",
+            Name = "Test",
+            Version = "1.0.0",
+            SupportedTerrains = null
+        };
+
+        var json = JsonSerializer.Serialize(manifest);
+
+        using var document = JsonDocument.Parse(json);
+        document.RootElement.GetProperty("supportedTerrains").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void Serialize_WhenSupportedTerrainsProvided_ShouldWriteCanonicalSortedIdentifiers()
+    {
+        var manifest = new BiomeManifest
+        {
+            Id = "makamek.biomes.test",
+            Name = "Test",
+            Version = "1.0.0",
+            SupportedTerrains = new HashSet<MakaMekTerrains>
+            {
+                MakaMekTerrains.Rough,
+                MakaMekTerrains.Clear,
+                MakaMekTerrains.Water
+            }
+        };
+
+        var json = JsonSerializer.Serialize(manifest);
+
+        using var document = JsonDocument.Parse(json);
+        var supportedTerrains = document.RootElement.GetProperty("supportedTerrains");
+        supportedTerrains.ValueKind.ShouldBe(JsonValueKind.Array);
+        supportedTerrains.EnumerateArray().Select(e => e.GetString()).ToArray()
+            .ShouldBe(["clear", "rough", "water"]);
+    }
 }
