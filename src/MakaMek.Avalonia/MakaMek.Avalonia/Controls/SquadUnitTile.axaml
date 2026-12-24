@@ -49,7 +49,7 @@
                            Classes="labelLarge"
                            Foreground="{StaticResource TextLightBrush}"
                            TextTrimming="CharacterEllipsis"/>
-                <!-- Pilot health: one thin segment per health point, red for each injury. -->
+                <!-- Pilot health: healthy points filled, injuries are empty outlined blocks on the right. -->
                 <controls:SegmentedProgressBar
                     Grid.Column="0"
                     Grid.Row="1"

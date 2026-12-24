@@ -29,6 +29,7 @@ using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MVVM.Core.Views;
 using Shouldly;
+using SkiaSharp;
 using Path = Avalonia.Controls.Shapes.Path;
 
 namespace MakaMek.Avalonia.AppTests;
@@ -72,7 +73,7 @@ public class SquadBarTests
             var tile = view.GetVisualDescendants().OfType<SquadUnitTile>().First();
 
             var unitName = tile.FindControl<TextBlock>("UnitName")!;
-            unitName.Text.ShouldBe(unit.Name);
+            unitName.Text.ShouldBe(unit.Model);
             var pilotName = tile.FindControl<TextBlock>("PilotName")!;
             pilotName.Text.ShouldBe(unit.Pilot!.Name);
             var movement = tile.FindControl<TextBlock>("Movement")!;
@@ -160,19 +161,31 @@ public class SquadBarTests
             var segmentWidth = (healthBar.Bounds.Width - healthBar.Gap * (segments - 1)) / segments;
             var y = (int)Math.Round((origin.Y + healthBar.Bounds.Height / 2) * scale);
 
-            var injuredColor = Color.Parse("#D32F2F");
+            var hitOutlineColor = Color.Parse("#D32F2F");
             var healthyColor = Color.Parse("#6B8E23");
+            var healthySegments = segments - pilot.Injuries;
+            var outlineY = (int)Math.Floor((origin.Y + healthBar.OutlineThickness / 2) * scale);
             for (var index = 0; index < segments; index++)
             {
                 var x = (int)Math.Round(
                     (origin.X + index * (segmentWidth + healthBar.Gap) + segmentWidth / 2) * scale);
-                var expected = index < pilot.Injuries ? injuredColor : healthyColor;
-                PixelMatches(pixels, frame.PixelSize.Width, x, y, expected)
-                    .ShouldBeTrue($"segment {index} of the pilot health bar should be {expected}");
+                if (index < healthySegments)
+                {
+                    PixelMatches(pixels, frame.PixelSize.Width, x, y, healthyColor)
+                        .ShouldBeTrue($"segment {index} of the pilot health bar is remaining health");
+                    continue;
+                }
+
+                PixelMatches(pixels, frame.PixelSize.Width, x, y, healthyColor)
+                    .ShouldBeFalse($"hit segment {index} is empty, not filled as healthy");
+                PixelMatches(pixels, frame.PixelSize.Width, x, y, hitOutlineColor)
+                    .ShouldBeFalse($"hit segment {index} shows the tile background through its interior");
+                PixelMatches(pixels, frame.PixelSize.Width, x, outlineY, hitOutlineColor)
+                    .ShouldBeTrue($"hit segment {index} keeps its outline");
             }
 
             var gapX = (int)Math.Round((origin.X + segmentWidth + healthBar.Gap / 2) * scale);
-            PixelMatches(pixels, frame.PixelSize.Width, gapX, y, injuredColor)
+            PixelMatches(pixels, frame.PixelSize.Width, gapX, y, hitOutlineColor)
                 .ShouldBeFalse("health points are separated by a gap, not one continuous fill");
             PixelMatches(pixels, frame.PixelSize.Width, gapX, y, healthyColor)
                 .ShouldBeFalse("health points are separated by a gap, not one continuous fill");
@@ -185,6 +198,13 @@ public class SquadBarTests
                 frame.Save(stream, PngBitmapEncoderOptions.Default);
             }
             new FileInfo(screenshotPath).Length.ShouldBeGreaterThan(0);
+
+            var bar = view.FindControl<Border>("SquadBar")!;
+            var barOrigin = bar.TranslatePoint(new Point(0, 0), window)!.Value;
+            var closeupPath = System.IO.Path.Combine(
+                ScreenshotDirectory(), "05-squad-bar-injured-closeup.png");
+            SaveRegion(frame, new Rect(barOrigin, bar.Bounds.Size), window.Bounds.Size, closeupPath);
+            new FileInfo(closeupPath).Length.ShouldBeGreaterThan(0);
         }
         finally
         {
@@ -394,6 +414,26 @@ public class SquadBarTests
             window.Close();
         }
     });
+
+    private static void SaveRegion(Bitmap frame, Rect region, Size windowSize, string path)
+    {
+        using var stream = new MemoryStream();
+        frame.Save(stream, PngBitmapEncoderOptions.Default);
+        stream.Position = 0;
+        using var source = SKBitmap.Decode(stream).ShouldNotBeNull();
+        var scaleX = source.Width / windowSize.Width;
+        var scaleY = source.Height / windowSize.Height;
+        var crop = new SKRectI(
+            (int)Math.Floor(region.X * scaleX),
+            (int)Math.Floor(region.Y * scaleY),
+            (int)Math.Ceiling(region.Right * scaleX),
+            (int)Math.Ceiling(region.Bottom * scaleY));
+        using var image = SKImage.FromBitmap(source);
+        using var subset = image.Subset(crop).ShouldNotBeNull();
+        using var cropped = SKBitmap.FromImage(subset);
+        using var data = cropped.Encode(SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(path, data.ToArray());
+    }
 
     private static byte[] CopyPixels(Bitmap bitmap)
     {

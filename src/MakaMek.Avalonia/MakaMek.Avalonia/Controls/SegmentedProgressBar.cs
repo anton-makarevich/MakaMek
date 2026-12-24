@@ -6,9 +6,9 @@ using Avalonia.Media;
 namespace Sanet.MakaMek.Avalonia.Controls;
 
 /// <summary>
-/// A thin bar split into one segment per unit of <see cref="Maximum"/>. The first
-/// <see cref="Value"/> segments are drawn with <see cref="Foreground"/> and the rest with
-/// <see cref="Background"/>.
+/// A thin bar split into one segment per unit of <see cref="Maximum"/>. Healthy segments from the
+/// left are filled with <see cref="Background"/>; the last <see cref="Value"/> segments are hits,
+/// drawn as transparent blocks outlined with <see cref="Foreground"/>.
 /// </summary>
 public sealed class SegmentedProgressBar : Control
 {
@@ -27,10 +27,14 @@ public sealed class SegmentedProgressBar : Control
     public static readonly StyledProperty<double> GapProperty =
         AvaloniaProperty.Register<SegmentedProgressBar, double>(nameof(Gap), 1);
 
+    public static readonly StyledProperty<double> OutlineThicknessProperty =
+        AvaloniaProperty.Register<SegmentedProgressBar, double>(nameof(OutlineThickness), 1);
+
     static SegmentedProgressBar()
     {
         AffectsRender<SegmentedProgressBar>(
-            ValueProperty, MaximumProperty, ForegroundProperty, BackgroundProperty, GapProperty);
+            ValueProperty, MaximumProperty, ForegroundProperty, BackgroundProperty, GapProperty,
+            OutlineThicknessProperty);
     }
 
     public int Value
@@ -63,6 +67,12 @@ public sealed class SegmentedProgressBar : Control
         set => SetValue(GapProperty, value);
     }
 
+    public double OutlineThickness
+    {
+        get => GetValue(OutlineThicknessProperty);
+        set => SetValue(OutlineThicknessProperty, value);
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
@@ -77,13 +87,29 @@ public sealed class SegmentedProgressBar : Control
         var segmentWidth = (width - gap * (segments - 1)) / segments;
         if (segmentWidth <= 0) return;
 
+        var healthySegments = segments - filled;
+        var outlineThickness = Math.Min(Math.Max(0, OutlineThickness), Math.Min(segmentWidth, height));
         for (var index = 0; index < segments; index++)
         {
-            var brush = index < filled ? Foreground : Background;
-            if (brush is null) continue;
-
             var x = index * (segmentWidth + gap);
-            context.DrawRectangle(brush, null, new Rect(x, 0, segmentWidth, height));
+            if (index < healthySegments)
+            {
+                if (Background is { } healthyBrush)
+                {
+                    context.DrawRectangle(healthyBrush, null, new Rect(x, 0, segmentWidth, height));
+                }
+                continue;
+            }
+
+            if (Foreground is not { } outlineBrush || outlineThickness <= 0) continue;
+
+            var inset = outlineThickness / 2;
+            var outlineRect = new Rect(
+                x + inset,
+                inset,
+                Math.Max(0, segmentWidth - outlineThickness),
+                Math.Max(0, height - outlineThickness));
+            context.DrawRectangle(null, new Pen(outlineBrush, outlineThickness), outlineRect);
         }
     }
 }
