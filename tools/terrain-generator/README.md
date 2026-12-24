@@ -8,7 +8,9 @@ cliff edges at 100×87 RGBA.
 
 The committed inputs are this tool, the per-biome style configs under `configs/` and the original
 grayscale sprite library under `sprites/<library>/`. Every output is written under the gitignored
-`artifacts/` folder.
+`artifacts/` folder. `configs/desert.json` and `configs/moon.json` declare
+`manifest.supportedTerrains: ["clear", "rough"]`; the generator emits only those overlays (no
+water, road, woods or rubble) and filters the synthetic preview map to the same supported layout.
 
 ## Requirements
 
@@ -57,11 +59,14 @@ uv run --script tools/terrain-generator/validate.py \
 to `validate.py` for the full machine-readable report. The validator checks:
 
 - manifest fields (id, name, semver version, description, author, provenance), plus optional
-  opaque `#RRGGBB` `labelsColor` when present
+  opaque `#RRGGBB` `labelsColor`/`previewColors` and optional unique lowercase
+  `supportedTerrains` (a restricted list is rejected for the reserved Grasslands biome)
 - PNG validity, 8-bit RGBA colour type, 100×87 dimensions
 - canonical filenames and no unexpected entries
-- base variants, at least 3 variants of each woods/rough/rubble overlay
-- all 14 canonical water and road masks, all 12 cliff edges
+- base variants, at least 3 variants of each declared woods/rough/rubble overlay (legacy
+  packages without `supportedTerrains` keep requiring all four); no undeclared overlay families
+- all 14 canonical water and road masks for declared families (legacy packages require both);
+  no undeclared bitmask families; all 12 cliff edges
 - transparent pixels outside the shared hex mask; transparent overlay backgrounds
 - active/inactive bitmask edge behaviour; water seam profiles and shore-bank colours that match and
   mirror across shared edges (lakes, rivers, inlets); road cross-sections that match across every connected edge

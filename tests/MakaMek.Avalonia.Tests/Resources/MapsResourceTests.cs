@@ -2,6 +2,7 @@ using System.Text.Json;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Factories;
+using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 
@@ -26,6 +27,8 @@ public class MapsResourceTests
             var data = JsonSerializer.Deserialize<BattleMapData>(stream);
             data.ShouldNotBeNull(resourceName);
             data.Biome.ShouldNotBeNullOrWhiteSpace(resourceName);
+            new BiomeTerrainCompatibilityPolicy().IsCompatible(data.Biome, data.HexData)
+                .ShouldBeTrue($"{resourceName}: declared biome {data.Biome} must support every terrain");
             data.Source.ShouldNotBeNullOrWhiteSpace(resourceName);
             data.Source.ShouldNotBe(BattleMapData.DefaultSource, resourceName);
             ValidateHexes(data.HexData, 1, 15, resourceName);
@@ -39,6 +42,42 @@ public class MapsResourceTests
             map.Height.ShouldBe(17, resourceName);
             map.GetHexes().Count().ShouldBe(255, resourceName);
         }
+    }
+
+    [Theory]
+    [InlineData("hills", "makamek.biomes.desert")]
+    [InlineData("desert-mountain-1", "makamek.biomes.desert")]
+    [InlineData("desert-mountain-2", "makamek.biomes.desert")]
+    [InlineData("desert-sinkhole-1", "makamek.biomes.desert")]
+    [InlineData("desert-sinkhole-2", "makamek.biomes.desert")]
+    [InlineData("moonscape-1", "makamek.biomes.moon")]
+    [InlineData("moonscape-2", "makamek.biomes.moon")]
+    public void ThemedMaps_UseTheirDeclaredDesertOrMoonBiome(string mapName, string expectedBiome)
+    {
+        var data = LoadEmbeddedMap(mapName);
+
+        data.Biome.ShouldBe(expectedBiome);
+        new BiomeTerrainCompatibilityPolicy().IsCompatible(expectedBiome, data.HexData).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("battletech")]
+    [InlineData("4sw-woodland")]
+    [InlineData("lake-area")]
+    [InlineData("city-hills-residential-1")]
+    [InlineData("river-valley")]
+    public void TemperateMaps_RetainGrasslandsBiome(string mapName)
+    {
+        LoadEmbeddedMap(mapName).Biome.ShouldBe("makamek.biomes.grasslands");
+    }
+
+    private static BattleMapData LoadEmbeddedMap(string mapName)
+    {
+        var resourceName = typeof(App).Assembly.GetManifestResourceNames()
+            .Single(name => name.EndsWith($".Resources.Maps.{mapName}.json", StringComparison.Ordinal));
+        using var stream = typeof(App).Assembly.GetManifestResourceStream(resourceName);
+        stream.ShouldNotBeNull();
+        return JsonSerializer.Deserialize<BattleMapData>(stream).ShouldNotBeNull();
     }
 
     private static void ValidateHexes(IReadOnlyList<HexData> hexes, int minQ, int maxQ, string context)

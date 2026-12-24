@@ -8,6 +8,7 @@ using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 
 namespace Sanet.MakaMek.Assets.Tests.Services;
@@ -1136,6 +1137,156 @@ public class TerrainCachingServiceTests
         image.ShouldNotBeNull();
     }
 
+    [Fact]
+    public async Task LoadTerrainFromMmtxStream_WithExplicitSupportedTerrains_ShouldExposeDeclaredCapabilities()
+    {
+        using var mmtxStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create().WithBaseTerrain(0).WithOverlay("rough", 0),
+            supportedTerrains: new[] { "clear", "rough" });
+
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        manifest.ShouldNotBeNull();
+        manifest.SupportedTerrains.ShouldNotBeNull();
+        manifest.SupportedTerrains.ShouldBe(
+            [MakaMekTerrains.Clear, MakaMekTerrains.Rough],
+            ignoreOrder: true);
+        _sut.TryGetSupportedTerrains("test-biome", out var supported).ShouldBeTrue();
+        supported.ShouldNotBeNull();
+        supported.ShouldBe([MakaMekTerrains.Clear, MakaMekTerrains.Rough], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task TryGetSupportedTerrains_WithLegacyPackage_ShouldReturnLoadedWithUniversalSupport()
+    {
+        using var mmtxStream = CreateMmtxPackage(builder: MmtxPackageBuilder.Create().WithBaseTerrain(0));
+
+        await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        _sut.TryGetSupportedTerrains("test-biome", out var supported).ShouldBeTrue();
+        supported.ShouldBeNull();
+        _sut.TryGetSupportedTerrains("missing", out var missing).ShouldBeFalse();
+        missing.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task LoadTerrainFromMmtxStream_WhenDeclaredTerrainsMissingArt_ShouldFailWithoutReplacingCachedBiome()
+    {
+        using var originalStream = CreateMmtxPackage(builder: MmtxPackageBuilder.Create().WithBaseTerrain(0));
+        await _sut.LoadTerrainFromMmtxStream(originalStream);
+
+        using var invalidStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create().WithBaseTerrain(0),
+            supportedTerrains: new[] { "clear", "water" });
+
+        var manifest = await _sut.LoadTerrainFromMmtxStream(invalidStream);
+
+        manifest.ShouldBeNull();
+        (await _sut.GetBiomeManifest("test-biome")).ShouldNotBeNull().SupportedTerrains.ShouldBeNull();
+        (await _sut.GetBaseBiomeImage("test-biome", 0)).ShouldNotBeNull();
+        _sut.TryGetSupportedTerrains("test-biome", out var supported).ShouldBeTrue();
+        supported.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("rough")]
+    [InlineData("lightwoods")]
+    [InlineData("heavywoods")]
+    [InlineData("rubble")]
+    public async Task LoadTerrainFromMmtxStream_WhenDeclaredOverlayMissing_ShouldFail(string overlay)
+    {
+        using var mmtxStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create().WithBaseTerrain(0),
+            supportedTerrains: new[] { "clear", overlay });
+
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        manifest.ShouldBeNull();
+        (await _sut.GetLoadedBiomes()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task LoadTerrainFromMmtxStream_WhenDeclaredWaterOrRoadMissingMasks_ShouldFail()
+    {
+        using var waterStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create().WithBaseTerrain(0),
+            supportedTerrains: new[] { "clear", "water" });
+        using var roadStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create().WithBaseTerrain(0),
+            supportedTerrains: new[] { "clear", "bridge" });
+        using var missingBaseStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create().WithOverlay("rough", 0),
+            supportedTerrains: new[] { "clear", "rough" });
+
+        (await _sut.LoadTerrainFromMmtxStream(waterStream)).ShouldBeNull();
+        (await _sut.LoadTerrainFromMmtxStream(roadStream)).ShouldBeNull();
+        (await _sut.LoadTerrainFromMmtxStream(missingBaseStream)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task LoadTerrainFromMmtxStream_WithCompleteDeclaredWaterAndRoadArt_ShouldLoad()
+    {
+        using var mmtxStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create()
+                .WithBaseTerrain(0)
+                .WithCanonicalWaterMasks()
+                .WithCanonicalRoadMasks(),
+            supportedTerrains: new[] { "clear", "water", "road", "pavement", "bridge", "lightwoods" });
+
+        // Lightwoods is declared without its overlay: the reader must reject the incomplete package.
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        manifest.ShouldBeNull();
+
+        using var validStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create()
+                .WithBaseTerrain(0)
+                .WithOverlay("lightwoods", 0)
+                .WithCanonicalWaterMasks()
+                .WithCanonicalRoadMasks(),
+            supportedTerrains: new[] { "clear", "water", "road", "pavement", "bridge", "lightwoods" });
+
+        var validManifest = await _sut.LoadTerrainFromMmtxStream(validStream);
+
+        validManifest.ShouldNotBeNull();
+        _sut.TryGetSupportedTerrains("test-biome", out var supported).ShouldBeTrue();
+        supported.ShouldNotBeNull().ShouldBe(
+            [
+                MakaMekTerrains.Clear,
+                MakaMekTerrains.Water,
+                MakaMekTerrains.Road,
+                MakaMekTerrains.Pavement,
+                MakaMekTerrains.Bridge,
+                MakaMekTerrains.LightWoods
+            ],
+            ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task LoadTerrainFromMmtxStream_WhenReservedGrasslandsRestrictsSupport_ShouldFail()
+    {
+        using var mmtxStream = CreateMmtxPackage(
+            biomeId: "makamek.biomes.grasslands",
+            builder: MmtxPackageBuilder.Create().WithBaseTerrain(0).WithOverlay("rough", 0),
+            supportedTerrains: new[] { "clear", "rough" });
+
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        manifest.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task LoadTerrainFromMmtxStream_WhenRequiredManifestFieldsMissing_ShouldStillAcceptLegacyShape()
+    {
+        using var mmtxStream = CreateMmtxPackage(
+            builder: MmtxPackageBuilder.Create().WithBaseTerrain(0).WithOverlay("rough", 0));
+
+        var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
+
+        manifest.ShouldNotBeNull();
+        manifest.SupportedTerrains.ShouldBeNull();
+    }
+
     /// <summary>
     /// Builds the service with the same stateless collaborators the composition root wires,
     /// so tests exercise the real dependency graph instead of defaults created inside the service.
@@ -1158,7 +1309,9 @@ public class TerrainCachingServiceTests
         string version = "1.0.0",
         MmtxPackageBuilder? builder = null,
         object? labelsColor = null,
-        string labelsColorPropertyName = "labelsColor")
+        string labelsColorPropertyName = "labelsColor",
+        object? supportedTerrains = null,
+        bool includeSupportedTerrains = false)
     {
         var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -1176,6 +1329,10 @@ public class TerrainCachingServiceTests
                 if (labelsColor != null)
                 {
                     manifest[labelsColorPropertyName] = labelsColor;
+                }
+                if (includeSupportedTerrains || supportedTerrains != null)
+                {
+                    manifest["supportedTerrains"] = supportedTerrains;
                 }
                 writer.Write(JsonSerializer.Serialize(manifest));
             }
@@ -1206,6 +1363,13 @@ public class TerrainCachingServiceTests
 
     private sealed class MmtxPackageBuilder
     {
+        private static readonly string[] CanonicalBitmaskNames =
+        [
+            "000000", "000001", "000011", "000101", "000111",
+            "001001", "001011", "001101", "001111", "010101",
+            "010111", "011011", "011111", "111111"
+        ];
+
         private readonly List<(string Path, byte[] Content)> _entries = new();
 
         public static MmtxPackageBuilder Create() => new();
@@ -1230,6 +1394,20 @@ public class TerrainCachingServiceTests
 
         public MmtxPackageBuilder WithRoadTexture(string bitmask, params int[] variants) =>
             AddVariantEntries(variants, v => v == 0 ? $"terrains/road/{bitmask}.png" : $"terrains/road/{bitmask}-{v}.png");
+
+        public MmtxPackageBuilder WithCanonicalWaterMasks() => WithCanonicalMasks(WithWaterTexture);
+
+        public MmtxPackageBuilder WithCanonicalRoadMasks() => WithCanonicalMasks(WithRoadTexture);
+
+        private MmtxPackageBuilder WithCanonicalMasks(Func<string, int[], MmtxPackageBuilder> add)
+        {
+            foreach (var mask in CanonicalBitmaskNames)
+            {
+                add(mask, [0]);
+            }
+
+            return this;
+        }
 
         private MmtxPackageBuilder AddVariantEntries(
             int[] variants,

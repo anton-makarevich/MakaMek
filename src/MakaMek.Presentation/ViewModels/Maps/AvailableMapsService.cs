@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Factories;
@@ -25,6 +26,7 @@ public sealed class AvailableMapsService
     private readonly IFileService _fileService;
     private readonly IDispatcherService _dispatcherService;
     private readonly ILogger<AvailableMapsService> _logger;
+    private readonly ITerrainAssetService? _terrainAssetService;
 
     public AvailableMapsService(
         IMapResourceProvider mapResourceProvider,
@@ -32,7 +34,8 @@ public sealed class AvailableMapsService
         IMapPreviewRenderer previewRenderer,
         IFileService fileService,
         IDispatcherService dispatcherService,
-        ILogger<AvailableMapsService> logger)
+        ILogger<AvailableMapsService> logger,
+        ITerrainAssetService? terrainAssetService = null)
     {
         _mapResourceProvider = mapResourceProvider;
         _mapFactory = mapFactory;
@@ -40,6 +43,7 @@ public sealed class AvailableMapsService
         _fileService = fileService;
         _dispatcherService = dispatcherService;
         _logger = logger;
+        _terrainAssetService = terrainAssetService;
     }
 
     /// <summary>
@@ -49,6 +53,7 @@ public sealed class AvailableMapsService
     public async Task<IReadOnlyList<MapPreviewItem>> GetAvailableMapsAsync()
     {
         var maps = await _mapResourceProvider.GetAvailableMapsAsync();
+        await EnsureTerrainAssetsInitializedAsync();
         var items = new List<MapPreviewItem>(maps.Count);
 
         foreach (var (name, mapData) in maps)
@@ -105,6 +110,7 @@ public sealed class AvailableMapsService
         var mapData = JsonSerializer.Deserialize<BattleMapData>(content);
         if (mapData?.HexData is not { Count: > 0 }) return null;
 
+        await EnsureTerrainAssetsInitializedAsync();
         var battleMap = _mapFactory.CreateFromData(mapData);
         var mapName = string.IsNullOrWhiteSpace(name)
             ? "Loaded Map"
@@ -130,6 +136,12 @@ public sealed class AvailableMapsService
             catalogueItem?.Source ?? BattleMapData.DefaultSource,
             catalogueItem?.JoinColumn,
             dialogTitle);
+
+    private async Task EnsureTerrainAssetsInitializedAsync()
+    {
+        if (_terrainAssetService is null) return;
+        await _terrainAssetService.GetLoadedBiomes();
+    }
 
     /// <summary>
     /// Serialises <paramref name="map"/> with its catalogue metadata and saves it through the file service.

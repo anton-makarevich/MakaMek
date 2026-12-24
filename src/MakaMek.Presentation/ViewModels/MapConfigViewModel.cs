@@ -22,7 +22,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private int _forestCoverage = 20;
     private object? _previewImage;
     private CancellationTokenSource? _updateCts;
-    private readonly Lock _mapUpdateSync = new();
+    private readonly object _mapUpdateSync = new();
     private int _mapUpdateGeneration;
     private CancellationTokenSource? _previewCts;
     private int _previewRequestId;
@@ -38,7 +38,7 @@ public class MapConfigViewModel : BindableBase, IDisposable
     private readonly ITerrainAssetService? _terrainAssetService;
     private readonly MapUpdateDebouncer _mapUpdateDebouncer;
     private readonly IDispatcherService _dispatcherService;
-    private readonly Lock _previewRequestSync = new();
+    private readonly object _previewRequestSync = new();
     private readonly ILogger<MapConfigViewModel> _logger;
     private readonly ILocalizationService _localizationService;
     private readonly List<BiomeOption> _availableBiomes = [];
@@ -541,23 +541,18 @@ public class MapConfigViewModel : BindableBase, IDisposable
     {
         var originalMap = ActiveOriginalMap;
         var defaultBiome = originalMap?.Biome;
-        var isBiomeOverrideVisible = defaultBiome != null &&
-            _availableBiomes.Any(biome => biome.Id != defaultBiome);
-        var options = BuildBiomeOptions(defaultBiome);
+        var options = BuildBiomeOptions(defaultBiome, originalMap);
+        var isBiomeOverrideVisible = HasCompatibleAlternative(defaultBiome, options);
         var desiredId = resetOverride ? defaultBiome : _selectedBiome?.Id ?? defaultBiome;
-        var desired = options.FirstOrDefault(option => option.Id == desiredId)
-                      ?? options.FirstOrDefault(option => option.Id == defaultBiome)
-                      ?? options.FirstOrDefault();
-        var isBiomeOverrideEnabled = resetOverride ? false : _isBiomeOverrideEnabled;
+        var resolved = options.FirstOrDefault(option => option.Id == desiredId);
+        var isBiomeOverrideEnabled = !resetOverride &&
+            _isBiomeOverrideEnabled &&
+            !IsSelectionLost(desiredId, resolved);
+        var desired = resolved ?? ResolveFallbackBiome(options, defaultBiome);
         var effectiveMap = CalculateEffectiveMap(originalMap, isBiomeOverrideEnabled, desired);
 
         IsBiomeOverrideVisible = isBiomeOverrideVisible;
-
-        if (_isBiomeOverrideEnabled != isBiomeOverrideEnabled)
-        {
-            _isBiomeOverrideEnabled = isBiomeOverrideEnabled;
-            NotifyPropertyChanged(nameof(IsBiomeOverrideEnabled));
-        }
+        UpdateBiomeOverrideEnabled(isBiomeOverrideEnabled);
 
         var optionsChanged = BiomeOptionsChanged(options);
         if (optionsChanged)
@@ -576,6 +571,24 @@ public class MapConfigViewModel : BindableBase, IDisposable
             : ResolveBiomeName(GeneratedMap.Biome);
 
         SetEffectiveMap(effectiveMap, requestPreview);
+    }
+
+    private static bool HasCompatibleAlternative(string? defaultBiome, List<BiomeOption> options) =>
+        defaultBiome != null &&
+        options.Any(option => option.IsAvailable && option.Id != defaultBiome);
+
+    private static bool IsSelectionLost(string? desiredId, BiomeOption? resolved) =>
+        desiredId != null && resolved is null;
+
+    private static BiomeOption? ResolveFallbackBiome(List<BiomeOption> options, string? defaultBiome) =>
+        options.FirstOrDefault(option => option.Id == defaultBiome)
+        ?? options.FirstOrDefault();
+
+    private void UpdateBiomeOverrideEnabled(bool isBiomeOverrideEnabled)
+    {
+        if (_isBiomeOverrideEnabled == isBiomeOverrideEnabled) return;
+        _isBiomeOverrideEnabled = isBiomeOverrideEnabled;
+        NotifyPropertyChanged(nameof(IsBiomeOverrideEnabled));
     }
 
     private bool BiomeOptionsChanged(List<BiomeOption> options)
@@ -605,16 +618,23 @@ public class MapConfigViewModel : BindableBase, IDisposable
         }
     }
 
-    private List<BiomeOption> BuildBiomeOptions(string? defaultBiome)
+    private List<BiomeOption> BuildBiomeOptions(string? defaultBiome, IBattleMap? originalMap)
     {
         var options = new List<BiomeOption>();
         if (!string.IsNullOrWhiteSpace(defaultBiome) &&
             !_availableBiomes.Any(biome => biome.Id == defaultBiome))
         {
-            options.Add(new BiomeOption(defaultBiome, ResolveBiomeName(defaultBiome), IsAvailable: false));
+            options.Add(new BiomeOption(defaultBiome, ResolveBiomeName(defaultBiome), isAvailable: false));
         }
 
-        options.AddRange(_availableBiomes);
+        foreach (var biome in _availableBiomes)
+        {
+            if (originalMap is null || biome.Supports(originalMap))
+            {
+                options.Add(biome);
+            }
+        }
+
         return options;
     }
 
@@ -631,7 +651,8 @@ public class MapConfigViewModel : BindableBase, IDisposable
     {
         if (original != null && isBiomeOverrideEnabled &&
             selectedBiome is { IsAvailable: true } &&
-            selectedBiome.Id != original.Biome)
+            selectedBiome.Id != original.Biome &&
+            selectedBiome.Supports(original))
         {
             return _mapGeneration.CreateWithBiome(original, selectedBiome.Id);
         }

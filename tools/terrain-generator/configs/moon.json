@@ -1,0 +1,130 @@
+{
+  "name": "moon",
+  "packageFile": "moon.mmtx",
+  "spriteLibrary": "moon",
+  "manifest": {
+    "id": "makamek.biomes.moon",
+    "name": "Moon",
+    "version": "1.0.0",
+    "requiredMakaMekVersion": "0.70.18",
+    "description": "Cool gray regolith and fractured rock lunar biome with seamless moon dust, crater and rubble rough overlays and basalt cliff edges.",
+    "author": "MakaMek",
+    "labelsColor": "#F2F5F8",
+    "previewColors": {
+      "clear": "#8F959D",
+      "lightWoods": "#6F7A78",
+      "heavyWoods": "#56615F",
+      "rough": "#555B63",
+      "water": "#456F8A",
+      "road": "#7A7F86",
+      "rubble": "#484D54",
+      "background": "#70767E",
+      "elevationAbove": "#34383E",
+      "elevationBelow": "#B8BEC6"
+    },
+    "supportedTerrains": [
+      "clear",
+      "rough"
+    ],
+    "provenance": "Original assets generated deterministically by tools/terrain-generator from this committed style configuration and the MakaMek-authored moon rough sprite library under sprites/moon/."
+  },
+  "seeds": {
+    "base": 6117,
+    "rough": 7403,
+    "edges": 8402
+  },
+  "palette": {
+    "base": {
+      "snow": "#7f858d",
+      "snowLight": "#9aa0a8",
+      "snowShade": "#666b73",
+      "snowDeep": "#4f545b",
+      "sparkle": "#c7cdd4"
+    },
+    "cliff": {
+      "rockDark": "#2d3036",
+      "rockMid": "#4a4f57",
+      "rockLight": "#737982",
+      "snowCap": "#9aa0a8",
+      "snowShade": "#666b73",
+      "shadow": "#1b1d21"
+    },
+    "spriteSets": {
+      "rough": {
+        "ramp": [
+          "#26292e",
+          "#3f444b",
+          "#5d636b",
+          "#858b94",
+          "#c2c8cf"
+        ]
+      }
+    }
+  },
+  "tiles": {
+    "bleed": 2.0,
+    "base": {
+      "variants": 4,
+      "sparkleCount": [
+        6,
+        12
+      ],
+      "windAngle": 9.0,
+      "streakStretch": 2.2,
+      "coarseScale": 8.0,
+      "fineScale": 3.0,
+      "jitter": 0.15,
+      "deepBelow": 0.18,
+      "shadeBelow": 0.32,
+      "lightAbove": 0.74
+    },
+    "overlays": {
+      "rough": {
+        "variants": 4,
+        "layout": "scatter",
+        "count": [
+          2,
+          4
+        ],
+        "spread": 0.72,
+        "shadow": true,
+        "sprites": [
+          {
+            "set": "rough",
+            "file": "rough/fractured_rock.png",
+            "weight": 2
+          },
+          {
+            "set": "rough",
+            "file": "rough/crater_rim.png",
+            "weight": 2
+          },
+          {
+            "set": "rough",
+            "file": "rough/regolith_boulder.png",
+            "weight": 2
+          },
+          {
+            "set": "rough",
+            "file": "rough/rubble_streak.png",
+            "weight": 1
+          }
+        ]
+      }
+    },
+    "edges": {
+      "topVertexDepth": 7.5,
+      "topAmplitude": 5.0,
+      "bottomVertexDepth": 7.5,
+      "bottomAmplitude": 5.0,
+      "lipWidth": 1.5,
+      "shadowFraction": 0.45,
+      "shadowAlpha": 150,
+      "endFade": 10.0,
+      "overdraw": 2.0,
+      "sideOverdraw": 0.75,
+      "stripeScale": 2.6,
+      "supersample": 4
+    }
+  }
+}

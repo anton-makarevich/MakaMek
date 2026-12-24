@@ -1,0 +1,130 @@
+{
+  "name": "desert",
+  "packageFile": "desert.mmtx",
+  "spriteLibrary": "desert",
+  "manifest": {
+    "id": "makamek.biomes.desert",
+    "name": "Desert",
+    "version": "1.0.0",
+    "requiredMakaMekVersion": "0.70.18",
+    "description": "Warm sand and sandstone desert biome with seamless dunes, scatter-built rough outcrops and sandstone cliff edges.",
+    "author": "MakaMek",
+    "labelsColor": "#3A2714",
+    "previewColors": {
+      "clear": "#E3C47E",
+      "lightWoods": "#A7A05A",
+      "heavyWoods": "#7E7A43",
+      "rough": "#B07A4A",
+      "water": "#4F8FA8",
+      "road": "#9B8367",
+      "rubble": "#80695A",
+      "background": "#D8B56A",
+      "elevationAbove": "#7A5636",
+      "elevationBelow": "#F0D9A5"
+    },
+    "supportedTerrains": [
+      "clear",
+      "rough"
+    ],
+    "provenance": "Original assets generated deterministically by tools/terrain-generator from this committed style configuration and the MakaMek-authored desert rough sprite library under sprites/desert/."
+  },
+  "seeds": {
+    "base": 6113,
+    "rough": 7301,
+    "edges": 8402
+  },
+  "palette": {
+    "base": {
+      "snow": "#d8b56a",
+      "snowLight": "#ecd08e",
+      "snowShade": "#be9957",
+      "snowDeep": "#9c7840",
+      "sparkle": "#fff4d0"
+    },
+    "cliff": {
+      "rockDark": "#6b4a2e",
+      "rockMid": "#946b43",
+      "rockLight": "#c09060",
+      "snowCap": "#ecd08e",
+      "snowShade": "#be9957",
+      "shadow": "#3f2a19"
+    },
+    "spriteSets": {
+      "rough": {
+        "ramp": [
+          "#5c3d25",
+          "#805a38",
+          "#a87c50",
+          "#d0a575",
+          "#f5e0bc"
+        ]
+      }
+    }
+  },
+  "tiles": {
+    "bleed": 2.0,
+    "base": {
+      "variants": 4,
+      "sparkleCount": [
+        8,
+        16
+      ],
+      "windAngle": 14.0,
+      "streakStretch": 2.8,
+      "coarseScale": 9.0,
+      "fineScale": 3.2,
+      "jitter": 0.18,
+      "deepBelow": 0.17,
+      "shadeBelow": 0.3,
+      "lightAbove": 0.72
+    },
+    "overlays": {
+      "rough": {
+        "variants": 4,
+        "layout": "scatter",
+        "count": [
+          2,
+          4
+        ],
+        "spread": 0.72,
+        "shadow": true,
+        "sprites": [
+          {
+            "set": "rough",
+            "file": "rough/sandstone_slab.png",
+            "weight": 2
+          },
+          {
+            "set": "rough",
+            "file": "rough/pebble_cluster.png",
+            "weight": 2
+          },
+          {
+            "set": "rough",
+            "file": "rough/cracked_plates.png",
+            "weight": 2
+          },
+          {
+            "set": "rough",
+            "file": "rough/low_outcrop.png",
+            "weight": 1
+          }
+        ]
+      }
+    },
+    "edges": {
+      "topVertexDepth": 7.5,
+      "topAmplitude": 5.0,
+      "bottomVertexDepth": 7.5,
+      "bottomAmplitude": 5.0,
+      "lipWidth": 1.5,
+      "shadowFraction": 0.45,
+      "shadowAlpha": 150,
+      "endFade": 10.0,
+      "overdraw": 2.0,
+      "sideOverdraw": 0.75,
+      "stripeScale": 2.6,
+      "supersample": 4
+    }
+  }
+}
