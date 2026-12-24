@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -78,24 +79,30 @@ public class SquadBarTests
             movement.Text.ShouldBe($"MP {unit.AvailableWalkingPoints}/{unit.AvailableRunningPoints}");
             tile.FindControl<TextBlock>("Jump")!.IsVisible.ShouldBe(unit.AvailableJumpingPoints > 0);
 
-            var injuries = tile.FindControl<ProgressBar>("PilotInjuries")!;
+            var injuries = tile.FindControl<SegmentedProgressBar>("PilotInjuries")!;
             injuries.Maximum.ShouldBe(unit.Pilot.Health);
             injuries.Value.ShouldBe(unit.Pilot.Injuries);
 
-            // Unit name spans the whole tile as the header, MP sits under the pilot,
-            // and the unit icon stretches to the tile's bottom edge.
-            var unitNameTop = unitName.TranslatePoint(new Point(0, 0), tile)!.Value;
+            // Pilot name spans the whole tile as the header, the health bar sits directly under it,
+            // the unit name and MP share the right column, and the icon reaches the bottom edge.
             var pilotTop = pilotName.TranslatePoint(new Point(0, 0), tile)!.Value;
+            var injuriesTop = injuries.TranslatePoint(new Point(0, 0), tile)!.Value;
+            var unitNameTop = unitName.TranslatePoint(new Point(0, 0), tile)!.Value;
             var movementTop = movement.TranslatePoint(new Point(0, 0), tile)!.Value;
             var icon = tile.FindControl<Panel>("UnitIcon")!;
             icon.Bounds.Width.ShouldBe(64);
             icon.Bounds.Height.ShouldBe(64);
             var iconBottom = icon.TranslatePoint(new Point(0, icon.Bounds.Height), tile)!.Value.Y;
 
-            unitNameTop.Y.ShouldBeLessThan(pilotTop.Y);
-            unitName.Bounds.Width.ShouldBeGreaterThan(pilotName.Bounds.Width);
-            movementTop.Y.ShouldBeGreaterThan(pilotTop.Y);
-            movementTop.X.ShouldBe(pilotTop.X, 0.5, "MP belongs under the pilot");
+            pilotTop.Y.ShouldBeLessThan(injuriesTop.Y);
+            injuriesTop.Y.ShouldBeLessThan(unitNameTop.Y);
+            pilotName.Bounds.Width.ShouldBeGreaterThan(unitName.Bounds.Width);
+            injuries.Bounds.Width.ShouldBeGreaterThan(unitName.Bounds.Width,
+                "the health bar spans the tile under the pilot name");
+            injuries.Bounds.Height.ShouldBeLessThanOrEqualTo(4, "the health bar stays thin");
+            injuriesTop.X.ShouldBe(pilotTop.X, 0.5, "the health bar starts under the pilot name");
+            movementTop.Y.ShouldBeGreaterThan(unitNameTop.Y);
+            movementTop.X.ShouldBe(unitNameTop.X, 0.5, "MP belongs under the unit name");
             (tile.Bounds.Height - iconBottom).ShouldBeLessThanOrEqualTo(8,
                 "the unit icon fills the tile down to its bottom padding");
 
@@ -105,7 +112,8 @@ public class SquadBarTests
                 .ToList();
             texts.ShouldNotContain($"{unit.Tonnage}t", "tonnage is not shown in the tile");
             texts.ShouldNotContain($"Heat {unit.CurrentHeat}", "heat is not shown in the tile");
-            tile.GetVisualDescendants().OfType<ProgressBar>()
+            tile.GetVisualDescendants().OfType<Control>()
+                .Where(control => control is ProgressBar or SegmentedProgressBar)
                 .ShouldBe([injuries], "only the pilot injury bar remains in the tile");
 
             tile.FindControl<Path>("NotOperationalMark")!.IsVisible
@@ -115,6 +123,63 @@ public class SquadBarTests
             var directory = ScreenshotDirectory();
             Directory.CreateDirectory(directory);
             var screenshotPath = System.IO.Path.Combine(directory, "01-squad-bar-tile-layout.png");
+            using (var stream = File.Create(screenshotPath))
+            {
+                frame.Save(stream, PngBitmapEncoderOptions.Default);
+            }
+            new FileInfo(screenshotPath).Length.ShouldBeGreaterThan(0);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task PilotHealthBar_IsSplitIntoOneSegmentPerHealthPoint_AndShowsInjuries() => HarnessSession.Run(async () =>
+    {
+        var (window, view, viewModel) = await ShowBattleMapWithSquad();
+        try
+        {
+            var unit = viewModel.LocalUnits.First();
+            var pilot = unit.Pilot!;
+            pilot.Hit(2);
+            viewModel.NotifyStateChanged();
+            Settle(window);
+
+            var tile = Tiles(view).First();
+            var healthBar = tile.FindControl<SegmentedProgressBar>("PilotInjuries")!;
+            healthBar.Maximum.ShouldBe(pilot.Health);
+            healthBar.Value.ShouldBe(pilot.Injuries);
+
+            using var frame = window.CaptureRenderedFrame().ShouldNotBeNull();
+            var pixels = CopyPixels(frame);
+            var origin = healthBar.TranslatePoint(new Point(0, 0), window)!.Value;
+            var scale = frame.PixelSize.Width / window.Bounds.Width;
+            var segments = healthBar.Maximum;
+            var segmentWidth = (healthBar.Bounds.Width - healthBar.Gap * (segments - 1)) / segments;
+            var y = (int)Math.Round((origin.Y + healthBar.Bounds.Height / 2) * scale);
+
+            var injuredColor = Color.Parse("#D32F2F");
+            var healthyColor = Color.Parse("#6B8E23");
+            for (var index = 0; index < segments; index++)
+            {
+                var x = (int)Math.Round(
+                    (origin.X + index * (segmentWidth + healthBar.Gap) + segmentWidth / 2) * scale);
+                var expected = index < pilot.Injuries ? injuredColor : healthyColor;
+                PixelMatches(pixels, frame.PixelSize.Width, x, y, expected)
+                    .ShouldBeTrue($"segment {index} of the pilot health bar should be {expected}");
+            }
+
+            var gapX = (int)Math.Round((origin.X + segmentWidth + healthBar.Gap / 2) * scale);
+            PixelMatches(pixels, frame.PixelSize.Width, gapX, y, injuredColor)
+                .ShouldBeFalse("health points are separated by a gap, not one continuous fill");
+            PixelMatches(pixels, frame.PixelSize.Width, gapX, y, healthyColor)
+                .ShouldBeFalse("health points are separated by a gap, not one continuous fill");
+
+            Directory.CreateDirectory(ScreenshotDirectory());
+            var screenshotPath = System.IO.Path.Combine(
+                ScreenshotDirectory(), "04-squad-bar-segmented-injuries.png");
             using (var stream = File.Create(screenshotPath))
             {
                 frame.Save(stream, PngBitmapEncoderOptions.Default);
@@ -329,6 +394,38 @@ public class SquadBarTests
             window.Close();
         }
     });
+
+    private static byte[] CopyPixels(Bitmap bitmap)
+    {
+        var size = bitmap.PixelSize;
+        var stride = size.Width * 4;
+        var pixels = new byte[stride * size.Height];
+        var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+        try
+        {
+            bitmap.CopyPixels(
+                new PixelRect(0, 0, size.Width, size.Height),
+                handle.AddrOfPinnedObject(),
+                pixels.Length,
+                stride);
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        return pixels;
+    }
+
+    private static bool PixelMatches(byte[] pixels, int width, int x, int y, Color color)
+    {
+        var offset = (y * width + x) * 4;
+        var c0 = pixels[offset];
+        var c1 = pixels[offset + 1];
+        var c2 = pixels[offset + 2];
+        return (c0 == color.R && c1 == color.G && c2 == color.B)
+               || (c2 == color.R && c1 == color.G && c0 == color.B);
+    }
 
     private static string ScreenshotDirectory()
     {

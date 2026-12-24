@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:units="using:Sanet.MakaMek.Core.Models.Units"
+             xmlns:controls="using:Sanet.MakaMek.Avalonia.Controls"
              xmlns:extensions="using:Sanet.MakaMek.Avalonia.Controls.Extensions"
              x:Class="Sanet.MakaMek.Avalonia.Controls.SquadUnitTile"
              x:Name="SquadTile"
@@ -43,13 +44,22 @@
                   ColumnSpacing="6">
                 <TextBlock Grid.Row="0"
                            Grid.ColumnSpan="2"
-                           x:Name="UnitName"
-                           Text="{Binding Name}"
+                           x:Name="PilotName"
+                           Text="{Binding Pilot.Name}"
                            Classes="labelLarge"
                            Foreground="{StaticResource TextLightBrush}"
                            TextTrimming="CharacterEllipsis"/>
-                <Grid Grid.Row="1"
-                      Grid.RowSpan="3"
+                <!-- Pilot health: one thin segment per health point, red for each injury. -->
+                <controls:SegmentedProgressBar Grid.Row="1"
+                                               Grid.ColumnSpan="2"
+                                               x:Name="PilotInjuries"
+                                               Height="4"
+                                               Value="{Binding Pilot.Injuries}"
+                                               Maximum="{Binding Pilot.Health}"
+                                               Foreground="{StaticResource ErrorBrush}"
+                                               Background="{StaticResource SuccessBrush}"/>
+                <Grid Grid.Row="2"
+                      Grid.RowSpan="2"
                       Grid.Column="0"
                       Width="64"
                       Height="64"
@@ -66,22 +76,13 @@
                           StrokeThickness="4"
                           IsVisible="{Binding IsOutOfCommission}"/>
                 </Grid>
-                <TextBlock Grid.Row="1"
+                <TextBlock Grid.Row="2"
                            Grid.Column="1"
-                           x:Name="PilotName"
-                           Text="{Binding Pilot.Name}"
+                           x:Name="UnitName"
+                           Text="{Binding Name}"
                            Classes="labelLarge"
                            Foreground="{StaticResource TextLightBrush}"
                            TextTrimming="CharacterEllipsis"/>
-                <!-- Pilot health: a full bar that injuries eat into from the left. -->
-                <ProgressBar Grid.Row="2"
-                             Grid.Column="1"
-                             x:Name="PilotInjuries"
-                             Classes="thin"
-                             Value="{Binding Pilot.Injuries}"
-                             Maximum="{Binding Pilot.Health}"
-                             Foreground="{StaticResource ErrorBrush}"
-                             Background="{StaticResource SuccessBrush}"/>
                 <Grid Grid.Row="3"
                       Grid.Column="1"
                       ColumnDefinitions="Auto,Auto"
