@@ -24,6 +24,7 @@ using Sanet.MakaMek.Core.Models.Game.Mechanics.Mechs.Falling;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.WeaponAttack;
 using Sanet.MakaMek.Core.Models.Game.Phases;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Core.Services.Cryptography;
@@ -141,6 +142,13 @@ public static class CoreServices
         services.AddSingleton<IPdfExportService, SkiaPdfExportService>();
 
         services.AddSingleton<IUnitsLoader, MmuxUnitsLoader>();
+
+        // Every lobby session gets its own transient provider, so its cursor and name list are shared
+        // by all local players in that session and reset when a new session is created.
+        services.AddTransient<IPilotProvider>(sp => new PilotProvider(
+            () => typeof(App).Assembly.GetManifestResourceStream(
+                "Sanet.MakaMek.Avalonia.Resources.Pilots.pilot-names.txt"),
+            sp.GetRequiredService<ILogger<PilotProvider>>()));
 
         services.AddLocalization(new EmbeddedResourcesProvider(
             typeof(LocalizationResourcesAnchor).Assembly,

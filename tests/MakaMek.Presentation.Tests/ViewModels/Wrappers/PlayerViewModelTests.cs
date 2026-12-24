@@ -328,6 +328,83 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task AddUnit_ShouldUseInjectedDefaultPilotFactory_WhenNoPilotProvided()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var expectedPilot = PilotData.CreateDefaultPilot("Random", "Pilot");
+        var sut = new PlayerViewModel(player, true, createDefaultPilot: () => expectedPilot);
+        var unitData = MechFactoryTests.CreateDummyMechData();
+
+        await sut.AddUnit(unitData);
+
+        sut.Units.First().PilotName.ShouldBe("Random Pilot");
+        sut.GetPilotDataForUnit(sut.Units.First().Id).ShouldBe(expectedPilot);
+    }
+
+    [Fact]
+    public async Task AddUnit_ShouldBypassDefaultPilotFactory_WhenExplicitPilotProvided()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var createDefaultPilot = Substitute.For<Func<PilotData>>();
+        var explicitPilot = PilotData.CreateDefaultPilot("Dialog", "Edit");
+        var sut = new PlayerViewModel(player, true, createDefaultPilot: createDefaultPilot);
+        var unitData = MechFactoryTests.CreateDummyMechData();
+
+        await sut.AddUnit(unitData, explicitPilot);
+
+        sut.Units.First().PilotName.ShouldBe("Dialog Edit");
+        createDefaultPilot.DidNotReceive().Invoke();
+    }
+
+    [Fact]
+    public async Task AddUnit_ShouldRequestDistinctDefaultPilots_ForEachAddedUnit()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var pilotNames = new Queue<string>(["Alpha One", "Beta Two"]);
+        var sut = new PlayerViewModel(
+            player,
+            true,
+            createDefaultPilot: () =>
+            {
+                var parts = pilotNames.Dequeue().Split(' ');
+                return PilotData.CreateDefaultPilot(parts[0], parts[1]);
+            });
+
+        await sut.AddUnit(MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid() });
+        await sut.AddUnit(MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid() });
+
+        sut.Units.Select(u => u.PilotName).ShouldBe(["Alpha One", "Beta Two"]);
+    }
+
+    [Fact]
+    public void AddUnits_ShouldPreserveSuppliedAssignments_AndNotConsumeDefaultPilotFactory()
+    {
+        var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);
+        var createDefaultPilot = Substitute.For<Func<PilotData>>();
+        var sut = new PlayerViewModel(player, true, createDefaultPilot: createDefaultPilot);
+        var firstUnit = MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid() };
+        var secondUnit = MechFactoryTests.CreateDummyMechData() with { Id = Guid.NewGuid() };
+
+        sut.AddUnits(
+            [firstUnit, secondUnit],
+            [
+                new PilotAssignmentData
+                {
+                    UnitId = firstUnit.Id!.Value,
+                    PilotData = PilotData.CreateDefaultPilot("First", "Pilot")
+                },
+                new PilotAssignmentData
+                {
+                    UnitId = secondUnit.Id!.Value,
+                    PilotData = PilotData.CreateDefaultPilot("Second", "Pilot")
+                }
+            ]);
+
+        sut.Units.Select(u => u.PilotName).ShouldBe(["First Pilot", "Second Pilot"]);
+        createDefaultPilot.DidNotReceive().Invoke();
+    }
+
+    [Fact]
     public async Task UpdatePilotForUnit_ShouldRefreshUnitViewModelPilotName()
     {
         var player = new Player(PlayerData.CreateDefault(), PlayerControlType.Human);

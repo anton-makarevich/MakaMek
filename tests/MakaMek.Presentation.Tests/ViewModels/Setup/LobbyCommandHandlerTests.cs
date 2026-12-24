@@ -7,6 +7,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Setup;
@@ -38,7 +39,8 @@ public class LobbyCommandHandlerTests
                 Substitute.For<IBattleValueCalculator>(),
                 tint => new ColorPickerViewModel(tint)),
             new LocalPlayerCommands(Substitute.For<IBotManager>()),
-            new RandomUnitSelector());
+            new RandomUnitSelector(),
+            Substitute.For<IPilotProvider>());
     }
 
     [Fact]

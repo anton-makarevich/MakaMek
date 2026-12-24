@@ -17,6 +17,7 @@ using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Mechs.Falling;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Core.Services.Cryptography;
 using Sanet.MakaMek.Core.Services.Transport;
@@ -1581,7 +1582,8 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             new MechBattleValueCalculator(new TotalWarfareRulesProvider()),
             tint => new ColorPickerViewModel(tint)),
         new LocalPlayerCommands(_botManager),
-        new RandomUnitSelector());
+        new RandomUnitSelector(),
+        Substitute.For<IPilotProvider>());
 
     private SetupDependenciesFactory CreateDependenciesFactory(
         IGameManager? gameManager,

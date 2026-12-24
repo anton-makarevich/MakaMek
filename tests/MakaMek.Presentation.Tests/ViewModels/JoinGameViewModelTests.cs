@@ -42,6 +42,7 @@ using System.Reactive.Subjects;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
 using Sanet.MakaMek.Presentation.Tests.TestHelpers;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.BattleValue;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels;
 
@@ -155,7 +156,8 @@ public class JoinGameViewModelTests
                     new MechBattleValueCalculator(_rulesProvider),
                     tint => new ColorPickerViewModel(tint)),
                 new LocalPlayerCommands(_botManager),
-                new RandomUnitSelector()),
+                new RandomUnitSelector(),
+                Substitute.For<IPilotProvider>()),
             CreateDependenciesFactory(localizationService),
             localizationService ?? _localizationService,
             _imageService,
