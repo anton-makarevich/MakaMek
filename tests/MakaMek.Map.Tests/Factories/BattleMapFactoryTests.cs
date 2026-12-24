@@ -12,7 +12,8 @@ namespace Sanet.MakaMek.Map.Tests.Factories;
 
 public class BattleMapFactoryTests
 {
-    private readonly IBattleMapFactory _sut = new BattleMapFactory();
+    private readonly IBattleMapFactory _sut = new BattleMapFactory(
+        compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(new SnowBiomeLookup()));
 
     [Fact]
     public void GenerateMap_CreatesCorrectSizedMap()
@@ -383,6 +384,17 @@ public class BattleMapFactoryTests
             map.GetJumpReachableHexes(new HexCoordinates(1, 1), 2).ShouldBeEmpty();
             map.GetLineOfSight(new HexCoordinates(1, 1), new HexCoordinates(2, 2), 1)
                 .BlockReason.ShouldBe(LineOfSightBlockReason.WaterSubmersion);
+        }
+    }
+
+    private sealed class SnowBiomeLookup : IBiomeTerrainSupportLookup
+    {
+        public bool TryGetSupportedTerrains(
+            string biomeId,
+            out IReadOnlySet<MakaMekTerrains>? supportedTerrains)
+        {
+            supportedTerrains = null;
+            return biomeId == "makamek.biomes.snow";
         }
     }
 

@@ -25,20 +25,25 @@ public class ShippedTerrainPackageTests
             new TerrainPackageLoader(new MmtxTerrainPackageReader()));
     }
 
+    private const string Grasslands = "makamek.biomes.grasslands";
+    private const string Snow = "makamek.biomes.snow";
+    private const string Desert = "makamek.biomes.desert";
+    private const string Moon = "makamek.biomes.moon";
+
     [Fact]
     public async Task LoadedShippedBiomes_ShouldIncludeDesertAndMoonWithDeclaredCapabilitiesAndArt()
     {
         var loaded = (await _sut.GetLoadedBiomes()).ToList();
-        loaded.ShouldContain(BiomeIds.Desert);
-        loaded.ShouldContain(BiomeIds.Moon);
+        loaded.ShouldContain(Desert);
+        loaded.ShouldContain(Moon);
 
-        var policy = new BiomeTerrainCompatibilityPolicy();
-        foreach (var biomeId in new[] { BiomeIds.Desert, BiomeIds.Moon })
+        var policy = new BiomeTerrainCompatibilityPolicy(_sut);
+        foreach (var biomeId in new[] { Desert, Moon })
         {
             var manifest = (await _sut.GetBiomeManifest(biomeId)).ShouldNotBeNull();
             var manifestTerrains = manifest.SupportedTerrains.ShouldNotBeNull();
-            var builtInTerrains = policy.GetSupportedTerrains(biomeId).ShouldNotBeNull();
-            builtInTerrains.ShouldBe(manifestTerrains, ignoreOrder: true);
+            var loadedTerrains = policy.GetSupportedTerrains(biomeId).ShouldNotBeNull();
+            loadedTerrains.ShouldBe(manifestTerrains, ignoreOrder: true);
             manifest.PreviewColors.ShouldNotBeNull();
 
             (await _sut.GetBaseBiomeImage(biomeId, 0)).ShouldNotBeNull();
@@ -54,9 +59,21 @@ public class ShippedTerrainPackageTests
     }
 
     [Fact]
+    public void PolicyWithoutLoadedLookup_DoesNotAssumeShippedBiomes()
+    {
+        var policy = new BiomeTerrainCompatibilityPolicy();
+
+        foreach (var biomeId in new[] { Grasslands, Snow, Desert, Moon })
+        {
+            policy.IsKnownBiome(biomeId).ShouldBeFalse();
+            policy.GetSupportedTerrains(biomeId).ShouldBeNull();
+        }
+    }
+
+    [Fact]
     public async Task LegacyShippedBiomes_ShouldStillLoadAndRemainUniversal()
     {
-        foreach (var biomeId in new[] { BiomeIds.Grasslands, BiomeIds.Snow })
+        foreach (var biomeId in new[] { Grasslands, Snow })
         {
             var manifest = (await _sut.GetBiomeManifest(biomeId)).ShouldNotBeNull();
             manifest.SupportedTerrains.ShouldBeNull();

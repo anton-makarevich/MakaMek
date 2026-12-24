@@ -37,7 +37,19 @@ public class ServerGameTests
     private readonly IDamageTransferCalculator _damageTransferCalculator = Substitute.For<IDamageTransferCalculator>();
     private readonly MtfDataProvider _mtfDataProvider = new(new ClassicBattletechComponentProvider());
     private readonly ILogger<ServerGame> _logger = Substitute.For<ILogger<ServerGame>>();
-    private static readonly IBattleMapFactory BattleMapFactory = new BattleMapFactory();
+    private static readonly IBattleMapFactory BattleMapFactory = new BattleMapFactory(
+        compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(new TestBiomeLookup(
+            ("makamek.biomes.grasslands", null),
+            ("makamek.biomes.desert", new HashSet<MakaMekTerrains>
+            {
+                MakaMekTerrains.Clear,
+                MakaMekTerrains.Rough
+            }),
+            ("makamek.biomes.moon", new HashSet<MakaMekTerrains>
+            {
+                MakaMekTerrains.Clear,
+                MakaMekTerrains.Rough
+            }))));
     public ServerGameTests()
     {
         var battleMap = BattleMapFactory.GenerateMap(5, 5,
@@ -1072,5 +1084,20 @@ public class ServerGameTests
         // Assert
         _sut.PhaseStepState.ShouldBeNull();
         _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<ChangeActivePlayerCommand>());
+    }
+
+    private sealed class TestBiomeLookup : IBiomeTerrainSupportLookup
+    {
+        private readonly Dictionary<string, IReadOnlySet<MakaMekTerrains>?> _entries;
+
+        public TestBiomeLookup(params (string Id, IReadOnlySet<MakaMekTerrains>? Supported)[] entries)
+        {
+            _entries = entries.ToDictionary(entry => entry.Id, entry => entry.Supported);
+        }
+
+        public bool TryGetSupportedTerrains(
+            string biomeId,
+            out IReadOnlySet<MakaMekTerrains>? supportedTerrains) =>
+            _entries.TryGetValue(biomeId, out supportedTerrains);
     }
 }

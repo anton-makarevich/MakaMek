@@ -13,6 +13,7 @@ using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Services;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Maps;
+using Sanet.MakaMek.Presentation.Tests.TestHelpers;
 using Sanet.MakaMek.Services;
 using Shouldly;
 
@@ -25,7 +26,8 @@ public class MapConfigViewModelSourceFilterTests
     private const string Desert = "makamek.biomes.desert";
 
     private readonly IBattleMapFactory _mapFactory = Substitute.For<IBattleMapFactory>();
-    private readonly BattleMapFactory _realMapFactory = new();
+    private readonly MutableBiomeSupportLookup _biomeLookup = new();
+    private readonly BattleMapFactory _realMapFactory;
     private readonly IMapPreviewRenderer _previewRenderer = Substitute.For<IMapPreviewRenderer>();
     private readonly ITerrainAssetService _terrainAssetService = Substitute.For<ITerrainAssetService>();
     private readonly IMapResourceProvider _mapResourceProvider = Substitute.For<IMapResourceProvider>();
@@ -36,6 +38,8 @@ public class MapConfigViewModelSourceFilterTests
 
     public MapConfigViewModelSourceFilterTests()
     {
+        _realMapFactory = new BattleMapFactory(
+            compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(_biomeLookup));
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(ci => _realMapFactory.CreateEmpty(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
@@ -83,10 +87,12 @@ public class MapConfigViewModelSourceFilterTests
 
     private void SetupBiomes(params (string Id, string Name)[] biomes)
     {
+        _biomeLookup.Clear();
         _terrainAssetService.GetLoadedBiomes()
             .Returns(Task.FromResult<IEnumerable<string>>(biomes.Select(biome => biome.Id)));
         foreach (var (id, name) in biomes)
         {
+            _biomeLookup.Set(id, null);
             _terrainAssetService.GetBiomeManifest(id)
                 .Returns(Task.FromResult<BiomeManifest?>(new BiomeManifest { Id = id, Name = name }));
         }

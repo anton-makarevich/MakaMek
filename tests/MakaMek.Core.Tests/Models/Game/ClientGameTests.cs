@@ -2462,7 +2462,11 @@ public class ClientGameTests
     [Fact]
     public void HandleCommand_ShouldNormalizeIncompatibleDeclaredBiome_WhenSetBattleMapCommandIsReceived()
     {
-        var realFactory = new BattleMapFactory();
+        var lookup = new TestBiomeLookup(
+            ("makamek.biomes.grasslands", null),
+            ("makamek.biomes.moon", new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough }));
+        var realFactory = new BattleMapFactory(
+            compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(lookup));
         var client = new ClientGame(_rulesProvider,
             new MechFactory(_rulesProvider, _componentProvider, Substitute.For<ILocalizationService>()),
             _commandPublisher,
@@ -4450,4 +4454,18 @@ public class ClientGameTests
             Arg.Any<Func<object, Exception?, string>>());
     }
 
+    private sealed class TestBiomeLookup : IBiomeTerrainSupportLookup
+    {
+        private readonly Dictionary<string, IReadOnlySet<MakaMekTerrains>?> _entries;
+
+        public TestBiomeLookup(params (string Id, IReadOnlySet<MakaMekTerrains>? Supported)[] entries)
+        {
+            _entries = entries.ToDictionary(entry => entry.Id, entry => entry.Supported);
+        }
+
+        public bool TryGetSupportedTerrains(
+            string biomeId,
+            out IReadOnlySet<MakaMekTerrains>? supportedTerrains) =>
+            _entries.TryGetValue(biomeId, out supportedTerrains);
+    }
 }

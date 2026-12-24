@@ -63,18 +63,10 @@
                                                    TextAlignment="Center"
                                                    TextTrimming="CharacterEllipsis"
                                                    Classes="bodySmall"/>
-                                        <Grid ColumnDefinitions="Auto,*">
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{extensions:Localize 'MapConfig_Biome'}"
-                                                       Classes="bodySmall"
-                                                       VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding DefaultBiomeName}"
-                                                       Classes="bodySmall"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center"
-                                                       Margin="4,0,0,0"/>
-                                        </Grid>
+                                        <TextBlock Text="{Binding DefaultBiomeName}"
+                                                   Classes="bodySmall"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   HorizontalAlignment="Stretch"/>
                                         <TextBlock Text="{Binding Source}"
                                                    HorizontalAlignment="Stretch"
                                                    TextTrimming="CharacterEllipsis"
