@@ -77,6 +77,7 @@ public class NetworkFragmentMultiplayerLockTests
 
             Settle(window);
             status.Text.ShouldBe(expectedReason);
+            button.IsEffectivelyEnabled.ShouldBeFalse();
             status.Bounds.Width.ShouldBeGreaterThan(0);
             status.Bounds.Width.ShouldBeLessThanOrEqualTo(window.ClientSize.Width + 0.5);
             SaveFrame(window, "02-after-join-disabled-with-reason.png");
