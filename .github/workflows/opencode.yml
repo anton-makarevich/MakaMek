@@ -58,7 +58,7 @@ jobs:
       # One agent run per issue/PR: two runs on the same branch would race on push.
       group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
-    uses: anton-makarevich/Sanet.Forge/.github/workflows/opencode.yml@93d102c89fca6b00e66f5894a116a18c0bf652fb
+    uses: anton-makarevich/Sanet.Forge/.github/workflows/opencode.yml@7f79129bdcbad1a89b89d71c3aae96bf28fe81a8
     permissions:
       actions: read
       contents: write

@@ -27,6 +27,7 @@ reviewed with this repository. Update it deliberately, in its own change.
 
 - [checklist.md](references/checklist.md) - comprehensive code review checklist organized by risk priority
 - [patterns.md](references/patterns.md) - common patterns and anti-patterns for async, disposal, and security
+- [result-schema.md](references/result-schema.md) - canonical PR review result JSON schema and shape rules
 
 ## Workflow
 

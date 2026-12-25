@@ -32,7 +32,7 @@ jobs:
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       !startsWith(github.event.workflow_run.head_branch, 'agent/')
-    uses: anton-makarevich/Sanet.Forge/.github/workflows/coverage-comment.yml@93d102c89fca6b00e66f5894a116a18c0bf652fb
+    uses: anton-makarevich/Sanet.Forge/.github/workflows/coverage-comment.yml@7f79129bdcbad1a89b89d71c3aae96bf28fe81a8
     permissions:
       actions: read
       contents: write
