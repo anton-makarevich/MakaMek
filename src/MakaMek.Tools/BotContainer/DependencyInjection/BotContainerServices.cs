@@ -22,6 +22,7 @@ using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Localization;
 using Sanet.MakaMek.Map.Factories;
+using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Map.Pathfinding;
 using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Tools.BotContainer.Configuration;
@@ -118,6 +119,7 @@ public static class BotContainerServices
         services.AddSingleton<IHexMovementRules, HexMovementRules>();
         services.AddSingleton<IHexJumpRules, HexJumpRules>();
         services.AddSingleton<BattleMapCollaboratorFactories>();
+        services.AddSingleton<IBiomeTerrainCompatibilityPolicy>(_ => new BiomeTerrainCompatibilityPolicy());
         services.AddSingleton<IBattleMapFactory, BattleMapFactory>();
         services.AddSingleton<IOnlineStatusForwarder, OnlineStatusForwarder>();
         services.TryAddSingleton<IOnlineSessionLifetime, NoOpOnlineSessionLifetime>();

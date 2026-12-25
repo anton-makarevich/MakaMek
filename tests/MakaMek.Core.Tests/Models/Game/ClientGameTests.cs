@@ -2460,6 +2460,56 @@ public class ClientGameTests
     }
 
     [Fact]
+    public void HandleCommand_ShouldNormalizeIncompatibleDeclaredBiome_WhenSetBattleMapCommandIsReceived()
+    {
+        var lookup = new TestBiomeLookup(
+            ("makamek.biomes.grasslands", null),
+            ("makamek.biomes.moon", new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough }));
+        var realFactory = new BattleMapFactory(
+            compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(lookup));
+        var client = new ClientGame(_rulesProvider,
+            new MechFactory(_rulesProvider, _componentProvider, Substitute.For<ILocalizationService>()),
+            _commandPublisher,
+            Substitute.For<IToHitCalculator>(),
+            Substitute.For<IPilotingSkillCalculator>(),
+            Substitute.For<IConsciousnessCalculator>(),
+            Substitute.For<IHeatEffectsCalculator>(),
+            Substitute.For<IBattleValueCalculator>(),
+            new PhysicalAttackEligibility(),
+            Substitute.For<IPhysicalAttackCalculator>(),
+            Substitute.For<IMovementAttackValidator>(),
+            realFactory,
+            _hashService,
+            _logger,
+            null,
+            CommandAckTimeout);
+        var mapData = new BattleMapData
+        {
+            Biome = "makamek.biomes.moon",
+            HexData =
+            [
+                new HexData
+                {
+                    Coordinates = new HexCoordinateData(1, 1),
+                    Terrains = [new TerrainData { Type = MakaMekTerrains.LightWoods }]
+                }
+            ]
+        };
+
+        client.HandleCommand(new SetBattleMapCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            MapData = mapData
+        });
+
+        client.BattleMap.ShouldNotBeNull();
+        client.BattleMap.Biome.ShouldBe("makamek.biomes.grasslands");
+        client.BattleMap.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome
+            .ShouldBe("makamek.biomes.grasslands");
+        client.Dispose();
+    }
+
+    [Fact]
     public void HandleCommand_ShouldShutDownUnit_WhenUnitShutdownCommandIsReceived()
     {
         // Arrange
@@ -4404,4 +4454,18 @@ public class ClientGameTests
             Arg.Any<Func<object, Exception?, string>>());
     }
 
+    private sealed class TestBiomeLookup : IBiomeTerrainSupportLookup
+    {
+        private readonly Dictionary<string, IReadOnlySet<MakaMekTerrains>?> _entries;
+
+        public TestBiomeLookup(params (string Id, IReadOnlySet<MakaMekTerrains>? Supported)[] entries)
+        {
+            _entries = entries.ToDictionary(entry => entry.Id, entry => entry.Supported);
+        }
+
+        public bool TryGetSupportedTerrains(
+            string biomeId,
+            out IReadOnlySet<MakaMekTerrains>? supportedTerrains) =>
+            _entries.TryGetValue(biomeId, out supportedTerrains);
+    }
 }

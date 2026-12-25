@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
@@ -17,16 +18,30 @@ internal sealed class ServerCommandProcessor
     private readonly ServerGame _game;
     private readonly IMechFactory _mechFactory;
     private readonly ConcurrentDictionary<Guid, byte> _processedCommandKeys = new();
+    private readonly Lock _lobbyLock = new();
 
-    public ServerCommandProcessor(ServerGame game, IMechFactory mechFactory)
+    public ServerCommandProcessor(ServerGame game, IMechFactory mechFactory, GameServerConfig serverConfig)
     {
         _game = game;
         _mechFactory = mechFactory;
+        ServerConfig = serverConfig;
     }
+
+    public GameServerConfig ServerConfig { get; private set; }
 
     public void ResetDuplicateTracking()
     {
         _processedCommandKeys.Clear();
+    }
+
+    public bool TryUpdateServerConfig(GameServerConfig config)
+    {
+        lock (_lobbyLock)
+        {
+            if (_game.Players.Count > 0) return false;
+            ServerConfig = config;
+            return true;
+        }
     }
 
     public void Process(IGameCommand command)
@@ -36,7 +51,7 @@ internal sealed class ServerCommandProcessor
 
         if (command is JoinGameCommand or RequestGameLobbyStatusCommand)
         {
-            lock (_game.LobbyLock)
+            lock (_lobbyLock)
             {
                 ProcessCommand(command);
             }
@@ -94,7 +109,7 @@ internal sealed class ServerCommandProcessor
 
     private CommandValidationResult ValidateForceBattleValue(JoinGameCommand joinCommand)
     {
-        if (_game.ServerConfig.MaxBattleValuePerPlayer is not { } maxBattleValue)
+        if (ServerConfig.MaxBattleValuePerPlayer is not { } maxBattleValue)
             return CommandValidationResult.Valid();
 
         var totalBattleValue = 0;

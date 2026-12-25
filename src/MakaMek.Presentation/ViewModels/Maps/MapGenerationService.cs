@@ -134,7 +134,7 @@ public sealed class MapGenerationService
 
             var manifest = await service.GetBiomeManifest(id);
             var name = string.IsNullOrWhiteSpace(manifest?.Name) ? id : manifest.Name;
-            options.Add(new BiomeOption(id, name));
+            options.Add(new BiomeOption(id, name, supportedTerrains: manifest?.SupportedTerrains));
         }
 
         return options;

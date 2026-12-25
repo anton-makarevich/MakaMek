@@ -34,16 +34,21 @@ theme.mmtx
 
 ```json
 {
-  "id": "makamek.biomes.grasslands",
-  "name": "Grasslands",
+  "id": "makamek.biomes.desert",
+  "name": "Desert",
   "version": "1.0.0",
   "requiredMakaMekVersion": "0.53.6",
-  "description": "Grasslands biome",
+  "description": "Desert biome",
   "author": "MakaMek",
   "labelsColor": "#FFFFFF",
+  "supportedTerrains": ["clear", "rough"],
   "provenance": "Short statement of asset origin and licensing"
 }
 ```
+
+Manifest field names are matched case-insensitively, but each logical field must appear once:
+conflicting case variants (for example both `supportedTerrains` and `SupportedTerrains`) are
+rejected by the MMTX reader and the generator validator.
 
 ### Required Fields
 
@@ -62,6 +67,25 @@ theme.mmtx
   (for example `"#000000"` for light snow, `"#FFFFFF"` for dark terrain). When absent,
   null or malformed, rendering keeps the themed white default. The terrain-generator
   validates this field when present.
+- **previewColors**: Optional map-preview palette (`clear`, `lightWoods`, `heavyWoods`,
+  `rough`, `water`, `road`, `rubble`, `background`, `elevationAbove`, `elevationBelow`) as
+  opaque `#RRGGBB` strings. Missing or malformed values fall back to the default palette.
+- **supportedTerrains**: Optional non-empty array of unique canonical lowercase terrain
+  identifiers declaring which terrain families the biome can render. `clear` must be included
+  so the biome can represent ordinary ground. Allowed values are
+  `clear`, `lightwoods`, `heavywoods`, `rough`, `water`, `road`, `pavement`, `bridge`, and
+  `rubble`. Null values, non-arrays, numeric or otherwise invalid entries, duplicates,
+  mixed-case names, unknown names, and lists omitting `clear` are rejected by the MMTX reader
+  and the generator validator. When the field is omitted the package keeps legacy universal
+  support for every known terrain. `makamek.biomes.grasslands` is reserved as the universal
+  fallback and may not declare a restricted list.
+
+When `supportedTerrains` is present, the package must contain the art needed for every
+declared terrain: base art, an overlay (`terrains/<name>.png`) for each declared
+`lightwoods`, `heavywoods`, `rough`, or `rubble`, all 14 canonical water masks when `water`
+is declared, and all 14 canonical road masks when any of `road`, `pavement`, or `bridge`
+is declared. `clear` needs no separate overlay. Generation and validation fail when this
+art is missing or when a package emits terrain families outside its declared list.
 
 ## Asset Naming Conventions
 
@@ -266,6 +290,12 @@ The parser handles malformed packages gracefully:
 
 - Missing `manifest.json`: Package is skipped, logged as warning
 - Missing `id` in manifest: Package is skipped
+- Invalid `supportedTerrains` (null, non-array, empty, duplicate, unknown, non-lowercase,
+  or missing `clear` identifiers), conflicting case variants of a manifest field, a restricted
+  declaration for `makamek.biomes.grasslands`, or a package declaring terrain support without
+  the required base/overlay/water/road art: the package is rejected before it can replace a
+  previously cached biome
 - Invalid image files: Individual images are skipped, others loaded
-- Missing directories: Optional directories (terrains/, edges/) can be omitted
+- Missing directories: Optional directories (terrains/, edges/) can be omitted when the
+  manifest does not declare the corresponding terrain support
 

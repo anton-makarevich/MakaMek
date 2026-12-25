@@ -30,6 +30,7 @@ using Sanet.MakaMek.Core.Utils;
 using Sanet.Localization;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
+using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Setup;
@@ -666,6 +667,46 @@ public class JoinGameViewModelTests
         _sut.HasLobbyMapPreview.ShouldBeTrue();
         navigationService.DidNotReceive().GetViewModel<BattleMapViewModel>();
         await navigationService.DidNotReceive().NavigateToViewModelAsync(Arg.Any<BattleMapViewModel>());
+    }
+
+    [Fact]
+    public async Task HandleCommandInternal_SetBattleMapCommand_NormalizesIncompatibleDeclaredBiome()
+    {
+        _sut.ServerIp = "http://localhost:5000";
+        ConnectAndAckLobby();
+        var navigationService = Substitute.For<INavigationService>();
+        _sut.SetNavigationService(navigationService);
+        var lookup = new TestBiomeLookup(
+            ("makamek.biomes.grasslands", null),
+            ("makamek.biomes.moon", new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough }));
+        var factory = new BattleMapFactory(
+            compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(lookup));
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
+            .Returns(ci => factory.CreateFromData(ci.Arg<BattleMapData>()));
+
+        _sut.HandleServerCommand(new SetBattleMapCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            MapData = new BattleMapData
+            {
+                Biome = "makamek.biomes.moon",
+                HexData =
+                [
+                    new HexData
+                    {
+                        Coordinates = new HexCoordinateData(1, 1),
+                        Terrains = [new TerrainData { Type = MakaMekTerrains.Water, Height = 0 }]
+                    }
+                ]
+            }
+        });
+
+        var preview = _sut.PreviewMap.ShouldNotBeNull();
+        preview.Biome.ShouldBe("makamek.biomes.grasslands");
+        preview.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome
+            .ShouldBe("makamek.biomes.grasslands");
+        navigationService.DidNotReceive().GetViewModel<BattleMapViewModel>();
+        await Task.CompletedTask;
     }
 
     [Fact]
@@ -2116,5 +2157,20 @@ public class JoinGameViewModelTests
         player.IsOverBattleValueBudget.ShouldBeTrue();
         player.CanJoin.ShouldBeFalse();
         raisedEvents.ShouldContain(nameof(NewGameViewModel.BattleValueSettingsSummary));
+    }
+
+    private sealed class TestBiomeLookup : IBiomeTerrainSupportLookup
+    {
+        private readonly Dictionary<string, IReadOnlySet<MakaMekTerrains>?> _entries;
+
+        public TestBiomeLookup(params (string Id, IReadOnlySet<MakaMekTerrains>? Supported)[] entries)
+        {
+            _entries = entries.ToDictionary(entry => entry.Id, entry => entry.Supported);
+        }
+
+        public bool TryGetSupportedTerrains(
+            string biomeId,
+            out IReadOnlySet<MakaMekTerrains>? supportedTerrains) =>
+            _entries.TryGetValue(biomeId, out supportedTerrains);
     }
 }

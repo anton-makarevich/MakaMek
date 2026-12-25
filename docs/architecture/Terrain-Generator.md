@@ -58,7 +58,17 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
   shipped configs emit `#000000`), optional `previewColors` (map-preview palette with `clear`,
   `lightWoods`, `heavyWoods`, `rough`, `water`, `road`, `rubble`, `background`,
   `elevationAbove` and `elevationBelow` as opaque `#RRGGBB` values; the snow config supplies its
-  winter palette) and `provenance`. The writer emits these as `manifest.json`.
+  winter palette), optional `supportedTerrains` (non-empty array of unique canonical lowercase
+  terrain identifiers from `clear`, `lightwoods`, `heavywoods`, `rough`, `water`, `road`,
+  `pavement`, `bridge`, `rubble`; it must include `clear`) and `provenance`. The writer emits
+  these as `manifest.json`.
+  When `supportedTerrains` is absent the config keeps the legacy behaviour and emits every
+  terrain family (`Snow` and the palette-swap proof rely on this). When present, the pipeline
+  emits only base/edges plus overlays declared in the list and only the water/road bitmask
+  families their declarations require; the preview image and `preview-map.json` use the same
+  filtered layout, replacing omitted sample terrains with `clear`. `clear` is the default
+  terrain every declaration must include. `makamek.biomes.grasslands` is reserved for the
+  universal fallback and may not declare a restricted list.
 - `seeds`: deterministic integer seeds per tile family (`base`, overlay categories, `water`,
   `road`, `edges`).
 - `palette`:
@@ -219,10 +229,17 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
   scaled down), may be palette PNGs (colour type 3), are listed under `checks.importedOverlays`
   and may touch the hex outline by 1 px.
 - **Manifest:** required id/name/version(required MakaMek version/description/author/provenance),
-  valid semver and id characters; optional `labelsColor` must be an opaque `#RRGGBB` string.
-- **Completeness:** `base.png` + at least one `base-N.png`; `lightwoods`, `heavywoods`, `rough`,
-  `rubble` each with at least 3 variants; all 14 canonical water and road masks and no
-  non-canonical masks; all 12 `edges/{top,bottom}-0..5.png`.
+  valid semver and id characters; optional `labelsColor` and `previewColors` must use opaque
+  `#RRGGBB` strings; optional `supportedTerrains` must be a non-empty array of unique canonical
+  lowercase terrain names including `clear` and may not restrict the reserved Grasslands biome.
+  Manifest field names are matched case-insensitively, and conflicting case variants of the
+  same field are rejected.
+- **Completeness:** `base.png` + at least one `base-N.png`; all 12 `edges/{top,bottom}-0..5.png`.
+  Legacy packages (no `supportedTerrains`) require `lightwoods`, `heavywoods`, `rough`, `rubble`
+  each with at least 3 variants and all 14 canonical water and road masks. Packages declaring
+  `supportedTerrains` require only the declared overlay families (with the same >=3 variants) and
+  the canonical water/road masks for their declared families, and must not emit undeclared
+  overlay or bitmask families; non-canonical masks are always rejected.
 - **Silhouette/alpha:** no non-transparent pixels outside the shared hex mask, except the bleed of
   base/water/road tiles (up to 2 px in any direction) and the overdraw of edge tiles (up to 3 px);
   bases fully opaque inside; overlays have a transparent background and visible feature pixels.
@@ -239,12 +256,25 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
 - **Determinism (manual check, not run by the validator):** regenerating with the same config/sprite
   library should produce a byte-identical `.mmtx`; compare the package hashes of two runs.
 
+## Shipped biomes
+
+- **Snow** (`configs/snow.json`, `data/hexes/biomes/snow.mmtx`): legacy universal declaration
+  (omits `supportedTerrains`) covering all terrain families.
+- **Desert** (`configs/desert.json`, `data/hexes/biomes/desert.mmtx`): declares
+  `["clear", "rough"]`; warm sand/sandstone base and cliff palette, original scatter rough sprites
+  under `sprites/desert/rough/`, no water/road/woods art.
+- **Moon** (`configs/moon.json`, `data/hexes/biomes/moon.mmtx`): declares `["clear", "rough"]`;
+  cool gray regolith/basalt palette, original fracture/crater/rubble sprites under
+  `sprites/moon/rough/`, no water/road/woods art.
+- **Grasslands** (`data/hexes/biomes/grasslands.mmtx`): shipped legacy package, universal fallback.
+
 ## Adding a New Biome
 
-1. Add a config under `tools/terrain-generator/configs/<biome>.json` by copying `snow.json` and
-   changing `name`, `packageFile`, manifest metadata, seeds, palette, and optionally the overlay
-   sprite lists/recipes. A palette-only change (see `palette-swap-proof.json`) needs no new sprites
-   and no code changes.
+1. Add a config under `tools/terrain-generator/configs/<biome>.json` by copying `snow.json` (or
+   `desert.json` for a restricted terrain set) and changing `name`, `packageFile`, manifest
+   metadata, seeds, palette, and optionally the overlay sprite lists/recipes. Declare
+   `manifest.supportedTerrains` when the biome only supports some terrains. A palette-only change
+   (see `palette-swap-proof.json`) needs no new sprites and no code changes.
 2. If new sprites are needed, add original grayscale (luminance+alpha) PNGs under
    `tools/terrain-generator/sprites/<library>/` and reference them as `set` + relative `file` in
    overlay recipes. Add the matching ramp(s) under `palette.spriteSets`. Keep the source library

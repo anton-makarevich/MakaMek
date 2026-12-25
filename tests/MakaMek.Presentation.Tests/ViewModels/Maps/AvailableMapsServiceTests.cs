@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Factories;
@@ -167,6 +168,66 @@ public class AvailableMapsServiceTests
         exported.JoinColumn.ShouldNotBeNull();
         exported.JoinColumn.Count.ShouldBe(1);
         exported.JoinColumn[0].Coordinates.ShouldBe(new HexCoordinateData(16, 1));
+    }
+
+    [Fact]
+    public async Task GetAvailableMapsAsync_AwaitsTerrainAssetInitializationBeforeCreatingMaps()
+    {
+        var terrainService = Substitute.For<ITerrainAssetService>();
+        var initialization = new TaskCompletionSource<IEnumerable<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        terrainService.GetLoadedBiomes().Returns(initialization.Task);
+        _mapResourceProvider.GetAvailableMapsAsync().Returns([("Map1", CreateMapData("Map Set 2"))]);
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
+            .Returns(_ => new BattleMapFactory().CreateEmpty(1, 1));
+        var sut = new AvailableMapsService(
+            _mapResourceProvider,
+            _mapFactory,
+            _previewRenderer,
+            _fileService,
+            _dispatcherService,
+            _logger,
+            terrainService);
+
+        var loadTask = sut.GetAvailableMapsAsync();
+        await Task.Delay(20);
+        loadTask.IsCompleted.ShouldBeFalse();
+        _mapFactory.DidNotReceive().CreateFromData(Arg.Any<BattleMapData>());
+
+        initialization.SetResult(["makamek.biomes.desert"]);
+        var maps = await loadTask;
+
+        maps.Count.ShouldBe(1);
+        _mapFactory.Received(1).CreateFromData(Arg.Any<BattleMapData>());
+    }
+
+    [Fact]
+    public async Task CreateItemFromFileAsync_AwaitsTerrainAssetInitializationBeforeCreatingMaps()
+    {
+        var terrainService = Substitute.For<ITerrainAssetService>();
+        var initialization = new TaskCompletionSource<IEnumerable<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        terrainService.GetLoadedBiomes().Returns(initialization.Task);
+        var json = JsonSerializer.Serialize(CreateMapData("Map Set 3"));
+        _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
+            .Returns(_ => new BattleMapFactory().CreateEmpty(1, 1));
+        var sut = new AvailableMapsService(
+            _mapResourceProvider,
+            _mapFactory,
+            _previewRenderer,
+            _fileService,
+            _dispatcherService,
+            _logger,
+            terrainService);
+
+        var loadTask = sut.CreateItemFromFileAsync("Custom.json", json);
+        await Task.Delay(20);
+        loadTask.IsCompleted.ShouldBeFalse();
+        _mapFactory.DidNotReceive().CreateFromData(Arg.Any<BattleMapData>());
+
+        initialization.SetResult(["makamek.biomes.desert"]);
+        var item = await loadTask;
+
+        item.ShouldNotBeNull();
+        _mapFactory.Received(1).CreateFromData(Arg.Any<BattleMapData>());
     }
 
     [Fact]

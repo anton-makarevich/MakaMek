@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sanet.MakaMek.Assets.Models.Terrains;
+using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 
 namespace Sanet.MakaMek.Assets.Tests.Models.Terrains;
@@ -63,5 +64,125 @@ public class BiomeManifestTests
 
         manifest.ShouldNotBeNull();
         manifest.PreviewColors.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Deserialize_WhenSupportedTerrainsProvided_ShouldPopulateTypedSet()
+    {
+        const string json = """
+                             {
+                               "id": "makamek.biomes.test",
+                               "name": "Test",
+                               "version": "1.0.0",
+                               "supportedTerrains": ["clear", "rough"]
+                             }
+                             """;
+
+        var manifest = JsonSerializer.Deserialize<BiomeManifest>(json);
+
+        manifest.ShouldNotBeNull();
+        manifest.SupportedTerrains.ShouldNotBeNull();
+        manifest.SupportedTerrains.ShouldBe(
+            [MakaMekTerrains.Clear, MakaMekTerrains.Rough],
+            ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Deserialize_WhenSupportedTerrainsOmitted_ShouldStayNull()
+    {
+        const string json = """
+                             {
+                               "id": "makamek.biomes.test",
+                               "name": "Test",
+                               "version": "1.0.0"
+                             }
+                             """;
+
+        var manifest = JsonSerializer.Deserialize<BiomeManifest>(json);
+
+        manifest.ShouldNotBeNull();
+        manifest.SupportedTerrains.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("\"clear\"")]
+    [InlineData("[1]")]
+    [InlineData("[null]")]
+    [InlineData("[\"clear\", \"clear\"]")]
+    [InlineData("[\"unknown\"]")]
+    [InlineData("[\"Clear\"]")]
+    [InlineData("[\"rough\", 3]")]
+    public void Deserialize_WhenSupportedTerrainsMalformed_ShouldThrow(string value)
+    {
+        var json = $$"""
+                      {
+                        "id": "makamek.biomes.test",
+                        "name": "Test",
+                        "version": "1.0.0",
+                        "supportedTerrains": {{value}}
+                      }
+                      """;
+
+        Should.Throw<JsonException>(() => JsonSerializer.Deserialize<BiomeManifest>(json));
+    }
+
+    [Fact]
+    public void Deserialize_WhenSupportedTerrainsArrayIsNotTerminated_ShouldThrow()
+    {
+        const string json = """
+                             {
+                               "id": "makamek.biomes.test",
+                               "name": "Test",
+                               "version": "1.0.0",
+                               "supportedTerrains": ["clear"
+                             """;
+
+        Should.Throw<JsonException>(() => JsonSerializer.Deserialize<BiomeManifest>(json));
+    }
+
+    [Fact]
+    public void Serialize_WhenSupportedTerrainsIsNull_ShouldOmitProperty()
+    {
+        var manifest = new BiomeManifest
+        {
+            Id = "makamek.biomes.test",
+            Name = "Test",
+            Version = "1.0.0",
+            SupportedTerrains = null
+        };
+
+        var json = JsonSerializer.Serialize(manifest);
+
+        using var document = JsonDocument.Parse(json);
+        document.RootElement.TryGetProperty("supportedTerrains", out _).ShouldBeFalse();
+        JsonSerializer.Deserialize<BiomeManifest>(json).ShouldNotBeNull()
+            .SupportedTerrains.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Serialize_WhenSupportedTerrainsProvided_ShouldWriteCanonicalSortedIdentifiers()
+    {
+        var manifest = new BiomeManifest
+        {
+            Id = "makamek.biomes.test",
+            Name = "Test",
+            Version = "1.0.0",
+            SupportedTerrains = new HashSet<MakaMekTerrains>
+            {
+                MakaMekTerrains.Rough,
+                MakaMekTerrains.Clear,
+                MakaMekTerrains.Water
+            }
+        };
+
+        var json = JsonSerializer.Serialize(manifest);
+
+        using var document = JsonDocument.Parse(json);
+        var supportedTerrains = document.RootElement.GetProperty("supportedTerrains");
+        supportedTerrains.ValueKind.ShouldBe(JsonValueKind.Array);
+        supportedTerrains.EnumerateArray().Select(e => e.GetString()).ToArray()
+            .ShouldBe(["clear", "rough", "water"]);
     }
 }

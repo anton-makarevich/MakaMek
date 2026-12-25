@@ -11,6 +11,7 @@ import zipfile
 from PIL import Image
 
 from .config import BiomeConfig
+from .manifest import MISSING, get_manifest_field, require_manifest_field
 
 FIXED_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
@@ -24,18 +25,18 @@ def _png_bytes(image: Image.Image) -> bytes:
 def _manifest_bytes(config: BiomeConfig) -> bytes:
     manifest = dict(config.manifest)
     ordered = {
-        "id": manifest["id"],
-        "name": manifest["name"],
-        "version": manifest["version"],
-        "requiredMakaMekVersion": manifest["requiredMakaMekVersion"],
-        "description": manifest.get("description", ""),
-        "author": manifest.get("author", ""),
+        "id": require_manifest_field(manifest, "id"),
+        "name": require_manifest_field(manifest, "name"),
+        "version": require_manifest_field(manifest, "version"),
+        "requiredMakaMekVersion": require_manifest_field(manifest, "requiredMakaMekVersion"),
+        "description": get_manifest_field(manifest, "description", ""),
+        "author": get_manifest_field(manifest, "author", ""),
     }
-    if "labelsColor" in manifest:
-        ordered["labelsColor"] = manifest["labelsColor"]
-    if "previewColors" in manifest:
-        ordered["previewColors"] = manifest["previewColors"]
-    ordered["provenance"] = manifest.get("provenance", "")
+    for field in ("labelsColor", "previewColors", "supportedTerrains"):
+        value = get_manifest_field(manifest, field)
+        if value is not MISSING:
+            ordered[field] = value
+    ordered["provenance"] = get_manifest_field(manifest, "provenance", "")
     return (json.dumps(ordered, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 

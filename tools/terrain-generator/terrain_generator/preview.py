@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .config import BiomeConfig
 from .geometry import WIDTH, HEIGHT, LOGICAL_HEIGHT, canonicalize_mask, mask_name
+from .manifest import require_manifest_field
 
 LOGICAL_WIDTH = 100.0
 PREVIEW_SCALE = 2.0
@@ -123,10 +124,11 @@ class PreviewLayout:
     overlays: dict[tuple[int, int], str]
 
 
-def _preview_layout() -> PreviewLayout:
+def _preview_layout(supported: frozenset[str] | None = None) -> PreviewLayout:
     """Synthetic map exercising seams: a lake feeding a river (straight and bent river segments,
     two road crossings) that ends in a pond under a cliff, an isolated pond, road junctions,
-    plateaus with convex and concave cliff corners, a two-level step and woods clusters."""
+    plateaus with convex and concave cliff corners, a two-level step and woods clusters.
+    Terrains outside an explicit supported set are replaced with clear in both preview outputs."""
     grid = [(q, r) for q in range(1, 12) for r in range(1, 9)]
     lake = {(8, 1), (8, 2), (7, 2), (7, 3), (8, 3), (9, 3), (7, 4)}
     river = {(7, 5), (6, 5), (5, 6), (4, 5), (3, 6), (3, 7)}
@@ -148,6 +150,12 @@ def _preview_layout() -> PreviewLayout:
         overlays[coord] = "rough"
     for coord in [(6, 6), (6, 7), (7, 7), (7, 8)]:
         overlays[coord] = "rubble"
+    if supported is not None:
+        if "water" not in supported:
+            water = set()
+        if "road" not in supported:
+            road = set()
+        overlays = {coord: category for coord, category in overlays.items() if category in supported}
     return PreviewLayout(grid, water, road, levels, overlays)
 
 
@@ -230,8 +238,8 @@ def build_preview_map(
     scale: float = PREVIEW_SCALE,
 ) -> None:
     images = _decode_images(files)
-    biome_id = config.manifest["id"]
-    layout = _preview_layout()
+    biome_id = require_manifest_field(config.manifest, "id")
+    layout = _preview_layout(config.supported_terrains)
     grid_set = set(layout.grid)
     compositor = _EngineCompositor(layout.grid, scale)
     base_variants = _variants(images, "base")
@@ -289,7 +297,7 @@ def build_preview_map(
 
 
 def build_preview_map_data(config: BiomeConfig) -> dict:
-    layout = _preview_layout()
+    layout = _preview_layout(config.supported_terrains)
     hex_data = []
     for q, r in layout.grid:
         coord = (q, r)
@@ -310,7 +318,7 @@ def build_preview_map_data(config: BiomeConfig) -> dict:
                 "Level": layout.levels.get(coord, 0),
             }
         )
-    return {"Biome": config.manifest["id"], "HexData": hex_data}
+    return {"Biome": require_manifest_field(config.manifest, "id"), "HexData": hex_data}
 
 
 def write_preview_map_data(config: BiomeConfig, output_path: Path) -> None:
