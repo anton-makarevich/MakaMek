@@ -680,6 +680,237 @@ public class BotTests : IDisposable
             Arg.Is<BotSettings>(s => Math.Abs(s.AggressivenessIndex - 0.7f) < 0.05));
     }
 
+    [Fact]
+    public async Task MakeDecision_WhenEngineThrows_ShouldLogErrorAndRetry()
+    {
+        // Arrange
+        var logger = Substitute.For<ILogger>();
+        _clientGame.Logger.Returns(logger);
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        var engine = Substitute.For<IBotDecisionEngine>();
+        engine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(_ => Task.FromException(new InvalidOperationException("engine failure")), _ => Task.CompletedTask);
+        using var bot = CreateBotWithShortRetryDelay(engine);
+
+        // Act
+        _phaseStepChanges.OnNext(activeStep);
+
+        // Assert
+        await WaitUntilAsync(() => engine.ReceivedCalls().Count() >= 2);
+        logger.Received().Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(o => o.ToString()!.Contains("engine failure")),
+            Arg.Any<Exception>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task MakeDecision_WhenBotStaysActiveWithoutProgress_ShouldRetryDecision()
+    {
+        // Arrange - the engine returns without the game moving on, as when its command is not sent
+        var logger = Substitute.For<ILogger>();
+        _clientGame.Logger.Returns(logger);
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        var engine = Substitute.For<IBotDecisionEngine>();
+        engine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(Task.CompletedTask);
+        using var bot = CreateBotWithShortRetryDelay(engine);
+
+        // Act
+        _phaseStepChanges.OnNext(activeStep);
+
+        // Assert
+        await WaitUntilAsync(() => engine.ReceivedCalls().Count() >= 2);
+        logger.Received().Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(o => o.ToString()!.Contains("retrying (1/3)")),
+            Arg.Any<Exception>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task MakeDecision_WhenGameMovesOn_ShouldNotRetryDecision()
+    {
+        // Arrange - the engine's command is accepted and the server hands the turn to another player
+        var otherPlayer = Substitute.For<IPlayer>();
+        otherPlayer.Id.Returns(Guid.NewGuid());
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var nextStep = new PhaseStepState(PhaseNames.Movement, otherPlayer, 1);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        var engine = Substitute.For<IBotDecisionEngine>();
+        engine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(_ =>
+            {
+                _clientGame.PhaseStepState.Returns(nextStep);
+                _phaseStepChanges.OnNext(nextStep);
+                return Task.CompletedTask;
+            });
+        using var bot = CreateBotWithShortRetryDelay(engine);
+
+        // Act
+        _phaseStepChanges.OnNext(activeStep);
+        await WaitUntilAsync(() => engine.ReceivedCalls().Any());
+        await Task.Delay(200);
+
+        // Assert
+        await engine.Received(1).MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
+    public async Task MakeDecision_WhenCommandAwaitsAcknowledgement_ShouldWaitInsteadOfRetrying()
+    {
+        // Arrange - the bot's command is still in flight for longer than the retry delay
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        _clientGame.HasPendingCommands.Returns(true);
+        var engine = Substitute.For<IBotDecisionEngine>();
+        engine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(Task.CompletedTask);
+        using var bot = CreateBotWithShortRetryDelay(engine);
+
+        // Act
+        _phaseStepChanges.OnNext(activeStep);
+        await WaitUntilAsync(() => engine.ReceivedCalls().Any());
+        await Task.Delay(200);
+
+        // Assert
+        await engine.Received(1).MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
+    public async Task MakeDecision_WhenRetriesAreExhausted_ShouldLogErrorAndStopRetrying()
+    {
+        // Arrange
+        var logger = Substitute.For<ILogger>();
+        _clientGame.Logger.Returns(logger);
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        var engine = Substitute.For<IBotDecisionEngine>();
+        engine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(Task.CompletedTask);
+        using var bot = CreateBotWithShortRetryDelay(engine, retryDelayMilliseconds: 10);
+
+        // Act
+        _phaseStepChanges.OnNext(activeStep);
+        await WaitUntilAsync(() => logger.ReceivedCalls().Any(call =>
+            call.GetArguments()[0] is LogLevel.Error));
+        await Task.Delay(200);
+
+        // Assert - the first decision plus three retries, then the bot gives up
+        await engine.Received(4).MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        logger.Received(1).Log(
+            LogLevel.Error,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(o => o.ToString()!.Contains("gave up")),
+            Arg.Any<Exception>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task OnCommandRejected_WhenBotIsStillActive_ShouldDecideAgainFromTheCurrentState()
+    {
+        // Arrange - the bot's move for a unit that had already moved was rejected
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        ITurnState? capturedTurnState = null;
+        _movementEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Do<ITurnState>(ts => capturedTurnState = ts), Arg.Any<BotSettings>())
+            .Returns(Task.CompletedTask);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        var botUnit = Substitute.For<IUnit>();
+        botUnit.Id.Returns(Guid.NewGuid());
+        _player.Units.Returns(new List<IUnit> { botUnit });
+        _commandSubject.OnNext(new MechStandUpCommand
+        {
+            GameOriginId = _clientGame.Id,
+            UnitId = botUnit.Id,
+            PilotingSkillRoll = null!,
+            NewFacing = HexDirection.Top
+        });
+        await WaitUntilAsync(() => _movementEngine.ReceivedCalls().Count() == 1);
+
+        // Act
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, _player.Id);
+
+        // Assert - decided again, without pinning the unit whose command was rejected
+        await WaitUntilAsync(() => _movementEngine.ReceivedCalls().Count() == 2);
+        capturedTurnState.ShouldNotBeNull();
+        capturedTurnState.PhaseActiveUnitId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task OnCommandRejected_ForAnotherPlayer_ShouldNotDecide()
+    {
+        // Arrange - the human's command on the same client was rejected
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
+        _phaseSubject.OnNext(PhaseNames.Movement);
+
+        // Act
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, Guid.NewGuid());
+
+        // Assert
+        await Task.Delay(100);
+        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
+    public async Task OnCommandRejected_WhenBotIsNoLongerActive_ShouldNotDecide()
+    {
+        // Arrange - the turn has already moved on to another player
+        var otherPlayer = Substitute.For<IPlayer>();
+        otherPlayer.Id.Returns(Guid.NewGuid());
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, otherPlayer, 1));
+        _phaseSubject.OnNext(PhaseNames.Movement);
+
+        // Act
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, _player.Id);
+
+        // Assert
+        await Task.Delay(100);
+        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
+    public async Task OnCommandRejected_WhenEveryDecisionIsRejected_ShouldStopAfterTheRetryLimit()
+    {
+        // Arrange - a decision the server always rejects must not loop forever
+        var logger = Substitute.For<ILogger>();
+        _clientGame.Logger.Returns(logger);
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
+        _movementEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(_ =>
+            {
+                _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, _player.Id);
+                return Task.CompletedTask;
+            });
+        _phaseSubject.OnNext(PhaseNames.Movement);
+
+        // Act
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, _player.Id);
+
+        // Assert - three immediate retries, then the bot gives up
+        await WaitUntilAsync(() => logger.ReceivedCalls().Any(call => call.GetArguments()[0] is LogLevel.Error));
+        await Task.Delay(200);
+        await _movementEngine.Received(Bot.MaxDecisionRetries)
+            .MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    /// <summary>
+    /// Replaces the fixture bot, which waits the production retry delay, with one that retries quickly.
+    /// </summary>
+    private Bot CreateBotWithShortRetryDelay(IBotDecisionEngine engine, int retryDelayMilliseconds = 20)
+    {
+        _sut.Dispose();
+        _decisionEngineProvider.GetEngineForPhase(PhaseNames.Movement).Returns(engine);
+        var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 0, decisionRetryDelayMilliseconds: retryDelayMilliseconds);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        return bot;
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMilliseconds = 5000)
     {
         var deadline = Environment.TickCount64 + timeoutMilliseconds;

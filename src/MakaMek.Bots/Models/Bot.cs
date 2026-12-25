@@ -2,6 +2,7 @@ using Sanet.MakaMek.Bots.Data;
 using Sanet.MakaMek.Bots.Models.DecisionEngines;
 using Sanet.MakaMek.Bots.Models.Logger;
 using Sanet.MakaMek.Bots.Services;
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
@@ -14,9 +15,17 @@ namespace Sanet.MakaMek.Bots.Models;
 /// </summary>
 public class Bot : IBot
 {
+    /// <summary>
+    /// How many times a decision is retried when the game does not move on after it.
+    /// </summary>
+    public const int MaxDecisionRetries = 3;
+
     private readonly IDecisionEngineProvider _decisionEngineProvider;
     private readonly int _decisionDelayMilliseconds;
+    private readonly int _decisionRetryDelayMilliseconds;
     private readonly IClientGame _clientGame;
+    private int _decisionGeneration;
+    private int _consecutiveRejections;
     private TurnState? _currentTurnState;
     private IDisposable? _phaseStateSubscription;
     private IDisposable? _phaseSubscription;
@@ -32,13 +41,15 @@ public class Bot : IBot
         IClientGame clientGame,
         IDecisionEngineProvider decisionEngineProvider,
         BotSettings settings = default,
-        int decisionDelayMilliseconds = 1000)
+        int decisionDelayMilliseconds = 1000,
+        int decisionRetryDelayMilliseconds = 5000)
     {
         PlayerId = playerId;
         _clientGame = clientGame;
         _decisionEngineProvider = decisionEngineProvider;
         Settings = settings;
         _decisionDelayMilliseconds = decisionDelayMilliseconds;
+        _decisionRetryDelayMilliseconds = decisionRetryDelayMilliseconds;
 
         // Subscribe to phase changes to update the decision engine
         _phaseSubscription = clientGame.PhaseChanges
@@ -51,7 +62,35 @@ public class Bot : IBot
         // Subscribe to all relevant commands
         _gameCommandsSubscription = clientGame.Commands
             .Subscribe(HandleGameCommand);
+
+        clientGame.CommandRejected += OnCommandRejected;
     }
+
+    /// <summary>
+    /// Decides again as soon as the server rejects one of this bot's commands while the bot is still
+    /// the active player. The decision starts from the current state rather than the rejected unit:
+    /// a rejection such as "already moved" would otherwise repeat. Consecutive rejections are capped,
+    /// so a decision the server always refuses cannot loop.
+    /// </summary>
+    private void OnCommandRejected(ErrorCode errorCode, Guid playerId)
+    {
+        if (_isDisposed || playerId != PlayerId || !IsActivePlayer()) return;
+
+        if (Interlocked.Increment(ref _consecutiveRejections) > MaxDecisionRetries)
+        {
+            _clientGame.Logger.LogBotGaveUpRetryingDecision(PlayerId, _clientGame.TurnPhase, MaxDecisionRetries);
+            return;
+        }
+
+        _clientGame.Logger.LogBotRetryingRejectedDecision(PlayerId, _clientGame.TurnPhase, errorCode);
+        SetStateActiveUnitId(null);
+        StartDecision();
+    }
+
+    private bool IsActivePlayer() =>
+        _clientGame.PhaseStepState is { } step
+        && step.ActivePlayer.Id == PlayerId
+        && step.Phase == _clientGame.TurnPhase;
 
     private void HandleGameCommand(object command)
     {
@@ -65,6 +104,7 @@ public class Bot : IBot
             case TurnIncrementedCommand turnCmd:
                 // Reset state on a new turn
                 _currentTurnState = new TurnState(_clientGame.Id, turnCmd.TurnNumber);
+                MarkProgress();
                 break;
             case WeaponConfigurationCommand weaponConfig:
                 if (_clientGame.TurnPhase == PhaseNames.WeaponsAttack
@@ -72,7 +112,7 @@ public class Bot : IBot
                     && _clientGame.PhaseStepState?.ActivePlayer.Id == PlayerId)
                 {
                     SetStateActiveUnitId(weaponConfig.UnitId);
-                    Task.Run(MakeDecision, _cts.Token);
+                    StartDecision();
                 }
                 break;
             case MechStandUpCommand standUpCommand:
@@ -98,7 +138,7 @@ public class Bot : IBot
             || _clientGame.PhaseStepState?.ActivePlayer.Units.FirstOrDefault(u => u.Id == unitId)
                 is null or { HasMoved: true }) return;
         SetStateActiveUnitId(unitId);
-        Task.Run(MakeDecision, _cts.Token);
+        StartDecision();
     }
 
     private void SetStateActiveUnitId(Guid? unitId)
@@ -110,20 +150,90 @@ public class Bot : IBot
     private void OnPhaseStateChanged(PhaseStepState? phaseStepState)
     {
         if (_isDisposed) return;
+        MarkProgress();
+        Interlocked.Exchange(ref _consecutiveRejections, 0);
 
         // Check if this bot is now the active player and the phase matches
         if (_clientGame.TurnPhase == phaseStepState?.Phase
             && phaseStepState.Value.ActivePlayer.Id == PlayerId)
         {
             SetStateActiveUnitId(null);
-            Task.Run(MakeDecision, _cts.Token);
+            StartDecision();
         }
     }
 
     private void OnPhaseChanged(PhaseNames phase)
     {
         if (_isDisposed) return;
+        MarkProgress();
         UpdateDecisionEngine(phase);
+    }
+
+    /// <summary>
+    /// Records that the game moved on, so a pending stall check of an earlier decision stands down.
+    /// </summary>
+    private int MarkProgress() => Interlocked.Increment(ref _decisionGeneration);
+
+    private void StartDecision()
+    {
+        var generation = MarkProgress();
+        var token = _cts.Token;
+        _ = Task.Run(() => RunDecisionWithRetries(generation, token), token);
+    }
+
+    /// <summary>
+    /// Runs the decision and re-runs it while the game is stuck waiting for this bot: a command
+    /// that was rejected, timed out or never sent leaves the bot active with nothing changing.
+    /// </summary>
+    private async Task RunDecisionWithRetries(int generation, CancellationToken token)
+    {
+        try
+        {
+            for (var retry = 1; ; retry++)
+            {
+                await TryMakeDecision();
+                if (!await IsStalledAfterRetryDelay(generation, token)) return;
+
+                if (retry > MaxDecisionRetries)
+                {
+                    _clientGame.Logger.LogBotGaveUpRetryingDecision(PlayerId, _clientGame.TurnPhase, MaxDecisionRetries);
+                    return;
+                }
+
+                _clientGame.Logger.LogBotRetryingStalledDecision(PlayerId, _clientGame.TurnPhase, retry, MaxDecisionRetries);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The bot was disposed while waiting
+        }
+    }
+
+    private async Task TryMakeDecision()
+    {
+        try
+        {
+            await MakeDecision();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _clientGame.Logger.LogBotDecisionFailed(PlayerId, _clientGame.TurnPhase, ex.Message, ex);
+        }
+    }
+
+    /// <summary>
+    /// Waits for the game to react to the decision. A command still awaiting acknowledgement keeps
+    /// the wait going; any game progress since the decision started ends it.
+    /// </summary>
+    private async Task<bool> IsStalledAfterRetryDelay(int generation, CancellationToken token)
+    {
+        do
+        {
+            await Task.Delay(_decisionRetryDelayMilliseconds, token);
+            if (_isDisposed || generation != Volatile.Read(ref _decisionGeneration)) return false;
+        } while (_clientGame.HasPendingCommands);
+
+        return IsActivePlayer();
     }
 
     private void UpdateDecisionEngine(PhaseNames phase)
@@ -167,6 +277,8 @@ public class Bot : IBot
 
         _gameCommandsSubscription?.Dispose();
         _gameCommandsSubscription = null;
+
+        _clientGame.CommandRejected -= OnCommandRejected;
         
         GC.SuppressFinalize(this);
     }
