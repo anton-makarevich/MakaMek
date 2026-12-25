@@ -46,6 +46,10 @@ theme.mmtx
 }
 ```
 
+Manifest field names are matched case-insensitively, but each logical field must appear once:
+conflicting case variants (for example both `supportedTerrains` and `SupportedTerrains`) are
+rejected by the MMTX reader and the generator validator.
+
 ### Required Fields
 
 - **id**: Unique identifier for the biome (alphanumeric, dashes allowed)
@@ -287,9 +291,10 @@ The parser handles malformed packages gracefully:
 - Missing `manifest.json`: Package is skipped, logged as warning
 - Missing `id` in manifest: Package is skipped
 - Invalid `supportedTerrains` (null, non-array, empty, duplicate, unknown, non-lowercase,
-  or missing `clear` identifiers), a restricted declaration for `makamek.biomes.grasslands`,
-  or a package declaring terrain support without the required base/overlay/water/road art:
-  the package is rejected before it can replace a previously cached biome
+  or missing `clear` identifiers), conflicting case variants of a manifest field, a restricted
+  declaration for `makamek.biomes.grasslands`, or a package declaring terrain support without
+  the required base/overlay/water/road art: the package is rejected before it can replace a
+  previously cached biome
 - Invalid image files: Individual images are skipped, others loaded
 - Missing directories: Optional directories (terrains/, edges/) can be omitted when the
   manifest does not declare the corresponding terrain support
