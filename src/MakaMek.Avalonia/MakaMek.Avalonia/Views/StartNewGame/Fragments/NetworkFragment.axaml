@@ -67,15 +67,10 @@
                 IsVisible="{Binding !IsMultiplayerEnabled}"
                 Classes="primary"/>
 
-        <TextBlock x:Name="MultiplayerLockedReasonText"
-                   Text="{extensions:Localize 'Network_MultiplayerLockedAfterJoin'}"
-                   IsVisible="{Binding IsMultiplayerLockedReasonVisible}"
+        <TextBlock x:Name="HostingStatusText"
+                   Text="{Binding HostingStatusText}"
                    Classes="bodySmall"
                    TextWrapping="Wrap"
-                   Foreground="{StaticResource WarningBrush}"/>
-
-        <TextBlock Text="{Binding HostingStatusText}"
-                   Classes="bodySmall"
                    FontStyle="Italic"/>
 
         <controls:ConnectionStatusBanner

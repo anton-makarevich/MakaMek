@@ -214,14 +214,16 @@ public static class HostingLifecycleExtensions
                 return deps.LocalizationService.GetString("Hosting_Starting");
             if (controller.HostingError != null)
                 return controller.HostingError;
-            if (controller.IsMultiplayerEnabled && controller.RoomCode != null)
+            if (controller is { IsMultiplayerEnabled: false, HasJoinedPlayers: true })
+                return deps.LocalizationService.GetString("Network_MultiplayerLockedAfterJoin");
+            if (controller is { IsMultiplayerEnabled: true, RoomCode: not null })
                 return string.Format(CultureInfo.InvariantCulture,
                     deps.LocalizationService.GetString("Hosting_RoomReady"), controller.RoomCode);
-            if (controller.IsMultiplayerEnabled && controller.IsLanMode && deps.GameManager.IsLanServerRunning)
+            if (controller is { IsMultiplayerEnabled: true, IsLanMode: true } && deps.GameManager.IsLanServerRunning)
                 return deps.LocalizationService.GetString("Hosting_LanEnabled");
-            if (controller.IsMultiplayerEnabled)
-                return deps.LocalizationService.GetString("Hosting_Starting");
-            return string.Empty;
+            return controller.IsMultiplayerEnabled 
+                ? deps.LocalizationService.GetString("Hosting_Starting") 
+                : string.Empty;
         }
 
         /// <summary>
