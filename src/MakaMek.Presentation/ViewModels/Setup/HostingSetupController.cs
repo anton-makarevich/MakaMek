@@ -84,11 +84,6 @@ public sealed class HostingSetupController : SetupState, IDisposable
     }
 
     /// <summary>
-    /// Gets whether to show the reason multiplayer cannot be enabled after a player has joined.
-    /// </summary>
-    public bool IsMultiplayerLockedReasonVisible => !IsMultiplayerEnabled && HasJoinedPlayers;
-
-    /// <summary>
     /// Gets whether the host mode selector should be shown. Only shown when both
     /// hosting options (LAN and online) are available; platforms without LAN
     /// support skip straight to the online flow.
@@ -296,7 +291,7 @@ public sealed class HostingSetupController : SetupState, IDisposable
     internal void RefreshMultiplayerAvailability()
     {
         (EnableMultiplayerCommand as AsyncCommand)?.RaiseCanExecuteChanged();
-        NotifyPropertyChanged(nameof(StartNewGameViewModel.IsMultiplayerLockedReasonVisible));
+        NotifyPropertyChanged(nameof(StartNewGameViewModel.HostingStatusText));
     }
 
     internal CancellationTokenSource? InitCts

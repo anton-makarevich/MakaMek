@@ -52,11 +52,6 @@ public class StartNewGameViewModel : NewGameViewModel, ISetupNotificationSink, I
     /// Gets whether multiplayer networking is currently enabled.
     /// </summary>
     public bool IsMultiplayerEnabled => _controller.IsMultiplayerEnabled;
-
-    /// <summary>
-    /// Gets whether to show the reason multiplayer cannot be enabled after a player has joined.
-    /// </summary>
-    public bool IsMultiplayerLockedReasonVisible => _controller.IsMultiplayerLockedReasonVisible;
     public void Notify(string? propertyName) => NotifyPropertyChanged(propertyName);
 
     /// <summary>

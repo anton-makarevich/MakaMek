@@ -1318,17 +1318,19 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
     }
 
     [Fact]
-    public async Task EnableMultiplayerCommand_BeforeAnyPlayerJoins_IsEnabledAndReasonHidden()
+    public async Task EnableMultiplayerCommand_BeforeAnyPlayerJoins_IsEnabledAndStatusEmpty()
     {
         await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
 
         _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeTrue();
-        _sut.IsMultiplayerLockedReasonVisible.ShouldBeFalse();
+        _sut.HostingStatusText.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task EnableMultiplayerCommand_AfterAcceptedLocalJoin_IsDisabledAndReasonVisible()
+    public async Task EnableMultiplayerCommand_AfterAcceptedLocalJoin_IsDisabledAndStatusShowsReason()
     {
+        _localizationService.GetString("Network_MultiplayerLockedAfterJoin")
+            .Returns("Multiplayer cannot be enabled after a player has joined.");
         await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
         var canExecuteChanges = 0;
         _sut.EnableMultiplayerCommand.CanExecuteChanged += (_, _) => canExecuteChanges++;
@@ -1343,14 +1345,16 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         });
 
         _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeFalse();
-        _sut.IsMultiplayerLockedReasonVisible.ShouldBeTrue();
+        _sut.HostingStatusText.ShouldBe("Multiplayer cannot be enabled after a player has joined.");
         canExecuteChanges.ShouldBeGreaterThan(0);
-        propertyChanges.ShouldContain(nameof(StartNewGameViewModel.IsMultiplayerLockedReasonVisible));
+        propertyChanges.ShouldContain(nameof(StartNewGameViewModel.HostingStatusText));
     }
 
     [Fact]
-    public async Task EnableMultiplayerCommand_AfterAcceptedRemoteJoin_IsDisabledAndReasonVisible()
+    public async Task EnableMultiplayerCommand_AfterAcceptedRemoteJoin_IsDisabledAndStatusShowsReason()
     {
+        _localizationService.GetString("Network_MultiplayerLockedAfterJoin")
+            .Returns("Multiplayer cannot be enabled after a player has joined.");
         await _sut.InitializeLobbyAndSubscribe(CancellationToken.None);
         var canExecuteChanges = 0;
         _sut.EnableMultiplayerCommand.CanExecuteChanged += (_, _) => canExecuteChanges++;
@@ -1373,7 +1377,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         });
 
         _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeFalse();
-        _sut.IsMultiplayerLockedReasonVisible.ShouldBeTrue();
+        _sut.HostingStatusText.ShouldBe("Multiplayer cannot be enabled after a player has joined.");
         canExecuteChanges.ShouldBeGreaterThan(0);
     }
 
@@ -1399,7 +1403,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         });
 
         _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeTrue();
-        _sut.IsMultiplayerLockedReasonVisible.ShouldBeFalse();
+        _sut.HostingStatusText.ShouldBeEmpty();
     }
 
     [Fact]
@@ -1417,7 +1421,7 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         });
 
         _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeTrue();
-        _sut.IsMultiplayerLockedReasonVisible.ShouldBeFalse();
+        _sut.HostingStatusText.ShouldBeEmpty();
         canExecuteChanges.ShouldBe(0);
     }
 

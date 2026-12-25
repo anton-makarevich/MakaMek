@@ -45,12 +45,13 @@ public class NetworkFragmentMultiplayerLockTests
 
             var button = fragment.GetVisualDescendants().OfType<Button>()
                 .Single(b => b.Command == viewModel.EnableMultiplayerCommand);
-            var reason = fragment.FindControl<TextBlock>("MultiplayerLockedReasonText").ShouldNotBeNull();
+            var status = fragment.FindControl<TextBlock>("HostingStatusText").ShouldNotBeNull();
+            const string expectedReason = "Multiplayer cannot be enabled after a player has joined.";
 
             button.IsVisible.ShouldBeTrue();
             viewModel.EnableMultiplayerCommand.CanExecute(null).ShouldBeTrue();
-            viewModel.IsMultiplayerLockedReasonVisible.ShouldBeFalse();
-            reason.IsVisible.ShouldBeFalse();
+            viewModel.HostingStatusText.ShouldBeEmpty();
+            status.Text.ShouldBeEmpty();
             SaveFrame(window, "01-before-join-enabled.png");
 
             if (session.Players.Count == 0)
@@ -71,19 +72,19 @@ public class NetworkFragmentMultiplayerLockTests
 
             await WaitUntilAsync(window,
                 () => !viewModel.EnableMultiplayerCommand.CanExecute(null)
-                      && viewModel.IsMultiplayerLockedReasonVisible,
+                      && viewModel.HostingStatusText == expectedReason,
                 "joining should disable multiplayer and expose the explanation");
 
             Settle(window);
-            reason.IsVisible.ShouldBeTrue();
-            reason.Bounds.Width.ShouldBeGreaterThan(0);
-            reason.Bounds.Width.ShouldBeLessThanOrEqualTo(window.ClientSize.Width + 0.5);
+            status.Text.ShouldBe(expectedReason);
+            status.Bounds.Width.ShouldBeGreaterThan(0);
+            status.Bounds.Width.ShouldBeLessThanOrEqualTo(window.ClientSize.Width + 0.5);
             SaveFrame(window, "02-after-join-disabled-with-reason.png");
 
             window.Width = 320;
             Settle(window);
-            reason.IsVisible.ShouldBeTrue();
-            reason.Bounds.Width.ShouldBeLessThanOrEqualTo(window.ClientSize.Width + 0.5);
+            status.Text.ShouldBe(expectedReason);
+            status.Bounds.Width.ShouldBeLessThanOrEqualTo(window.ClientSize.Width + 0.5);
             SaveFrame(window, "03-after-join-narrow.png");
         }
         finally
