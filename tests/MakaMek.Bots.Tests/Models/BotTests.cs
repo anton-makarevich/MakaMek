@@ -544,6 +544,42 @@ public class BotTests : IDisposable
     }
 
     [Fact]
+    public async Task OnMechFallCommand_WhenUnitHasCompletedItsMove_ShouldNotMakeDecision()
+    {
+        // Arrange - a jump landing check: the server already completed the move and moved the turn on,
+        // so deciding again would send a second move for the same unit
+        var movementEngine = Substitute.For<IBotDecisionEngine>();
+        movementEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>()).Returns(Task.CompletedTask);
+        _decisionEngineProvider.GetEngineForPhase(PhaseNames.Movement).Returns(movementEngine);
+
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
+
+        var unitId = Guid.NewGuid();
+        var botUnit = Substitute.For<IUnit>();
+        botUnit.Id.Returns(unitId);
+        botUnit.HasMoved.Returns(true);
+        _player.Units.Returns(new List<IUnit> { botUnit });
+
+        var fallCommand = new MechFallCommand
+        {
+            GameOriginId = _clientGame.Id,
+            UnitId = unitId,
+            Timestamp = DateTime.UtcNow,
+            DamageData = null
+        };
+
+        _phaseSubject.OnNext(PhaseNames.Movement);
+
+        // Act
+        _commandSubject.OnNext(fallCommand);
+
+        // Assert
+        await Task.Delay(100);
+        await movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
     public async Task OnMechFallCommand_WhenUnitDoesNotBelongToBot_ShouldNotMakeDecision()
     {
         // Arrange

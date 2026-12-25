@@ -86,11 +86,17 @@ public class Bot : IBot
         }
     }
 
+    /// <summary>
+    /// Decides again for a unit that stood up or fell while the server still waits for its move. A
+    /// fall check after a completed move (a jump landing) needs no decision: deciding again would
+    /// send a second move for the same unit.
+    /// </summary>
     private void ContinueAfterStandUpOrFall(Guid unitId)
     {
         if (_clientGame.TurnPhase != PhaseNames.Movement
             || _clientGame.PhaseStepState?.ActivePlayer.Id != PlayerId
-            || _clientGame.PhaseStepState?.ActivePlayer.Units.Any(u => u.Id == unitId) != true) return;
+            || _clientGame.PhaseStepState?.ActivePlayer.Units.FirstOrDefault(u => u.Id == unitId)
+                is null or { HasMoved: true }) return;
         SetStateActiveUnitId(unitId);
         Task.Run(MakeDecision, _cts.Token);
     }
