@@ -91,14 +91,7 @@ public class BattleMapFactory : IBattleMapFactory
     {
         ArgumentNullException.ThrowIfNull(source);
         _compatibilityPolicy.EnsureCompatibleTarget(source, biome);
-
-        var map = CreateMapCore(source.Width, source.Height, biome);
-        foreach (var hex in source.GetHexes())
-        {
-            map.AddHex(CreateHex(hex.ToData()));
-        }
-
-        return map;
+        return CopyWithBiome(source, biome);
     }
 
     /// <summary>
@@ -108,7 +101,18 @@ public class BattleMapFactory : IBattleMapFactory
     {
         ArgumentNullException.ThrowIfNull(map);
         var effectiveBiome = _compatibilityPolicy.ResolveEffectiveBiome(map);
-        return effectiveBiome == map.Biome ? map : CreateWithBiome(map, effectiveBiome);
+        return effectiveBiome == map.Biome ? map : CopyWithBiome(map, effectiveBiome);
+    }
+
+    private BattleMap CopyWithBiome(IBattleMap source, string biome)
+    {
+        var map = CreateMapCore(source.Width, source.Height, biome);
+        foreach (var hex in source.GetHexes())
+        {
+            map.AddHex(CreateHex(hex.ToData()));
+        }
+
+        return map;
     }
 
     private BattleMap CreateMapCore(int width, int height, string biome)

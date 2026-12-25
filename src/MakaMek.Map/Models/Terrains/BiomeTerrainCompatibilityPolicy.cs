@@ -21,27 +21,83 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
 
     /// <inheritdoc />
     public bool IsKnownBiome(string biomeId) =>
-        !string.IsNullOrWhiteSpace(biomeId)
-        && _lookup is not null
-        && _lookup.TryGetSupportedTerrains(biomeId, out _);
+        TryGetSupportedTerrains(biomeId, out _);
 
     /// <inheritdoc />
-    public IReadOnlySet<MakaMekTerrains>? GetSupportedTerrains(string biomeId)
-    {
-        if (string.IsNullOrWhiteSpace(biomeId)) return null;
-        if (_lookup is not null && _lookup.TryGetSupportedTerrains(biomeId, out var supported))
-            return supported;
-
-        return null;
-    }
+    public IReadOnlySet<MakaMekTerrains>? GetSupportedTerrains(string biomeId) =>
+        TryGetSupportedTerrains(biomeId, out var supported) ? supported : null;
 
     /// <inheritdoc />
     public bool IsCompatible(string biomeId, IBattleMap map)
     {
         ArgumentNullException.ThrowIfNull(map);
-        var supported = GetSupportedTerrains(biomeId);
-        if (supported is null) return true;
+        return !TryGetSupportedTerrains(biomeId, out var supported)
+               || supported is null
+               || IsCompatible(supported, map);
+    }
 
+    /// <inheritdoc />
+    public bool IsCompatible(string biomeId, IReadOnlyList<HexData> hexData)
+    {
+        ArgumentNullException.ThrowIfNull(hexData);
+        return !TryGetSupportedTerrains(biomeId, out var supported)
+               || supported is null
+               || IsCompatible(supported, hexData);
+    }
+
+    /// <inheritdoc />
+    public string ResolveEffectiveBiome(string declaredBiome, IReadOnlyList<HexData> hexData)
+    {
+        if (string.IsNullOrWhiteSpace(declaredBiome)) return declaredBiome;
+        if (!TryGetSupportedTerrains(declaredBiome, out var supported) ||
+            supported is null ||
+            IsCompatible(supported, hexData))
+            return declaredBiome;
+
+        return TryGetSupportedTerrains(BattleMapFactory.DefaultBiome, out var fallback) &&
+               (fallback is null || IsCompatible(fallback, hexData))
+            ? BattleMapFactory.DefaultBiome
+            : declaredBiome;
+    }
+
+    /// <inheritdoc />
+    public string ResolveEffectiveBiome(IBattleMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        if (!TryGetSupportedTerrains(map.Biome, out var supported) ||
+            supported is null ||
+            IsCompatible(supported, map))
+            return map.Biome;
+
+        return TryGetSupportedTerrains(BattleMapFactory.DefaultBiome, out var fallback) &&
+               (fallback is null || IsCompatible(fallback, map))
+            ? BattleMapFactory.DefaultBiome
+            : map.Biome;
+    }
+
+    /// <inheritdoc />
+    public void EnsureCompatibleTarget(IBattleMap source, string biomeId)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (string.IsNullOrWhiteSpace(biomeId))
+            throw new ArgumentException("Biome identifier must not be empty.", nameof(biomeId));
+
+        var isKnown = TryGetSupportedTerrains(biomeId, out var supported);
+        if (_lookup is not null && !isKnown)
+            throw new ArgumentException($"Unknown biome '{biomeId}'.", nameof(biomeId));
+        if (supported is not null && !IsCompatible(supported, source))
+            throw new InvalidOperationException($"Biome '{biomeId}' does not support every terrain on the map.");
+    }
+
+    private bool TryGetSupportedTerrains(string biomeId, out IReadOnlySet<MakaMekTerrains>? supportedTerrains)
+    {
+        supportedTerrains = null;
+        if (string.IsNullOrWhiteSpace(biomeId) || _lookup is null) return false;
+        return _lookup.TryGetSupportedTerrains(biomeId, out supportedTerrains);
+    }
+
+    private static bool IsCompatible(IReadOnlySet<MakaMekTerrains> supported, IBattleMap map)
+    {
         foreach (var hex in map.GetHexes())
         {
             foreach (var terrain in hex.GetTerrains())
@@ -53,13 +109,8 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
         return true;
     }
 
-    /// <inheritdoc />
-    public bool IsCompatible(string biomeId, IReadOnlyList<HexData> hexData)
+    private static bool IsCompatible(IReadOnlySet<MakaMekTerrains> supported, IReadOnlyList<HexData> hexData)
     {
-        ArgumentNullException.ThrowIfNull(hexData);
-        var supported = GetSupportedTerrains(biomeId);
-        if (supported is null) return true;
-
         foreach (var hex in hexData)
         {
             foreach (var terrain in hex.Terrains)
@@ -69,39 +120,5 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
         }
 
         return true;
-    }
-
-    /// <inheritdoc />
-    public string ResolveEffectiveBiome(string declaredBiome, IReadOnlyList<HexData> hexData)
-    {
-        if (string.IsNullOrWhiteSpace(declaredBiome)) return declaredBiome;
-        if (!IsKnownBiome(declaredBiome) || IsCompatible(declaredBiome, hexData))
-            return declaredBiome;
-
-        return IsKnownBiome(BattleMapFactory.DefaultBiome)
-            ? BattleMapFactory.DefaultBiome
-            : declaredBiome;
-    }
-
-    /// <inheritdoc />
-    public string ResolveEffectiveBiome(IBattleMap map)
-    {
-        ArgumentNullException.ThrowIfNull(map);
-        if (!IsKnownBiome(map.Biome) || IsCompatible(map.Biome, map))
-            return map.Biome;
-
-        return IsKnownBiome(BattleMapFactory.DefaultBiome)
-            ? BattleMapFactory.DefaultBiome
-            : map.Biome;
-    }
-
-    /// <inheritdoc />
-    public void EnsureCompatibleTarget(IBattleMap source, string biomeId)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        if (!IsKnownBiome(biomeId))
-            throw new ArgumentException($"Unknown biome '{biomeId}'.", nameof(biomeId));
-        if (!IsCompatible(biomeId, source))
-            throw new InvalidOperationException($"Biome '{biomeId}' does not support every terrain on the map.");
     }
 }

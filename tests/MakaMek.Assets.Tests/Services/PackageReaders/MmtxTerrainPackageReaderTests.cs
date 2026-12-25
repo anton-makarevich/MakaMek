@@ -52,6 +52,30 @@ public class MmtxTerrainPackageReaderTests
     }
 
     [Fact]
+    public async Task Read_WhenDeclaredTerrainSupportOmitsClear_ThrowsInvalidOperationException()
+    {
+        using var stream = CreatePackage(
+            ManifestJson("test.biome", "[\"rough\"]"),
+            ("base.png", PngHeader()));
+
+        var exception = await Should.ThrowAsync<InvalidOperationException>(
+            () => _sut.Read(stream));
+        exception.Message.ShouldContain("clear");
+    }
+
+    [Fact]
+    public async Task Read_WhenDeclaredTerrainArtworkHasOnlyNonBaseRootPng_ThrowsInvalidOperationException()
+    {
+        using var stream = CreatePackage(
+            ManifestJson("test.biome", "[\"clear\"]"),
+            ("thumbnail.png", PngHeader()));
+
+        var exception = await Should.ThrowAsync<InvalidOperationException>(
+            () => _sut.Read(stream));
+        exception.Message.ShouldContain("no base art");
+    }
+
+    [Fact]
     public async Task Read_WhenReservedBiomeDeclaresRestrictedSupport_ThrowsInvalidOperationException()
     {
         using var stream = CreatePackage(

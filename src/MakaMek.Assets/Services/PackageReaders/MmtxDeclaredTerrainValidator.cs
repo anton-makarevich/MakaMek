@@ -28,12 +28,19 @@ internal static class MmtxDeclaredTerrainValidator
 
     public static void ValidateManifest(BiomeManifest manifest)
     {
-        if (manifest.Id != BattleMapFactory.DefaultBiome || manifest.SupportedTerrains is null) return;
+        if (manifest.SupportedTerrains is null) return;
 
-        if (!MakaMekTerrainsExtensions.AllTerrains.All(manifest.SupportedTerrains.Contains))
+        if (manifest.Id == BattleMapFactory.DefaultBiome &&
+            !MakaMekTerrainsExtensions.AllTerrains.All(manifest.SupportedTerrains.Contains))
         {
             throw new InvalidOperationException(
                 $"Reserved biome '{BattleMapFactory.DefaultBiome}' must remain universal and cannot declare a restricted supportedTerrains list");
+        }
+
+        if (!manifest.SupportedTerrains.Contains(MakaMekTerrains.Clear))
+        {
+            throw new InvalidOperationException(
+                $"Biome '{manifest.Id}' must declare 'clear' terrain support in supportedTerrains");
         }
     }
 
@@ -42,7 +49,8 @@ internal static class MmtxDeclaredTerrainValidator
         var supported = manifest.SupportedTerrains;
         if (supported is null) return;
 
-        if (!assets.Any(asset => asset.AssetType == TerrainAssetType.Base))
+        if (!assets.Any(asset => asset.AssetType == TerrainAssetType.Base &&
+                                 asset.AssetName.Equals("base", StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException($"Biome '{manifest.Id}' declares supportedTerrains but has no base art");
         }

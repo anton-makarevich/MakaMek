@@ -37,4 +37,15 @@ public class SupportedTerrainsJsonConverterTests
         exception.ShouldNotBeNull();
         exception.Message.ShouldBe("supportedTerrains array is not terminated");
     }
+
+    [Fact]
+    public void Write_WhenValueIsNull_ShouldWriteNull()
+    {
+        var options = new JsonSerializerOptions();
+        options.Converters.Add(new SupportedTerrainsJsonConverter());
+
+        var json = JsonSerializer.Serialize<IReadOnlySet<MakaMekTerrains>?>(null, options);
+
+        json.ShouldBe("null");
+    }
 }

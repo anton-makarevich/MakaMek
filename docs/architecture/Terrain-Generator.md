@@ -60,13 +60,15 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
   `elevationAbove` and `elevationBelow` as opaque `#RRGGBB` values; the snow config supplies its
   winter palette), optional `supportedTerrains` (non-empty array of unique canonical lowercase
   terrain identifiers from `clear`, `lightwoods`, `heavywoods`, `rough`, `water`, `road`,
-  `pavement`, `bridge`, `rubble`) and `provenance`. The writer emits these as `manifest.json`.
+  `pavement`, `bridge`, `rubble`; it must include `clear`) and `provenance`. The writer emits
+  these as `manifest.json`.
   When `supportedTerrains` is absent the config keeps the legacy behaviour and emits every
   terrain family (`Snow` and the palette-swap proof rely on this). When present, the pipeline
   emits only base/edges plus overlays declared in the list and only the water/road bitmask
   families their declarations require; the preview image and `preview-map.json` use the same
-  filtered layout, replacing omitted sample terrains with `clear`. `makamek.biomes.grasslands`
-  is reserved for the universal fallback and may not declare a restricted list.
+  filtered layout, replacing omitted sample terrains with `clear`. `clear` is the default
+  terrain every declaration must include. `makamek.biomes.grasslands` is reserved for the
+  universal fallback and may not declare a restricted list.
 - `seeds`: deterministic integer seeds per tile family (`base`, overlay categories, `water`,
   `road`, `edges`).
 - `palette`:
@@ -229,7 +231,7 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
 - **Manifest:** required id/name/version(required MakaMek version/description/author/provenance),
   valid semver and id characters; optional `labelsColor` and `previewColors` must use opaque
   `#RRGGBB` strings; optional `supportedTerrains` must be a non-empty array of unique canonical
-  lowercase terrain names and may not restrict the reserved Grasslands biome.
+  lowercase terrain names including `clear` and may not restrict the reserved Grasslands biome.
 - **Completeness:** `base.png` + at least one `base-N.png`; all 12 `edges/{top,bottom}-0..5.png`.
   Legacy packages (no `supportedTerrains`) require `lightwoods`, `heavywoods`, `rough`, `rubble`
   each with at least 3 variants and all 14 canonical water and road masks. Packages declaring

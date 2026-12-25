@@ -1,8 +1,12 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using Sanet.MakaMek.Assets.ResourceProviders;
+using Sanet.MakaMek.Assets.Services;
+using Sanet.MakaMek.Assets.Services.PackageReaders;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Factories;
-using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 
@@ -10,9 +14,13 @@ namespace MakaMek.Avalonia.Tests.Resources;
 
 public class MapsResourceTests
 {
+    private const string MoonBiome = "makamek.biomes.moon";
+
     [Fact]
-    public void EmbeddedMaps_AreValidStandardMaps()
+    public async Task EmbeddedMaps_AreValidStandardMaps()
     {
+        using var terrainAssets = await LoadShippedTerrainAssetsAsync();
+        var policy = new BiomeTerrainCompatibilityPolicy(terrainAssets);
         var resourceNames = typeof(App).Assembly.GetManifestResourceNames()
             .Where(name => name.Contains(".Resources.Maps.", StringComparison.Ordinal)
                            && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
@@ -27,7 +35,9 @@ public class MapsResourceTests
             var data = JsonSerializer.Deserialize<BattleMapData>(stream);
             data.ShouldNotBeNull(resourceName);
             data.Biome.ShouldNotBeNullOrWhiteSpace(resourceName);
-            new BiomeTerrainCompatibilityPolicy().IsCompatible(data.Biome, data.HexData)
+            policy.IsKnownBiome(data.Biome).ShouldBeTrue(
+                $"{resourceName}: declared biome {data.Biome} must be loaded from the shipped declarations");
+            policy.IsCompatible(data.Biome, data.HexData)
                 .ShouldBeTrue($"{resourceName}: declared biome {data.Biome} must support every terrain");
             data.Source.ShouldNotBeNullOrWhiteSpace(resourceName);
             data.Source.ShouldNotBe(BattleMapData.DefaultSource, resourceName);
@@ -37,7 +47,7 @@ public class MapsResourceTests
                 ValidateHexes(data.JoinColumn, 16, 16, resourceName + " JoinColumn");
             }
 
-            var map = new BattleMapFactory().CreateFromData(data);
+            var map = new BattleMapFactory(compatibilityPolicy: policy).CreateFromData(data);
             map.Width.ShouldBe(15, resourceName);
             map.Height.ShouldBe(17, resourceName);
             map.GetHexes().Count().ShouldBe(255, resourceName);
@@ -50,14 +60,30 @@ public class MapsResourceTests
     [InlineData("desert-mountain-2", "makamek.biomes.desert")]
     [InlineData("desert-sinkhole-1", "makamek.biomes.desert")]
     [InlineData("desert-sinkhole-2", "makamek.biomes.desert")]
-    [InlineData("moonscape-1", "makamek.biomes.moon")]
-    [InlineData("moonscape-2", "makamek.biomes.moon")]
-    public void ThemedMaps_UseTheirDeclaredDesertOrMoonBiome(string mapName, string expectedBiome)
+    [InlineData("moonscape-1", MoonBiome)]
+    [InlineData("moonscape-2", MoonBiome)]
+    public async Task ThemedMaps_UseTheirDeclaredDesertOrMoonBiome(string mapName, string expectedBiome)
     {
+        using var terrainAssets = await LoadShippedTerrainAssetsAsync();
+        var policy = new BiomeTerrainCompatibilityPolicy(terrainAssets);
         var data = LoadEmbeddedMap(mapName);
 
         data.Biome.ShouldBe(expectedBiome);
-        new BiomeTerrainCompatibilityPolicy().IsCompatible(expectedBiome, data.HexData).ShouldBeTrue();
+        policy.IsKnownBiome(expectedBiome).ShouldBeTrue(
+            $"shipped biome '{expectedBiome}' must be loaded");
+        policy.IsCompatible(expectedBiome, data.HexData).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task MoonBiome_AcceptsClearAndRough_AndRejectsWater()
+    {
+        using var terrainAssets = await LoadShippedTerrainAssetsAsync();
+        var policy = new BiomeTerrainCompatibilityPolicy(terrainAssets);
+
+        policy.IsKnownBiome(MoonBiome).ShouldBeTrue();
+        policy.IsCompatible(MoonBiome, SingleHex(MakaMekTerrains.Clear)).ShouldBeTrue();
+        policy.IsCompatible(MoonBiome, SingleHex(MakaMekTerrains.Rough)).ShouldBeTrue();
+        policy.IsCompatible(MoonBiome, SingleHex(MakaMekTerrains.Water, -1)).ShouldBeFalse();
     }
 
     [Theory]
@@ -70,6 +96,43 @@ public class MapsResourceTests
     {
         LoadEmbeddedMap(mapName).Biome.ShouldBe("makamek.biomes.grasslands");
     }
+
+    private static async Task<TerrainCachingService> LoadShippedTerrainAssetsAsync()
+    {
+        var loggerFactory = Substitute.For<ILoggerFactory>();
+        loggerFactory.CreateLogger(Arg.Any<string>()).Returns(Substitute.For<ILogger>());
+        var service = new TerrainCachingService(
+            [new LocalFolderResourceStreamProvider(BiomesFolder(), "mmtx", "shipped-hexes")],
+            loggerFactory,
+            null,
+            new TerrainImageResolver(),
+            new TerrainPackageLoader(new MmtxTerrainPackageReader()));
+        (await service.GetLoadedBiomes()).ShouldNotBeEmpty();
+        return service;
+    }
+
+    private static string BiomesFolder()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine(directory.FullName, "data", "hexes", "biomes");
+            if (Directory.Exists(candidate)) return candidate;
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException(
+            $"data/hexes/biomes not found above {AppContext.BaseDirectory}");
+    }
+
+    private static List<HexData> SingleHex(MakaMekTerrains terrain, int? height = null) =>
+    [
+        new HexData
+        {
+            Coordinates = new HexCoordinateData(1, 1),
+            Terrains = [new TerrainData { Type = terrain, Height = height }]
+        }
+    ];
 
     private static BattleMapData LoadEmbeddedMap(string mapName)
     {

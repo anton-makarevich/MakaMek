@@ -36,11 +36,55 @@ public class MmtxDeclaredTerrainValidatorTests
     }
 
     [Fact]
+    public void ValidateManifest_WhenRestrictedDeclarationOmitsClear_ThrowsWithClearMessage()
+    {
+        var manifest = new BiomeManifest
+        {
+            Id = "test.biome",
+            SupportedTerrains = new HashSet<MakaMekTerrains> { MakaMekTerrains.Rough }
+        };
+
+        var exception = Should.Throw<InvalidOperationException>(
+            () => MmtxDeclaredTerrainValidator.ValidateManifest(manifest));
+        exception.Message.ShouldContain("clear");
+    }
+
+    [Fact]
+    public void ValidateManifest_WhenCustomBiomeDeclaresClearAndRough_DoesNotThrow()
+    {
+        var manifest = new BiomeManifest
+        {
+            Id = "test.biome",
+            SupportedTerrains = new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear, MakaMekTerrains.Rough }
+        };
+
+        Should.NotThrow(() => MmtxDeclaredTerrainValidator.ValidateManifest(manifest));
+    }
+
+    [Fact]
     public void ValidateArtwork_WhenSupportedTerrainsIsNull_DoesNotRequireArt()
     {
         var manifest = new BiomeManifest { Id = "legacy.biome" };
 
         Should.NotThrow(() => MmtxDeclaredTerrainValidator.ValidateArtwork(manifest, []));
+    }
+
+    [Fact]
+    public void ValidateArtwork_WhenBaseAssetNameIsNotCanonicalBase_ThrowsWithMissingBaseMessage()
+    {
+        var manifest = new BiomeManifest
+        {
+            Id = "test.biome",
+            SupportedTerrains = new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear }
+        };
+        List<TerrainAssetEntry> assets =
+        [
+            new(TerrainAssetType.Base, "thumbnail", 0, [])
+        ];
+
+        var exception = Should.Throw<InvalidOperationException>(
+            () => MmtxDeclaredTerrainValidator.ValidateArtwork(manifest, assets));
+        exception.Message.ShouldContain("no base art");
     }
 
     [Fact]
