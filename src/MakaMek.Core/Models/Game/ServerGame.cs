@@ -60,15 +60,14 @@ public sealed class ServerGame : BaseGame
         FallProcessor = fallProcessor;
         WeaponAttackResolver = weaponAttackResolver;
         PhysicalAttackResolver = physicalAttackResolver;
-        ServerConfig = serverConfig ?? GameServerConfig.Unlimited;
-        _commandProcessor = new ServerCommandProcessor(this, mechFactory);
+        _commandProcessor = new ServerCommandProcessor(this, mechFactory, serverConfig ?? GameServerConfig.Unlimited);
         _phaseCoordinator = new ServerPhaseCoordinator(this, phaseManager);
         SubscribeToCommands();
     }
     
     public bool IsDisposed { get; private set; }
 
-    public GameServerConfig ServerConfig { get; internal set; }
+    public GameServerConfig ServerConfig => _commandProcessor.ServerConfig;
 
     public IDamageTransferCalculator DamageTransferCalculator { get; }
 
