@@ -36,6 +36,13 @@ public interface IClientGame:IGame
     event Action<ErrorCode>? CommandRejectedLocally;
 
     /// <summary>
+    /// Raised when the server rejects a command this client sent, with the reason and the id of the
+    /// player the command was sent for. Error replies are broadcast to every client, so rejections
+    /// of other clients' commands do not raise it.
+    /// </summary>
+    event Action<ErrorCode, Guid>? CommandRejected;
+
+    /// <summary>
     /// Gets the id of the server game this client is bound to,
     /// or null when the client processes all commands (standalone mode).
     /// </summary>

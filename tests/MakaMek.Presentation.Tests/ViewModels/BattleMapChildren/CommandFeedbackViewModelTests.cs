@@ -2,6 +2,7 @@ using NSubstitute;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 using Sanet.MakaMek.Services;
 using Shouldly;
@@ -13,9 +14,11 @@ public class CommandFeedbackViewModelTests
     private readonly ILocalizationService _localizationService = Substitute.For<ILocalizationService>();
     private readonly IDispatcherService _dispatcherService = Substitute.For<IDispatcherService>();
     private readonly IClientGame _game = Substitute.For<IClientGame>();
+    private readonly List<IPlayer> _players = [];
 
     public CommandFeedbackViewModelTests()
     {
+        _game.Players.Returns(_players);
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
         _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
         _localizationService.GetString("BattleMap_CommandTimedOut").Returns("No response from the server");
@@ -34,6 +37,40 @@ public class CommandFeedbackViewModelTests
 
         sut.CommandFeedbackLabel.ShouldBe("Rejected: Validation failed");
         sut.IsCommandFeedbackVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ServerRejectionOfAHumansCommand_ShowsLocalizedFeedback()
+    {
+        _localizationService.GetString("Command_Error_InvalidGameState").Returns("Invalid game state");
+        var human = AddPlayer(PlayerControlType.Human);
+        var sut = CreateSut();
+        sut.Attach(_game);
+
+        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, human.Id);
+
+        sut.CommandFeedbackLabel.ShouldBe("Rejected: Invalid game state");
+    }
+
+    [Fact]
+    public void ServerRejectionOfABotsCommand_ShowsNoFeedback()
+    {
+        // A local bot shares the client with the human; its rejections are the bot's business
+        _localizationService.GetString("Command_Error_InvalidGameState").Returns("Invalid game state");
+        var bot = AddPlayer(PlayerControlType.Bot);
+        var sut = CreateSut();
+        sut.Attach(_game);
+
+        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, bot.Id);
+
+        sut.CommandFeedbackLabel.ShouldBeNull();
+    }
+
+    private IPlayer AddPlayer(PlayerControlType controlType)
+    {
+        var player = new Player(Guid.NewGuid(), controlType.ToString(), controlType);
+        _players.Add(player);
+        return player;
     }
 
     [Fact]
@@ -105,6 +142,7 @@ public class CommandFeedbackViewModelTests
         sut.Detach();
         _game.CommandTimedOut += Raise.Event<Action>();
         _game.CommandRejectedLocally += Raise.Event<Action<ErrorCode>>(ErrorCode.ValidationFailed);
+        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, Guid.NewGuid());
 
         sut.CommandFeedbackLabel.ShouldBeNull();
     }

@@ -3625,6 +3625,103 @@ public class ClientGameTests
     }
 
     [Fact]
+    public async Task HandleCommand_ShouldRaiseCommandRejected_WithTheSendingPlayer_WhenOwnCommandIsRejected()
+    {
+        // Arrange
+        (ErrorCode Code, Guid PlayerId)? reported = null;
+        _sut.CommandRejected += (code, playerId) => reported = (code, playerId);
+        var (player, deployTask, sentCommand) = await SendDeployCommandAsync();
+
+        // Act
+        _sut.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = sentCommand.IdempotencyKey!.Value,
+            ErrorCode = ErrorCode.InvalidGameState
+        });
+
+        // Assert
+        (await deployTask).ShouldBeFalse();
+        reported.ShouldBe((ErrorCode.InvalidGameState, player.Id));
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldNotRaiseCommandRejected_WhenErrorBelongsToAnotherClient()
+    {
+        // Arrange - errors are broadcast, so every client sees the rejections of the others
+        var raised = false;
+        _sut.CommandRejected += (_, _) => raised = true;
+
+        // Act
+        _sut.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = Guid.NewGuid(),
+            ErrorCode = ErrorCode.InvalidGameState
+        });
+
+        // Assert
+        raised.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task HandleCommand_ShouldNotRaiseCommandRejected_WhenOwnCommandIsAccepted()
+    {
+        // Arrange
+        var raised = false;
+        _sut.CommandRejected += (_, _) => raised = true;
+        var (_, deployTask, sentCommand) = await SendDeployCommandAsync();
+
+        // Act - the server re-broadcasts the accepted command
+        _sut.HandleCommand(sentCommand with { GameOriginId = Guid.NewGuid() });
+
+        // Assert
+        (await deployTask).ShouldBeTrue();
+        raised.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// Joins a local human player, makes it active and sends a deploy command that awaits the
+    /// server's answer.
+    /// </summary>
+    private async Task<(Player Player, Task<bool> DeployTask, DeployUnitCommand SentCommand)> SendDeployCommandAsync()
+    {
+        var player = new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human);
+        var unitData = MechFactoryTests.CreateDummyMechData();
+        unitData.Id = Guid.NewGuid();
+        _sut.JoinGameWithUnits(player, [unitData], []).SafeFireAndForget();
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = player.Id,
+            PlayerName = player.Name,
+            GameOriginId = Guid.NewGuid(),
+            Tint = player.Tint,
+            Units = [unitData],
+            PilotAssignments = [],
+            IdempotencyKey = _idempotencyKey
+        });
+        _sut.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitsToPlay = 1
+        });
+        _commandPublisher.ClearReceivedCalls();
+
+        var deployTask = _sut.DeployUnit(new DeployUnitCommand
+        {
+            GameOriginId = _sut.Id,
+            PlayerId = player.Id,
+            UnitId = unitData.Id!.Value,
+            Position = new HexCoordinateData(0, 0),
+            Direction = 0
+        });
+        var sentCommand = await WaitForPublishedCommand<DeployUnitCommand>(_commandPublisher);
+        sentCommand.ShouldNotBeNull("Command should have been published");
+        return (player, deployTask, sentCommand.Value);
+    }
+
+    [Fact]
     public async Task SendPlayerAction_ShouldCompletePendingTask_WhenErrorCommandReceived()
     {
         // Arrange

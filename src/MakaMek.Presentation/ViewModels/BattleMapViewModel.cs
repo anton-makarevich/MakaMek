@@ -543,11 +543,9 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             _commandLog.Add(formattedCommand);
             NotifyPropertyChanged(nameof(CommandLog));
 
-            if (command is ErrorCommand)
-            {
-                _commandFeedback.ShowError(formattedCommand);
-            }
-            else
+            // Error commands are broadcast to every client; the feedback view model shows only this
+            // client's own rejections, which the game reports through its CommandRejected event.
+            if (command is not ErrorCommand)
             {
                 _commandFeedback.Clear();
             }

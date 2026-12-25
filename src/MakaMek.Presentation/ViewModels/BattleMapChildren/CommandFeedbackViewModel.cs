@@ -2,15 +2,16 @@ using System.Globalization;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.ViewModels;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 
 /// <summary>
-/// Holds the latest server rejection message and the game event wiring that feeds it. A locally
-/// rejected or timed-out command never comes back as an <see cref="ErrorCommand"/>, so these events
-/// are the only way the player is told about them.
+/// Holds the latest command rejection message and the game event wiring that feeds it. Server
+/// errors are broadcast to every client, so only the game's events identify the rejections of this
+/// client's own commands; locally rejected or timed-out commands never reach the server at all.
 /// </summary>
 public class CommandFeedbackViewModel : BaseViewModel
 {
@@ -58,6 +59,7 @@ public class CommandFeedbackViewModel : BaseViewModel
         _game = game;
         _game.CommandTimedOut += OnCommandTimedOut;
         _game.CommandRejectedLocally += OnCommandRejectedLocally;
+        _game.CommandRejected += OnCommandRejected;
     }
 
     /// <summary>
@@ -70,6 +72,7 @@ public class CommandFeedbackViewModel : BaseViewModel
         {
             _game.CommandTimedOut -= OnCommandTimedOut;
             _game.CommandRejectedLocally -= OnCommandRejectedLocally;
+            _game.CommandRejected -= OnCommandRejected;
         }
 
         _game = null;
@@ -103,4 +106,15 @@ public class CommandFeedbackViewModel : BaseViewModel
     private void OnCommandRejectedLocally(ErrorCode errorCode) => ShowRejected(errorCode);
 
     private void OnCommandTimedOut() => ShowTimedOut();
+
+    /// <summary>
+    /// Reports a server rejection of a command this client sent. A local bot shares the client with
+    /// the human, so its rejections are left to the bot.
+    /// </summary>
+    private void OnCommandRejected(ErrorCode errorCode, Guid playerId)
+    {
+        var player = _game?.Players.FirstOrDefault(p => p.Id == playerId);
+        if (player?.ControlType == PlayerControlType.Bot) return;
+        ShowRejected(errorCode);
+    }
 }

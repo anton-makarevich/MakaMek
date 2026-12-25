@@ -24,7 +24,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
     private readonly IBattleMapFactory _mapFactory;
     private readonly IHashService _hashService;
     private readonly Guid? _serverGameId;
-    private record PendingCommand(TaskCompletionSource<ErrorCode?> Tcs, string CommandType);
+    private record PendingCommand(TaskCompletionSource<ErrorCode?> Tcs, string CommandType, Guid PlayerId);
 
     private readonly ConcurrentDictionary<Guid, PendingCommand> _pendingCommands = new();
     private readonly Lock _pendingCommandsSync = new();
@@ -81,6 +81,9 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
 
     /// <inheritdoc />
     public event Action<ErrorCode>? CommandRejectedLocally;
+
+    /// <inheritdoc />
+    public event Action<ErrorCode, Guid>? CommandRejected;
 
     protected internal override bool ShouldHandleCommand(IGameCommand command)
     {
@@ -165,7 +168,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         // Create a new task completion source for this command, completing with null on success
         // or the typed server rejection reason on failure.
         var tcs = new TaskCompletionSource<ErrorCode?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pendingCommand = new PendingCommand(tcs, typeof(T).Name);
+        var pendingCommand = new PendingCommand(tcs, typeof(T).Name, command.PlayerId);
 
         // Register under the same lock Dispose uses for cleanup so disposal and
         // registration are serialized: once disposal begins no new command can be
@@ -322,9 +325,13 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
             PendingCommandsChanged?.Invoke();
         }
 
-        if (errorCode is null) return;
-        
+        if (errorCode is not { } rejection) return;
+
         Logger.LogCommandRejected(pendingCommand?.CommandType ?? "Unknown", idempotencyKey);
+
+        // Errors are broadcast to every client; only the sender has the command pending.
+        if (pendingCommand != null)
+            CommandRejected?.Invoke(rejection, pendingCommand.PlayerId);
     }
 
     /// <inheritdoc />
