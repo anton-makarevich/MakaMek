@@ -61,9 +61,16 @@ public class MapConfigSourceFilterScreenshotTests
 
             var longSourceCard = cardBorders
                 .Single(border => ((MapPreviewItem)border.DataContext!).Name == "4sw-woodland");
+            await WaitUntilAsync(window, () =>
+                    longSourceCard.GetVisualDescendants().OfType<TextBlock>()
+                        .Any(text => text.Text == "Grasslands"),
+                "the map preview tile should show the resolved biome display name");
             var cardTexts = longSourceCard.GetVisualDescendants().OfType<TextBlock>().ToList();
             cardTexts.Select(text => text.Text).ShouldNotContain("Source",
                 "the redundant Source label prefix should be removed from map tiles");
+            cardTexts.Select(text => text.Text).ShouldNotContain("Biome",
+                "the map preview tile should show only the biome value without a label");
+            cardTexts.ShouldContain(text => text.Text == "Grasslands");
             cardTexts.ShouldContain(text => text.Text == "BattlePack: Fourth Succession War");
             cardTexts.Single(text => text.Text == "4sw-woodland")
                 .TextTrimming.ShouldBe(TextTrimming.CharacterEllipsis);

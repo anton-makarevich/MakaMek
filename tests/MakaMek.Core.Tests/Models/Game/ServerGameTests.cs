@@ -37,7 +37,19 @@ public class ServerGameTests
     private readonly IDamageTransferCalculator _damageTransferCalculator = Substitute.For<IDamageTransferCalculator>();
     private readonly MtfDataProvider _mtfDataProvider = new(new ClassicBattletechComponentProvider());
     private readonly ILogger<ServerGame> _logger = Substitute.For<ILogger<ServerGame>>();
-    private static readonly IBattleMapFactory BattleMapFactory = new BattleMapFactory();
+    private static readonly IBattleMapFactory BattleMapFactory = new BattleMapFactory(
+        compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(new TestBiomeLookup(
+            ("makamek.biomes.grasslands", null),
+            ("makamek.biomes.desert", new HashSet<MakaMekTerrains>
+            {
+                MakaMekTerrains.Clear,
+                MakaMekTerrains.Rough
+            }),
+            ("makamek.biomes.moon", new HashSet<MakaMekTerrains>
+            {
+                MakaMekTerrains.Clear,
+                MakaMekTerrains.Rough
+            }))));
     public ServerGameTests()
     {
         var battleMap = BattleMapFactory.GenerateMap(5, 5,
@@ -77,7 +89,8 @@ public class ServerGameTests
             Substitute.For<IWeaponAttackResolver>(),
             Substitute.For<IPhysicalAttackResolver>(),
             _logger,
-            new BattleTechPhaseManager());
+            new BattleTechPhaseManager(),
+            battleMapFactory: BattleMapFactory);
         _sut.SetBattleMap(battleMap);
     }
 
@@ -451,6 +464,49 @@ public class ServerGameTests
         // SetBattleMap must not advance the phase on its own
         _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<ChangePhaseCommand>());
         _sut.TurnPhase.ShouldBe(PhaseNames.Start);
+    }
+
+    [Fact]
+    public void SetBattleMap_ShouldNormalizeIncompatibleDeclaredBiome_AndBroadcastNormalizedMap()
+    {
+        var map = BattleMapFactory.CreateEmpty(3, 3, "makamek.biomes.moon");
+        var hex = new Hex(new HexCoordinates(1, 1));
+        hex.AddTerrain(new WaterTerrain(0));
+        ((BattleMap)map).AddHex(hex);
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.SetBattleMap(map);
+
+        _sut.BattleMap.ShouldNotBeNull();
+        _sut.BattleMap.ShouldNotBeSameAs(map);
+        _sut.BattleMap.Biome.ShouldBe("makamek.biomes.grasslands");
+        _sut.BattleMap.GetHex(new HexCoordinates(1, 1)).ShouldNotBeNull().Biome
+            .ShouldBe("makamek.biomes.grasslands");
+        _sut.BattleMap.GetHex(new HexCoordinates(1, 1))!.GetTerrain(MakaMekTerrains.Water)
+            .ShouldNotBeNull().Height.ShouldBe(0);
+        map.Biome.ShouldBe("makamek.biomes.moon");
+
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<SetBattleMapCommand>(cmd =>
+            cmd.MapData.Biome == "makamek.biomes.grasslands" &&
+            cmd.MapData.HexData.Count == 1 &&
+            cmd.MapData.HexData[0].Terrains.Any(t =>
+                t.Type == MakaMekTerrains.Water && t.Height == 0)));
+    }
+
+    [Fact]
+    public void SetBattleMap_ShouldKeepCompatibleMapInstance_WhenBiomeSupportsTerrains()
+    {
+        var map = BattleMapFactory.CreateEmpty(3, 3, "makamek.biomes.desert");
+        var hex = new Hex(new HexCoordinates(1, 1));
+        hex.AddTerrain(new RoughTerrain());
+        ((BattleMap)map).AddHex(hex);
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.SetBattleMap(map);
+
+        _sut.BattleMap.ShouldBeSameAs(map);
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<SetBattleMapCommand>(cmd =>
+            cmd.MapData.Biome == "makamek.biomes.desert"));
     }
 
     [Fact]
@@ -1028,5 +1084,20 @@ public class ServerGameTests
         // Assert
         _sut.PhaseStepState.ShouldBeNull();
         _commandPublisher.DidNotReceive().PublishCommand(Arg.Any<ChangeActivePlayerCommand>());
+    }
+
+    private sealed class TestBiomeLookup : IBiomeTerrainSupportLookup
+    {
+        private readonly Dictionary<string, IReadOnlySet<MakaMekTerrains>?> _entries;
+
+        public TestBiomeLookup(params (string Id, IReadOnlySet<MakaMekTerrains>? Supported)[] entries)
+        {
+            _entries = entries.ToDictionary(entry => entry.Id, entry => entry.Supported);
+        }
+
+        public bool TryGetSupportedTerrains(
+            string biomeId,
+            out IReadOnlySet<MakaMekTerrains>? supportedTerrains) =>
+            _entries.TryGetValue(biomeId, out supportedTerrains);
     }
 }

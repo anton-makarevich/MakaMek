@@ -12,7 +12,8 @@ namespace Sanet.MakaMek.Map.Tests.Factories;
 
 public class BattleMapFactoryTests
 {
-    private readonly IBattleMapFactory _sut = new BattleMapFactory();
+    private readonly IBattleMapFactory _sut = new BattleMapFactory(
+        compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(new SnowBiomeLookup()));
 
     [Fact]
     public void GenerateMap_CreatesCorrectSizedMap()
@@ -207,6 +208,19 @@ public class BattleMapFactoryTests
     }
 
     [Fact]
+    public void CreateWithBiome_WithDefaultFactory_AllowsTargetBeforeCopying()
+    {
+        var factory = new BattleMapFactory();
+        var source = factory.CreateEmpty(3, 3);
+
+        var copy = factory.CreateWithBiome(source, "custom.biome");
+
+        copy.Biome.ShouldBe("custom.biome");
+        copy.Width.ShouldBe(3);
+        copy.Height.ShouldBe(3);
+    }
+
+    [Fact]
     public void CreateWithBiome_ShouldPreserveSparseDimensionsAndHexData_WithoutMutatingSource()
     {
         // Arrange
@@ -383,6 +397,17 @@ public class BattleMapFactoryTests
             map.GetJumpReachableHexes(new HexCoordinates(1, 1), 2).ShouldBeEmpty();
             map.GetLineOfSight(new HexCoordinates(1, 1), new HexCoordinates(2, 2), 1)
                 .BlockReason.ShouldBe(LineOfSightBlockReason.WaterSubmersion);
+        }
+    }
+
+    private sealed class SnowBiomeLookup : IBiomeTerrainSupportLookup
+    {
+        public bool TryGetSupportedTerrains(
+            string biomeId,
+            out IReadOnlySet<MakaMekTerrains>? supportedTerrains)
+        {
+            supportedTerrains = null;
+            return biomeId == "makamek.biomes.snow";
         }
     }
 

@@ -48,11 +48,14 @@ def generate(
     package_path = package_dir / config.package_file_name
 
     library = SpriteLibrary(config)
+    supported = config.supported_terrains
     assets = []
     assets.extend(generate_base_variants(config))
     assets.extend(generate_overlay_variants(config, library))
-    assets.extend(generate_water_tiles(config))
-    assets.extend(generate_road_tiles(config))
+    if supported is None or "water" in supported:
+        assets.extend(generate_water_tiles(config))
+    if supported is None or supported.intersection({"road", "pavement", "bridge"}):
+        assets.extend(generate_road_tiles(config))
     assets.extend(generate_edge_tiles(config))
 
     names = [name for name, _ in assets]

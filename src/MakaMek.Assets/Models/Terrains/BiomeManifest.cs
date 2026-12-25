@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Sanet.MakaMek.Map.Models.Terrains;
 
 namespace Sanet.MakaMek.Assets.Models.Terrains;
 
@@ -57,4 +58,14 @@ public class BiomeManifest
     [JsonPropertyName("previewColors")]
     [JsonConverter(typeof(BiomePreviewColorsJsonConverter))]
     public BiomePreviewColors? PreviewColors { get; set; }
+
+    /// <summary>
+    /// Optional set of terrain types this biome can represent. Null means the manifest omitted the
+    /// declaration (legacy package, supporting every known terrain). A present declaration must
+    /// include <see cref="MakaMekTerrains.Clear"/>, the default ground terrain every biome supports.
+    /// </summary>
+    [JsonPropertyName("supportedTerrains")]
+    [JsonConverter(typeof(SupportedTerrainsJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlySet<MakaMekTerrains>? SupportedTerrains { get; set; }
 }
