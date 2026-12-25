@@ -93,6 +93,18 @@ class PackagingManifestTests(unittest.TestCase):
         self.assertEqual(unpacked["supportedTerrains"], ["clear", "rough"])
         self.assertEqual(packed["supportedTerrains"], ["clear", "rough"])
 
+    def test_supported_terrains_field_is_read_case_insensitively(self) -> None:
+        config = make_config({"SupportedTerrains": ["clear", "rough"]})
+
+        self.assertEqual(config.supported_terrains, frozenset({"clear", "rough"}))
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            write_unpacked_tree(config, [], root / "unpacked")
+            unpacked = json.loads((root / "unpacked" / "manifest.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(unpacked["supportedTerrains"], ["clear", "rough"])
+        self.assertNotIn("SupportedTerrains", unpacked)
+
 
 class ManifestPreviewColorsValidationTests(unittest.TestCase):
     def validate_manifest(self, manifest: dict) -> validation.ValidationReport:
@@ -151,6 +163,25 @@ class SupportedTerrainsManifestValidationTests(unittest.TestCase):
         report = self.validate_manifest(make_config({"supportedTerrains": ["rough"]}).manifest)
         self.assertFalse(report.ok)
         self.assertTrue(any("must include 'clear'" in error for error in report.errors), report.errors)
+
+    def test_single_supported_terrains_field_is_case_insensitive(self) -> None:
+        manifest = make_config({}).manifest
+        manifest["SupportedTerrains"] = ["clear", "rough"]
+
+        report = self.validate_manifest(manifest)
+
+        self.assertTrue(report.ok, report.errors)
+
+    def test_conflicting_case_variants_of_supported_terrains_fail(self) -> None:
+        manifest = make_config({
+            "supportedTerrains": ["clear", "rough"],
+            "SupportedTerrains": ["clear", "water"],
+        }).manifest
+
+        report = self.validate_manifest(manifest)
+
+        self.assertFalse(report.ok)
+        self.assertTrue(any("conflicting case variants" in error for error in report.errors), report.errors)
 
     def test_invalid_supported_terrains_shapes_and_values_fail(self) -> None:
         invalid_values = (
@@ -242,6 +273,17 @@ class SupportedTerrainsPackageValidationTests(unittest.TestCase):
         report = self.validate_files(files)
         self.assertFalse(report.ok)
         self.assertTrue(any("is not declared in supportedTerrains" in error for error in report.errors), report.errors)
+
+    def test_conflicting_case_variants_fail_package_validation(self) -> None:
+        files = self.package_files("desert.mmtx")
+        manifest = json.loads(files["manifest.json"].decode("utf-8"))
+        manifest["SupportedTerrains"] = ["clear", "water"]
+        files["manifest.json"] = json.dumps(manifest).encode("utf-8")
+
+        report = self.validate_files(files)
+
+        self.assertFalse(report.ok)
+        self.assertTrue(any("conflicting case variants" in error for error in report.errors), report.errors)
 
     def test_legacy_manifest_still_requires_all_families(self) -> None:
         files = self.package_files("desert.mmtx")

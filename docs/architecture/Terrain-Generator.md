@@ -232,6 +232,8 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
   valid semver and id characters; optional `labelsColor` and `previewColors` must use opaque
   `#RRGGBB` strings; optional `supportedTerrains` must be a non-empty array of unique canonical
   lowercase terrain names including `clear` and may not restrict the reserved Grasslands biome.
+  Manifest field names are matched case-insensitively, and conflicting case variants of the
+  same field are rejected.
 - **Completeness:** `base.png` + at least one `base-N.png`; all 12 `edges/{top,bottom}-0..5.png`.
   Legacy packages (no `supportedTerrains`) require `lightwoods`, `heavywoods`, `rough`, `rubble`
   each with at least 3 variants and all 14 canonical water and road masks. Packages declaring

@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .config import BiomeConfig
 from .geometry import WIDTH, HEIGHT, LOGICAL_HEIGHT, canonicalize_mask, mask_name
+from .manifest import require_manifest_field
 
 LOGICAL_WIDTH = 100.0
 PREVIEW_SCALE = 2.0
@@ -237,7 +238,7 @@ def build_preview_map(
     scale: float = PREVIEW_SCALE,
 ) -> None:
     images = _decode_images(files)
-    biome_id = config.manifest["id"]
+    biome_id = require_manifest_field(config.manifest, "id")
     layout = _preview_layout(config.supported_terrains)
     grid_set = set(layout.grid)
     compositor = _EngineCompositor(layout.grid, scale)
@@ -317,7 +318,7 @@ def build_preview_map_data(config: BiomeConfig) -> dict:
                 "Level": layout.levels.get(coord, 0),
             }
         )
-    return {"Biome": config.manifest["id"], "HexData": hex_data}
+    return {"Biome": require_manifest_field(config.manifest, "id"), "HexData": hex_data}
 
 
 def write_preview_map_data(config: BiomeConfig, output_path: Path) -> None:

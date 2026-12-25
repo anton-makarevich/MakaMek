@@ -61,7 +61,8 @@ to `validate.py` for the full machine-readable report. The validator checks:
 - manifest fields (id, name, semver version, description, author, provenance), plus optional
   opaque `#RRGGBB` `labelsColor`/`previewColors` and optional unique lowercase
   `supportedTerrains` (must include `clear`; a restricted list is rejected for the reserved
-  Grasslands biome)
+  Grasslands biome); field names are case-insensitive, and conflicting case variants of one
+  field are rejected
 - PNG validity, 8-bit RGBA colour type, 100×87 dimensions
 - canonical filenames and no unexpected entries
 - base variants, at least 3 variants of each declared woods/rough/rubble overlay (legacy

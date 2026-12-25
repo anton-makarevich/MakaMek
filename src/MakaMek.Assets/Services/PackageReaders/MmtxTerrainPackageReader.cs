@@ -40,6 +40,7 @@ public class MmtxTerrainPackageReader
         using (var reader = new StreamReader(manifestStream))
         {
             var jsonContent = await reader.ReadToEndAsync(cancellationToken);
+            MmtxManifestJsonValidator.EnsureNoConflictingProperties(jsonContent);
             manifest = JsonSerializer.Deserialize<BiomeManifest>(jsonContent, _jsonOptions)
                 ?? throw new InvalidOperationException("Failed to deserialize manifest.json");
         }

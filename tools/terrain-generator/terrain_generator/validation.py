@@ -28,6 +28,7 @@ from .geometry import (
     mask_name,
     pixel_center,
 )
+from .manifest import find_duplicate_manifest_fields, find_manifest_fields
 
 EDGE_OVERDRAW_PIXELS = 3
 TILE_BLEED_PIXELS = 2
@@ -195,14 +196,26 @@ def _validate_manifest(files: dict[str, bytes], report: ValidationReport) -> Non
     if not isinstance(manifest, dict):
         report.error("manifest.json must be a JSON object")
         return
+    for keys in find_duplicate_manifest_fields(manifest):
+        report.error(
+            f"manifest.json declares conflicting case variants for field {keys[0]!r}: "
+            f"{', '.join(repr(key) for key in keys)}"
+        )
     for key in ("id", "name", "version", "requiredMakaMekVersion", "description", "author", "provenance"):
-        value = manifest.get(key)
+        matches = find_manifest_fields(manifest, key)
+        if len(matches) != 1:
+            if not matches:
+                report.error(f"manifest.json field {key!r} must be a non-empty string")
+            continue
+        value = matches[0][1]
         if not isinstance(value, str) or not value.strip():
             report.error(f"manifest.json field {key!r} must be a non-empty string")
-    version = manifest.get("version")
+    version_matches = find_manifest_fields(manifest, "version")
+    version = version_matches[0][1] if len(version_matches) == 1 else None
     if isinstance(version, str) and not SEMVER_RE.match(version):
         report.error(f"manifest.json version {version!r} is not semver")
-    identifier = manifest.get("id")
+    id_matches = find_manifest_fields(manifest, "id")
+    identifier = id_matches[0][1] if len(id_matches) == 1 else None
     if isinstance(identifier, str) and not ID_RE.match(identifier):
         report.error(f"manifest.json id {identifier!r} has invalid characters")
     for key, labels_color in manifest.items():
@@ -272,17 +285,17 @@ def _read_supported_terrains(files: dict[str, bytes]) -> set[str] | None:
         return None
     if not isinstance(manifest, dict):
         return None
-    for key, value in manifest.items():
-        if not isinstance(key, str) or key.lower() != "supportedterrains":
-            continue
-        if not isinstance(value, list) or not value:
-            return None
-        if any(not isinstance(item, str) or item not in SUPPORTED_TERRAIN_NAMES for item in value):
-            return None
-        if len(set(value)) != len(value):
-            return None
-        return set(value)
-    return None
+    matches = find_manifest_fields(manifest, "supportedTerrains")
+    if not matches:
+        return None
+    value = matches[0][1]
+    if not isinstance(value, list) or not value:
+        return None
+    if any(not isinstance(item, str) or item not in SUPPORTED_TERRAIN_NAMES for item in value):
+        return None
+    if len(set(value)) != len(value):
+        return None
+    return set(value)
 
 
 def _classify_entries(files: dict[str, bytes], report: ValidationReport) -> dict:

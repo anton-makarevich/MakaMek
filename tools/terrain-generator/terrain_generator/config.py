@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 
+from .manifest import MISSING, get_manifest_field
+
 TOOL_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = TOOL_ROOT.parent.parent
 
@@ -42,9 +44,9 @@ class BiomeConfig:
     @property
     def supported_terrains(self) -> frozenset[str] | None:
         """Declared terrain set, or None for legacy configs that emit every terrain family."""
-        if "supportedTerrains" not in self.manifest:
+        value = get_manifest_field(self.manifest, "supportedTerrains")
+        if value is MISSING:
             return None
-        value = self.manifest["supportedTerrains"]
         if not isinstance(value, list) or not value:
             raise ValueError("manifest.supportedTerrains must be a non-empty array of terrain identifiers")
         if any(not isinstance(item, str) for item in value):

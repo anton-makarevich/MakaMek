@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
 using Sanet.MakaMek.Map.Factories;
+using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 
 namespace Sanet.MakaMek.Assets.Tests.Services.PackageReaders;
@@ -73,6 +74,49 @@ public class MmtxTerrainPackageReaderTests
         var exception = await Should.ThrowAsync<InvalidOperationException>(
             () => _sut.Read(stream));
         exception.Message.ShouldContain("no base art");
+    }
+
+    [Fact]
+    public async Task Read_WhenManifestDeclaresConflictingCaseVariants_ThrowsInvalidOperationException()
+    {
+        const string manifest = """
+                                {
+                                  "id": "test.biome",
+                                  "name": "Test Biome",
+                                  "version": "1.0.0",
+                                  "supportedTerrains": ["clear", "rough"],
+                                  "SupportedTerrains": ["clear", "water"]
+                                }
+                                """;
+        using var stream = CreatePackage(manifest, ("base.png", PngHeader()));
+
+        var exception = await Should.ThrowAsync<InvalidOperationException>(
+            () => _sut.Read(stream));
+        exception.Message.ShouldContain("conflicting case variants");
+    }
+
+    [Fact]
+    public async Task Read_WhenManifestUsesAlternateFieldCase_ReadsSingleEntry()
+    {
+        const string manifest = """
+                                {
+                                  "ID": "test.biome",
+                                  "Name": "Test Biome",
+                                  "Version": "1.0.0",
+                                  "SupportedTerrains": ["clear", "rough"]
+                                }
+                                """;
+        using var stream = CreatePackage(
+            manifest,
+            ("base.png", PngHeader()),
+            ("terrains/rough.png", PngHeader()));
+
+        var package = await _sut.Read(stream);
+
+        package.Manifest.Id.ShouldBe("test.biome");
+        package.Manifest.SupportedTerrains.ShouldNotBeNull().ShouldBe(
+            [MakaMekTerrains.Clear, MakaMekTerrains.Rough],
+            ignoreOrder: true);
     }
 
     [Fact]
