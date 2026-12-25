@@ -185,23 +185,90 @@ public class WeaponsAttackPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
-    public void HandleCommand_WhenWrongPlayer_ShouldIgnoreCommand()
+    public void HandleCommand_WhenWrongPlayer_ShouldRejectCommand()
     {
         // Arrange
         _sut.Enter();
         var wrongPlayerId = Guid.NewGuid();
-    
+        var idempotencyKey = Guid.NewGuid();
+
         // Act
         _sut.HandleCommand(new WeaponAttackDeclarationCommand
         {
             GameOriginId = Game.Id,
             PlayerId = wrongPlayerId,
             UnitId = _unit1Id,
+            IdempotencyKey = idempotencyKey,
             WeaponTargets = []
         });
-    
-        // Assert
+
+        // Assert - the sender is told, so it does not wait for the acknowledgement timeout
         CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+    }
+
+    [Fact]
+    public void HandleCommand_WhenUnitBelongsToAnotherPlayer_ShouldRejectCommandWithoutConsumingTheStep()
+    {
+        // Arrange
+        _sut.Enter();
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        var unitsToPlay = Game.PhaseStepState!.Value.UnitsToPlay;
+        var foreignUnit = Game.Players.Single(p => p.Id != activePlayer.Id).Units[0];
+        var idempotencyKey = Guid.NewGuid();
+
+        // Act
+        _sut.HandleCommand(new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = foreignUnit.Id,
+            IdempotencyKey = idempotencyKey,
+            WeaponTargets = []
+        });
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
+        foreignUnit.HasDeclaredWeaponAttack.ShouldBeFalse();
+        Game.PhaseStepState!.Value.ActivePlayer.Id.ShouldBe(activePlayer.Id);
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(unitsToPlay);
+    }
+
+    [Fact]
+    public void HandleCommand_WhenUnitAlreadyDeclared_ShouldRejectCommandWithoutConsumingTheStep()
+    {
+        // Arrange - two senders (e.g. the UI and a bot) declare for the same unit
+        _sut.Enter();
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        _sut.HandleCommand(new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = _unit1Id,
+            WeaponTargets = []
+        });
+        var unitsToPlay = Game.PhaseStepState!.Value.UnitsToPlay;
+        var idempotencyKey = Guid.NewGuid();
+
+        // Act
+        _sut.HandleCommand(new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = _unit1Id,
+            IdempotencyKey = idempotencyKey,
+            WeaponTargets = []
+        });
+
+        // Assert - the second declaration must not complete the step of the player's other unit
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.Received(1).PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
+        Game.PhaseStepState!.Value.ActivePlayer.Id.ShouldBe(activePlayer.Id);
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(unitsToPlay);
     }
 
     [Fact]

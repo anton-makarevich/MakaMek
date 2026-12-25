@@ -49,6 +49,7 @@ public class MovementPhase(
             {
                 case MoveUnitCommand m when m.UnitId != deferredId:
                 case TryStandupCommand t when t.UnitId != deferredId:
+                    RejectCommand(command);
                     return;
             }
         }
@@ -73,6 +74,12 @@ public class MovementPhase(
                 HandleUnitAction(commandToProcess, moveCommand.PlayerId);
                 break;
             case TryStandupCommand standupCommand:
+                if (standupCommand.PlayerId != Game.PhaseStepState?.ActivePlayer.Id)
+                {
+                    RejectCommand(standupCommand);
+                    return;
+                }
+
                 if (HasUnitMoved(standupCommand.PlayerId, standupCommand.UnitId, "TryStandupCommand"))
                 {
                     Game.CommandPublisher.PublishCommand(new ErrorCommand

@@ -3355,6 +3355,119 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void ResumeMovementAfterFall_ShouldNotMoveTheUnit_WhenActivePlayerIsLocalBot()
+    {
+        // Arrange - the bot's mech falls and cannot stand up; the bot, not the UI, finishes its move
+        var botMech = MakeActiveOtherPlayersProneMech(PlayerControlType.Bot, isLocal: true);
+        botMech.Shutdown(new ShutdownData { Reason = ShutdownReason.Voluntary, Turn = 1 });
+        botMech.CanStandup().ShouldBeFalse();
+
+        // Act
+        _sut.ResumeMovementAfterFall(botMech.Id);
+
+        // Assert
+        _game.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
+        ((IUiState)_sut).SelectedUnit.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ResumeMovementAfterFall_ShouldNotOfferMovementChoices_WhenActivePlayerIsLocalBot()
+    {
+        // Arrange - the bot's mech falls but can try to stand up again
+        var botMech = MakeActiveOtherPlayersProneMech(PlayerControlType.Bot, isLocal: true);
+        botMech.CanStandup().ShouldBeTrue();
+
+        // Act
+        _sut.ResumeMovementAfterFall(botMech.Id);
+
+        // Assert - the human is not handed the bot's unit
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
+        ((IUiState)_sut).SelectedUnit.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ResumeMovementAfterFall_ShouldIgnoreFall_WhenActivePlayerIsRemote()
+    {
+        // Arrange - on a LAN client the active player is a human playing on another machine
+        var remoteMech = MakeActiveOtherPlayersProneMech(PlayerControlType.Human, isLocal: false);
+
+        // Act
+        _sut.ResumeMovementAfterFall(remoteMech.Id);
+
+        // Assert
+        _game.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
+        ((IUiState)_sut).SelectedUnit.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ResumeMovementAfterStandup_ShouldIgnoreStandup_WhenActivePlayerIsLocalBot()
+    {
+        // Arrange - the bot's mech stands up; the bot continues its own move
+        var botMech = MakeActiveOtherPlayersProneMech(PlayerControlType.Bot, isLocal: true);
+        botMech.RegisterStandupAttempt(MovementType.Walk);
+        botMech.StandUp(HexDirection.Top);
+
+        // Act
+        _sut.ResumeMovementAfterStandup(botMech.Id);
+
+        // Assert
+        _game.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingUnit);
+        ((IUiState)_sut).SelectedUnit.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ResumeMovementAfterFall_ShouldResumeTheHumansOwnFall_WhilePresentationIsCatchingUp()
+    {
+        // Arrange - the fall can arrive while animations are still playing back
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = (Mech)_unit1;
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        mech.SetProne();
+        _sut.HandleUnitSelectionFromList(mech);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        BeginCatchingUp();
+
+        // Act
+        _sut.ResumeMovementAfterFall(mech.Id);
+
+        // Assert - the human's own unit is still resumed
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingMovementType);
+        ((IUiState)_sut).SelectedUnit.ShouldBe(mech);
+
+        EndCatchingUp();
+    }
+
+    /// <summary>
+    /// Makes a second player the active one, owning a deployed prone mech, and returns that mech.
+    /// </summary>
+    private Mech MakeActiveOtherPlayersProneMech(PlayerControlType controlType, bool isLocal)
+    {
+        var mechFactory = new MechFactory(_rulesProvider, _componentProvider, _localizationService);
+        var mechData = MechFactoryTests.CreateDummyMechData();
+        mechData.Id = Guid.NewGuid();
+        var mech = mechFactory.Create(mechData);
+        mech.AssignPilot(_pilot);
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 3), HexDirection.Top), null);
+        mech.SetProne();
+
+        var otherPlayer = new Player(Guid.NewGuid(), "Other player", controlType);
+        otherPlayer.AddUnit(mech);
+        _game.Players.Returns(new List<IPlayer> { _player, otherPlayer });
+        _game.AlivePlayers.Returns(new List<IPlayer> { _player, otherPlayer });
+        _game.LocalPlayers.Returns(isLocal
+            ? new List<Guid> { _player.Id, otherPlayer.Id }
+            : new List<Guid> { _player.Id });
+        _game.TurnPhase.Returns(PhaseNames.Movement);
+        _game.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, otherPlayer, 1));
+        _game.CanActivePlayerAct.Returns(isLocal);
+        return mech;
+    }
+
+    [Fact]
     public void ResumeMovementAfterFall_ShouldCompleteMovement_WhenFalledMechIsNotProne()
     {
         SetPhase(PhaseNames.Movement);

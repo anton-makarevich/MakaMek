@@ -1,4 +1,6 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Data.Game.Commands.Client;
+using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 
@@ -42,7 +44,12 @@ public abstract class MainGamePhase : GamePhase
 
     protected void HandleUnitAction(IGameCommand command, Guid playerId)
     {
-        if (playerId != Game.PhaseStepState?.ActivePlayer.Id) return;
+        if (playerId != Game.PhaseStepState?.ActivePlayer.Id
+            || (command is IClientUnitCommand unitCommand && !IsActivePlayersUnit(unitCommand.UnitId)))
+        {
+            RejectCommand(command);
+            return;
+        }
 
         ProcessCommand(command);
 
@@ -72,6 +79,24 @@ public abstract class MainGamePhase : GamePhase
     /// after this command (e.g. walk into water fall with standup still pending).
     /// </summary>
     protected virtual bool ShouldFinalizeUnitsTurn(IGameCommand command) => true;
+
+    /// <summary>
+    /// Tells the sender its command was not applied, so it does not wait for the acknowledgement
+    /// timeout before it can act again.
+    /// </summary>
+    protected void RejectCommand(IGameCommand command, ErrorCode errorCode = ErrorCode.InvalidGameState)
+    {
+        Game.CommandPublisher.PublishCommand(new ErrorCommand
+        {
+            GameOriginId = Game.Id,
+            IdempotencyKey = (command as IClientCommand)?.IdempotencyKey,
+            ErrorCode = errorCode,
+            Timestamp = DateTime.UtcNow
+        });
+    }
+
+    private bool IsActivePlayersUnit(Guid unitId) =>
+        Game.PhaseStepState?.ActivePlayer.Units.Any(unit => unit.Id == unitId) == true;
 
     protected abstract void ProcessCommand(IGameCommand command);
 }

@@ -7,6 +7,14 @@ namespace Sanet.MakaMek.Core.Models.Game.Phases;
 
 public class WeaponsAttackPhase(ServerGame game) : MainGamePhase(game)
 {
+    private readonly HashSet<Guid> _declaredUnits = [];
+
+    public override void Enter()
+    {
+        _declaredUnits.Clear();
+        base.Enter();
+    }
+
     public override void HandleCommand(IGameCommand command)
     {
         if (command is not IClientCommand clientCommand) return;
@@ -17,6 +25,12 @@ public class WeaponsAttackPhase(ServerGame game) : MainGamePhase(game)
                 ProcessWeaponConfiguration(configCommand);
                 break;
             case WeaponAttackDeclarationCommand attackCommand:
+                if (HasAlreadyDeclared(attackCommand))
+                {
+                    RejectCommand(attackCommand);
+                    return;
+                }
+
                 if (IsBlockedByMovementAttack(attackCommand))
                 {
                     Game.Logger.LogRejectingWeaponAttackDeclarationWithPendingMovementAttack(attackCommand.UnitId);
@@ -48,6 +62,13 @@ public class WeaponsAttackPhase(ServerGame game) : MainGamePhase(game)
         return attacker?.HasPendingMovementAttack == true;
     }
 
+    /// <summary>
+    /// A unit completes its weapons step once. A second declaration, for example from two senders
+    /// acting for the same unit, must not consume the step of another unit.
+    /// </summary>
+    private bool HasAlreadyDeclared(WeaponAttackDeclarationCommand attackCommand) =>
+        _declaredUnits.Contains(attackCommand.UnitId);
+
     private void ProcessWeaponConfiguration(WeaponConfigurationCommand configCommand)
     {
         Game.OnWeaponConfiguration(configCommand);
@@ -59,6 +80,7 @@ public class WeaponsAttackPhase(ServerGame game) : MainGamePhase(game)
     protected override void ProcessCommand(IGameCommand command)
     {
         var attackCommand = (WeaponAttackDeclarationCommand)command;
+        _declaredUnits.Add(attackCommand.UnitId);
         var broadcastAttack = attackCommand;
         broadcastAttack.GameOriginId = Game.Id;
         Game.OnWeaponsAttack(attackCommand);

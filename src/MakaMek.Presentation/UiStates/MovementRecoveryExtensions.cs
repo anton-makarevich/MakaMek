@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
@@ -94,6 +95,8 @@ internal static class MovementRecoveryExtensions
 
         public void ResumeAfterStandup(Guid unitId)
         {
+            if (!IsLocalHumanTurn(host)) return;
+
             // Fallback: if the selected unit is null (e.g., cleared during a phase change),
             // try to find the unit from the view model
             if (host.SelectedUnit is not { } selected || selected.Id != unitId)
@@ -138,6 +141,7 @@ internal static class MovementRecoveryExtensions
 
         public void ResumeAfterFall(Guid unitId)
         {
+            if (!IsLocalHumanTurn(host)) return;
             if (!TryAdoptFallenUnit(host, unitId)) return;
 
             if (host.SelectedUnit is not Mech mech)
@@ -185,6 +189,16 @@ internal static class MovementRecoveryExtensions
         host.HighlightReachableHexes();
         host.TransitionTo(MovementStep.SelectingTargetHex);
     }
+
+    /// <summary>
+    /// The recovery paths react to server events rather than player input, so they must only act
+    /// for a human playing on this client: a local bot recovers its own units, and a remote player's
+    /// client recovers theirs. Unlike <see cref="MovementSession.CanPlayerAct"/>, this ignores the
+    /// presentation catch-up, because the human's own fall may arrive while animations play back.
+    /// </summary>
+    private static bool IsLocalHumanTurn(IMovementHost host) =>
+        host.Game is { PhaseStepState.ActivePlayer: { ControlType: PlayerControlType.Human } activePlayer } game
+        && game.LocalPlayers.Contains(activePlayer.Id);
 
     private static bool TryAdoptFallenUnit(IMovementHost host, Guid unitId)
     {
