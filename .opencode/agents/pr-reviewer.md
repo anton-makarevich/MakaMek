@@ -60,9 +60,11 @@ skill.
 - You may ONLY load the `code-review` skill. It is hidden from the automatic
   skill list, so it will never be offered: load it yourself by calling the
   `skill` tool with id `code-review`.
-- Produce EXACTLY ONE JSON document at `.pr-review/result.json` and make NO
-  other changes. Write it with the write tool — never print the JSON in your
-  final message, because a result that only exists in chat is discarded.
+- Produce EXACTLY ONE JSON document at `.pr-review/result.json`, following the
+  canonical schema in `.opencode/skills/code-review/references/result-schema.md`
+  (also included in the task prompt), and make NO other changes. Write it with
+  the write tool — never print the JSON in your final message, because a result
+  that only exists in chat is discarded.
 
 ## Inputs
 
@@ -198,51 +200,55 @@ those fail the CI check, and these rules are not analyzer-enforced.
 
 ## Output Schema
 
-Write EXACTLY one JSON document to `.pr-review/result.json`:
+Write EXACTLY one JSON document to `.pr-review/result.json`. The full schema
+contract lives in `.opencode/skills/code-review/references/result-schema.md`
+and is included verbatim in the task prompt; follow it exactly.
+
+Shape rules:
+- `changes` is an array of **objects**: `{"file": "...", "description": "..."}`.
+- `findings` is an array of **objects**:
+  `{"file": "...", "line": 123, "priority": "P1", "category": "...", ...}`.
+- `residual_risks` is an array of **plain strings only**. NEVER use objects
+  here, NEVER add a `file` or `risk` field, and NEVER nest arrays. If a risk
+  relates to a file, include the path inside the string instead. For example:
+  `"src/Foo.cs: the cache can retain stale entries after a failed refresh."`
+
+Example (note the string-only `residual_risks`):
 
 ```json
 {
   "schema_version": 1,
-  "summary": "Brief summary (max 300 chars)",
+  "summary": "Adds a null guard before reading the display name.",
   "changes": [
     {
-      "file": "path/to/file.cs",
-      "description": "What changed (max 300 chars)"
+      "file": "src/Foo.cs",
+      "description": "Checks the value before dereferencing it."
     }
   ],
   "findings": [
     {
-      "file": "path/to/file.cs",
-      "line": 123,
-      "priority": "P1",
+      "file": "src/Foo.cs",
+      "line": 42,
+      "priority": "P2",
       "category": "correctness",
-      "problem": "What is wrong (max 500 chars)",
-      "impact": "Why it matters (max 500 chars)",
-      "recommendation": "What to do (max 500 chars)",
-      "evidence": "Optional: the code or behavior that supports it (max 300 chars)"
+      "problem": "The guard runs after the value is dereferenced.",
+      "impact": "A missing value still throws before the check.",
+      "recommendation": "Move the guard before the dereference.",
+      "evidence": "var name = value.Name; if (value == null) return;"
     }
   ],
-  "residual_risks": ["Risk that remains after the change (max 300 chars)"]
+  "residual_risks": [
+    "src/Foo.cs: callers that pass malformed input still rely on upstream validation."
+  ]
 }
 ```
 
-Allowed values:
-
-- `priority`: `P0`, `P1`, `P2`, `P3`, `P4`.
-- `category`: `correctness`, `concurrency`, `resource_management`, `security`,
-  `api`, `performance`, `tests`, `observability`, `maintainability`.
-
-Constraints:
-
-- Max 40 `changes`, 60 `findings`, 10 `residual_risks`.
-- `line` is optional; omit it or use a number.
-- `evidence` is optional: include it when you can quote the supporting code,
-  which makes the finding stronger, but omit it rather than inventing one.
-- Every other finding field (`file`, `priority`, `category`, `problem`,
-  `impact`, `recommendation`) is required.
-- String limits: `summary`/`file`/`description`/`evidence` 300,
-  `problem`/`impact`/`recommendation` 500. The workflow clips anything longer,
-  which loses detail, so aim well under them — keep `summary` at 250 characters
-  or fewer.
-- An empty `findings` array with empty `residual_risks` means the change looks
-  clean. Do not invent findings to fill the schema.
+Follow `.opencode/skills/code-review/references/result-schema.md` for limits,
+allowed values, required fields, and optional fields (`line`, `evidence`).
+`line` is optional; omit it or use a number. `evidence` is optional: include it
+when you can quote supporting code, but omit it rather than inventing one.
+String limits: `summary`/`file`/`description`/`evidence`/`residual_risks` 300,
+`problem`/`impact`/`recommendation` 500. The workflow clips anything longer,
+which loses detail, so aim well under them — keep `summary` at 250 characters
+or fewer. An empty `findings` array with empty `residual_risks` means the
+change looks clean. Do not invent findings to fill the schema.

@@ -7,14 +7,20 @@ on:
   pull_request:
     paths:
       - '.github/workflows/bt-rules-review.yml'
+      - '.github/workflows/pr-review.yml'
       - '.github/workflows/review-result.yml'
+      - '.opencode/skills/code-review/references/result-schema.md'
+      - 'mise.toml'
       - 'tools/review-result/**'
   push:
     branches:
       - main
     paths:
       - '.github/workflows/bt-rules-review.yml'
+      - '.github/workflows/pr-review.yml'
       - '.github/workflows/review-result.yml'
+      - '.opencode/skills/code-review/references/result-schema.md'
+      - 'mise.toml'
       - 'tools/review-result/**'
   workflow_dispatch:
 
@@ -30,3 +36,20 @@ jobs:
 
       - name: Verify over-long result fields are clipped, not rejected
         run: bash tools/review-result/test-clip.sh
+
+  pr-review-schema-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup mise
+        uses: jdx/mise-action@v5
+
+      - name: Verify vendored PR review schema matches the pinned Sanet.Forge revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise run check-pr-review-schema

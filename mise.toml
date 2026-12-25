@@ -61,6 +61,16 @@ cognee-mcp --help
 description = "Updates the Cognee MCP server to the latest version"
 run = "uv tool upgrade -p 3.13 cognee-mcp"
 
+[tasks.sync-pr-review-schema]
+shell = "bash -c"
+description = "Syncs the vendored PR review result schema from the pinned Sanet.Forge revision"
+run = "bash tools/review-result/sync-pr-review-schema.sh"
+
+[tasks.check-pr-review-schema]
+shell = "bash -c"
+description = "Verifies the vendored PR review result schema matches the pinned Sanet.Forge revision"
+run = "bash tools/review-result/sync-pr-review-schema.sh --check"
+
 [tasks.analyzer-gate]
 description = "Runs the zero-tolerance, diff-scoped .NET analyzer, style and record-equality gate on changed C# files (vs origin/main, or explicit files; analyzer pass for libraries, .editorconfig style pass for libraries and shared Avalonia, AG0001 suspicious record member equality; allowlist in tools/analyzer-gate/exclusions.txt)"
 run = "dotnet run tools/analyzer-gate/AnalyzerGate.cs --"
