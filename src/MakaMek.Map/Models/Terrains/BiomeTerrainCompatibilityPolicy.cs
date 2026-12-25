@@ -33,7 +33,7 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
         ArgumentNullException.ThrowIfNull(map);
         return !TryGetSupportedTerrains(biomeId, out var supported)
                || supported is null
-               || IsCompatible(supported, map);
+               || map.SupportsTerrains(supported);
     }
 
     /// <inheritdoc />
@@ -66,11 +66,11 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
         ArgumentNullException.ThrowIfNull(map);
         if (!TryGetSupportedTerrains(map.Biome, out var supported) ||
             supported is null ||
-            IsCompatible(supported, map))
+            map.SupportsTerrains(supported))
             return map.Biome;
 
         return TryGetSupportedTerrains(BattleMapFactory.DefaultBiome, out var fallback) &&
-               (fallback is null || IsCompatible(fallback, map))
+               (fallback is null || map.SupportsTerrains(fallback))
             ? BattleMapFactory.DefaultBiome
             : map.Biome;
     }
@@ -85,7 +85,7 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
         var isKnown = TryGetSupportedTerrains(biomeId, out var supported);
         if (_lookup is not null && !isKnown)
             throw new ArgumentException($"Unknown biome '{biomeId}'.", nameof(biomeId));
-        if (supported is not null && !IsCompatible(supported, source))
+        if (supported is not null && !source.SupportsTerrains(supported))
             throw new InvalidOperationException($"Biome '{biomeId}' does not support every terrain on the map.");
     }
 
@@ -94,19 +94,6 @@ public sealed class BiomeTerrainCompatibilityPolicy : IBiomeTerrainCompatibility
         supportedTerrains = null;
         if (string.IsNullOrWhiteSpace(biomeId) || _lookup is null) return false;
         return _lookup.TryGetSupportedTerrains(biomeId, out supportedTerrains);
-    }
-
-    private static bool IsCompatible(IReadOnlySet<MakaMekTerrains> supported, IBattleMap map)
-    {
-        foreach (var hex in map.GetHexes())
-        {
-            foreach (var terrain in hex.GetTerrains())
-            {
-                if (!supported.Contains(terrain.Id)) return false;
-            }
-        }
-
-        return true;
     }
 
     private static bool IsCompatible(IReadOnlySet<MakaMekTerrains> supported, IReadOnlyList<HexData> hexData)

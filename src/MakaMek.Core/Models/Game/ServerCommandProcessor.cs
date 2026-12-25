@@ -20,11 +20,14 @@ internal sealed class ServerCommandProcessor
     private readonly ConcurrentDictionary<Guid, byte> _processedCommandKeys = new();
     private readonly Lock _lobbyLock = new();
 
-    public ServerCommandProcessor(ServerGame game, IMechFactory mechFactory)
+    public ServerCommandProcessor(ServerGame game, IMechFactory mechFactory, GameServerConfig serverConfig)
     {
         _game = game;
         _mechFactory = mechFactory;
+        ServerConfig = serverConfig;
     }
+
+    public GameServerConfig ServerConfig { get; private set; }
 
     public void ResetDuplicateTracking()
     {
@@ -36,7 +39,7 @@ internal sealed class ServerCommandProcessor
         lock (_lobbyLock)
         {
             if (_game.Players.Count > 0) return false;
-            _game.ServerConfig = config;
+            ServerConfig = config;
             return true;
         }
     }
@@ -106,7 +109,7 @@ internal sealed class ServerCommandProcessor
 
     private CommandValidationResult ValidateForceBattleValue(JoinGameCommand joinCommand)
     {
-        if (_game.ServerConfig.MaxBattleValuePerPlayer is not { } maxBattleValue)
+        if (ServerConfig.MaxBattleValuePerPlayer is not { } maxBattleValue)
             return CommandValidationResult.Valid();
 
         var totalBattleValue = 0;
