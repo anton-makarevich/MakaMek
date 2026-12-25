@@ -74,12 +74,12 @@ public sealed class HostingSetupController : SetupState, IDisposable
             if (field == value) return;
             field = value;
             NotifyPropertyChanged();
-            (EnableMultiplayerCommand as AsyncCommand)?.RaiseCanExecuteChanged();
             NotifyPropertyChanged(nameof(StartNewGameViewModel.HostingStatusText));
             NotifyPropertyChanged(nameof(CanChangeHostMode));
             NotifyPropertyChanged(nameof(CanEditBattleValueLimit));
             NotifyPropertyChanged(nameof(IsLanDetailsVisible));
             NotifyPropertyChanged(nameof(IsConnectionBannerVisible));
+            RefreshMultiplayerAvailability();
         }
     }
 
@@ -288,6 +288,12 @@ public sealed class HostingSetupController : SetupState, IDisposable
     /// </summary>
     public bool HasJoinedPlayers => _deps.Session.HasJoinedPlayers;
 
+    internal void RefreshMultiplayerAvailability()
+    {
+        (EnableMultiplayerCommand as AsyncCommand)?.RaiseCanExecuteChanged();
+        NotifyPropertyChanged(nameof(StartNewGameViewModel.HostingStatusText));
+    }
+
     internal CancellationTokenSource? InitCts
     {
         get => _initCts;
@@ -321,9 +327,18 @@ public sealed class HostingSetupController : SetupState, IDisposable
 
     public void ToggleNetworkSection() => IsNetworkSectionExpanded = !IsNetworkSectionExpanded;
 
-    public Task HandleCommandAsync(IGameCommand command) =>
-        new LobbyCommandHandler(_deps.GameManager, _deps.Session)
-            .HandleAsync(command, name => NotifyChanged(name));
+    public async Task HandleCommandAsync(IGameCommand command)
+    {
+        var changed = false;
+        await new LobbyCommandHandler(_deps.GameManager, _deps.Session)
+            .HandleAsync(command, name =>
+            {
+                changed = true;
+                NotifyChanged(name);
+            });
+        if (changed)
+            RefreshMultiplayerAvailability();
+    }
 
     private Task ExecuteEnableMultiplayer() => this.CancelAndRestartServerAsync(_deps);
 

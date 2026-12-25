@@ -67,8 +67,10 @@
                 IsVisible="{Binding !IsMultiplayerEnabled}"
                 Classes="primary"/>
 
-        <TextBlock Text="{Binding HostingStatusText}"
+        <TextBlock x:Name="HostingStatusText"
+                   Text="{Binding HostingStatusText}"
                    Classes="bodySmall"
+                   TextWrapping="Wrap"
                    FontStyle="Italic"/>
 
         <controls:ConnectionStatusBanner
