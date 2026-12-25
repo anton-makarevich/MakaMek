@@ -1369,6 +1369,11 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
             GameOriginId = _serverGameId,
             PilotAssignments = []
         });
+
+        _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeFalse();
+        _sut.HostingStatusText.ShouldBe("Multiplayer cannot be enabled after a player has joined.");
+        canExecuteChanges.ShouldBeGreaterThan(0);
+
         _sut.HandleServerCommand(new UpdatePlayerStatusCommand
         {
             PlayerId = playerId,
@@ -1378,7 +1383,6 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
 
         _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeFalse();
         _sut.HostingStatusText.ShouldBe("Multiplayer cannot be enabled after a player has joined.");
-        canExecuteChanges.ShouldBeGreaterThan(0);
     }
 
     [Fact]
@@ -1395,6 +1399,11 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
         });
         _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeFalse();
 
+        var canExecuteChanges = 0;
+        _sut.EnableMultiplayerCommand.CanExecuteChanged += (_, _) => canExecuteChanges++;
+        var propertyChanges = new List<string?>();
+        _sut.PropertyChanged += (_, e) => propertyChanges.Add(e.PropertyName);
+
         _sut.HandleServerCommand(new UpdatePlayerStatusCommand
         {
             PlayerId = localPlayerId,
@@ -1404,6 +1413,8 @@ public async Task MapReselection_DuringDebounce_RestartsWindow_AndSendsLatestMap
 
         _sut.EnableMultiplayerCommand.CanExecute(null).ShouldBeTrue();
         _sut.HostingStatusText.ShouldBeEmpty();
+        canExecuteChanges.ShouldBeGreaterThan(0);
+        propertyChanges.ShouldContain(nameof(StartNewGameViewModel.HostingStatusText));
     }
 
     [Fact]
