@@ -41,6 +41,23 @@ public class BiomeTerrainCompatibilityPolicyTests
     }
 
     [Fact]
+    public void PolicyWithoutLookup_AllowsExplicitTarget()
+    {
+        var policy = new BiomeTerrainCompatibilityPolicy();
+        var source = new BattleMapFactory().CreateEmpty(2, 2, Grasslands);
+
+        Should.NotThrow(() => policy.EnsureCompatibleTarget(source, "custom.any"));
+    }
+
+    [Fact]
+    public void EnsureCompatibleTarget_WhenBiomeIsWhitespace_Throws()
+    {
+        var source = new BattleMapFactory().CreateEmpty(2, 2, Grasslands);
+
+        Should.Throw<ArgumentException>(() => _sut.EnsureCompatibleTarget(source, " "));
+    }
+
+    [Fact]
     public void LoadedManifests_DriveCapabilities()
     {
         _sut.IsKnownBiome(Desert).ShouldBeTrue();
@@ -139,6 +156,27 @@ public class BiomeTerrainCompatibilityPolicyTests
         var policy = new BiomeTerrainCompatibilityPolicy(new StubLookup((Desert, ClearAndRough)));
 
         policy.ResolveEffectiveBiome(Desert, Data(MakaMekTerrains.Water)).ShouldBe(Desert);
+    }
+
+    [Fact]
+    public void ResolveEffectiveBiome_DoesNotUseIncompatibleFallback()
+    {
+        var policy = new BiomeTerrainCompatibilityPolicy(new StubLookup(
+            (Desert, ClearAndRough),
+            (Grasslands, CustomClearOnly)));
+
+        policy.ResolveEffectiveBiome(Desert, Data(MakaMekTerrains.Water)).ShouldBe(Desert);
+    }
+
+    [Fact]
+    public void ResolveEffectiveBiome_UsesCompatibleRestrictedFallback()
+    {
+        var roughOnly = new HashSet<MakaMekTerrains> { MakaMekTerrains.Rough };
+        var policy = new BiomeTerrainCompatibilityPolicy(new StubLookup(
+            (Desert, roughOnly),
+            (Grasslands, CustomClearOnly)));
+
+        policy.ResolveEffectiveBiome(Desert, Data(MakaMekTerrains.Clear)).ShouldBe(Grasslands);
     }
 
     [Fact]

@@ -143,7 +143,7 @@ public class BiomeManifestTests
     }
 
     [Fact]
-    public void Serialize_WhenSupportedTerrainsIsNull_ShouldWriteNull()
+    public void Serialize_WhenSupportedTerrainsIsNull_ShouldOmitProperty()
     {
         var manifest = new BiomeManifest
         {
@@ -156,7 +156,9 @@ public class BiomeManifestTests
         var json = JsonSerializer.Serialize(manifest);
 
         using var document = JsonDocument.Parse(json);
-        document.RootElement.GetProperty("supportedTerrains").ValueKind.ShouldBe(JsonValueKind.Null);
+        document.RootElement.TryGetProperty("supportedTerrains", out _).ShouldBeFalse();
+        JsonSerializer.Deserialize<BiomeManifest>(json).ShouldNotBeNull()
+            .SupportedTerrains.ShouldBeNull();
     }
 
     [Fact]

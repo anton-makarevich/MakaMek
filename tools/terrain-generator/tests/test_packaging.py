@@ -147,6 +147,11 @@ class SupportedTerrainsManifestValidationTests(unittest.TestCase):
         report = self.validate_manifest(make_config({}).manifest)
         self.assertTrue(report.ok, report.errors)
 
+    def test_supported_terrains_must_include_clear(self) -> None:
+        report = self.validate_manifest(make_config({"supportedTerrains": ["rough"]}).manifest)
+        self.assertFalse(report.ok)
+        self.assertTrue(any("must include 'clear'" in error for error in report.errors), report.errors)
+
     def test_invalid_supported_terrains_shapes_and_values_fail(self) -> None:
         invalid_values = (
             None,
