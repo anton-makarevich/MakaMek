@@ -62,6 +62,8 @@ Before implementation, the following architectural decisions must be made:
 - Logging provides debugging information
 - Skip turn is always a valid action
 
+> **Update (2026-12):** Graceful degradation alone could stall a game: a decision whose command was never sent, timed out or was rejected left the bot as the active player with nothing driving play forward. `Bot` now adds a bounded retry on top of Option B. A failed decision is logged; if the bot is still the active player and the game has not moved on a few seconds after a decision, it decides again; and when the server rejects one of its commands it decides again immediately from the current state. Each path stops after three attempts and logs that the bot gave up. The engines still skip the turn when they cannot act.
+
 ---
 
 ## Phase 0: Infrastructure Setup
