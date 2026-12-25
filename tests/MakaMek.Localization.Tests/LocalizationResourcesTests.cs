@@ -1142,6 +1142,7 @@ public class LocalizationResourcesTests
     [InlineData("Hosting_Failed", "Failed to start the hosted game.")]
     [InlineData("Hosting_LanEnabled", "Multiplayer enabled on LAN")]
     [InlineData("Network_EnableMultiplayer", "Enable Multiplayer")]
+    [InlineData("Network_MultiplayerLockedAfterJoin", "Multiplayer cannot be enabled after a player has joined.")]
     public void GetString_NetworkHosting_ReturnsExpectedString(string key, string expected)
     {
         // Arrange

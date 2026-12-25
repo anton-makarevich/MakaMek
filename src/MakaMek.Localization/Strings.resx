@@ -685,6 +685,7 @@
   <data name="Hosting_Failed" xml:space="preserve"><value>Failed to start the hosted game.</value></data>
   <data name="Hosting_LanEnabled" xml:space="preserve"><value>Multiplayer enabled on LAN</value></data>
   <data name="Network_EnableMultiplayer" xml:space="preserve"><value>Enable Multiplayer</value></data>
+  <data name="Network_MultiplayerLockedAfterJoin" xml:space="preserve"><value>Multiplayer cannot be enabled after a player has joined.</value></data>
   <data name="Join_Mode" xml:space="preserve"><value>Join Mode</value></data>
   <data name="Join_EnterRoomCode" xml:space="preserve"><value>Enter Room Code</value></data>
   <data name="Join_JoinButton" xml:space="preserve"><value>Join Game</value></data>
