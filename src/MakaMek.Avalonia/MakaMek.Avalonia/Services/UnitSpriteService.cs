@@ -304,9 +304,11 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
         IReadOnlyCollection<int> hiddenPartIds)
     {
         var masks = pristine.PartMasks;
+        Bitmap? maskedAtlas = null;
+        Bitmap? maskedStatic = null;
+        Bitmap? maskedProne = null;
         try
         {
-            Bitmap? maskedAtlas = null;
             if (pristine.Atlas is not null && masks is not null)
             {
                 maskedAtlas = UnitPartMaskComposer.Compose(
@@ -317,7 +319,6 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                     hiddenPartIds);
             }
 
-            Bitmap? maskedStatic = null;
             if (pristine.StaticImage is not null && masks?.Sheet.Static is { } staticCell)
             {
                 maskedStatic = UnitPartMaskComposer.Compose(
@@ -328,7 +329,6 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                     hiddenPartIds);
             }
 
-            Bitmap? maskedProne = null;
             if (pristine.ProneImage is not null && pristine.PronePartMasks is { } proneMasks)
             {
                 var proneCell = proneMasks.Sheet.Static;
@@ -372,6 +372,9 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
         }
         catch (Exception ex)
         {
+            maskedAtlas?.Dispose();
+            maskedStatic?.Dispose();
+            maskedProne?.Dispose();
             _logger.LogError(ex, "Error composing the damaged sprite atlas of unit '{Model}'", model);
             return null;
         }

@@ -935,8 +935,8 @@ public class UnitControl : Grid, IDisposable
 
         var usesProneVisual = UnitStaticVisualResolver.ShouldUseProneImage(
             _unit, hasProneImage: _spriteSet?.ProneImage is not null || _proneUnitImage is not null);
-        var sheet = usesProneVisual && _spriteSet?.PronePartMasks is not null
-            ? _spriteSet.PronePartMasks.Sheet
+        var sheet = usesProneVisual
+            ? _spriteSet?.PronePartMasks?.Sheet
             : _spriteSet?.PartMasks?.Sheet;
         var facingDegrees = _displayFacingDegrees
                             ?? (_unit is Mech { TorsoDirection: { } torsoDirection }
