@@ -200,12 +200,15 @@ def pitch_model(objects, degrees):
     bpy.context.view_layer.update()
 
 
-def normalise(objects, scale, model_yaw_deg=0.0):
+def normalise(objects, scale, model_yaw_deg=0.0, model_pitch_deg=0.0):
     """Scale/rotate the imported rig, put the footprint centre at the origin and the feet on z = 0.
 
     The model is never re-centred by its bounding-box *centre in 3D* - only the plan-view footprint
     is centred - so a tall pose change cannot move the sprite in the hex. The Z origin is the lowest
     vertex, i.e. the ground.
+
+    ``--model-pitch`` is applied after the model yaw, about the canonical side axis: a source-space
+    model rotated by ``--model-yaw`` must tip around the same axis as a canonical static model.
     """
     root = bpy.data.objects.new("ModelRoot", None)
     bpy.context.scene.collection.objects.link(root)
@@ -217,6 +220,9 @@ def normalise(objects, scale, model_yaw_deg=0.0):
     root.scale = (scale, scale, scale)
     root.rotation_euler = (0.0, 0.0, math.radians(model_yaw_deg))
     bpy.context.view_layer.update()
+    if model_pitch_deg:
+        root.matrix_world = Matrix.Rotation(math.radians(model_pitch_deg), 4, "X") @ root.matrix_world
+        bpy.context.view_layer.update()
 
     minimum, maximum = world_bounds(objects)
     size = maximum - minimum

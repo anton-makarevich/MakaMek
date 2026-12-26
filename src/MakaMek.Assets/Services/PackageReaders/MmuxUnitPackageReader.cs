@@ -32,6 +32,10 @@ public class MmuxUnitPackageReader
     private const string SpriteSheetMetadataEntryName = "unit-sprites.json";
     private const string PartMaskImageEntryName = "unit-parts.png";
     private const string PartMaskMetadataEntryName = "unit-parts.json";
+    private const string PreviewPartMaskImageEntryName = "unit-preview-parts.png";
+    private const string PreviewPartMaskMetadataEntryName = "unit-preview-parts.json";
+    private const string PronePartMaskImageEntryName = "unit-prone-parts.png";
+    private const string PronePartMaskMetadataEntryName = "unit-prone-parts.json";
 
     /// <summary>Highest manifest major version this reader understands.</summary>
     private const int SupportedMajorVersion = 2;
@@ -102,11 +106,18 @@ public class MmuxUnitPackageReader
         }
 
         var (animation, spriteError) = await ReadSprites(archive, cancellationToken);
-        var (partMasks, partMaskError) = await ReadPartMasks(archive, cancellationToken);
+        var (partMasks, partMaskError) = await ReadPartMasks(
+            archive, PartMaskImageEntryName, PartMaskMetadataEntryName, "unit image", cancellationToken);
+        var (previewPartMasks, previewPartMaskError) = await ReadPartMasks(
+            archive, PreviewPartMaskImageEntryName, PreviewPartMaskMetadataEntryName, "preview image", cancellationToken);
+        var (pronePartMasks, pronePartMaskError) = await ReadPartMasks(
+            archive, PronePartMaskImageEntryName, PronePartMaskMetadataEntryName, "prone image", cancellationToken);
         return new UnitPackage(unitData, imageBytes, proneImageBytes,
             Animation: animation, SpriteError: spriteError,
             PartMasks: partMasks, PartMaskError: partMaskError,
-            Preview: preview, PreviewError: previewError);
+            Preview: preview, PreviewError: previewError,
+            PreviewPartMasks: previewPartMasks, PreviewPartMaskError: previewPartMaskError,
+            PronePartMasks: pronePartMasks, PronePartMaskError: pronePartMaskError);
     }
 
     /// <summary>
@@ -214,16 +225,19 @@ public class MmuxUnitPackageReader
     }
 
     /// <summary>
-    /// Reads the optional v2 destroyed-part mask atlas. It is independent from the sprite pair: a
+    /// Reads an optional v2 destroyed-part mask atlas. It is independent from the sprite pair: a
     /// static-only package can ship masks, and a broken mask pair never fails the unit — it is reported
-    /// through <see cref="UnitPackage.PartMaskError"/> and today's art is used instead.
+    /// through the matching error property and today's art is used instead.
     /// </summary>
     private async Task<(UnitPartMaskData? Masks, string? Error)> ReadPartMasks(
         ZipArchive archive,
+        string imageEntryName,
+        string metadataEntryName,
+        string fallbackArt,
         CancellationToken cancellationToken)
     {
-        var imageEntry = archive.GetEntry(PartMaskImageEntryName);
-        var metadataEntry = archive.GetEntry(PartMaskMetadataEntryName);
+        var imageEntry = archive.GetEntry(imageEntryName);
+        var metadataEntry = archive.GetEntry(metadataEntryName);
 
         if (imageEntry is null && metadataEntry is null)
         {
@@ -232,8 +246,8 @@ public class MmuxUnitPackageReader
 
         if (imageEntry is null || metadataEntry is null)
         {
-            var missing = imageEntry is null ? PartMaskImageEntryName : PartMaskMetadataEntryName;
-            return (null, $"MMUX v2 package is missing {missing}; using the unmasked unit image.");
+            var missing = imageEntry is null ? imageEntryName : metadataEntryName;
+            return (null, $"MMUX v2 package is missing {missing}; using the unmasked {fallbackArt}.");
         }
 
         try
@@ -249,18 +263,18 @@ public class MmuxUnitPackageReader
 
             if (sheet is null || !sheet.IsValid)
             {
-                return (null, "MMUX v2 package has invalid unit-parts.json; using the unmasked unit image.");
+                return (null, $"MMUX v2 package has invalid {metadataEntryName}; using the unmasked {fallbackArt}.");
             }
 
             return (new UnitPartMaskData(atlas, sheet), null);
         }
         catch (JsonException ex)
         {
-            return (null, $"MMUX v2 package has malformed unit-parts.json ({ex.Message}); using the unmasked unit image.");
+            return (null, $"MMUX v2 package has malformed {metadataEntryName} ({ex.Message}); using the unmasked {fallbackArt}.");
         }
         catch (InvalidDataException ex)
         {
-            return (null, $"MMUX v2 package part mask atlas is unreadable ({ex.Message}); using the unmasked unit image.");
+            return (null, $"MMUX v2 package {metadataEntryName} part mask atlas is unreadable ({ex.Message}); using the unmasked {fallbackArt}.");
         }
     }
 

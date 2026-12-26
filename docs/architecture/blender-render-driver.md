@@ -165,8 +165,9 @@ The preset owns named camera views, and `--view NAME` selects one for a driver i
   (the batch passes `--clips "" --static-pose Idle` so only the static frame is rendered), then save
   the accepted result as-is into the root-level `unit-prone.png`. It is drawn exactly like `unit.png`
   and is not part of `unit-sprites.png`/`unit-sprites.json`, so the sheet has no view metadata.
-  `--model-pitch` tips the model about its side axis **before** normalisation re-grounds it; 85° is the
-  accepted prone pose, and it is a static pose, not an authored clip.
+  `--model-pitch` tips the model about its side axis **before** normalisation re-grounds it; `85°` is the
+  accepted prone pose, and it is a static pose, not an authored clip. The tip is applied after
+  `--model-yaw`, so a source-space model rotated into canonical facing tips around the same side axis.
 - **Prone framing centres the projected silhouette.** A pitched view sees the body volume, not just the
   ground footprint, so keeping the footprint origin at the canvas centre pushes the body forward in the
   hex. The view-camera fit sizes the cell to the projected bbox and shifts the camera so that bbox is
@@ -189,7 +190,9 @@ The preset owns named camera views, and `--view NAME` selects one for a driver i
 ### 3.5 Destroyed-part ID pass
 
 `--part-masks` renders an additional flat pass into `frames-parts/<clip>/<frame>.png` in the same
-invocation, so it reuses the beauty pass's camera, `--fit` cell, frame schedule and selected view. Rules:
+invocation, so it reuses the beauty pass's camera, `--fit` cell, frame schedule and selected view. The
+same flag works with `--preview` (`frames-parts-preview/001.png`) and with a `--view` still such as the
+prone token (`frames-parts-static/001.png`). Rules:
 
 - **Classification is data.** A face gets the id of its dominant vertex group; rigged attachments are
   100 % weighted to their mount joint and inherit that part. The bone→part table lives in
@@ -215,8 +218,11 @@ invocation, so it reuses the beauty pass's camera, `--fit` cell, frame schedule 
 The sheet side (`sheet.py`) mode-downsamples the ids, packs `unit-parts.png` with the **same cell grid**
 as `unit-sprites.png` (plus a static cell and common power-of-two padding), writes `unit-parts.json`
 including per-part **rects** in static-cell coordinates (weapon-fire origins, effects), and dilates each
-limb into the background/seam so the sprite's outline does not survive as a ghost. Packaging and the
-runtime fallback are in [asset-pipeline.md](asset-pipeline.md) §4.4/§5.
+limb into the background/seam so the sprite's outline does not survive as a ghost. Still products assemble
+their masks through `tools/blender/parts.py` into the independent pairs `unit-preview-parts.png/.json` and
+`unit-prone-parts.png/.json`, using the same metadata schema with a single full-cell still (`padding: 0`,
+`animations: {}`) and rects in that still's coordinates. Packaging and the runtime fallback are in
+[asset-pipeline.md](asset-pipeline.md) §4.4/§5.
 
 ## 4. Preset → scene mapping
 

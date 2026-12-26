@@ -28,6 +28,14 @@ namespace Sanet.MakaMek.Assets.Services.PackageReaders;
 /// Why the optional preview metadata was skipped. A valid PNG with broken metadata still returns a
 /// <see cref="Preview"/> with a <c>null</c> sheet (full-canvas rect).
 /// </param>
+/// <param name="PreviewPartMasks">
+/// Optional v2 destroyed-part mask for the front preview still (<c>unit-preview-parts.png/json</c>).
+/// </param>
+/// <param name="PreviewPartMaskError">Why the optional preview mask payload was skipped.</param>
+/// <param name="PronePartMasks">
+/// Optional v2 destroyed-part mask for the prone still (<c>unit-prone-parts.png/json</c>).
+/// </param>
+/// <param name="PronePartMaskError">Why the optional prone mask payload was skipped.</param>
 public sealed record UnitPackage(
     UnitData Data,
     byte[] Image,
@@ -37,4 +45,8 @@ public sealed record UnitPackage(
     UnitPartMaskData? PartMasks = null,
     string? PartMaskError = null,
     UnitPreviewData? Preview = null,
-    string? PreviewError = null);
+    string? PreviewError = null,
+    UnitPartMaskData? PreviewPartMasks = null,
+    string? PreviewPartMaskError = null,
+    UnitPartMaskData? PronePartMasks = null,
+    string? PronePartMaskError = null);

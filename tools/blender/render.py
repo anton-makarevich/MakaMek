@@ -114,9 +114,9 @@ def parse_args(argv):
                              "animated MW5 models are exported in source space and need -90 "
                              "(the assembly report prints modelYawDegrees).")
     parser.add_argument("--model-pitch", default=0.0, type=float,
-                        help="static pose pitch about the model's side axis, applied before normalisation. "
-                             "85 is the accepted prone pose (face down); pair it with --view prone. "
-                             "This is a pose, not an authored clip.")
+                        help="static pose pitch about the model's side axis, applied after --model-yaw "
+                             "before grounding. 85 is the accepted prone pose (face down); pair it with "
+                             "--view prone. This is a pose, not an authored clip.")
     return parser.parse_args(argv)
 
 
@@ -183,15 +183,16 @@ def clip_schedule(preset, clips, actions, single_frame=None):
 
 
 def preview_pose(args, actions):
-    """Resolve the single pose a preview uses: the requested clip, else Idle, else the rest pose."""
+    """Resolve the single pose a preview uses: the requested clip, Idle, else the rest pose."""
     if not actions:
         return None
 
-    candidates = [args.static_pose] if args.static_pose else []
-    candidates += ["Idle", *sorted(actions)]
-    for name in candidates:
-        if name is None:
-            continue
+    if args.static_pose:
+        # An explicit pose is authoritative: when the model has no such clip the preview keeps its
+        # rest pose instead of substituting an unrelated animation clip.
+        return resolve_action(args.static_pose, actions)
+
+    for name in ["Idle", *sorted(actions)]:
         source = resolve_action(name, actions)
         if source is not None:
             return source
@@ -268,8 +269,58 @@ def render_preview(args, preset, imported, actions, supersample, render_scale):
     projected = scene_module.frame_preview_camera(imported, camera, canvas_height, margin)
 
     scene = bpy.context.scene
+    part_mask_report = None
+    part_mask_frame = None
+    beauty_pixel_filter = None
+    if args.part_masks:
+        palette_path = args.part_palette or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "part-palette.json")
+        try:
+            palette = scene_module.load_part_palette(palette_path)
+        except (OSError, ValueError) as error:
+            print(f"invalid part palette: {error}", file=sys.stderr)
+            return EXIT_INVALID
+
+        stats, unmapped = scene_module.setup_part_materials(imported, palette)
+        id_for_name = {name: part["id"] for name, part in palette["parts"].items()}
+        missing_parts = [name for name in palette["required"]
+                         if not stats.get(id_for_name[name], 0)]
+        if missing_parts:
+            print("warning: part classification produced no faces for "
+                  + ", ".join(missing_parts) + "; skipping the mask pass", file=sys.stderr)
+            part_mask_report = {
+                "palette": id_for_name,
+                "required": palette["required"],
+                "skipped": "no faces for " + ", ".join(missing_parts),
+                "unmappedBones": unmapped,
+            }
+        else:
+            beauty_pixel_filter = scene_module.setup_mask_render(preset)
+            mask_dir = os.path.join(os.path.abspath(args.out), "frames-parts-preview")
+            os.makedirs(mask_dir, exist_ok=True)
+            part_mask_frame = os.path.join(mask_dir, "001.png")
+            if os.path.exists(part_mask_frame):
+                os.remove(part_mask_frame)
+            scene.render.filepath = part_mask_frame
+            bpy.ops.render.render(write_still=True)
+            if not os.path.isfile(part_mask_frame) or os.path.getsize(part_mask_frame) == 0:
+                print(f"missing preview part mask frame: {part_mask_frame}", file=sys.stderr)
+                return EXIT_INVALID
+            print(f"rendered preview mask {part_mask_frame}", file=sys.stderr)
+            part_mask_report = {
+                "palette": id_for_name,
+                "required": palette["required"],
+                "faceCounts": {name: stats.get(id_for_name[name], 0) for name in id_for_name},
+                "unmappedBones": unmapped,
+                "staticFrame": os.path.abspath(part_mask_frame),
+                "frames": [],
+            }
+
+    # Restore the beauty materials after the flat ID pass so the preview isn't rendered as ids.
+    scene_module.override_materials(imported, "lights")
     scene_module.setup_freestyle(preset)
-    scene_module.setup_render(preset, engine=args.engine, samples=args.samples, device=args.device)
+    scene_module.setup_render(preset, engine=args.engine, samples=args.samples, device=args.device,
+                              pixel_filter=beauty_pixel_filter)
 
     if args.save_blend:
         os.makedirs(os.path.dirname(os.path.abspath(args.save_blend)), exist_ok=True)
@@ -322,7 +373,7 @@ def render_preview(args, preset, imported, actions, supersample, render_scale):
         "staticFrame": None,
         "frames": [frame_path],
         "metrics": {"heightPx": round(model_height_px / supersample, 2)},
-        "partMasks": None,
+        "partMasks": part_mask_report,
         "preview": {
             "view": preview_spec["view"],
             "pitchDegrees": view["pitchDegrees"],
@@ -453,8 +504,7 @@ def main(argv):
     actions = scene_module.actions_by_name(imported)
     # Measure from the bind pose, not from whatever frame the importer left the action on.
     scene_module.reset_pose(imported)
-    scene_module.pitch_model(imported, args.model_pitch)
-    _, metrics = scene_module.normalise(imported, render_scale, args.model_yaw)
+    _, metrics = scene_module.normalise(imported, render_scale, args.model_yaw, args.model_pitch)
 
     if args.preview:
         return render_preview(args, preset, imported, actions, supersample, render_scale)
