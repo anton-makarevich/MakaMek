@@ -12,7 +12,7 @@ leave `artifacts/`; the only tracked outputs are the scripts and the generated
 | Script | Responsibility |
 |---|---|
 | `catalog.py` | Build `data/mw5/chassis-map.json` (MW5 folder → chassis code, tonnage, canonical variant) from the shipped `.mmux` packages plus the local `MW5Extractor discovery-report`; optionally write the batch manifest. |
-| `run-variant.py` | One variant, start to finish: assemble (static + animated) → render → sheet → preview → stage → pack → verify. Idempotent, per-step timeout, writes `status.json`. |
+| `run-variant.py` | One variant, start to finish: assemble (static + animated) → render → sheet → prone (beauty + part mask) → preview (beauty + part mask) → stage → pack → verify. Idempotent, per-step timeout, writes `status.json`. |
 | `run-batch.py` | Iterate an assigned batch, isolate failures, write `<batch>-results.json`. |
 | `verify-package.py` | Independent package verification (one variant, `--all`, or `--self-test`). Owns the package contract. |
 | `aggregate.py` | Batch results → `ledger.json` + `summary.json` + `report.md`. |
@@ -71,9 +71,11 @@ assemble-static    assemble/<variant>.glb + .assembly.json
 assemble-animated  assemble/<variant>.animated.glb + .animated.assembly.json
 render             render/{frames,frames-parts,frames-static,frames-parts-static} + report.json
 sheet              sheet/unit.png, unit-sprites.*, unit-parts.*
-prone              prone/frames-static/001.png (4x) -> sheet/unit-prone.png (1x)
-preview-render     preview/frames-preview/001.png + render-report.json
+prone              prone/frames-static/001.png + frames-parts-static/001.png (4x)
+                   -> sheet/unit-prone.png + unit-prone-parts.{png,json} (1x)
+preview-render     preview/frames-preview/001.png + frames-parts-preview/001.png + render-report.json
 preview            preview/unit-preview.png/json
+preview-parts      preview/unit-preview-parts.png/json
 stage              stage/{data/<variant>.json, images/<variant>.png, sprites/<variant>/*}
 pack               artifacts/mw5/packages/v2-root/units/mechs/<variant>.mmux
 verify             verify-package.py on the produced package
@@ -89,6 +91,9 @@ discards everything downstream of it *before* it starts, so a failure mid-step c
 stage or package (a fresh render rebuilds the sheet, a fresh sheet rebuilds the stage, and so on).
 Render, prone and preview also record the content hash of the assembly that produced them, so a
 regenerated assembly invalidates them even when the run was interrupted before the next step ran.
+The prone and preview beauty+mask renders come from the animated assembly (`--model-yaw 90`, rest pose)
+because the part-mask pass classifies faces by the skeleton's vertex groups; the static assembly still
+supplies the preview scale bounds.
 Source changes to the tools themselves are not fingerprinted, so pass `--force` after editing the
 renderer, sheet builder or presets.
 

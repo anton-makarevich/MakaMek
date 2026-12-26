@@ -45,6 +45,24 @@ public interface IUnitCachingService : IProgressReporting
     Task<UnitPartMaskData?> GetUnitPartMasks(string model);
 
     /// <summary>
+    /// Gets the optional destroyed-part mask for the front preview still. Only MMUX v2 packages with a
+    /// valid <c>unit-preview-parts.png</c>/<c>unit-preview-parts.json</c> pair have one; it is independent
+    /// from the preview and top-down mask pairs.
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>Mask atlas bytes and metadata if present, null otherwise</returns>
+    Task<UnitPartMaskData?> GetUnitPreviewPartMasks(string model);
+
+    /// <summary>
+    /// Gets the optional destroyed-part mask for the prone still. Only MMUX v2 packages with a valid
+    /// <c>unit-prone-parts.png</c>/<c>unit-prone-parts.json</c> pair have one; it is independent from the
+    /// prone and top-down mask pairs.
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>Mask atlas bytes and metadata if present, null otherwise</returns>
+    Task<UnitPartMaskData?> GetUnitPronePartMasks(string model);
+
+    /// <summary>
     /// Gets the optional UI preview for a unit model. Packages without <c>unit-preview.png</c> return
     /// <c>null</c>; a preview whose <c>unit-preview.json</c> is missing, unusable or does not match the
     /// PNG's size is returned with a <c>null</c> sheet so the caller can use the full canvas.

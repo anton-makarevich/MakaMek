@@ -33,6 +33,8 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
         public ConcurrentDictionary<string, byte[]> ProneImageCache { get; } = new();
         public ConcurrentDictionary<string, UnitAnimationData> AnimationCache { get; } = new();
         public ConcurrentDictionary<string, UnitPartMaskData> PartMaskCache { get; } = new();
+        public ConcurrentDictionary<string, UnitPartMaskData> PreviewPartMaskCache { get; } = new();
+        public ConcurrentDictionary<string, UnitPartMaskData> PronePartMaskCache { get; } = new();
         public ConcurrentDictionary<string, UnitPreviewData> PreviewCache { get; } = new();
     }
 
@@ -115,6 +117,28 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
     {
         var state = await EnsureInitialized();
         return state.PartMaskCache.GetValueOrDefault(model);
+    }
+
+    /// <summary>
+    /// Gets the optional destroyed-part mask for the preview still of a unit model.
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>Mask atlas bytes and metadata if present, null otherwise</returns>
+    public async Task<UnitPartMaskData?> GetUnitPreviewPartMasks(string model)
+    {
+        var state = await EnsureInitialized();
+        return state.PreviewPartMaskCache.GetValueOrDefault(model);
+    }
+
+    /// <summary>
+    /// Gets the optional destroyed-part mask for the prone still of a unit model.
+    /// </summary>
+    /// <param name="model">The unit model identifier</param>
+    /// <returns>Mask atlas bytes and metadata if present, null otherwise</returns>
+    public async Task<UnitPartMaskData?> GetUnitPronePartMasks(string model)
+    {
+        var state = await EnsureInitialized();
+        return state.PronePartMaskCache.GetValueOrDefault(model);
     }
 
     /// <summary>
@@ -211,6 +235,9 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
                 TryCache(state.PartMaskCache, model, package.PartMasks);
             }
 
+            UpdateOptionalCache(state.PreviewPartMaskCache, model, package.PreviewPartMasks);
+            UpdateOptionalCache(state.PronePartMaskCache, model, package.PronePartMasks);
+
             // The preview pair is optional in every manifest version; a package without it must not
             // keep showing an older package's preview for the same model.
             if (package.Preview is null)
@@ -236,9 +263,34 @@ public class UnitCachingService : PackageCacheCore<UnitCachingService.UnitCacheS
             _logger.LogUnitHasUnusablePartMaskData(package.Data.Model, package.PartMaskError);
         }
 
+        if (package.PreviewPartMaskError is not null)
+        {
+            _logger.LogUnitHasUnusablePartMaskData(package.Data.Model, package.PreviewPartMaskError);
+        }
+
+        if (package.PronePartMaskError is not null)
+        {
+            _logger.LogUnitHasUnusablePartMaskData(package.Data.Model, package.PronePartMaskError);
+        }
+
         if (package.PreviewError is not null)
         {
             _logger.LogUnitHasUnusablePreviewData(package.Data.Model, package.PreviewError);
+        }
+    }
+
+    private void UpdateOptionalCache(
+        ConcurrentDictionary<string, UnitPartMaskData> cache,
+        string model,
+        UnitPartMaskData? value)
+    {
+        if (value is null)
+        {
+            cache.TryRemove(model, out _);
+        }
+        else
+        {
+            TryCache(cache, model, value);
         }
     }
 }

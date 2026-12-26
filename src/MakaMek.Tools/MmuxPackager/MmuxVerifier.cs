@@ -104,6 +104,16 @@ internal static class MmuxVerifier
         int? previewHeight = null;
         int? previewRectWidth = null;
         int? previewRectHeight = null;
+        var previewPartMasksLoaded = false;
+        var pronePartMasksLoaded = false;
+        string? previewPartMaskError = null;
+        string? pronePartMaskError = null;
+        int? previewPartMaskCellWidth = null;
+        int? previewPartMaskCellHeight = null;
+        int? pronePartMaskCellWidth = null;
+        int? pronePartMaskCellHeight = null;
+        var previewPartMaskPartCount = 0;
+        var pronePartMaskPartCount = 0;
 
         try
         {
@@ -134,12 +144,18 @@ internal static class MmuxVerifier
                 var spritePair = PairState(archive, "unit-sprites.png", "unit-sprites.json");
                 var maskPair = PairState(archive, "unit-parts.png", "unit-parts.json");
                 var previewPair = PairState(archive, "unit-preview.png", "unit-preview.json");
+                var previewPartsPair = PairState(archive, "unit-preview-parts.png", "unit-preview-parts.json");
+                var pronePartsPair = PairState(archive, "unit-prone-parts.png", "unit-prone-parts.json");
 
                 if (requireComplete)
                 {
                     if (spritePair != Pair.Complete) problems.Add($"sprite pair incomplete ({spritePair})");
                     if (maskPair != Pair.Complete) problems.Add($"part-mask pair incomplete ({maskPair})");
                     if (previewPair != Pair.Complete) problems.Add($"preview pair incomplete ({previewPair})");
+                    if (previewPartsPair != Pair.Complete)
+                        problems.Add($"preview part-mask pair incomplete ({previewPartsPair})");
+                    if (pronePartsPair != Pair.Complete)
+                        problems.Add($"prone part-mask pair incomplete ({pronePartsPair})");
                     if (!hasProneImage)
                     {
                         // Optional: only mech tokens ship a prone still, so its absence is not a failure.
@@ -160,6 +176,10 @@ internal static class MmuxVerifier
                 partMaskError = package.PartMaskError;
                 previewLoaded = package.Preview is not null;
                 previewError = package.PreviewError;
+                previewPartMasksLoaded = package.PreviewPartMasks is not null;
+                previewPartMaskError = package.PreviewPartMaskError;
+                pronePartMasksLoaded = package.PronePartMasks is not null;
+                pronePartMaskError = package.PronePartMaskError;
 
                 if (package.Animation is not null)
                 {
@@ -175,6 +195,20 @@ internal static class MmuxVerifier
                     maskPartCount = package.PartMasks.Sheet.Palette.Count;
                 }
 
+                if (package.PreviewPartMasks is not null)
+                {
+                    previewPartMaskCellWidth = package.PreviewPartMasks.Sheet.CellWidth;
+                    previewPartMaskCellHeight = package.PreviewPartMasks.Sheet.CellHeight;
+                    previewPartMaskPartCount = package.PreviewPartMasks.Sheet.Palette.Count;
+                }
+
+                if (package.PronePartMasks is not null)
+                {
+                    pronePartMaskCellWidth = package.PronePartMasks.Sheet.CellWidth;
+                    pronePartMaskCellHeight = package.PronePartMasks.Sheet.CellHeight;
+                    pronePartMaskPartCount = package.PronePartMasks.Sheet.Palette.Count;
+                }
+
                 if (package.Preview?.Sheet is not null)
                 {
                     previewWidth = package.Preview.Sheet.Canvas?.Width;
@@ -187,12 +221,18 @@ internal static class MmuxVerifier
                 if (package.SpriteError is not null) problems.Add($"sprite error: {package.SpriteError}");
                 if (package.PartMaskError is not null) problems.Add($"part-mask error: {package.PartMaskError}");
                 if (package.PreviewError is not null) problems.Add($"preview error: {package.PreviewError}");
+                if (package.PreviewPartMaskError is not null)
+                    problems.Add($"preview part-mask error: {package.PreviewPartMaskError}");
+                if (package.PronePartMaskError is not null)
+                    problems.Add($"prone part-mask error: {package.PronePartMaskError}");
 
                 if (requireComplete)
                 {
                     if (package.Animation is null) problems.Add("sprites did not load");
                     if (package.PartMasks is null) problems.Add("part masks did not load");
                     if (package.Preview is null) problems.Add("preview did not load");
+                    if (package.PreviewPartMasks is null) problems.Add("preview part masks did not load");
+                    if (package.PronePartMasks is null) problems.Add("prone part masks did not load");
                 }
             }
         }
@@ -222,6 +262,10 @@ internal static class MmuxVerifier
             PartMasks: new PayloadState(partMasksLoaded, partMaskError, maskCellWidth, maskCellHeight, maskPartCount),
             Preview: new PreviewState(previewLoaded, previewError, previewWidth, previewHeight, previewRectWidth,
                 previewRectHeight),
+            PreviewPartMasks: new PayloadState(previewPartMasksLoaded, previewPartMaskError,
+                previewPartMaskCellWidth, previewPartMaskCellHeight, previewPartMaskPartCount),
+            PronePartMasks: new PayloadState(pronePartMasksLoaded, pronePartMaskError,
+                pronePartMaskCellWidth, pronePartMaskCellHeight, pronePartMaskPartCount),
             Problems: problems,
             Warnings: warnings);
     }
@@ -272,6 +316,7 @@ internal static class MmuxVerifier
         Console.WriteLine($"  sprites   {Describe(result.Animation)}");
         Console.WriteLine($"  parts     {Describe(result.PartMasks)}");
         Console.WriteLine($"  preview   {DescribePreview(result.Preview)}");
+        Console.WriteLine($"  view parts preview {Describe(result.PreviewPartMasks)}; prone {Describe(result.PronePartMasks)}");
         foreach (var problem in result.Problems)
         {
             Console.WriteLine($"  problem   {problem}");
@@ -306,6 +351,8 @@ internal static class MmuxVerifier
         PayloadState Animation,
         PayloadState PartMasks,
         PreviewState Preview,
+        PayloadState PreviewPartMasks,
+        PayloadState PronePartMasks,
         IReadOnlyList<string> Problems,
         IReadOnlyList<string> Warnings);
 

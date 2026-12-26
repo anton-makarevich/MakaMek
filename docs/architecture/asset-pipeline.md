@@ -394,6 +394,10 @@ artifacts/sprites/AS7/
   unit-sprites.json              # frame rects, fps, loop, hold and pivot
   unit-parts.png                 # part-id atlas, same cells/rows as unit-sprites.png + a static cell
   unit-parts.json                # palette, part rects, rows and the static cell
+  unit-preview-parts.png         # front-preview part-id still (mask for unit-preview.png)
+  unit-preview-parts.json        # palette, rects and static full-cell for the preview still
+  unit-prone-parts.png           # prone still part-id mask (mask for unit-prone.png)
+  unit-prone-parts.json          # palette, rects and static full-cell for the prone still
   unit.png                       # static pose, drawn 1:1 (no Idle animation row)
   unit-prone.png                 # optional static prone token, drawn like unit.png (mechs only)
   unit-preview.png               # non-board front preview (128×128, luminance-only)
@@ -521,6 +525,29 @@ python tools/blender/sheet.py … --frames-parts artifacts/sprites/AS7/frames-pa
 }
 ```
 
+**Front-preview and prone masks.** The two still products have the same part-id mask/rect data as
+`unit.png`, as independent optional v2 pairs: `unit-preview-parts.png` + `.json` (for
+`unit-preview.png`) and `unit-prone-parts.png` + `.json` (for `unit-prone.png`). Each uses the same
+`unit-parts.json` schema (`palette`, `rects`, `animations: {}`, `static` full cell) with the mask image at
+the still's own dimensions and `padding: 0`; `rects` are in that still's pixel coordinates and are usable
+as hitboxes/effect origins for the front or prone view. Both still renders run their `--part-masks` pass in
+the same invocation as the beauty still, from the animated assembly (which carries the skeleton vertex
+groups), and `tools/blender/parts.py` mode-downsamples, dilates and measures the pair. The runtime uses
+`unit-prone-parts` to mask the prone still too, so a destroyed arm/leg does not reappear when a 'Mech goes
+prone, and `UnitControl.GetAttackGeometry` switches to the prone rects while the prone still is shown.
+
+```jsonc
+// unit-preview-parts.json / unit-prone-parts.json (same schema as unit-parts.json, one still cell)
+{
+  "version": 1,
+  "cellWidth": 128, "cellHeight": 128, "padding": 0,
+  "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
+  "rects": { "LeftArm": { "x": 21, "y": 34, "width": 18, "height": 22 } },
+  "animations": {},
+  "static": { "x": 0, "y": 0, "width": 128, "height": 128 }
+}
+```
+
 At runtime `DestroyedPartMaskResolver` (`MakaMek.Presentation`) maps `IUnit.Parts[loc].IsDestroyed` to
 the hidden ids and a stable damage signature. Side-torso loss already makes the arm report destroyed via
 `DamageTransferPart`, so no rules code is added. `UnitSpriteService` builds **one masked copy of the atlas
@@ -572,23 +599,25 @@ corrupt entry returns no preview, while broken metadata keeps the PNG with a ful
 rect (through the mask brush's source/destination rects), otherwise they render `unit.png` exactly as before.
 The lobby card draws the preview across the whole card and overlays the action buttons and names on top of it.
 
-Destroyed-part masks are a **third optional root-level pair**, `unit-parts.png` + `unit-parts.json`. The
-sprite pair and the mask pair are independent: either, both or neither may be present. `MmuxPackager`
-writes manifest `2.0` when **either** optional pair exists (never `3.0`: a major bump makes older readers
-reject the whole package), and `MmuxUnitPackageReader` reports a warning and falls back for a half or
-corrupt pair without dropping the unit. `--sprites-source` carries both pairs in the per-model folder
-(`<Model>/unit-sprites.*`, `<Model>/unit-parts.*`).
+Destroyed-part masks for the top-down still/animations are an optional root-level pair,
+`unit-parts.png` + `unit-parts.json`; the front-preview and prone stills add independent pairs
+`unit-preview-parts.png/.json` and `unit-prone-parts.png/.json` (same schema, one still cell each).
+`MmuxPackager` writes manifest `2.0` when **any** mask pair or the sprite pair exists (never `3.0`: a major
+bump makes older readers reject the whole package), and `MmuxUnitPackageReader` reports a warning and falls
+back for a half or corrupt pair without dropping the unit. `--sprites-source` carries all pairs in the
+per-model folder.
 
-The **prone token** is a fourth optional payload and the simplest one: a single root-level
-`unit-prone.png` with no JSON. Like `unit.png` it is a still image, so it never changes the manifest
-version and is read for every supported version. `MmuxPackager --sprites-source` looks for
-`<Model>/unit-prone.png` and copies it as a root-level sibling; `unit`/`unit-prone` are independent
-(static-only packages can ship it). The runtime draws it with the same `facing × 60` rotation as
-`unit.png` for a living prone 'Mech and for a destroyed one. A package without it keeps `unit.png`:
-a living prone 'Mech keeps the `PR` marker, while a destroyed 'Mech hides that marker and keeps the
-whole-unit cross.
-The image must already be in board orientation — the accepted rear-view render is saved as-is, so the
-runtime has no view offset and the prone token faces the same way as `unit.png`.
+The **prone token** is a fourth optional payload: a root-level `unit-prone.png`. Like `unit.png` it is
+a still image, so it never changes the manifest version and is read for every supported version.
+`MmuxPackager --sprites-source` looks for `<Model>/unit-prone.png` and copies it as a root-level sibling;
+`unit`/`unit-prone` are independent (static-only packages can ship it). The runtime draws it with the same
+`facing × 60` rotation as `unit.png` for a living prone 'Mech and for a destroyed one. A package without it
+keeps `unit.png`: a living prone 'Mech keeps the `PR` marker, while a destroyed 'Mech hides that marker and
+keeps the whole-unit cross. Its optional part-mask pair `unit-prone-parts.png/.json` follows the same
+independent-root-pair rule and carries the prone still's `rects`/palette; a package with only the top-down
+masks keeps the old unmasked prone fallback. The image must already be in board orientation — the accepted
+rear-view render is saved as-is, so the runtime has no view offset and the prone token faces the same way as
+`unit.png`.
 
 To test a local pack in the game:
 

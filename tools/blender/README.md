@@ -57,8 +57,10 @@ Output layout:
 ```
 <out>/frames/<clip>/<frame:03>.png     # RGBA clip frames, already at output.cellWidth x cellHeight
 <out>/frames-static/001.png            # one static pose (unit.png source), with --static-pose
+<out>/frames-preview/001.png           # one front preview (unit-preview.png source), with --preview
 <out>/frames-parts/<clip>/<frame:03>.png  # flat part-id masks, only with --part-masks
 <out>/frames-parts-static/001.png      # static part-id mask, with --static-pose --part-masks
+<out>/frames-parts-preview/001.png     # preview part-id mask, with --preview --part-masks
 <out>/render-report.json               # only with --report
 ```
 
@@ -85,7 +87,7 @@ output, so the driver verifies every expected frame exists before exiting.
 | `--device cpu\|gpu` | Cycles device; `cpu` for anything reproducible |
 | `--no-outline` | disable the Freestyle outline |
 | `--save-blend PATH` | keep the generated scene for inspection |
-| `--part-masks` | also render the flat destroyed-part ID pass into `frames-parts/<clip>/<frame>.png`: same camera, `--fit` cell, frame schedule and view as the beauty frames |
+| `--part-masks` | also render the flat destroyed-part ID pass into `frames-parts/<clip>/<frame>.png` (or `frames-parts-static` / `frames-parts-preview` for a still): same camera, `--fit` cell, frame schedule and view as the beauty frames |
 | `--part-palette PATH` | bone→part table for the ID pass (default `part-palette.json` next to the driver) |
 | `--static-pose CLIP` | render one still from that clip's first pose into `frames-static/001.png` (and `frames-parts-static/001.png` with `--part-masks`); it becomes `unit.png` and is never an atlas row |
 | `--preview` | render one non-board UI preview from the preset's `preview` block into `frames-preview/001.png`: front view, fixed canvas, no clips/atlas. `--fit`/`--resolution` are rejected; the idle pose is used automatically on animated models |
@@ -165,6 +167,21 @@ per part is assigned to each face by its **dominant vertex group**, using the ca
 [part-palette.json](part-palette.json) (bone patterns are globs); rigged attachments inherit their mount
 bone. The pass has one
 sample, a 0.01 px box filter, no denoise and no Freestyle, and renders `(partId, 0, 0)` per pixel.
+The same flag works with `--preview` and with the prone still (`--view prone --static-pose Idle`); render
+still masks from the animated assembly (which carries the skeleton vertex groups), not the unskinned
+static GLB. `parts.py` assembles a still mask into `unit-<view>-parts.png` + `.json`:
+
+```bash
+python tools/blender/parts.py --kind prone \
+        --mask-frame artifacts/.../prone/frames-parts-static/001.png \
+        --report artifacts/.../prone/report.json \
+        --image artifacts/.../sheet/unit-prone.png \
+        --out artifacts/.../sheet --name AS7-D --mask-dilation 2
+```
+
+The pair uses the same schema as `unit-parts.json` (`cellWidth/Height`, `palette`, `rects`,
+`animations: {}`, `static`), with the mask image at the shipped still's dimensions and `rects` measured in
+that still's cell coordinates.
 
 `sheet.py --frames-parts …` turns those frames into `unit-parts.png` (same cell grid as the sprite
 sheet plus one static row, both padded to a common power-of-two size) and `unit-parts.json` (palette,
@@ -202,18 +219,19 @@ atlas row:
 ```bash
 blender -b --factory-startup -noaudio --python-exit-code 1 \
         -P tools/blender/render.py -- \
-        --model  <VARIANT>.glb \
+        --model  <VARIANT>.animated.glb \
         --preset tools/blender/board-topdown.json \
-        --scale  <boardScale> --view prone --model-pitch 85 \
-        --fit --supersample 4 --clips "" --static-pose Idle \
+        --scale  <boardScale> --view prone --model-pitch 85 --model-yaw 90 \
+        --fit --supersample 4 --clips "" --static-pose Idle --part-masks \
         --out    <out> --report <out>/report.json
 ```
 
-`--model-pitch 85` tips the static model face-down about its side axis **before** normalisation
-re-grounds it; `prone` is the preset's 45°/180° view. `--clips ""` renders only the static frame, so
-`<out>/frames-static/001.png` is the 4× still — box-downsample it by `--supersample` to 1× and save it
-as `unit-prone.png`. The view-camera fit centres the projected silhouette in the cell, so the fallen
-body reads centred in the hex even though a pitched view no longer keeps the footprint origin on the
+`--model-pitch 85` tips the static pose face-down about its side axis **after** the model yaw (source-space
+MW5 models need `--model-yaw 90`); `prone` is the preset's 45°/180° view. `--clips ""` renders only the
+static frame, so `<out>/frames-static/001.png` is the 4× still and `<out>/frames-parts-static/001.png` its
+mask. Box-downsample the still by `--supersample` to 1× for `unit-prone.png`, then run `parts.py` for
+`unit-prone-parts.{png,json}`. The view-camera fit centres the projected silhouette in the cell, so the
+fallen body reads centred in the hex even though a pitched view no longer keeps the footprint origin on the
 canvas centre line.
 
 ## Unit preview (unit cards and squad tiles)
@@ -226,9 +244,9 @@ view and the camera is framed from the model, not just rotated around the origin
 ```bash
 blender -b --factory-startup -noaudio --python-exit-code 1 \
         -P tools/blender/render.py -- \
-        --model  artifacts/mw5/assemble/AS7-D/AS7-D.glb \
+        --model  artifacts/mw5/assemble/AS7-D/AS7-D.animated.glb \
         --preset tools/blender/unit-preview.json \
-        --scale  5.2 --supersample 4 --preview \
+        --scale  5.2 --model-yaw 90 --static-pose Idle --supersample 4 --preview --part-masks \
         --out    artifacts/mw5/preview/AS7-D \
         --report artifacts/mw5/preview/AS7-D/render-report.json
 
@@ -238,14 +256,17 @@ python tools/blender/preview.py \
         --preset tools/blender/unit-preview.json \
         --out    artifacts/mw5/preview/AS7-D \
         --name   AS7-D --correction-scale 1.0
+
+python tools/blender/parts.py --kind preview \
+        --mask-frame artifacts/mw5/preview/AS7-D/frames-parts-preview/001.png \
+        --report artifacts/mw5/preview/AS7-D/render-report.json \
+        --image artifacts/mw5/preview/AS7-D/unit-preview.png \
+        --out artifacts/mw5/preview/AS7-D --name AS7-D --mask-dilation 2
 ```
 
-Outputs: `frames-preview/001.png` (supersampled driver frame) and `unit-preview.png` +
-`unit-preview.json` (canvas, measured `unitRect`, pivot, view, scale). The JSON is copied into the
-`.mmux` next to the PNG by `MmuxPackager` (`--sprites-source <root>` looks for
-`<root>/<Model>/unit-preview.*`). A filesystem asset provider appends `units/mechs` to its configured
-root, so stage the finished packages under `<local root>/units/mechs/` before adding the provider in
-Settings.
+Outputs: `frames-preview/001.png` (supersampled driver frame), `frames-parts-preview/001.png` (part-id
+mask), and `unit-preview.png` + `unit-preview.json` plus `unit-preview-parts.png` + `.json`. The mask pair
+is optional and independent; `MmuxPackager` copies all four when present.
 
 Rules the tools enforce:
 

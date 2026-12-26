@@ -37,6 +37,7 @@ EXTRACTOR = Path("src/MakaMek.Tools/MW5Extractor/MW5Extractor.Cli/bin/Release/ne
 PACKAGER = Path("src/MakaMek.Tools/MmuxPackager/bin/Release/net11.0/MmuxPackager.dll")
 SHEET = Path("tools/blender/sheet.py")
 PREVIEW_TOOL = Path("tools/blender/preview.py")
+PARTS_TOOL = Path("tools/blender/parts.py")
 RENDER = Path("tools/blender/render.py")
 VERIFY = Path("tools/mw5-batch/verify-package.py")
 
@@ -52,6 +53,9 @@ PREVIEW_MARGIN_PX = 8
 CLIPS = ("Walk", "Run")
 STATIC_POSE = "Idle"
 SHEET_OUTPUTS = ("unit.png", "unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json")
+PRONE_OUTPUTS = ("unit-prone.png", "unit-prone-parts.png", "unit-prone-parts.json")
+PREVIEW_OUTPUTS = ("unit-preview.png", "unit-preview.json",
+                   "unit-preview-parts.png", "unit-preview-parts.json")
 SUPERSAMPLE = 4
 MASK_DILATION = 2
 PRONE_PITCH = 85.0
@@ -63,8 +67,10 @@ DEFAULT_TIMEOUTS = {
     "render": 3600,
     "sheet": 900,
     "prone": 900,
+    "prone-parts": 300,
     "preview-render": 900,
     "preview": 300,
+    "preview-parts": 300,
     "stage": 120,
     "pack": 300,
     "verify": 600,
@@ -76,8 +82,10 @@ FAILURE_CODES = {
     "render": "E_RENDER",
     "sheet": "E_SHEET",
     "prone": "E_PRONE",
+    "prone-parts": "E_PRONE",
     "preview-render": "E_PREVIEW",
     "preview": "E_PREVIEW",
+    "preview-parts": "E_PREVIEW",
     "stage": "E_STAGE",
     "pack": "E_PACK",
     "verify": "E_VERIFY_STRUCTURE",
@@ -423,50 +431,79 @@ class Runner:
     def step_prone(self, paths: dict) -> None:
         variant = self.args.variant
         static = paths["assemble"] / f"{variant}.glb"
+        animated = paths["assemble"] / f"{variant}.animated.glb"
         out = self.work / "prone"
-        target = paths["sheet"] / "unit-prone.png"
-        if self.input_changed("prone", static):
-            # The prone token is rendered from the static model at the current scale.
-            target.unlink(missing_ok=True)
+        targets = [paths["sheet"] / name for name in PRONE_OUTPUTS]
+        if self.input_changed("prone", animated):
+            # The prone token is rendered from the animated assembly at the current scale; it carries
+            # the skeleton vertex groups the part-mask pass classifies faces by. Its rest pose matches
+            # the static assembly's canonical geometry.
+            for target in targets:
+                target.unlink(missing_ok=True)
             self.discard(paths, "stage", package=True)
-        if target.is_file() and target.stat().st_size > 0:
+        if all(target.is_file() and target.stat().st_size > 0 for target in targets):
             self.steps.append({"name": "prone", "status": "skipped", "durationS": 0})
             return
+        for target in targets:
+            target.unlink(missing_ok=True)
+        self.discard(paths, "stage", package=True)
+        shutil.rmtree(out, ignore_errors=True)
         report_path = out / "report.json"
         self.step("prone", [
             *self.blender(RENDER),
-            "--model", str(paths["assemble"] / f"{variant}.glb"),
+            "--model", str(animated),
             "--preset", str(self.repo / BOARD_PRESET),
             "--scale", f"{self.scale:g}",
+            "--model-yaw", "90",
             "--view", PRONE_VIEW,
             "--model-pitch", f"{PRONE_PITCH:g}",
             "--fit", "--supersample", str(SUPERSAMPLE),
             "--clips", "",
             "--static-pose", STATIC_POSE,
+            "--part-masks",
             "--out", str(out),
             "--report", str(report_path),
         ])
         frame = out / "frames-static" / "001.png"
+        mask_frame = out / "frames-parts-static" / "001.png"
         self.require("prone", frame.is_file() and frame.stat().st_size > 0, "E_PRONE",
                      "the prone static frame was not rendered")
+        self.require("prone", mask_frame.is_file() and mask_frame.stat().st_size > 0, "E_PRONE",
+                     "the prone static part mask was not rendered")
         from PIL import Image
 
         original = Image.open(frame).convert("RGBA")
         size = (max(1, original.width // SUPERSAMPLE), max(1, original.height // SUPERSAMPLE))
+        target = targets[0]
         target.parent.mkdir(parents=True, exist_ok=True)
         original.resize(size, Image.BOX).save(target)
-        self.record_input("prone", static)
+        self.step("prone-parts", [
+            sys.executable, str(self.repo / PARTS_TOOL),
+            "--kind", "prone",
+            "--mask-frame", str(mask_frame),
+            "--report", str(report_path),
+            "--image", str(target),
+            "--out", str(paths["sheet"]),
+            "--name", variant,
+            "--mask-dilation", str(MASK_DILATION),
+        ])
+        self.require("prone-parts", all(target.is_file() and target.stat().st_size > 0
+                                        for target in targets), "E_PRONE",
+                     "the prone part mask pair was not written")
+        self.record_input("prone", animated)
 
     def step_preview(self, paths: dict) -> None:
         preview = paths["preview"]
-        static = paths["assemble"] / f"{self.args.variant}.glb"
+        animated = paths["assemble"] / f"{self.args.variant}.animated.glb"
         png, metadata = preview / "unit-preview.png", preview / "unit-preview.json"
-        if self.input_changed("preview", static):
-            # The preview scale is derived from the static model's bounds.
+        outputs = [preview / name for name in PREVIEW_OUTPUTS]
+        if self.input_changed("preview", animated):
+            # The preview scale is derived from the static model's bounds, and the render runs on the
+            # animated assembly so the part-mask pass has the skeleton's vertex groups.
             self.discard(paths, "preview")
             self.discard(paths, "stage", package=True)
         self.stage_preview(paths)
-        if png.is_file() and metadata.is_file() and png.stat().st_size > 0:
+        if all(path.is_file() and path.stat().st_size > 0 for path in outputs):
             try:
                 sheet = json.loads(metadata.read_text(encoding="utf-8"))
                 recorded = float((sheet.get("scale") or {}).get("pxPerMetre") or 0)
@@ -476,22 +513,28 @@ class Runner:
                 self.steps.append({"name": "preview-render", "status": "skipped", "durationS": 0})
                 self.steps.append({"name": "preview", "status": "skipped", "durationS": 0})
                 return
-        self.discard(paths, "stage", package=True)
+        self.discard(paths, "preview", "stage", package=True)
         variant = self.args.variant
         report_path = preview / "render-report.json"
         self.step("preview-render", [
             *self.blender(RENDER),
-            "--model", str(paths["assemble"] / f"{variant}.glb"),
+            "--model", str(animated),
             "--preset", str(self.repo / PREVIEW_PRESET),
             "--scale", f"{self.preview_scale_applied:g}",
+            "--model-yaw", "90",
+            "--static-pose", STATIC_POSE,
             "--supersample", str(SUPERSAMPLE),
             "--preview",
+            "--part-masks",
             "--out", str(preview),
             "--report", str(report_path),
         ])
         frame = preview / "frames-preview" / "001.png"
+        mask_frame = preview / "frames-parts-preview" / "001.png"
         self.require("preview-render", frame.is_file() and frame.stat().st_size > 0, "E_PREVIEW",
                      "preview frame was not rendered")
+        self.require("preview-render", mask_frame.is_file() and mask_frame.stat().st_size > 0, "E_PREVIEW",
+                     "preview part mask frame was not rendered")
         self.step("preview", [
             sys.executable, str(self.repo / PREVIEW_TOOL),
             "--frame", str(frame),
@@ -502,9 +545,19 @@ class Runner:
             "--correction-scale", f"{self.correction:g}",
             "--px-per-metre", f"{self.preview_scale_applied:g}",
         ])
-        self.require("preview", png.is_file() and metadata.is_file(), "E_PREVIEW",
-                     "unit-preview pair was not written")
-        self.record_input("preview", static)
+        self.step("preview-parts", [
+            sys.executable, str(self.repo / PARTS_TOOL),
+            "--kind", "preview",
+            "--mask-frame", str(mask_frame),
+            "--report", str(report_path),
+            "--image", str(png),
+            "--out", str(preview),
+            "--name", variant,
+            "--mask-dilation", str(MASK_DILATION),
+        ])
+        self.require("preview", all(path.is_file() and path.stat().st_size > 0 for path in outputs),
+                     "E_PREVIEW", "unit-preview pair or part masks were not written")
+        self.record_input("preview", animated)
 
     def step_stage(self, paths: dict) -> None:
         variant = self.args.variant
@@ -515,7 +568,9 @@ class Runner:
         required = [unit_json, image, sprites / "unit-sprites.png", sprites / "unit-sprites.json",
                     sprites / "unit-parts.png", sprites / "unit-parts.json",
                     sprites / "unit-preview.png", sprites / "unit-preview.json",
-                    sprites / "unit-prone.png"]
+                    sprites / "unit-preview-parts.png", sprites / "unit-preview-parts.json",
+                    sprites / "unit-prone.png", sprites / "unit-prone-parts.png",
+                    sprites / "unit-prone-parts.json"]
         if not (self.reused("sheet") and self.reused("prone") and self.reused("preview")):
             # The stage copies every upstream product, so any regenerated one makes it and the
             # package built from it stale.
@@ -523,6 +578,9 @@ class Runner:
         if all(path.is_file() and path.stat().st_size > 0 for path in required):
             self.steps.append({"name": "stage", "status": "skipped", "durationS": 0})
             return
+        # A partial/older stage (for example before the view mask pairs existed) is rebuilt from
+        # scratch so no stale entry survives a failed copy.
+        self.discard(paths, "stage", package=True)
 
         import zipfile
 
@@ -541,9 +599,11 @@ class Runner:
         sprites.mkdir(parents=True, exist_ok=True)
         for name in ("unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json"):
             shutil.copy2(sheet / name, sprites / name)
-        for name in ("unit-preview.png", "unit-preview.json"):
+        for name in ("unit-preview.png", "unit-preview.json",
+                     "unit-preview-parts.png", "unit-preview-parts.json"):
             shutil.copy2(paths["preview"] / name, sprites / name)
-        shutil.copy2(sheet / "unit-prone.png", sprites / "unit-prone.png")
+        for name in PRONE_OUTPUTS:
+            shutil.copy2(sheet / name, sprites / name)
         self.steps.append({"name": "stage", "status": "ok", "durationS": 0})
 
     def step_pack(self, paths: dict) -> None:
