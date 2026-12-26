@@ -361,11 +361,11 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
 
             return new UnitSpriteSet(
                 model,
-                maskedAtlas,
-                maskedStatic,
+                maskedAtlas ?? pristine.Atlas,
+                maskedStatic ?? pristine.StaticImage,
                 pristine.CellWidth,
                 pristine.CellHeight,
-                clips,
+                maskedAtlas is not null ? clips : pristine.Clips,
                 masks,
                 maskedProne ?? pristine.ProneImage,
                 pristine.PronePartMasks);
