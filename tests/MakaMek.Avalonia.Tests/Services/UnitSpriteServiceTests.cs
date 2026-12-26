@@ -1,3 +1,4 @@
+using Avalonia.Headless;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Sanet.MakaMek.Assets.Models.Units;
@@ -54,4 +55,51 @@ public class UnitSpriteServiceTests
 
         result.ShouldBeNull();
     }
+
+    [Fact]
+    public Task GetMaskedSpriteSet_KeepsStandingVisuals_WhenOnlyProneMasksArePresent() => DispatchAsync(async () =>
+    {
+        const string model = "AS7-D";
+        var png = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+        _unitCachingService.GetUnitAnimation(model).Returns(Task.FromResult<UnitAnimationData?>(
+            new UnitAnimationData(png, new UnitSpriteSheet
+            {
+                CellWidth = 1,
+                CellHeight = 1,
+                Animations = new Dictionary<string, UnitSpriteAnimation>
+                {
+                    ["Walk"] = new() { Row = 0, Frames = 1, Loop = true, Fps = 1, DistancePerCycle = 1 }
+                }
+            })));
+        _unitCachingService.GetUnitPartMasks(model).Returns(Task.FromResult<UnitPartMaskData?>(null));
+        _unitCachingService.GetUnitPronePartMasks(model).Returns(Task.FromResult<UnitPartMaskData?>(
+            new UnitPartMaskData(png, new UnitPartMaskSheet
+            {
+                CellWidth = 1,
+                CellHeight = 1,
+                Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+            })));
+        _unitCachingService.GetUnitImage(model).Returns(Task.FromResult<byte[]?>(png));
+        _unitCachingService.GetUnitProneImage(model).Returns(Task.FromResult<byte[]?>(png));
+
+        var pristine = await _sut.GetSpriteSet(model);
+        var masked = _sut.GetMaskedSpriteSet(model, 1, [1]);
+
+        pristine.ShouldNotBeNull();
+        masked.ShouldNotBeNull();
+        masked.Atlas.ShouldBeSameAs(pristine.Atlas);
+        masked.StaticImage.ShouldBeSameAs(pristine.StaticImage);
+        masked.Clips.Count.ShouldBe(1);
+        masked.ProneImage.ShouldNotBeNull();
+        masked.ProneImage.ShouldNotBeSameAs(pristine.ProneImage);
+    });
+
+    private static Task DispatchAsync(Func<Task> action) =>
+        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UnitSpriteServiceTests).Assembly)
+            .Dispatch(async () =>
+            {
+                await action();
+                return true;
+            }, CancellationToken.None);
 }
