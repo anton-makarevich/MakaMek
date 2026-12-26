@@ -30,7 +30,9 @@ public class Program
         var spritesSourceOption = new Option<string?>("--sprites-source", "-s")
         {
             Description = "Optional path to a folder containing <Model>/unit-sprites.png + " +
-                          "<Model>/unit-sprites.json, <Model>/unit-parts.png + <Model>/unit-parts.json " +
+                          "<Model>/unit-sprites.json, <Model>/unit-parts.png + <Model>/unit-parts.json, " +
+                          "<Model>/unit-preview-parts.png + <Model>/unit-preview-parts.json, " +
+                          "<Model>/unit-prone-parts.png + <Model>/unit-prone-parts.json " +
                           "and/or <Model>/unit-preview.png + <Model>/unit-preview.json. " +
                           "Sprite and part-mask pairs make the package manifest 2.0; the preview pair is " +
                           "optional in every version."
@@ -272,6 +274,28 @@ public class Program
                                && File.Exists(partMaskImagePath)
                                && File.Exists(partMaskMetadataPath);
 
+            var previewPartsImagePath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-preview-parts.png");
+            var previewPartsMetadataPath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-preview-parts.json");
+            var hasPreviewPartMasks = previewPartsImagePath is not null
+                                      && previewPartsMetadataPath is not null
+                                      && File.Exists(previewPartsImagePath)
+                                      && File.Exists(previewPartsMetadataPath);
+
+            var pronePartsImagePath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-prone-parts.png");
+            var pronePartsMetadataPath = spritesDirectory is null
+                ? null
+                : Path.Combine(spritesDirectory, "unit-prone-parts.json");
+            var hasPronePartMasks = pronePartsImagePath is not null
+                                    && pronePartsMetadataPath is not null
+                                    && File.Exists(pronePartsImagePath)
+                                    && File.Exists(pronePartsMetadataPath);
+
             // Optional UI preview. The PNG is only copied together with its JSON (the JSON carries the
             // canvas and unit rect the UI anchors the tint overlay to), but neither entry makes the
             // package v2 or changes its manifest version.
@@ -303,6 +327,16 @@ public class Program
                 Console.WriteLine($"Found part mask atlas: {partMaskImagePath}");
             }
 
+            if (hasPreviewPartMasks)
+            {
+                Console.WriteLine($"Found preview part mask: {previewPartsImagePath}");
+            }
+
+            if (hasPronePartMasks)
+            {
+                Console.WriteLine($"Found prone part mask: {pronePartsImagePath}");
+            }
+
             if (hasProneImage)
             {
                 Console.WriteLine($"Found prone image: {proneImagePath}");
@@ -321,7 +355,7 @@ public class Program
                     "packaging without a preview.");
             }
 
-            var hasOptionalPayload = hasSprites || hasPartMasks;
+            var hasOptionalPayload = hasSprites || hasPartMasks || hasPreviewPartMasks || hasPronePartMasks;
 
             // Create manifest
             var manifest = new ManifestData(
@@ -340,12 +374,18 @@ public class Program
                 hasPartMasks ? partMaskMetadataPath : null,
                 hasPreview ? previewImagePath : null,
                 hasPreview ? previewMetadataPath : null,
-                hasProneImage ? proneImagePath : null);
+                hasProneImage ? proneImagePath : null,
+                hasPreviewPartMasks ? previewPartsImagePath : null,
+                hasPreviewPartMasks ? previewPartsMetadataPath : null,
+                hasPronePartMasks ? pronePartsImagePath : null,
+                hasPronePartMasks ? pronePartsMetadataPath : null);
 
             var extras = (hasSprites ? ", with sprites" : "")
                          + (hasPartMasks ? ", with part masks" : "")
                          + (hasPreview ? ", with preview" : "")
-                         + (hasProneImage ? ", with prone image" : "");
+                         + (hasProneImage ? ", with prone image" : "")
+                         + (hasPreviewPartMasks ? ", with preview part masks" : "")
+                         + (hasPronePartMasks ? ", with prone part masks" : "");
             Console.WriteLine(hasOptionalPayload || hasPreview || hasProneImage
                 ? $"Successfully created (v{manifest.Version}{extras}): {unitData.Model}.mmux"
                 : $"Successfully created: {unitData.Model}.mmux");
@@ -444,11 +484,14 @@ public class Program
         }
     }
 
+    // Keep the signature explicit; every optional payload is a root-level sibling of unit.png.
     static async Task CreateMmuxPackage(UnitData unitData, string imageFilePath, ManifestData manifest,
         string outputPath, JsonSerializerOptions jsonOptions, string? spriteImagePath = null,
         string? spriteMetadataPath = null, string? partMaskImagePath = null,
         string? partMaskMetadataPath = null, string? previewImagePath = null,
-        string? previewMetadataPath = null, string? proneImagePath = null)
+        string? previewMetadataPath = null, string? proneImagePath = null,
+        string? previewPartsImagePath = null, string? previewPartsMetadataPath = null,
+        string? pronePartsImagePath = null, string? pronePartsMetadataPath = null)
     {
         var mmuxFileName = $"{unitData.Model}.mmux";
         var mmuxFilePath = Path.Combine(outputPath, mmuxFileName);
@@ -527,6 +570,26 @@ public class Program
                 if (partMaskMetadataPath is not null)
                 {
                     await AddFileEntry(archive, "unit-parts.json", partMaskMetadataPath);
+                }
+
+                if (previewPartsImagePath is not null)
+                {
+                    await AddFileEntry(archive, "unit-preview-parts.png", previewPartsImagePath);
+                }
+
+                if (previewPartsMetadataPath is not null)
+                {
+                    await AddFileEntry(archive, "unit-preview-parts.json", previewPartsMetadataPath);
+                }
+
+                if (pronePartsImagePath is not null)
+                {
+                    await AddFileEntry(archive, "unit-prone-parts.png", pronePartsImagePath);
+                }
+
+                if (pronePartsMetadataPath is not null)
+                {
+                    await AddFileEntry(archive, "unit-prone-parts.json", pronePartsMetadataPath);
                 }
 
                 // Optional preview pair. Root-level siblings of unit.png like the other optional

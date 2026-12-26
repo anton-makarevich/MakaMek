@@ -49,6 +49,11 @@ KNOWN_ENTRIES = {
     "unit-parts.json",
     "unit-preview.png",
     "unit-preview.json",
+    "unit-preview-parts.png",
+    "unit-preview-parts.json",
+    "unit-prone.png",
+    "unit-prone-parts.png",
+    "unit-prone-parts.json",
 }
 
 REQUIRED_COMPLETE_ENTRIES = {
@@ -58,6 +63,10 @@ REQUIRED_COMPLETE_ENTRIES = {
     "unit-parts.json",
     "unit-preview.png",
     "unit-preview.json",
+    "unit-preview-parts.png",
+    "unit-preview-parts.json",
+    "unit-prone-parts.png",
+    "unit-prone-parts.json",
 }
 
 REQUIRED_LIMBS = ("LeftArm", "RightArm", "LeftLeg", "RightLeg")
@@ -391,6 +400,115 @@ def _rect_inside(rect: dict, width: int, height: int) -> bool:
         x + rect_width <= width and y + rect_height <= height
 
 
+def _check_still_parts(archive: zipfile.ZipFile, entries: set[str], kind: str,
+                       expected_size: tuple[int, int] | None, problems: Problems) -> dict:
+    """Validate one still view's mask pair (front preview or prone)."""
+    png_name, json_name = f"unit-{kind}-parts.png", f"unit-{kind}-parts.json"
+    code = "E_PREVIEW_PARTS" if kind == "preview" else "E_PRONE_PARTS"
+    if png_name not in entries and json_name not in entries:
+        return {}
+    if png_name not in entries or json_name not in entries:
+        problems.add(code, f"{kind} part-mask pair is incomplete")
+        return {}
+
+    sheet = _read_json_object(archive, json_name, code, problems)
+    if sheet is None:
+        return {}
+
+    palette = sheet.get("palette")
+    if not isinstance(palette, dict):
+        problems.add(code, f"{kind} part-mask palette is not an object")
+        palette = {}
+    if not palette:
+        problems.add(code, f"{kind} part-mask palette is empty")
+    values = list(palette.values())
+    if any(not isinstance(value, int) or not 1 <= value <= 255 for value in values):
+        problems.add(code, f"{kind} part-mask palette has an id outside 1..255")
+    if len(set(values)) != len(values):
+        problems.add(code, f"{kind} part-mask palette ids are not unique")
+    for limb in REQUIRED_LIMBS:
+        if limb not in palette:
+            problems.add(code, f"{kind} part-mask palette has no {limb}")
+
+    cell_width = _as_int(sheet.get("cellWidth"))
+    cell_height = _as_int(sheet.get("cellHeight"))
+    padding = _as_int(sheet.get("padding"))
+    if cell_width <= 0 or cell_height <= 0:
+        problems.add(code, f"{kind} part mask has no positive cell size")
+    if padding < 0:
+        problems.add(code, f"{kind} part mask has a negative padding")
+    if expected_size and (cell_width, cell_height) != expected_size:
+        problems.add(code, f"{kind} part mask cell {cell_width}x{cell_height} does not match the "
+                           f"image size {expected_size[0]}x{expected_size[1]}")
+    animations = _as_object(sheet.get("animations"), f"{kind} part-mask animations", code, problems)
+    if animations:
+        problems.add(code, f"{kind} part mask is a still and must not declare animation rows")
+
+    static = sheet.get("static")
+    if not isinstance(static, dict):
+        problems.add(code, f"{kind} part mask has no static cell")
+    elif not _rect_inside(static, cell_width, cell_height):
+        problems.add(code, f"{kind} part mask static cell falls outside the cell")
+
+    rects = _as_object(sheet.get("rects"), f"{kind} part-mask rects", code, problems)
+    for limb in REQUIRED_LIMBS:
+        if limb not in rects:
+            problems.add(code, f"{kind} part mask has no rect for {limb}")
+    for name, rect in rects.items():
+        if not _rect_inside(rect, cell_width, cell_height):
+            problems.add(code, f"{kind} part mask {name} rect falls outside the cell")
+
+    atlas = _load_png(_entry_bytes(archive, png_name, problems) or b"", png_name, problems)
+    if atlas is None:
+        return {"cell": [cell_width, cell_height], "rects": len(rects)}
+    if (atlas.width, atlas.height) != (cell_width, cell_height):
+        problems.add(code, f"{png_name} is {atlas.width}x{atlas.height} but the metadata cell is "
+                           f"{cell_width}x{cell_height}")
+    if cell_width <= 0 or cell_height <= 0:
+        return {"cell": [cell_width, cell_height], "rects": len(rects)}
+
+    data = atlas.tobytes()
+    present = set()
+    boxes: dict[int, list[int]] = {}
+    for index in range(0, len(data), 4):
+        red, green, blue, alpha = data[index], data[index + 1], data[index + 2], data[index + 3]
+        if green != 0 or blue != 0:
+            problems.add(code, f"{png_name} has a mask pixel that is not (partId, 0, 0)")
+            break
+        if alpha not in (0, 255):
+            problems.add(code, f"{png_name} has a non-opaque part pixel")
+            break
+        if red == 0:
+            continue
+        if red not in values:
+            problems.add(code, f"{png_name} contains part id {red} outside the palette")
+            break
+        present.add(red)
+        x = (index // 4) % atlas.width
+        y = (index // 4) // atlas.width
+        box = boxes.get(red)
+        if box is None:
+            boxes[red] = [x, y, x + 1, y + 1]
+        else:
+            box[0] = min(box[0], x)
+            box[1] = min(box[1], y)
+            box[2] = max(box[2], x + 1)
+            box[3] = max(box[3], y + 1)
+    for limb in REQUIRED_LIMBS:
+        part_id = palette.get(limb)
+        if part_id not in present:
+            problems.add(code, f"{kind} part mask has no {limb} pixels")
+            continue
+        box = boxes.get(part_id)
+        rect = rects.get(limb)
+        if isinstance(rect, dict) and box is not None:
+            expected = {"x": box[0], "y": box[1], "width": box[2] - box[0], "height": box[3] - box[1]}
+            actual = {key: _as_int(rect.get(key)) for key in ("x", "y", "width", "height")}
+            if actual != expected:
+                problems.add(code, f"{kind} part mask {limb} rect {actual} does not match its pixels {expected}")
+    return {"cell": [cell_width, cell_height], "rects": len(rects), "palette": palette}
+
+
 def _check_preview(archive: zipfile.ZipFile, entries: set[str], problems: Problems) -> dict:
     png_name, json_name = "unit-preview.png", "unit-preview.json"
     if png_name not in entries and json_name not in entries:
@@ -532,6 +650,20 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
             facts["spriteClips"] = clips
             facts["palette"] = _check_parts(archive, entries, cell_width, cell_height, clips, problems)
             facts["preview"] = _check_preview(archive, entries, problems)
+            preview_canvas = (facts["preview"].get("canvas") or [0, 0])
+            preview_size = (int(preview_canvas[0]), int(preview_canvas[1])) if len(preview_canvas) == 2 and \
+                preview_canvas[0] > 0 and preview_canvas[1] > 0 else None
+            prone_size = tuple(facts["pronePng"]) if facts.get("pronePng") else None
+            if "unit-preview-parts.png" in entries or "unit-preview-parts.json" in entries:
+                if not preview_size:
+                    problems.add("E_PREVIEW_PARTS", "preview part masks are present without a preview image")
+            if "unit-prone-parts.png" in entries or "unit-prone-parts.json" in entries:
+                if not prone_size:
+                    problems.add("E_PRONE_PARTS", "prone part masks are present without unit-prone.png")
+            facts["previewParts"] = _check_still_parts(
+                archive, entries, "preview", preview_size, problems)
+            facts["proneParts"] = _check_still_parts(
+                archive, entries, "prone", prone_size, problems)
 
             if facts.get("unitPng") and facts["cell"] != [0, 0] and facts["unitPng"] != facts["cell"]:
                 problems.add("E_CELL", f"unit.png {facts['unitPng']} does not match sprite cell {facts['cell']}")
@@ -632,6 +764,10 @@ def run_self_test(references: Path, repo: Path, packager: Path | None) -> int:
 
     mutations = [
         ("drop unit-parts pair", _mutate_drop_part_masks),
+        ("drop unit-preview-parts pair", lambda path: _rewrite_zip(
+            path, drop={"unit-preview-parts.png", "unit-preview-parts.json"})),
+        ("drop unit-prone-parts pair", lambda path: _rewrite_zip(
+            path, drop={"unit-prone-parts.png", "unit-prone-parts.json"})),
         ("corrupt unit-sprites.png", _mutate_corrupt_sprite_png),
         ("truncate unit-sprites.json", _mutate_truncate_sprite_json),
         ("change manifest unitId", _mutate_manifest_unit_id),

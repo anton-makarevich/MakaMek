@@ -273,7 +273,7 @@ public static class CoreServices
                     "bucket",
                     ProviderType.Bucket,
                     AssetType.Units,
-                    "https://data-preview.makamek.nl",
+                    BucketDefaults.BaseUrl,
                     IsActive: true,
                     IsDefault: true,
                     SortOrder: 0),

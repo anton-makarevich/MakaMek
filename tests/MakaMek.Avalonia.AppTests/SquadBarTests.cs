@@ -359,14 +359,13 @@ public class SquadBarTests
     });
 
     [Fact]
-    public Task TileIcon_IsTintedAndTurned_LikeTheUnitOnTheMap() => HarnessSession.Run(async () =>
+    public Task TileIcon_IsTinted_LikeTheUnitOnTheMap() => HarnessSession.Run(async () =>
     {
         var (window, view, viewModel) = await ShowBattleMapWithSquad();
         try
         {
             var tiles = Tiles(view);
             var units = viewModel.LocalUnits.ToList();
-            units.Select(unit => unit.Facing).Distinct().Count().ShouldBe(4, "the fixture faces each unit differently");
             // The images are decoded off the UI thread, and the tint is cut from them.
             for (var i = 0; i < 100 && tiles.Any(tile => tile.FindControl<Image>("UnitImage")!.Source == null); i++)
             {
@@ -376,9 +375,6 @@ public class SquadBarTests
 
             for (var i = 0; i < tiles.Count; i++)
             {
-                var icon = tiles[i].FindControl<Panel>("UnitIcon").ShouldNotBeNull();
-                icon.RenderTransform.ShouldBeOfType<RotateTransform>().Angle.ShouldBe((int)units[i].Facing!.Value * 60);
-
                 var tint = tiles[i].FindControl<Border>("UnitTint").ShouldNotBeNull();
                 tint.Background.ShouldBeOfType<SolidColorBrush>().Color.ShouldBe(Color.Parse(units[i].Owner!.Tint));
                 ReferenceEquals(tint.OpacityMask.ShouldBeOfType<ImageBrush>().Source,

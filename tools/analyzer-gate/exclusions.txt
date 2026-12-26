@@ -43,3 +43,11 @@ src/MakaMek.Presentation/ViewModels/BattleMapViewModel.cs:CA1506:BattleMapViewMo
 # to the CA1502 threshold.
 src/MakaMek.Presentation/ViewModels/BattleMapViewModel.cs:CA1502:ProcessCommand
 
+
+# Pre-existing AG0001 findings surfaced when these package-reader/visual records were extended for
+# still-view masks. UnitPackage's byte[] payloads (Image, ProneImage) are its public constructor
+# contract and UnitSpriteSet's decoded frame dictionary (Clips) is shared by tests/controls; changing
+# either record to a class would change its equality/with contract. Measured: 2 + 1 findings.
+src/MakaMek.Assets/Services/PackageReaders/UnitPackage.cs:AG0001:Image
+src/MakaMek.Assets/Services/PackageReaders/UnitPackage.cs:AG0001:ProneImage
+src/MakaMek.Avalonia/MakaMek.Avalonia/Services/UnitSpriteSet.cs:AG0001:Clips

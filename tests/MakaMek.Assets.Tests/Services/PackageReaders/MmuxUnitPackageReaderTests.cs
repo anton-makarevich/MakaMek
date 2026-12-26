@@ -76,6 +76,23 @@ public class MmuxUnitPackageReaderTests
         }
         """;
 
+    private const string ValidStillMaskMetadataJson = """
+        {
+          "cellWidth": 128,
+          "cellHeight": 128,
+          "padding": 0,
+          "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
+          "rects": {
+            "LeftArm": { "x": 1, "y": 2, "width": 4, "height": 5 },
+            "RightArm": { "x": 6, "y": 2, "width": 4, "height": 5 },
+            "LeftLeg": { "x": 2, "y": 8, "width": 4, "height": 6 },
+            "RightLeg": { "x": 7, "y": 8, "width": 4, "height": 6 }
+          },
+          "animations": {},
+          "static": { "x": 0, "y": 0, "width": 128, "height": 128 }
+        }
+        """;
+
     private const string ValidMaskMetadataJson = """
         {
           "cellWidth": 16,
@@ -125,6 +142,12 @@ public class MmuxUnitPackageReaderTests
         bool includePreviewMetadata = false,
         string? previewMetadataJson = null,
         byte[]? previewImageBytes = null,
+        bool includePreviewPartMaskImage = false,
+        bool includePreviewPartMaskMetadata = false,
+        string? previewPartMaskMetadataJson = null,
+        bool includePronePartMaskImage = false,
+        bool includePronePartMaskMetadata = false,
+        string? pronePartMaskMetadataJson = null,
         bool storeAtlasesUncompressed = false,
         bool storePreviewMetadataUncompressed = false)
     {
@@ -183,6 +206,28 @@ public class MmuxUnitPackageReaderTests
             {
                 AddTextEntry(archive, "unit-preview.json", previewMetadataJson ?? ValidPreviewMetadataJson,
                     storePreviewMetadataUncompressed);
+            }
+
+            if (includePreviewPartMaskImage)
+            {
+                AddBinaryEntry(archive, "unit-preview-parts.png", DefaultAtlas, storeAtlasesUncompressed);
+            }
+
+            if (includePreviewPartMaskMetadata)
+            {
+                AddTextEntry(archive, "unit-preview-parts.json",
+                    previewPartMaskMetadataJson ?? ValidStillMaskMetadataJson);
+            }
+
+            if (includePronePartMaskImage)
+            {
+                AddBinaryEntry(archive, "unit-prone-parts.png", DefaultAtlas, storeAtlasesUncompressed);
+            }
+
+            if (includePronePartMaskMetadata)
+            {
+                AddTextEntry(archive, "unit-prone-parts.json",
+                    pronePartMaskMetadataJson ?? ValidStillMaskMetadataJson);
             }
         }
 
@@ -558,6 +603,76 @@ public class MmuxUnitPackageReaderTests
         result.Animation.ShouldBeNull();
         result.PartMasks.ShouldBeNull();
         result.PartMaskError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndViewPartMasks_ReturnsBoth()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePreviewPartMaskImage: true,
+            includePreviewPartMaskMetadata: true,
+            includePronePartMaskImage: true,
+            includePronePartMaskMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.PreviewPartMasks.ShouldNotBeNull();
+        result.PreviewPartMasks.Sheet.CellWidth.ShouldBe(128);
+        result.PreviewPartMasks.Sheet.Static!.Width.ShouldBe(128);
+        result.PreviewPartMasks.Sheet.Animations.ShouldBeEmpty();
+        result.PreviewPartMaskError.ShouldBeNull();
+        result.PronePartMasks.ShouldNotBeNull();
+        result.PronePartMasks.Sheet.Rects["LeftArm"].Width.ShouldBe(4);
+        result.PronePartMaskError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndOnlyPreviewPartMaskImage_ReportsError()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"), includePreviewPartMaskImage: true);
+
+        var result = await _sut.Read(package);
+
+        result.PreviewPartMasks.ShouldBeNull();
+        result.PreviewPartMaskError.ShouldNotBeNull();
+        result.PreviewPartMaskError.ShouldContain("unit-preview-parts.json");
+        result.PronePartMaskError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndMalformedPronePartMaskMetadata_ReportsError()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePronePartMaskImage: true,
+            includePronePartMaskMetadata: true,
+            pronePartMaskMetadataJson: "{ \"cellWidth\": 128, oops }");
+
+        var result = await _sut.Read(package);
+
+        result.PronePartMasks.ShouldBeNull();
+        result.PronePartMaskError.ShouldNotBeNull();
+        result.PronePartMaskError.ShouldContain("malformed unit-prone-parts.json");
+    }
+
+    [Fact]
+    public async Task Read_WithV1Manifest_IgnoresViewPartMasks()
+    {
+        await using var package = CreatePackage(
+            Manifest("1.0"),
+            includePreviewPartMaskImage: true,
+            includePreviewPartMaskMetadata: true,
+            includePronePartMaskImage: true,
+            includePronePartMaskMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.PreviewPartMasks.ShouldBeNull();
+        result.PronePartMasks.ShouldBeNull();
+        result.PreviewPartMaskError.ShouldBeNull();
+        result.PronePartMaskError.ShouldBeNull();
     }
 
     [Fact]

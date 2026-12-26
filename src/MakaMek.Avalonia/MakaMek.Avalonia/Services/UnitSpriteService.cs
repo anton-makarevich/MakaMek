@@ -49,16 +49,19 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
 
         UnitAnimationData? animation;
         UnitPartMaskData? partMasks;
+        UnitPartMaskData? pronePartMasks;
         byte[]? imageBytes;
+        byte[]? proneImageBytes;
         try
         {
             animation = await _unitCachingService.GetUnitAnimation(model);
             partMasks = await _unitCachingService.GetUnitPartMasks(model);
+            pronePartMasks = await _unitCachingService.GetUnitPronePartMasks(model);
+            var hasPackageVisuals = animation is not null || partMasks is not null || pronePartMasks is not null;
             // A static-only package has no package visuals: its still comes from the image service,
             // so decoding it here would only duplicate that work on every v1 board render.
-            imageBytes = animation is null && partMasks is null
-                ? null
-                : await _unitCachingService.GetUnitImage(model);
+            imageBytes = hasPackageVisuals ? await _unitCachingService.GetUnitImage(model) : null;
+            proneImageBytes = hasPackageVisuals ? await _unitCachingService.GetUnitProneImage(model) : null;
         }
         catch (Exception ex)
         {
@@ -68,7 +71,7 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
             return null;
         }
 
-        var decoded = Decode(model, animation, partMasks, imageBytes);
+        var decoded = Decode(model, animation, partMasks, pronePartMasks, imageBytes, proneImageBytes);
         _cache[model] = decoded;
         return decoded;
     }
@@ -84,7 +87,7 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
             return null;
         }
 
-        if (signature == 0 || hiddenPartIds.Count == 0 || pristine.PartMasks is null)
+        if (signature == 0 || hiddenPartIds.Count == 0 || !HasMaskableArt(pristine))
         {
             return pristine;
         }
@@ -124,14 +127,23 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
         _maskedCache.Clear();
     }
 
+    private static bool HasMaskableArt(UnitSpriteSet set) =>
+        set.PartMasks is not null || set.PronePartMasks is not null;
+
     private void DisposeSet(UnitSpriteSet? set, HashSet<Bitmap> disposed)
     {
         if (set is null) return;
         if (set.Atlas != null && disposed.Add(set.Atlas) && set.Atlas is not null) set.Atlas.Dispose();
         if (set.StaticImage != null && disposed.Add(set.StaticImage) && set.StaticImage is not null) set.StaticImage.Dispose();
+        if (set.ProneImage != null && disposed.Add(set.ProneImage) && set.ProneImage is not null) set.ProneImage.Dispose();
         if (set.PartMasks is not null && disposed.Add(set.PartMasks.Atlas))
         {
             set.PartMasks.Atlas.Dispose();
+        }
+
+        if (set.PronePartMasks is not null && disposed.Add(set.PronePartMasks.Atlas))
+        {
+            set.PronePartMasks.Atlas.Dispose();
         }
     }
 
@@ -139,14 +151,18 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
         string model,
         UnitAnimationData? animation,
         UnitPartMaskData? partMasks,
-        byte[]? imageBytes)
+        UnitPartMaskData? pronePartMasks,
+        byte[]? imageBytes,
+        byte[]? proneImageBytes)
     {
         Bitmap? atlas = null;
         Bitmap? staticImage = null;
+        Bitmap? proneImage = null;
         var cellWidth = animation?.Sheet.CellWidth ?? partMasks?.Sheet.CellWidth ?? 0;
         var cellHeight = animation?.Sheet.CellHeight ?? partMasks?.Sheet.CellHeight ?? 0;
         var clips = new Dictionary<string, UnitSpriteClip>(StringComparer.OrdinalIgnoreCase);
         UnitPartMaskSet? maskSet = null;
+        UnitPartMaskSet? proneMaskSet = null;
 
         try
         {
@@ -164,6 +180,11 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
             if (imageBytes is not null)
             {
                 staticImage = DecodeBitmap(imageBytes, model);
+            }
+
+            if (proneImageBytes is not null)
+            {
+                proneImage = DecodeBitmap(proneImageBytes, model);
             }
 
             if (partMasks is not null)
@@ -191,22 +212,47 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                 }
             }
 
-            if (atlas is null && maskSet is null)
+            if (pronePartMasks is not null)
+            {
+                var proneMaskAtlas = DecodeBitmap(pronePartMasks.Atlas, model);
+                if (proneMaskAtlas is not null)
+                {
+                    if (proneImage is not null && proneMaskAtlas.PixelSize != proneImage.PixelSize)
+                    {
+                        _logger.LogWarning(
+                            "Prone mask atlas of unit '{Model}' is {MaskWidth}x{MaskHeight} but its prone image is " +
+                            "{ImageWidth}x{ImageHeight}; ignoring the prone mask pair",
+                            model, proneMaskAtlas.PixelSize.Width, proneMaskAtlas.PixelSize.Height,
+                            proneImage.PixelSize.Width, proneImage.PixelSize.Height);
+                        proneMaskAtlas.Dispose();
+                    }
+                    else
+                    {
+                        proneMaskSet = new UnitPartMaskSet(proneMaskAtlas, pronePartMasks.Sheet);
+                    }
+                }
+            }
+
+            if (atlas is null && maskSet is null && proneMaskSet is null)
             {
                 // A static-only v1 package (or a corrupt v2 pair) keeps the historical image path; the
                 // static bitmap alone is not a reason to switch the control into package-visuals mode.
                 staticImage?.Dispose();
+                proneImage?.Dispose();
                 return null;
             }
 
-            return new UnitSpriteSet(model, atlas, staticImage, cellWidth, cellHeight, clips, maskSet);
+            return new UnitSpriteSet(model, atlas, staticImage, cellWidth, cellHeight, clips, maskSet,
+                proneImage, proneMaskSet);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error decoding the sprite atlas of unit '{Model}'", model);
             atlas?.Dispose();
             staticImage?.Dispose();
+            proneImage?.Dispose();
             maskSet?.Atlas.Dispose();
+            proneMaskSet?.Atlas.Dispose();
             return null;
         }
     }
@@ -257,11 +303,13 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
         UnitSpriteSet pristine,
         IReadOnlyCollection<int> hiddenPartIds)
     {
-        var masks = pristine.PartMasks!;
+        var masks = pristine.PartMasks;
+        Bitmap? maskedAtlas = null;
+        Bitmap? maskedStatic = null;
+        Bitmap? maskedProne = null;
         try
         {
-            Bitmap? maskedAtlas = null;
-            if (pristine.Atlas is not null)
+            if (pristine.Atlas is not null && masks is not null)
             {
                 maskedAtlas = UnitPartMaskComposer.Compose(
                     pristine.Atlas,
@@ -271,14 +319,26 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                     hiddenPartIds);
             }
 
-            Bitmap? maskedStatic = null;
-            if (pristine.StaticImage is not null && masks.Sheet.Static is { } staticCell)
+            if (pristine.StaticImage is not null && masks?.Sheet.Static is { } staticCell)
             {
                 maskedStatic = UnitPartMaskComposer.Compose(
                     pristine.StaticImage,
                     new PixelRect(0, 0, pristine.StaticImage.PixelSize.Width, pristine.StaticImage.PixelSize.Height),
                     masks.Atlas,
                     new PixelRect(staticCell.X, staticCell.Y, staticCell.Width, staticCell.Height),
+                    hiddenPartIds);
+            }
+
+            if (pristine.ProneImage is not null && pristine.PronePartMasks is { } proneMasks)
+            {
+                var proneCell = proneMasks.Sheet.Static;
+                maskedProne = UnitPartMaskComposer.Compose(
+                    pristine.ProneImage,
+                    new PixelRect(0, 0, pristine.ProneImage.PixelSize.Width, pristine.ProneImage.PixelSize.Height),
+                    proneMasks.Atlas,
+                    proneCell is not null
+                        ? new PixelRect(proneCell.X, proneCell.Y, proneCell.Width, proneCell.Height)
+                        : new PixelRect(0, 0, proneMasks.Atlas.PixelSize.Width, proneMasks.Atlas.PixelSize.Height),
                     hiddenPartIds);
             }
 
@@ -294,22 +354,27 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                 }
             }
 
-            if (maskedAtlas is null && maskedStatic is null)
+            if (maskedAtlas is null && maskedStatic is null && maskedProne is null)
             {
                 return null;
             }
 
             return new UnitSpriteSet(
                 model,
-                maskedAtlas,
-                maskedStatic,
+                maskedAtlas ?? pristine.Atlas,
+                maskedStatic ?? pristine.StaticImage,
                 pristine.CellWidth,
                 pristine.CellHeight,
-                clips,
-                masks);
+                maskedAtlas is not null ? clips : pristine.Clips,
+                masks,
+                maskedProne ?? pristine.ProneImage,
+                pristine.PronePartMasks);
         }
         catch (Exception ex)
         {
+            maskedAtlas?.Dispose();
+            maskedStatic?.Dispose();
+            maskedProne?.Dispose();
             _logger.LogError(ex, "Error composing the damaged sprite atlas of unit '{Model}'", model);
             return null;
         }

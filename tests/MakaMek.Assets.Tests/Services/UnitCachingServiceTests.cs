@@ -154,7 +154,11 @@ public class UnitCachingServiceTests
         bool includePreviewImage = false,
         bool includePreviewMetadata = false,
         string? previewMetadataJson = null,
-        byte[]? previewImageBytes = null)
+        byte[]? previewImageBytes = null,
+        bool includePreviewPartMaskImage = false,
+        bool includePreviewPartMaskMetadata = false,
+        bool includePronePartMaskImage = false,
+        bool includePronePartMaskMetadata = false)
     {
         var memoryStream = new MemoryStream();
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
@@ -210,6 +214,26 @@ public class UnitCachingServiceTests
             {
                 AddTextEntry(archive, "unit-preview.json",
                     previewMetadataJson ?? ValidPreviewMetadataJson);
+            }
+
+            if (includePreviewPartMaskImage)
+            {
+                AddBinaryEntry(archive, "unit-preview-parts.png", [0x89, 0x50, 0x4E, 0x47, 0x0D]);
+            }
+
+            if (includePreviewPartMaskMetadata)
+            {
+                AddTextEntry(archive, "unit-preview-parts.json", ValidPartMaskMetadataJson);
+            }
+
+            if (includePronePartMaskImage)
+            {
+                AddBinaryEntry(archive, "unit-prone-parts.png", [0x89, 0x50, 0x4E, 0x47, 0x0D]);
+            }
+
+            if (includePronePartMaskMetadata)
+            {
+                AddTextEntry(archive, "unit-prone-parts.json", ValidPartMaskMetadataJson);
             }
         }
 
@@ -430,6 +454,86 @@ public class UnitCachingServiceTests
         animation.Sheet.Animations["Walk"].DistancePerCycle.ShouldBe(21.5);
         animation.Sheet.Animations["Run"].Row.ShouldBe(1);
         (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitViewPartMasks_ShouldReturnEachPairIndependently_WhenV2PackageHasThem()
+    {
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0",
+            includePreviewPartMaskImage: true, includePreviewPartMaskMetadata: true,
+            includePronePartMaskImage: true, includePronePartMaskMetadata: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var previewMasks = await sut.GetUnitPreviewPartMasks("LCT-1V");
+        var proneMasks = await sut.GetUnitPronePartMasks("LCT-1V");
+
+        previewMasks.ShouldNotBeNull();
+        previewMasks.Sheet.Palette["LeftArm"].ShouldBe(102);
+        proneMasks.ShouldNotBeNull();
+        proneMasks.Sheet.Static.ShouldNotBeNull();
+        (await sut.GetUnitPartMasks("LCT-1V")).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitPreviewPartMasks_ShouldLogWarning_WhenPreviewMaskPairIsIncomplete()
+    {
+        // A v2 package with only half of the preview mask pair must keep the unit loadable but
+        // report the unusable preview mask data so the packaging error is visible in the logs.
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePreviewPartMaskImage: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var masks = await sut.GetUnitPreviewPartMasks("LCT-1V");
+
+        masks.ShouldBeNull();
+        (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+        _logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(state => state.ToString()!.Contains("unit-preview-parts.json")),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task GetUnitPronePartMasks_ShouldLogWarning_WhenProneMaskPairIsIncomplete()
+    {
+        // A v2 package with only half of the prone mask pair must keep the unit loadable but
+        // report the unusable prone mask data so the packaging error is visible in the logs.
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePronePartMaskImage: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var masks = await sut.GetUnitPronePartMasks("LCT-1V");
+
+        masks.ShouldBeNull();
+        (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+        _logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(state => state.ToString()!.Contains("unit-prone-parts.json")),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task GetUnitPronePartMasks_ShouldBeDropped_WhenAnOverwritingPackageHasNone()
+    {
+        var provider1 = Substitute.For<IResourceStreamProvider>();
+        provider1.GetAvailableResourceIds().Returns(["LCT-1V"]);
+        provider1.GetResourceStream("LCT-1V").Returns(CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0",
+            includePronePartMaskImage: true, includePronePartMaskMetadata: true));
+
+        var provider2 = Substitute.For<IResourceStreamProvider>();
+        provider2.GetAvailableResourceIds().Returns(["LCT-1V"]);
+        provider2.GetResourceStream("LCT-1V").Returns(CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0"));
+
+        var sut = new UnitCachingService([provider1, provider2], _loggerFactory, new MmuxUnitPackageReader());
+
+        (await sut.GetUnitPronePartMasks("LCT-1V")).ShouldBeNull();
     }
 
     [Fact]

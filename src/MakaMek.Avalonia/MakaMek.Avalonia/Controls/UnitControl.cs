@@ -331,9 +331,7 @@ public class UnitControl : Grid, IDisposable
                 MovementTaken = _unit.MovementTaken,
                 HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
                 AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
-                DestroyedPartSignature = _spriteSet?.PartMasks is { } masks
-                    ? DestroyedPartMaskResolver.GetSignature(_unit, masks.Sheet.Palette)
-                    : 0
+                DestroyedPartSignature = GetDestroyedPartSignature()
             })
             .DistinctUntilChanged()
             .ObserveOn(SynchronizationContext.Current) // Ensure events are processed on the UI thread
@@ -600,7 +598,7 @@ public class UnitControl : Grid, IDisposable
         }
 
         _staticUnitImage = image;
-        _proneUnitImage = await _imageService.GetUnitProneImage(model);
+        _proneUnitImage = _spriteSet?.ProneImage ?? await _imageService.GetUnitProneImage(model);
 
         if (_spriteSet is null || _spriteSet.Atlas is null)
         {
@@ -634,21 +632,31 @@ public class UnitControl : Grid, IDisposable
     /// once per damage signature and cached by the sprite service, so this runs on destruction events,
     /// never per frame.
     /// </summary>
+    private IReadOnlyDictionary<string, int>? MaskPalette =>
+        _spriteSet?.PartMasks?.Sheet.Palette ?? _spriteSet?.PronePartMasks?.Sheet.Palette;
+
+    private int GetDestroyedPartSignature()
+    {
+        var palette = MaskPalette;
+        return palette is null ? 0 : DestroyedPartMaskResolver.GetSignature(_unit, palette);
+    }
+
     private void ApplyDamageVisuals(int signature)
     {
-        if (_spriteSet?.PartMasks is null || signature == _damageSignature) return;
+        var palette = MaskPalette;
+        if (palette is null || signature == _damageSignature) return;
 
         _maskedSpriteSet = null;
 
         // Resolve once: the cache key and the ids must describe the same damage snapshot, otherwise a
         // limb destroyed between the poll and this call would be hidden under an older signature.
-        var state = DestroyedPartMaskResolver.Resolve(_unit, _spriteSet.PartMasks.Sheet.Palette);
+        var state = DestroyedPartMaskResolver.Resolve(_unit, palette);
         _damageSignature = state.Signature;
 
         if (state.HasHiddenParts && _spriteService is not null)
         {
             _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(
-                _spriteSet.Model, state.Signature, state.HiddenPartIds);
+                _spriteSet!.Model, state.Signature, state.HiddenPartIds);
         }
 
         if (!_isPlaying)
@@ -659,15 +667,17 @@ public class UnitControl : Grid, IDisposable
 
     /// <summary>
     /// Shows the still visual a package and the rules agree on: the standalone <c>unit-prone.png</c>
-    /// when the unit is a prone or destroyed 'Mech and the package ships it, otherwise the static
-    /// <c>unit.png</c>.
+    /// (masked by destroyed-part data when shipped) when the unit is a prone or destroyed 'Mech,
+    /// otherwise the static <c>unit.png</c>.
     /// </summary>
     private void ShowAuthoritativeVisual()
     {
-        if (_proneUnitImage is not null
+        var set = _maskedSpriteSet ?? _spriteSet;
+        var proneImage = set?.ProneImage ?? _proneUnitImage;
+        if (proneImage is not null
             && UnitStaticVisualResolver.ShouldUseProneImage(_unit, hasProneImage: true))
         {
-            ShowImage(_proneUnitImage);
+            ShowImage(proneImage);
             return;
         }
 
@@ -923,7 +933,11 @@ public class UnitControl : Grid, IDisposable
     {
         if (_unit.Position is not { } position) return null;
 
-        var sheet = _spriteSet?.PartMasks?.Sheet;
+        var usesProneVisual = UnitStaticVisualResolver.ShouldUseProneImage(
+            _unit, hasProneImage: _spriteSet?.ProneImage is not null || _proneUnitImage is not null);
+        var sheet = usesProneVisual
+            ? _spriteSet?.PronePartMasks?.Sheet
+            : _spriteSet?.PartMasks?.Sheet;
         var facingDegrees = _displayFacingDegrees
                             ?? (_unit is Mech { TorsoDirection: { } torsoDirection }
                                 ? (int)torsoDirection * 60
@@ -1096,7 +1110,7 @@ public class UnitControl : Grid, IDisposable
             var isImmobile = mech is { IsImmobile: true, IsDestroyed: false };
             // The standalone prone image carries the prone read; the marker is the fallback for a
             // package that has no such image (and stays visible for it).
-            var hasProneArt = _proneUnitImage is not null;
+            var hasProneArt = _proneUnitImage is not null || _spriteSet?.ProneImage is not null;
 
             _proneIndicator.IsVisible = isProne && !hasProneArt;
             _immobileIndicator.IsVisible = isImmobile;
