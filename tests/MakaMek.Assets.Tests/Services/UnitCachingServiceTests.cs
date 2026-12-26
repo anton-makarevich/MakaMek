@@ -476,6 +476,48 @@ public class UnitCachingServiceTests
     }
 
     [Fact]
+    public async Task GetUnitPreviewPartMasks_ShouldLogWarning_WhenPreviewMaskPairIsIncomplete()
+    {
+        // A v2 package with only half of the preview mask pair must keep the unit loadable but
+        // report the unusable preview mask data so the packaging error is visible in the logs.
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePreviewPartMaskImage: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var masks = await sut.GetUnitPreviewPartMasks("LCT-1V");
+
+        masks.ShouldBeNull();
+        (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+        _logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(state => state.ToString()!.Contains("unit-preview-parts.json")),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task GetUnitPronePartMasks_ShouldLogWarning_WhenProneMaskPairIsIncomplete()
+    {
+        // A v2 package with only half of the prone mask pair must keep the unit loadable but
+        // report the unusable prone mask data so the packaging error is visible in the logs.
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePronePartMaskImage: true);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var masks = await sut.GetUnitPronePartMasks("LCT-1V");
+
+        masks.ShouldBeNull();
+        (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+        _logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(state => state.ToString()!.Contains("unit-prone-parts.json")),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
     public async Task GetUnitPronePartMasks_ShouldBeDropped_WhenAnOverwritingPackageHasNone()
     {
         var provider1 = Substitute.For<IResourceStreamProvider>();
