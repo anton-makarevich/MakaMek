@@ -91,9 +91,12 @@ discards everything downstream of it *before* it starts, so a failure mid-step c
 stage or package (a fresh render rebuilds the sheet, a fresh sheet rebuilds the stage, and so on).
 Render, prone and preview also record the content hash of the assembly that produced them, so a
 regenerated assembly invalidates them even when the run was interrupted before the next step ran.
-The prone and preview beauty+mask renders come from the animated assembly (`--model-yaw 90`, rest pose)
-because the part-mask pass classifies faces by the skeleton's vertex groups; the static assembly still
-supplies the preview scale bounds.
+Prone and preview also fingerprint their view yaw (and prone pitch), so a facing-convention fix
+invalidates those cached outputs even when the assembly hash is unchanged.
+The prone and preview beauty+mask renders come from the animated assembly using the canonical view yaw
+(`--model-yaw -90` for source-space models, rest pose) because the part-mask pass classifies faces by
+the skeleton's vertex groups; the board render keeps the board-facing `--model-yaw 90` from the assembly
+report. The static assembly still supplies the preview scale bounds.
 Source changes to the tools themselves are not fingerprinted, so pass `--force` after editing the
 renderer, sheet builder or presets.
 

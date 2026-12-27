@@ -91,7 +91,7 @@ output, so the driver verifies every expected frame exists before exiting.
 | `--part-palette PATH` | bone→part table for the ID pass (default `part-palette.json` next to the driver) |
 | `--static-pose CLIP` | render one still from that clip's first pose into `frames-static/001.png` (and `frames-parts-static/001.png` with `--part-masks`); it becomes `unit.png` and is never an atlas row |
 | `--preview` | render one non-board UI preview from the preset's `preview` block into `frames-preview/001.png`: front view, fixed canvas, no clips/atlas. `--fit`/`--resolution` are rejected; the idle pose is used automatically on animated models |
-| `--model-yaw DEG` | yaw for models exported in a different facing. Canonical static models need `0`; animated MW5 models are exported in source space and need **90** (the assembly report prints `modelYawDegrees`) |
+| `--model-yaw DEG` | yaw for models exported in a different facing. Canonical static models need `0`; animated MW5 models are exported in source space (facing +X). Board sprites face +Y on screen and need **90** (`modelYawDegrees` from the assembly report); canonical preview and prone views expect the model to face −Y and need **−90** |
 
 Exit codes: `0` ok, `2` bad arguments, `3` missing input, `4` invalid preset or failed verification.
 
@@ -221,13 +221,13 @@ blender -b --factory-startup -noaudio --python-exit-code 1 \
         -P tools/blender/render.py -- \
         --model  <VARIANT>.animated.glb \
         --preset tools/blender/board-topdown.json \
-        --scale  <boardScale> --view prone --model-pitch 85 --model-yaw 90 \
+        --scale  <boardScale> --view prone --model-pitch 85 --model-yaw -90 \
         --fit --supersample 4 --clips "" --static-pose Idle --part-masks \
         --out    <out> --report <out>/report.json
 ```
 
 `--model-pitch 85` tips the static pose face-down about its side axis **after** the model yaw (source-space
-MW5 models need `--model-yaw 90`); `prone` is the preset's 45°/180° view. `--clips ""` renders only the
+MW5 models need `--model-yaw -90` for canonical views); `prone` is the preset's 45°/180° view. `--clips ""` renders only the
 static frame, so `<out>/frames-static/001.png` is the 4× still and `<out>/frames-parts-static/001.png` its
 mask. Box-downsample the still by `--supersample` to 1× for `unit-prone.png`, then run `parts.py` for
 `unit-prone-parts.{png,json}`. The view-camera fit centres the projected silhouette in the cell, so the
@@ -246,7 +246,7 @@ blender -b --factory-startup -noaudio --python-exit-code 1 \
         -P tools/blender/render.py -- \
         --model  artifacts/mw5/assemble/AS7-D/AS7-D.animated.glb \
         --preset tools/blender/unit-preview.json \
-        --scale  5.2 --model-yaw 90 --static-pose Idle --supersample 4 --preview --part-masks \
+        --scale  5.2 --model-yaw -90 --static-pose Idle --supersample 4 --preview --part-masks \
         --out    artifacts/mw5/preview/AS7-D \
         --report artifacts/mw5/preview/AS7-D/render-report.json
 
@@ -428,7 +428,8 @@ count (`4`), `Standard` view transform, no motion blur, no persistent data.
   the reported bounds are wrong by the helper's size.
 - **The importer drops an armature-level transform on skinned meshes.** A canonical basis baked into the
   armature rotates the attachments but leaves the body in source space (and vice versa). Animated models
-  therefore ship in source space and the driver applies `--model-yaw 90`; `--fit` then recentres the
+  therefore ship in source space and the driver applies `--model-yaw 90` for board sprites (or `-90`
+  for canonical preview/prone views); `--fit` then recentres the
   footprint and grounds the feet. Do not try to bake the basis into the skeleton root: the importer
   normalises that too.
 - **Bone-parented mesh nodes are unreliable across the importer.** Attachments must be skinned vertices
@@ -439,7 +440,7 @@ count (`4`), `Standard` view transform, no motion blur, no persistent data.
   max channel delta of 0, but different PNG container bytes (metadata), so compare pixels, not file hashes.
 - FModel exports UE cm as glTF metres, keeps the mech **facing +X** (not the canonical +Z) and gives
   weapons their own `Weapon_SKL` skeleton. Until stage 1 normalises the model, pass `--model-yaw 90`
-  and do not expect weapons to land on their hardpoints.
+  for board views (or `-90` for canonical preview/prone views) and do not expect weapons to land on their hardpoints.
 - Freestyle line thickness above ~1.2 px at 100×87 covers a large share of the silhouette; the sprite
   turns into a black blob rather than gaining detail.
 

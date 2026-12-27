@@ -44,7 +44,7 @@ Rules:
 Optional flags: `--engine cycles|eevee`, `--samples N`, `--resolution N`, `--save-blend path`, `--frame N`
 (single output frame, a render smoke test), `--no-outline`, `--device cpu|gpu`, `--lighting
 lights|ambient|flat`, `--fit` (per-model canvas), `--supersample N` (render N× and let the pipeline
-downsample), `--model-yaw degrees` (source-space models; canonical models need `0`), `--model-pitch degrees`
+downsample), `--model-yaw degrees` (source-space models: `90` for board sprites, `-90` for canonical preview/prone views; canonical models need `0`), `--model-pitch degrees`
 (a static pose tip about the side axis; `85` with `--view prone` produces `unit-prone.png`), `--part-masks`
 (also emit the flat destroyed-part id pass, §3.5), `--part-palette path` (override the bone→part table),
 `--static-pose CLIP` (render one still from that clip's first pose into `frames-static/001.png`, also
@@ -140,8 +140,9 @@ Rules, measured in spike [#1653](https://github.com/anton-makarevich/MakaMek/iss
 - **Space.** Animated MW5 models stay in the skeleton's exported space (metres, Y-up, facing **+X**):
   Blender's glTF importer drops an armature-level transform on skinned meshes, so a baked canonical basis
   would leave the body and its attachments in different spaces. `assemble` reports
-  `modelSpace = "mw5-source"` and `modelYawDegrees = 90`; pass that value to `--model-yaw`. Static models
-  stay canonical and need `0`.
+  `modelSpace = "mw5-source"` and `modelYawDegrees = 90`; that is the **board-facing** yaw, where sprites
+  face +Y on screen. Non-board canonical views (preview and prone) expect the model to face −Y and use
+  `--model-yaw -90` for source-space models. Static models stay canonical and need `0`.
 - **Report.** `render-report.json` records, per clip, the action name, its frame range, and the source frame
   behind every output frame — that is what lets the contact sheet label `f04 src 19.7`.
 

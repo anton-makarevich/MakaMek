@@ -9,7 +9,7 @@ This is the only supported entry point (docs/architecture/blender-render-driver.
             --scale  <effectiveScale> \
             --out    <output directory> \
             [--clips Walk,Run] [--view prone] [--report render-report.json] \
-            [--fit] [--supersample N] [--model-yaw -90]
+            [--fit] [--supersample N] [--model-yaw 90]
 
 The driver is a renderer, not a policy engine: it never reads manifests, tonnage, overrides or
 coverage thresholds. `--scale` is the only scale input, and it is in pixel space - after it,
@@ -19,7 +19,8 @@ coverage thresholds. `--scale` is the only scale input, and it is in pixel space
 Clips: when the model carries glTF animations, `--clips Walk` selects the action named `Walk` and the
 preset's `frames`/`fps` decide the shipped sampling; each clip resets the pose first. Models without
 animations render statically, exactly as before. Animated MW5 models are exported in source space, so
-they need `--model-yaw -90` (the assembly report prints the value).
+they need `--model-yaw 90` for board sprites (the assembly report prints `modelYawDegrees`) and
+`--model-yaw -90` for canonical preview/prone views.
 
 Views: `--view NAME` renders this run from a named `views` entry; a clip whose `clips.<clip>.view`
 names another view is rejected. The driver renders one camera per invocation, so a package with prone
@@ -111,8 +112,9 @@ def parse_args(argv):
     parser.add_argument("--save-blend", default=None, help="save the generated scene for inspection")
     parser.add_argument("--model-yaw", default=0.0, type=float,
                         help="yaw for models exported in a different facing. Canonical static models need 0; "
-                             "animated MW5 models are exported in source space and need -90 "
-                             "(the assembly report prints modelYawDegrees).")
+                             "animated MW5 models are exported in source space and need 90 for board "
+                             "sprites (modelYawDegrees in the assembly report) or -90 for canonical "
+                             "preview/prone views.")
     parser.add_argument("--model-pitch", default=0.0, type=float,
                         help="static pose pitch about the model's side axis, applied after --model-yaw "
                              "before grounding. 85 is the accepted prone pose (face down); pair it with "
