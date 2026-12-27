@@ -11,6 +11,7 @@ on:
     paths:
       - 'src/MakaMek.Assets/**'
       - 'tests/MakaMek.Assets.Tests/**'
+      - 'data/**'
       - '.github/workflows/assets.yml'
 
   workflow_dispatch:
@@ -28,6 +29,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+          lfs: true
           persist-credentials: false
 
       - name: Setup .NET

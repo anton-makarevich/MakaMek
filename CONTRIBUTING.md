@@ -4,7 +4,7 @@ Thank you for helping to improve MakaMek, a cross-platform BattleTech implementa
 
 ## Before you start
 
-- Install Git, the .NET 11 SDK and platform workloads for the targets you need.
+- Install Git, [Git LFS](https://git-lfs.com/) (`git lfs install`), the .NET 11 SDK and platform workloads for the targets you need. Git LFS must be installed before cloning because binary packages under `data/` are stored in LFS; if you cloned without it, run `git lfs pull` after installing the tool.
 - Check the existing issues before starting substantial work. For a new feature or a change to game rules, open an issue first so the design can be discussed.
 - Fork the repository, create a focused branch, and keep unrelated formatting or refactoring out of the change.
 
@@ -24,8 +24,9 @@ Whether you contribute by hand or with an agent, the same rules apply.
 
 Tool and dev-workflow dependencies are managed with [mise](https://mise.jdx.dev/), configured in `mise.toml` at the repository root:
 
-- The `[tools]` section pins exact versions of CLI tools the project relies on (`gh`, `pulumi`, `uv`) so every contributor gets the same environment. Run `mise install` after cloning to install them.
+- The `[tools]` section pins exact versions of CLI tools the project relies on (`gh`, `git-lfs`, `pulumi`, `uv`) so every contributor gets the same environment. Run `mise install` after cloning to install them, and activate mise in your shell (`mise activate`, wired into your shell profile) or install Git LFS through a system package manager so `git-lfs` stays on `PATH` for Git's LFS filters after recovery. If the clone predates Git LFS, run `mise run install-git-lfs` and then `mise exec -- git lfs pull` so the packages under `data/` are materialized.
 - The `[tasks.*]` sections define project bootstrap tasks, which are the preferred way to set up the agent/dev tooling:
+  - `mise run install-git-lfs` — configures the Git LFS hooks and filters (`git lfs install`).
   - `mise run install-skills` — installs all agent skills (local + third-party) into `.agents/skills` and `.claude/skills` using the skills.sh CLI.
   - `mise run install-serena` — installs the Serena MCP server (via `uv tool install`).
   - `mise run update-serena` — updates the Serena MCP server.

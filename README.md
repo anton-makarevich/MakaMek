@@ -149,11 +149,12 @@ MakaMek/
 ### Prerequisites
 
 - .NET 11 SDK
+- Git LFS installed and initialized (`git lfs install`) **before cloning** — the binary packages under `data/` are tracked with Git LFS. If you already cloned without it, run `git lfs pull` in the repository.
 - Your favorite IDE (Visual Studio, Rider or VS Code) and/or your agent (Claude Code, OpenCode etc) of choice
 
 ### Building
 
-1. Clone the repository
+1. Clone the repository (with Git LFS installed, the packages under `data/` are checked out automatically)
 2. Open `MakaMek.slnx` in your IDE
 3. Build the solution
 

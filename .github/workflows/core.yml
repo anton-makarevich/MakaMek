@@ -13,6 +13,7 @@ on:
       - 'src/MakaMek.Core/**'
       - 'src/MakaMek.SourceGenerators/**'
       - 'tests/MakaMek.Core.Tests/**'
+      - 'data/**'
       - '.github/workflows/core.yml'
   workflow_dispatch:
 env:
@@ -31,6 +32,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+          lfs: true
           persist-credentials: false
 
       - name: Setup .NET
