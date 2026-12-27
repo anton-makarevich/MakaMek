@@ -11,6 +11,7 @@ on:
     paths:
       - 'src/MakaMek.Assets/**'
       - 'tests/MakaMek.Assets.Tests/**'
+      - 'data/**'
       - '.github/workflows/assets.yml'
 
   workflow_dispatch:

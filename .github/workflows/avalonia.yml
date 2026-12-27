@@ -16,6 +16,7 @@ on:
       - 'src/MakaMek.Core/**'
       - 'src/MakaMek.SourceGenerators/**'
       - 'tests/MakaMek.Avalonia.Tests/**'
+      - 'data/**'
       - '.github/workflows/avalonia.yml'
 
   workflow_dispatch:
