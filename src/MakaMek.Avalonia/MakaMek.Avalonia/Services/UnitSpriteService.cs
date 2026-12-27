@@ -242,8 +242,13 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                 return null;
             }
 
+            var palette = maskSet is not null
+                ? partMasks!.Palette
+                : proneMaskSet is not null
+                    ? pronePartMasks!.Palette
+                    : null;
             return new UnitSpriteSet(model, atlas, staticImage, cellWidth, cellHeight, clips, maskSet,
-                proneImage, proneMaskSet);
+                proneImage, proneMaskSet, palette);
         }
         catch (Exception ex)
         {
@@ -368,7 +373,8 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                 maskedAtlas is not null ? clips : pristine.Clips,
                 masks,
                 maskedProne ?? pristine.ProneImage,
-                pristine.PronePartMasks);
+                pristine.PronePartMasks,
+                pristine.MaskPalette);
         }
         catch (Exception ex)
         {

@@ -3,10 +3,11 @@
 The driver's `--part-masks` pass writes flat part ids in the same invocation and camera as a still
 (preview or prone). This script mode-downsamples that mask, dilates the erasable limbs the same way
 `sheet.py` does for the top-down atlas, measures per-part rects in the shipped image's pixel space
-and writes the pair:
+and writes the pair plus the build-only palette evidence:
 
-    unit-<view>-parts.png   # same dimensions as the beauty still, one part id per pixel
-    unit-<view>-parts.json  # same schema as unit-parts.json (palette, rects, static cell)
+    unit-<view>-parts.png              # same dimensions as the beauty still, one part id per pixel
+    unit-<view>-parts.json             # geometry only (rects, static cell); no palette
+    unit-<view>-mask-palette.json      # build-only working palette from the render report
 
 Usage:
 
@@ -128,7 +129,6 @@ def main(argv):
         "cellWidth": width,
         "cellHeight": height,
         "padding": 0,
-        "palette": palette,
         "rects": rects,
         "animations": {},
         "static": {"x": 0, "y": 0, "width": width, "height": height},
@@ -141,12 +141,14 @@ def main(argv):
     with open(metadata_path, "w", encoding="utf-8") as handle:
         json.dump(document, handle, indent=2)
         handle.write("\n")
+    sheet.write_mask_palette(args.out, f"unit-{args.kind}-mask-palette.json", palette)
 
     print(json.dumps({
         "kind": args.kind,
         "model": document["model"],
         "image": os.path.abspath(mask_path),
         "metadata": os.path.abspath(metadata_path),
+        "paletteFile": os.path.abspath(os.path.join(args.out, f"unit-{args.kind}-mask-palette.json")),
         "cell": [width, height],
         "rects": rects,
         "downsample": downsample,

@@ -122,10 +122,15 @@ public class UnitCachingServiceTests
           "cellWidth": 16,
           "cellHeight": 18,
           "padding": 2,
-          "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
           "rects": { "LeftArm": { "x": 1, "y": 2, "width": 4, "height": 5 } },
           "animations": { "Walk": { "row": 0, "frames": 2 } },
           "static": { "x": 2, "y": 2, "width": 16, "height": 18 }
+        }
+        """;
+
+    private const string ValidMaskPaletteJson = """
+        {
+          "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 }
         }
         """;
 
@@ -158,7 +163,8 @@ public class UnitCachingServiceTests
         bool includePreviewPartMaskImage = false,
         bool includePreviewPartMaskMetadata = false,
         bool includePronePartMaskImage = false,
-        bool includePronePartMaskMetadata = false)
+        bool includePronePartMaskMetadata = false,
+        bool includeMaskPalette = true)
     {
         var memoryStream = new MemoryStream();
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
@@ -234,6 +240,14 @@ public class UnitCachingServiceTests
             if (includePronePartMaskMetadata)
             {
                 AddTextEntry(archive, "unit-prone-parts.json", ValidPartMaskMetadataJson);
+            }
+
+            if (includeMaskPalette
+                && (includePartMaskImage || includePartMaskMetadata
+                    || includePreviewPartMaskImage || includePreviewPartMaskMetadata
+                    || includePronePartMaskImage || includePronePartMaskMetadata))
+            {
+                AddTextEntry(archive, "unit-mask-palette.json", ValidMaskPaletteJson);
             }
         }
 
@@ -469,8 +483,9 @@ public class UnitCachingServiceTests
         var proneMasks = await sut.GetUnitPronePartMasks("LCT-1V");
 
         previewMasks.ShouldNotBeNull();
-        previewMasks.Sheet.Palette["LeftArm"].ShouldBe(102);
+        previewMasks.Palette["LeftArm"].ShouldBe(102);
         proneMasks.ShouldNotBeNull();
+        proneMasks.Palette.ShouldBeSameAs(previewMasks.Palette);
         proneMasks.Sheet.Static.ShouldNotBeNull();
         (await sut.GetUnitPartMasks("LCT-1V")).ShouldBeNull();
     }
@@ -551,9 +566,29 @@ public class UnitCachingServiceTests
         masks.ShouldNotBeNull();
         masks.Atlas.ShouldNotBeEmpty();
         masks.Sheet.CellWidth.ShouldBe(16);
-        masks.Sheet.Palette["LeftArm"].ShouldBe(102);
+        masks.Palette["LeftArm"].ShouldBe(102);
         masks.Sheet.Static.ShouldNotBeNull();
         (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task GetUnitPartMasks_ShouldLogWarning_WhenSharedMaskPaletteIsMissing()
+    {
+        await using var mmuxStream = CreateMmuxStreamWithManifest(
+            "LCT-1V", "Locust", "2.0", includePartMaskImage: true, includePartMaskMetadata: true,
+            includeMaskPalette: false);
+        var sut = CreateServiceWithMockProvider("LCT-1V", mmuxStream);
+
+        var masks = await sut.GetUnitPartMasks("LCT-1V");
+
+        masks.ShouldBeNull();
+        (await sut.GetUnitData("LCT-1V")).ShouldNotBeNull();
+        _logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(state => state.ToString()!.Contains("unit-mask-palette.json")),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>());
     }
 
     [Fact]

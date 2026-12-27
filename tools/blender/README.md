@@ -140,6 +140,7 @@ What the driver does with a clip:
 ```
 unit-sprites.png / .json      # one row per animated clip, 2 px gutters, power-of-two, cell size + clip metadata
 unit-parts.png / .json        # destroyed-part id atlas (same cells + a static cell), with --frames-parts
+unit-mask-palette.json        # shared destroyed-part palette for every mask view, with --frames-parts
 unit.png                      # static pose, from frames-static/001.png
 unit-prone.png                # optional prone still; rendered with --view prone and saved separately (not by sheet.py)
 contact-sheet.png             # static pose + every clip/frame labelled, neutral and hex backgrounds
@@ -169,7 +170,8 @@ bone. The pass has one
 sample, a 0.01 px box filter, no denoise and no Freestyle, and renders `(partId, 0, 0)` per pixel.
 The same flag works with `--preview` and with the prone still (`--view prone --static-pose Idle`); render
 still masks from the animated assembly (which carries the skeleton vertex groups), not the unskinned
-static GLB. `parts.py` assembles a still mask into `unit-<view>-parts.png` + `.json`:
+static GLB. `parts.py` assembles a still mask into `unit-<view>-parts.png` + `.json` and build-only palette evidence
+`unit-<view>-mask-palette.json`:
 
 ```bash
 python tools/blender/parts.py --kind prone \
@@ -179,15 +181,18 @@ python tools/blender/parts.py --kind prone \
         --out artifacts/.../sheet --name AS7-D --mask-dilation 2
 ```
 
-The pair uses the same schema as `unit-parts.json` (`cellWidth/Height`, `palette`, `rects`,
-`animations: {}`, `static`), with the mask image at the shipped still's dimensions and `rects` measured in
-that still's cell coordinates.
+The pair uses the geometry schema of `unit-parts.json` (`cellWidth/Height`, `rects`, `animations: {}`,
+`static`; **no** `palette`), with the mask image at the shipped still's dimensions and `rects` measured in
+that still's cell coordinates. The render report still records the palette used to encode the pixels; the
+build-only `unit-preview-mask-palette.json` / `unit-prone-mask-palette.json` keeps that evidence next to the
+still so the batch can verify all views share one mapping before staging.
 
 `sheet.py --frames-parts …` turns those frames into `unit-parts.png` (same cell grid as the sprite
-sheet plus one static row, both padded to a common power-of-two size) and `unit-parts.json` (palette,
-per-part **rects** in static-cell coordinates, rows, static cell). It mode-downsamples 4× blocks (never
-averages ids) and dilates each limb by `--mask-dilation` pixels (default 1) into the background and the
-adjacent torso seam, because the Freestyle stroke and AA fringe live outside the flat id.
+sheet plus one static row, both padded to a common power-of-two size), `unit-parts.json` (geometry only:
+per-part **rects** in static-cell coordinates, rows, static cell) and the one shipped
+`unit-mask-palette.json` (`{ "palette": { ... } }`) for the whole package. It mode-downsamples 4× blocks
+(never averages ids) and dilates each limb by `--mask-dilation` pixels (default 1) into the background and
+the adjacent torso seam, because the Freestyle stroke and AA fringe live outside the flat id.
 
 Arms are restricted to the **outside** of the torso: `Clavicle_*` (the shoulder) maps to the side torso,
 and shoulder faces that project inside the torso silhouette are reclassified as that torso (the footprint

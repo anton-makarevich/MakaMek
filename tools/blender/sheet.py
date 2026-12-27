@@ -240,11 +240,18 @@ def default_static_mask_frame(frames_parts_dir):
 
 
 def remove_mask_outputs(out_dir):
-    """Drop a mask pair an earlier run wrote; the packager accepts any complete pair it finds."""
-    for name in ("unit-parts.png", "unit-parts.json"):
+    """Drop mask outputs an earlier run wrote; the packager accepts any complete pair it finds."""
+    for name in ("unit-parts.png", "unit-parts.json", "unit-mask-palette.json"):
         path = os.path.join(out_dir, name)
         if os.path.exists(path):
             os.remove(path)
+
+
+def write_mask_palette(out_dir, filename, palette):
+    """Write a shared or build-only mask palette document."""
+    with open(os.path.join(out_dir, filename), "w", encoding="utf-8") as handle:
+        json.dump({"palette": palette}, handle, indent=2)
+        handle.write("\n")
 
 
 def load_static_frame(path, downsample):
@@ -434,7 +441,7 @@ def build_mask_atlas(loaded, width, height, padding):
     return atlas
 
 
-def write_part_metadata(out_dir, name, loaded, width, height, padding, palette, static_rect, rects):
+def write_part_metadata(out_dir, name, loaded, width, height, padding, static_rect, rects):
     animations = {}
     for row, (clip_name, images) in enumerate(loaded):
         animations[clip_name] = {"row": row, "frames": len(images)}
@@ -446,7 +453,6 @@ def write_part_metadata(out_dir, name, loaded, width, height, padding, palette, 
         "cellWidth": width,
         "cellHeight": height,
         "padding": padding,
-        "palette": palette,
         "rects": rects,
         "animations": animations,
         "static": static_rect,
@@ -775,6 +781,7 @@ def main(argv):
     atlas, placements, raw_width, raw_height = build_atlas(loaded, width, height, args.padding)
 
     part_document = None
+    part_palette = None
     if args.frames_parts:
         mask_report = (report or {}).get("partMasks") or {}
         if mask_report.get("skipped"):
@@ -859,8 +866,10 @@ def main(argv):
             atlas, mask_atlas = pad_to_common_size(atlas, mask_atlas)
 
             mask_atlas.save(os.path.join(args.out, "unit-parts.png"))
+            write_mask_palette(args.out, "unit-mask-palette.json", palette)
+            part_palette = palette
             part_document = write_part_metadata(
-                args.out, name, mask_loaded, width, height, args.padding, palette, static_rect, rects)
+                args.out, name, mask_loaded, width, height, args.padding, static_rect, rects)
     else:
         # This invocation ships no masks; an earlier pair must not be packaged with the new sprites.
         remove_mask_outputs(args.out)
@@ -889,7 +898,7 @@ def main(argv):
         "frames": sum(len(images) for _, images in loaded),
         "staticFrame": os.path.abspath(static_frame_path),
         "partMasks": None if part_document is None else {
-            "palette": part_document["palette"],
+            "palette": part_palette,
             "rects": part_document["rects"],
             "animations": part_document["animations"],
             "static": part_document["static"],

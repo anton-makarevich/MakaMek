@@ -392,12 +392,15 @@ artifacts/sprites/AS7/
   frames-parts-static/001.png    # static part-id frame for the unit.png mask cell
   unit-sprites.png               # atlas, one row per animated clip (packed by the pipeline)
   unit-sprites.json              # frame rects, fps, loop, hold and pivot
+  unit-mask-palette.json         # ONE package-level part-id palette shared by every mask view
   unit-parts.png                 # part-id atlas, same cells/rows as unit-sprites.png + a static cell
-  unit-parts.json                # palette, part rects, rows and the static cell
+  unit-parts.json                # part rects, rows and the static cell (geometry only, no palette)
   unit-preview-parts.png         # front-preview part-id still (mask for unit-preview.png)
-  unit-preview-parts.json        # palette, rects and static full-cell for the preview still
+  unit-preview-parts.json        # rects and static full-cell for the preview still (no palette)
+  unit-preview-mask-palette.json # build-only: palette evidence from the preview render report
   unit-prone-parts.png           # prone still part-id mask (mask for unit-prone.png)
-  unit-prone-parts.json          # palette, rects and static full-cell for the prone still
+  unit-prone-parts.json          # rects and static full-cell for the prone still (no palette)
+  unit-prone-mask-palette.json   # build-only: palette evidence from the prone render report
   unit.png                       # static pose, drawn 1:1 (no Idle animation row)
   unit-prone.png                 # optional static prone token, drawn like unit.png (mechs only)
   unit-preview.png               # non-board front preview (128×128, luminance-only)
@@ -497,8 +500,10 @@ python tools/blender/sheet.py … --frames-parts artifacts/sprites/AS7/frames-pa
   torso footprint is reclassified as that torso id (the footprint is rasterised from the torso faces in the
   same bind pose). Erasing an arm therefore leaves the shoulder with the body, and the arm rect stays
   outside the torso.
-- Palette names mirror `PartLocation`; ids are data. `LeftArm`, `RightArm`, `LeftLeg`, `RightLeg` are
-  required; torsos are optional tint ids and are never erased. `0` means no part.
+- The palette is **one package-level source of truth**, not per view. Palette names mirror
+  `PartLocation`; ids are data. `LeftArm`, `RightArm`, `LeftLeg`, `RightLeg` are required; torsos are
+  optional tint ids and are never erased. `0` means no part. All three mask views (top-down, preview,
+  prone) use the same name-to-id mapping so runtime hidden ids need no translation.
 - `unit-parts.png` uses the **same cell grid and coordinates** as `unit-sprites.png`, plus one extra row
   for the static `unit.png` cell; both atlases are padded to one power-of-two size so a mask coordinate is
   a sprite coordinate. A static-only package gets the feature before it animates.
@@ -507,12 +512,16 @@ python tools/blender/sheet.py … --frames-parts artifacts/sprites/AS7/frames-pa
   1 px dilation as a safety net.
 
 ```jsonc
-// unit-parts.json
+// unit-mask-palette.json (one root-level entry per package, shared by every mask view)
+{
+  "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170,
+               "LeftTorso": 17, "CenterTorso": 34, "RightTorso": 51 }
+}
+
+// unit-parts.json (geometry only; the palette lives in unit-mask-palette.json)
 {
   "version": 1,
   "cellWidth": 91, "cellHeight": 94, "padding": 2,
-  "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170,
-               "LeftTorso": 17, "CenterTorso": 34, "RightTorso": 51 },
   // bounding boxes in cell coordinates of the static pose (same space as unit.png / sprite frames),
   // so gameplay can place weapon-fire origins and effects without walking mask pixels. Rects are
   // axis-aligned, so concave parts can overlap; the mask pixels themselves do not cross the torso.
@@ -528,20 +537,25 @@ python tools/blender/sheet.py … --frames-parts artifacts/sprites/AS7/frames-pa
 **Front-preview and prone masks.** The two still products have the same part-id mask/rect data as
 `unit.png`, as independent optional v2 pairs: `unit-preview-parts.png` + `.json` (for
 `unit-preview.png`) and `unit-prone-parts.png` + `.json` (for `unit-prone.png`). Each uses the same
-`unit-parts.json` schema (`palette`, `rects`, `animations: {}`, `static` full cell) with the mask image at
-the still's own dimensions and `padding: 0`; `rects` are in that still's pixel coordinates and are usable
-as hitboxes/effect origins for the front or prone view. Both still renders run their `--part-masks` pass in
-the same invocation as the beauty still, from the animated assembly (which carries the skeleton vertex
-groups), and `tools/blender/parts.py` mode-downsamples, dilates and measures the pair. The runtime uses
+`unit-parts.json` geometry schema (`rects`, `animations: {}`, `static` full cell) with the
+mask image at the still's own dimensions and `padding: 0`; `rects` are in that still's pixel coordinates
+and are usable as hitboxes/effect origins for the front or prone view. Both still renders run their
+`--part-masks` pass in the same invocation as the beauty still, from the animated assembly (which carries
+the skeleton vertex groups), and `tools/blender/parts.py` mode-downsamples, dilates and measures the pair.
+Each generator writes its own explicit palette evidence from the render report it used:
+`sheet.py` writes the shipped `unit-mask-palette.json`, while `parts.py` writes build-only
+`unit-preview-mask-palette.json` / `unit-prone-mask-palette.json`. `run-variant.py` requires those
+artifacts for reuse and compares the full name-to-ID maps (order-insensitive) before staging; a mismatch
+fails the variant instead of choosing a winner. Only `unit-mask-palette.json` and the geometry/image pairs
+are staged. A mismatched render must be regenerated with the same authoring palette. The runtime uses
 `unit-prone-parts` to mask the prone still too, so a destroyed arm/leg does not reappear when a 'Mech goes
 prone, and `UnitControl.GetAttackGeometry` switches to the prone rects while the prone still is shown.
 
 ```jsonc
-// unit-preview-parts.json / unit-prone-parts.json (same schema as unit-parts.json, one still cell)
+// unit-preview-parts.json / unit-prone-parts.json (same geometry schema as unit-parts.json, one still cell)
 {
   "version": 1,
   "cellWidth": 128, "cellHeight": 128, "padding": 0,
-  "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
   "rects": { "LeftArm": { "x": 21, "y": 34, "width": 18, "height": 22 } },
   "animations": {},
   "static": { "x": 0, "y": 0, "width": 128, "height": 128 }
@@ -601,11 +615,17 @@ The lobby card draws the preview across the whole card and overlays the action b
 
 Destroyed-part masks for the top-down still/animations are an optional root-level pair,
 `unit-parts.png` + `unit-parts.json`; the front-preview and prone stills add independent pairs
-`unit-preview-parts.png/.json` and `unit-prone-parts.png/.json` (same schema, one still cell each).
-`MmuxPackager` writes manifest `2.0` when **any** mask pair or the sprite pair exists (never `3.0`: a major
-bump makes older readers reject the whole package), and `MmuxUnitPackageReader` reports a warning and falls
-back for a half or corrupt pair without dropping the unit. `--sprites-source` carries all pairs in the
-per-model folder.
+`unit-preview-parts.png/.json` and `unit-prone-parts.png/.json` (same geometry schema, one still cell
+each), all addressed by the single root-level `unit-mask-palette.json` (format `{ "palette": { ... } }`,
+validated once: 1..255 unique ids, case-insensitively unique names, four required limbs, 0 reserved for
+background). `MmuxPackager` writes manifest `2.0` when **any** mask pair or the sprite pair exists (never
+`3.0`: a major bump makes older readers reject the whole package), writes the shared palette entry once
+for any valid mask subset, and rejects incomplete pairs and missing/orphan/malformed shared palettes.
+`MmuxUnitPackageReader` reports a warning and disables all supplied masks for missing/invalid shared data
+(or only the affected view for broken geometry), without dropping base art, sprites or preview.
+`--sprites-source` carries all pairs plus
+`unit-mask-palette.json` in the per-model folder; the build-only `unit-*-mask-palette.json` evidence files
+are never packaged.
 
 The **prone token** is a fourth optional payload: a root-level `unit-prone.png`. Like `unit.png` it is
 a still image, so it never changes the manifest version and is read for every supported version.
@@ -614,8 +634,8 @@ a still image, so it never changes the manifest version and is read for every su
 `facing × 60` rotation as `unit.png` for a living prone 'Mech and for a destroyed one. A package without it
 keeps `unit.png`: a living prone 'Mech keeps the `PR` marker, while a destroyed 'Mech hides that marker and
 keeps the whole-unit cross. Its optional part-mask pair `unit-prone-parts.png/.json` follows the same
-independent-root-pair rule and carries the prone still's `rects`/palette; a package with only the top-down
-masks keeps the old unmasked prone fallback. The image must already be in board orientation — the accepted
+independent-root-pair rule and carries the prone still's `rects` (using the shared package palette); a
+package with only the top-down masks keeps the old unmasked prone fallback. The image must already be in board orientation — the accepted
 rear-view render is saved as-is, so the runtime has no view offset and the prone token faces the same way as
 `unit.png`.
 

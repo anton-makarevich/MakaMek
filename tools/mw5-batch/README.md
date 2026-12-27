@@ -12,7 +12,7 @@ leave `artifacts/`; the only tracked outputs are the scripts and the generated
 | Script | Responsibility |
 |---|---|
 | `catalog.py` | Build `data/mw5/chassis-map.json` (MW5 folder → chassis code, tonnage, canonical variant) from the shipped `.mmux` packages plus the local `MW5Extractor discovery-report`; optionally write the batch manifest. |
-| `run-variant.py` | One variant, start to finish: assemble (static + animated) → render → sheet → prone (beauty + part mask) → preview (beauty + part mask) → stage → pack → verify. Idempotent, per-step timeout, writes `status.json`. |
+| `run-variant.py` | One variant, start to finish: assemble (static + animated) → render → sheet (sprite atlas + parts + shared palette) → prone (beauty + part mask + palette evidence) → preview (beauty + part mask + palette evidence) → stage (palette-map check) → pack → verify. Idempotent, per-step timeout, writes `status.json`. |
 | `run-batch.py` | Iterate an assigned batch, isolate failures, write `<batch>-results.json`. |
 | `verify-package.py` | Independent package verification (one variant, `--all`, or `--self-test`). Owns the package contract. |
 | `aggregate.py` | Batch results → `ledger.json` + `summary.json` + `report.md`. |
@@ -132,10 +132,16 @@ python tools/mw5-batch/verify-package.py --root artifacts/mw5/packages/v2-root -
 python tools/mw5-batch/verify-package.py --self-test --references artifacts/prone-verify/packages
 ```
 
-`--self-test` verifies the two in-game-verified reference packages and then five mutations of a copy
-(missing part masks, corrupt sprite PNG, truncated sprite JSON, wrong `unitId`, out-of-canvas preview
-rect); every mutation must be rejected. If the references are absent the self-test reports that it
-cannot run instead of passing silently.
+`--self-test` verifies the two in-game-verified reference packages and then mutations of a copy (missing
+part masks, missing/duplicate/malformed shared mask palette, corrupt sprite PNG, truncated sprite JSON,
+wrong `unitId`, out-of-canvas preview rect); every mutation must be rejected. If the references are absent
+the self-test reports that it cannot run instead of passing silently.
+
+The verifier reads and validates the single root `unit-mask-palette.json` once and requires the four limbs
+with unique 1..255 ids. `run-variant.py` compares the top-down, preview and prone palette artifacts (full
+name-to-ID maps, order-insensitive) before staging and ships only `unit-mask-palette.json` plus the
+geometry/image pairs; a mismatched view fails with the differing view and mapping instead of overwriting
+another view's evidence.
 
 The verifier is the source of truth: a package that passes `run-variant.py` but fails the independent
 sweep is reported as a failure.

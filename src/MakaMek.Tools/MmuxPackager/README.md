@@ -17,14 +17,15 @@ Model.mmux (ZIP archive with .mmux extension)
 ├── manifest.json      # Package metadata
 ├── unit-sprites.png   # optional v2: animation atlas
 ├── unit-sprites.json  # optional v2: atlas rows/frames/distance per clip
+├── unit-mask-palette.json   # optional v2: one shared part-id palette for every mask view
 ├── unit-parts.png     # optional v2: destroyed-part id atlas (same cells as unit-sprites.png)
-├── unit-parts.json    # optional v2: palette, rows and the static unit.png cell
+├── unit-parts.json    # optional v2: geometry (rects, rows and the static unit.png cell); no palette
 ├── unit-preview.png   # optional: lobby/tile preview image
 ├── unit-preview.json  # optional: preview canvas, unitRect and pivot
 ├── unit-preview-parts.png   # optional v2: front-preview destroyed-part id mask
-├── unit-preview-parts.json  # optional v2: preview palette, rects and full static cell
+├── unit-preview-parts.json  # optional v2: preview rects and full static cell; no palette
 ├── unit-prone-parts.png     # optional v2: prone destroyed-part id mask
-└── unit-prone-parts.json    # optional v2: prone palette, rects and full static cell
+└── unit-prone-parts.json    # optional v2: prone rects and full static cell; no palette
 ```
 
 ## Manifest Format
@@ -52,12 +53,16 @@ MmuxPackager --data-source <path> --image-source <path> --output <path> [--sprit
 - `--image-source` or `-i`: Path to folder containing unit PNG images  
 - `--output` or `-o`: Path to output folder for generated .mmux files
 - `--sprites-source` or `-s`: Optional folder with `<Model>/unit-sprites.png` + `.json`,
-  `<Model>/unit-parts.png` + `.json`, `<Model>/unit-preview-parts.png` + `.json` and/or
-  `<Model>/unit-prone-parts.png` + `.json`. Units with any pair are written as manifest `2.0`; the
-  pairs are independent, so a static-only unit can ship masks. The same folder may also contain
-  `<Model>/unit-preview.png` + `.json` and `<Model>/unit-prone.png`; both are optional and do not change
-  the manifest version. The still-mask pairs use the same schema as `unit-parts.json` with
-  `animations: {}` and one full-cell `static` rect.
+  `<Model>/unit-parts.png` + `.json`, `<Model>/unit-preview-parts.png` + `.json`,
+  `<Model>/unit-prone-parts.png` + `.json` and the shared `<Model>/unit-mask-palette.json`
+  (`{ "palette": { ... } }`). Units with any pair are written as manifest `2.0`; the pairs are
+  independent, so a static-only unit can ship masks, but every mask pair requires exactly one shared
+  palette entry and per-view metadata contains geometry only. The packager rejects incomplete mask pairs
+  and missing/orphan/malformed shared palettes. The same folder
+  may also contain `<Model>/unit-preview.png` + `.json` and `<Model>/unit-prone.png`; both are optional
+  and do not change the manifest version. The still-mask pairs use the same geometry schema as
+  `unit-parts.json` with `animations: {}` and one full-cell `static` rect; build-only
+  `unit-preview-mask-palette.json` / `unit-prone-mask-palette.json` evidence files are ignored.
 
 ### Example
 
