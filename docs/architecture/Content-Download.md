@@ -184,6 +184,19 @@ foreach (var batch in batches)
 | **Wrong format** | Uint8Array issues | Check marshalling code |
 | **Network errors** | Download failures | Check GitHub API access |
 
+## Git LFS Storage
+
+Binary packages under `data/` are stored in Git LFS as defined by the root `.gitattributes`:
+
+- `data/**/*.mmux` — unit packages
+- `data/**/*.mmtx` — terrain/biome packages
+
+JSON manifests and other text files under `data/` remain normal Git content.
+
+Git LFS is a clone prerequisite: install it and run `git lfs install` before cloning so the packages are materialized. If the repository was cloned without LFS (or the `data/` files are still pointer files), install the tool (`mise install` provides the pinned `git-lfs` version), run `mise run install-git-lfs`, then `git lfs pull`.
+
+Existing package history was retroactively migrated to LFS with `git lfs migrate import --everything --include="data/**/*.mmux,data/**/*.mmtx"` (#2137), so the Git pack no longer carries historical binary blobs. CI workflows that read `data/` check out with `actions/checkout` `lfs: true` — Core tests, Assets tests, Avalonia tests, Avalonia app tests, and `deploy-data-release.yml`. Build-only workflows keep LFS disabled to avoid unnecessary bandwidth. The data release workflow also fails if any package is still an LFS pointer before manifest generation and R2 sync.
+
 ## R2 Release Pipeline
 
 Unit and terrain assets under `data/` are also published to a **Cloudflare R2 bucket** by a dedicated release workflow (`.github/workflows/deploy-data-release.yml`). Git remains the source of truth; the bucket is a flat mirror of the `data/` folder at the last released tag or the last manual dispatch.

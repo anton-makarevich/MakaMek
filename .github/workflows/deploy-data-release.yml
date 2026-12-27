@@ -21,7 +21,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
+          lfs: true
           persist-credentials: false
+
+      - name: Verify Git LFS data packages are materialized
+        run: |
+          if grep -rIl --include='*.mmux' --include='*.mmtx' '^version https://git-lfs.github.com/spec/v1' data; then
+            echo "Data packages are still Git LFS pointer files; check out with lfs: true." >&2
+            exit 1
+          fi
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6

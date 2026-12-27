@@ -125,6 +125,8 @@ Two key patterns documented in `docs/architecture/` worth reading before touchin
 
 Unit/terrain art in `data/` comes from the MegaMek Data Repository (CC BY-NC-SA 4.0), used as-is and distributed separately as downloadable content — do not modify or commit derivatives into the source tree. Mechs are imported from MegaMek's **MTF** format (Level 1 equipment).
 
+Binary packages (`data/**/*.mmux`, `data/**/*.mmtx`) are tracked with Git LFS via the root `.gitattributes`. Install Git LFS and run `git lfs install` before cloning; if `data/` files are still LFS pointer files, run `git lfs pull`.
+
 ## Skills
 
 Repo-local skills in `skills/` (installed to `.agents/skills` via `mise run install-skills`): `sanet-mvvm` (MVVM framework patterns — consult even for small ViewModel/navigation changes), `style-avalonia-app`, `avalonia-screenshot-evidence` (required for any Avalonia UI task — render AppTests screenshots and publish them on the PR), `coverage-check`, `generate-unit-tests`, `navigate-docs` (efficient documentation discovery — read before searching docs).
