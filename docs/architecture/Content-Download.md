@@ -193,7 +193,7 @@ Binary packages under `data/` are stored in Git LFS as defined by the root `.git
 
 JSON manifests and other text files under `data/` remain normal Git content.
 
-Git LFS is a clone prerequisite: install it and run `git lfs install` before cloning so the packages are materialized. If the repository was cloned without LFS (or the `data/` files are still pointer files), install the tool (`mise install` provides the pinned `git-lfs` version), run `mise run install-git-lfs`, then `git lfs pull`.
+Git LFS is a clone prerequisite: install it and run `git lfs install` before cloning so the packages are materialized. If the repository was cloned without LFS (or the `data/` files are still pointer files), install the tool (`mise install` provides the pinned `git-lfs` version), run `mise run install-git-lfs`, then `mise exec -- git lfs pull`.
 
 Existing package history was retroactively migrated to LFS with `git lfs migrate import --everything --include="data/**/*.mmux,data/**/*.mmtx"` (#2137), so the Git pack no longer carries historical binary blobs. CI workflows that read `data/` check out with `actions/checkout` `lfs: true` — Core tests, Assets tests, Avalonia tests, Avalonia app tests, and `deploy-data-release.yml`. Build-only workflows keep LFS disabled to avoid unnecessary bandwidth. The data release workflow also fails if any package is still an LFS pointer before manifest generation and R2 sync.
 
