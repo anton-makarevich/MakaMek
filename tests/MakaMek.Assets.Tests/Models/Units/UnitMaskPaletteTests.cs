@@ -42,6 +42,8 @@ public class UnitMaskPaletteTests
     [InlineData("""{ "palette": {} }""")]
     [InlineData("""{ "palette": null }""")]
     [InlineData("""{ "notPalette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("""{ "palette": { "": 1, "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("""{ "palette": { "   ": 1, "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
     [InlineData("""[]""")]
     [InlineData("null")]
     [InlineData("{ oops")]
