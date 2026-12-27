@@ -387,7 +387,7 @@ The water rules decide whether a physical attack may be **made at all** — they
 
 A decision is recorded here about where physical-attack knowledge lives:
 
-* **Keep eligibility as a policy service.** `IPhysicalAttackEligibility` is the construction-time replaceable policy, registered in `CoreServices` and `BotContainerServices`. The declaration phase, the resolution phase and the resolution gates consume it; `CanResolve` skips only the one-attack-per-turn check.
+* **Keep eligibility as a policy service.** `IPhysicalAttackEligibility` is the construction-time replaceable policy, registered in `CoreServices` and `BotContainerServices`. The declaration phase, the resolution phase and the resolution gates consume it; `CanResolve` skips only the one-attack-per-turn check. That check also covers a unit that declared "no attack": the skip is recorded on the unit for the rest of the turn, so it has no further declaration options.
 * **Do not extract the level-difference table now.** It is a small, well-tested table inside the default policy and no house rule needs to vary it yet.
 * **Do not introduce `IPhysicalAttackEligibilityRules`.** The existing `IPhysicalAttackEligibility` registration is already replaceable, so a second abstraction would add indirection without a consumer.
 * **`PhysicalAttackDefinitions` holds structural metadata only** — which attack types exist, their candidate limbs and the maximum limbs per declaration. Dynamic policy (arcs, actuator prerequisites, fired-weapon restrictions, level differences, target checks) stays in the eligibility service.
