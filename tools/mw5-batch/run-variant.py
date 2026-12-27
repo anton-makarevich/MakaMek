@@ -147,6 +147,12 @@ def assembly_render_yaw(assembly: dict, view: str) -> float:
 
 def assembly_completeness_problem(assembly: dict) -> str | None:
     """Return why an assembly report is incomplete, or None when it is intact."""
+    try:
+        render_yaw(assembly.get("modelSpace"), "board")
+        if assembly.get("modelYawDegrees") is not None:
+            float(assembly["modelYawDegrees"])
+    except (TypeError, ValueError) as error:
+        return f"invalid assembly orientation: {error}"
     parts = assembly.get("parts")
     if not isinstance(parts, list):
         return "assembly report has no parts list"
@@ -160,14 +166,25 @@ def assembly_completeness_problem(assembly: dict) -> str | None:
         return "cockpit part has no bone"
     for warning in assembly.get("warnings") or []:
         text = str(warning).lower()
-        if "part skipped" in text or ("bone" in text and "not found" in text):
+        if "part skipped" in text or ("bone '" in text and "not found" in text):
             return f"assembly warning indicates a missing part: {warning}"
     return None
 
 
+def _compared_parts(report: dict) -> object:
+    parts = report.get("parts")
+    if not isinstance(parts, list):
+        return parts
+    return [
+        {key: value for key, value in part.items() if key != "glbPath"}
+        if isinstance(part, dict) else part
+        for part in parts
+    ]
+
+
 def assembly_pair_problem(static: dict, animated: dict) -> str | None:
     """Return why the static and animated assembly reports diverge, or None when they match."""
-    if static.get("parts") != animated.get("parts"):
+    if _compared_parts(static) != _compared_parts(animated):
         return "static and animated part lists differ"
     for field in ("vertexCount", "triangleCount"):
         if static.get(field) != animated.get(field):
@@ -285,10 +302,25 @@ class Runner:
     def view_render_input(self, paths: dict, variant: str, view: str) -> tuple[Path, float, str]:
         animated = paths["assemble"] / f"{variant}.animated.glb"
         yaw = assembly_render_yaw(self.read_assembly(paths, variant, animated=True), view)
+        if view == "board" and yaw == 90.0:
+            return animated, yaw, sha256(animated)
         settings = {"view": view, "yaw": yaw}
         if view == PRONE_VIEW:
             settings["pitch"] = PRONE_PITCH
         return animated, yaw, self.render_signature(animated, **settings)
+
+    def recorded_package_matches(self, package: Path) -> bool:
+        status_path = self.work / "status.json"
+        if not status_path.is_file() or not package.is_file():
+            return False
+        try:
+            status = json.loads(status_path.read_text(encoding="utf-8"))
+            recorded = status.get("package") or {}
+            if Path(recorded.get("path") or "").resolve() != package.resolve():
+                return False
+            return recorded.get("sha256") == sha256(package)
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            return False
 
     def discard_sheet(self, paths: dict) -> None:
         """Drop the sheet outputs and everything derived from them, durably, before a rebuild."""
@@ -389,15 +421,17 @@ class Runner:
     def check_assemblies(self, paths: dict) -> None:
         static = self.read_assembly(paths, self.args.variant, animated=False)
         animated = self.read_assembly(paths, self.args.variant, animated=True)
-        for step, report in (("assemble-static", static), ("assemble-animated", animated)):
-            problem = assembly_completeness_problem(report)
-            self.require(step, problem is None, "E_ASSEMBLE", problem or "")
         problem = assembly_pair_problem(static, animated)
-        self.require("assemble-animated", problem is None, "E_ASSEMBLE", problem or "")
+        for step, report in (("assemble-static", static), ("assemble-animated", animated)):
+            problem = assembly_completeness_problem(report) or problem
+        if problem is not None:
+            self.discard(paths, "stage", package=True)
+            self.require("assemble-static", False, "E_ASSEMBLE", problem)
 
     def step_render(self, paths: dict) -> None:
-        animated = paths["assemble"] / f"{self.args.variant}.animated.glb"
-        if self.input_changed("render", animated):
+        variant = self.args.variant
+        animated, yaw, signature = self.view_render_input(paths, variant, "board")
+        if self.input_changed("render", animated, signature):
             # Frames from a different animated assembly generation cannot be reused, and every
             # artefact derived from those frames is stale too. The marker is only written after a
             # successful render, so an interruption keeps the invalidation across the resume.
@@ -407,8 +441,6 @@ class Runner:
         if report_path.is_file() and self._render_outputs_ok(report_path):
             self.steps.append({"name": "render", "status": "skipped", "durationS": 0})
             return
-        variant = self.args.variant
-        yaw = assembly_render_yaw(self.read_assembly(paths, variant, animated=True), "board")
         self.step("render", [
             *self.blender(RENDER),
             "--model", str(paths["assemble"] / f"{variant}.animated.glb"),
@@ -429,7 +461,7 @@ class Runner:
                      f"appliedScale {applied!r} != requested {self.scale:g}")
         missing = self.missing_frames(report)
         self.require("render", not missing, "E_FRAMES", f"{len(missing)} frame(s) missing: {missing[:5]}")
-        self.record_input("render", animated)
+        self.record_input("render", animated, signature)
 
     def missing_frames(self, report: dict) -> list[str]:
         missing = []
@@ -699,7 +731,8 @@ class Runner:
     def step_pack(self, paths: dict) -> None:
         stage = paths["stage"]
         package = paths["package"]
-        if self.reused("stage") and package.is_file() and package.stat().st_size > 0:
+        if (self.reused("stage") and package.is_file() and package.stat().st_size > 0
+                and self.recorded_package_matches(package)):
             result = self.verify(package)
             if result.get("ok"):
                 self.steps.append({"name": "pack", "status": "skipped", "durationS": 0})
@@ -781,9 +814,10 @@ class Runner:
             status = json.loads(status_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             return False
-        if status.get("status") != "ok" or not self.verify(package).get("ok"):
+        if (status.get("status") != "ok" or not self.recorded_package_matches(package)
+                or not self.verify(package).get("ok")):
             return False
-        for step, view in (("prone", PRONE_VIEW), ("preview", "preview")):
+        for step, view in (("render", "board"), ("prone", PRONE_VIEW), ("preview", "preview")):
             try:
                 animated, _, signature = self.view_render_input(paths, self.args.variant, view)
             except (OSError, ValueError):

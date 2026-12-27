@@ -27,8 +27,8 @@ class RenderYawTests(unittest.TestCase):
                 self.assertEqual(run_variant.render_yaw("canonical", view), 0.0)
 
     def test_board_prefers_reported_yaw(self) -> None:
-        assembly = {"modelSpace": "mw5-source", "modelYawDegrees": 90}
-        self.assertEqual(run_variant.assembly_render_yaw(assembly, "board"), 90.0)
+        assembly = {"modelSpace": "mw5-source", "modelYawDegrees": 45}
+        self.assertEqual(run_variant.assembly_render_yaw(assembly, "board"), 45.0)
 
     def test_preview_ignores_board_facing_reported_yaw(self) -> None:
         assembly = {"modelSpace": "mw5-source", "modelYawDegrees": 90}
@@ -38,13 +38,22 @@ class RenderYawTests(unittest.TestCase):
 class AssemblyCompletenessTests(unittest.TestCase):
     def base_report(self) -> dict:
         return {
+            "modelSpace": "mw5-source",
+            "modelYawDegrees": 90,
             "vertexCount": 100,
             "triangleCount": 50,
             "parts": [
-                {"kind": "body", "assetPath": "body", "vertexCount": 80, "triangleCount": 40},
+                {
+                    "kind": "body",
+                    "assetPath": "body",
+                    "glbPath": r"C:\old\body.glb",
+                    "vertexCount": 80,
+                    "triangleCount": 40,
+                },
                 {
                     "kind": "cockpit",
                     "assetPath": "cockpit",
+                    "glbPath": r"C:\old\cockpit.glb",
                     "bone": "Cockpit",
                     "vertexCount": 20,
                     "triangleCount": 10,
@@ -56,6 +65,11 @@ class AssemblyCompletenessTests(unittest.TestCase):
     def test_intact_assembly_passes(self) -> None:
         self.assertIsNone(run_variant.assembly_completeness_problem(self.base_report()))
 
+    def test_invalid_model_space_fails(self) -> None:
+        report = self.base_report()
+        report["modelSpace"] = "unknown"
+        self.assertIn("modelSpace", run_variant.assembly_completeness_problem(report))
+
     def test_missing_cockpit_fails(self) -> None:
         report = self.base_report()
         report["parts"] = [part for part in report["parts"] if part["kind"] != "cockpit"]
@@ -66,14 +80,23 @@ class AssemblyCompletenessTests(unittest.TestCase):
         report["parts"][1]["vertexCount"] = 0
         self.assertIn("geometry", run_variant.assembly_completeness_problem(report))
 
-    def test_missing_part_warning_fails(self) -> None:
+    def test_missing_bone_warning_fails(self) -> None:
         report = self.base_report()
-        report["warnings"] = ["bone 'Cockpit' not found; part skipped"]
+        report["warnings"] = ["cockpit: bone 'Cockpit' not found; part placed at the origin"]
         self.assertIn("missing part", run_variant.assembly_completeness_problem(report))
+
+    def test_missing_blueprint_warning_passes(self) -> None:
+        report = self.base_report()
+        report["warnings"] = [
+            "cockpit blueprint 'Cockpit' not found; cockpit placed at its bone without offset",
+        ]
+        self.assertIsNone(run_variant.assembly_completeness_problem(report))
 
     def test_static_and_animated_parts_must_match(self) -> None:
         static = self.base_report()
         animated = self.base_report()
+        for part in animated["parts"]:
+            part["glbPath"] = part["glbPath"].replace(r"C:\old", r"C:\new")
         self.assertIsNone(run_variant.assembly_pair_problem(static, animated))
         animated["parts"][1]["triangleCount"] = 9
         self.assertIsNotNone(run_variant.assembly_pair_problem(static, animated))
