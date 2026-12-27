@@ -117,6 +117,64 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def render_yaw(model_space: str, view: str) -> float:
+    """Return the model yaw for a product view.
+
+    Canonical models face -Y, which is what both the top-down board camera and the preview/prone
+    cameras expect. Board sprites face +Y on screen, while preview and prone use the canonical -Y
+    facing. Animated MW5 models stay in source space facing +X, so the board needs +90 and the
+    canonical preview/prone views need -90.
+    """
+    if view not in ("board", "preview", "prone"):
+        raise ValueError(f"unknown render view: {view!r}")
+    if model_space == "mw5-source":
+        return 90.0 if view == "board" else -90.0
+    if model_space == "canonical":
+        return 0.0
+    raise ValueError(f"unknown modelSpace: {model_space!r}")
+
+
+def assembly_render_yaw(assembly: dict, view: str) -> float:
+    """Resolve the yaw for an assembly report and product view."""
+    model_space = assembly.get("modelSpace")
+    yaw = render_yaw(model_space, view)
+    if view == "board":
+        reported = assembly.get("modelYawDegrees")
+        if reported is not None:
+            return float(reported)
+    return yaw
+
+
+def assembly_completeness_problem(assembly: dict) -> str | None:
+    """Return why an assembly report is incomplete, or None when it is intact."""
+    parts = assembly.get("parts")
+    if not isinstance(parts, list):
+        return "assembly report has no parts list"
+    cockpits = [part for part in parts if isinstance(part, dict) and part.get("kind") == "cockpit"]
+    if len(cockpits) != 1:
+        return f"expected exactly one cockpit part, found {len(cockpits)}"
+    cockpit = cockpits[0]
+    if int(cockpit.get("vertexCount") or 0) <= 0 or int(cockpit.get("triangleCount") or 0) <= 0:
+        return "cockpit part has no geometry"
+    if not str(cockpit.get("bone") or "").strip():
+        return "cockpit part has no bone"
+    for warning in assembly.get("warnings") or []:
+        text = str(warning).lower()
+        if "part skipped" in text or ("bone" in text and "not found" in text):
+            return f"assembly warning indicates a missing part: {warning}"
+    return None
+
+
+def assembly_pair_problem(static: dict, animated: dict) -> str | None:
+    """Return why the static and animated assembly reports diverge, or None when they match."""
+    if static.get("parts") != animated.get("parts"):
+        return "static and animated part lists differ"
+    for field in ("vertexCount", "triangleCount"):
+        if static.get(field) != animated.get(field):
+            return f"static and animated {field} differ"
+    return None
+
+
 class Runner:
     def __init__(self, args: argparse.Namespace):
         self.args = args
@@ -203,13 +261,34 @@ class Runner:
         """True when the step was served from cache in this run, so its outputs are still current."""
         return any(step["name"] == name and step["status"] == "skipped" for step in self.steps)
 
-    def input_changed(self, step: str, source: Path) -> bool:
-        """True when the cached output of `step` came from a different source generation."""
+    def input_changed(self, step: str, source: Path, signature: str | None = None) -> bool:
+        """True when the cached output of `step` came from a different input generation."""
         marker = self.work / f".{step}-input.sha256"
-        return not marker.is_file() or marker.read_text(encoding="utf-8").strip() != sha256(source)
+        current = signature if signature is not None else sha256(source)
+        return not marker.is_file() or marker.read_text(encoding="utf-8").strip() != current
 
-    def record_input(self, step: str, source: Path) -> None:
-        (self.work / f".{step}-input.sha256").write_text(sha256(source) + "\n", encoding="utf-8")
+    def record_input(self, step: str, source: Path, signature: str | None = None) -> None:
+        current = signature if signature is not None else sha256(source)
+        (self.work / f".{step}-input.sha256").write_text(current + "\n", encoding="utf-8")
+
+    @staticmethod
+    def render_signature(source: Path, **settings) -> str:
+        """Fingerprint a render input together with the settings that affect its orientation."""
+        payload = json.dumps({"source": sha256(source), "settings": settings}, sort_keys=True)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def read_assembly(self, paths: dict, variant: str, animated: bool) -> dict:
+        suffix = ".animated.assembly.json" if animated else ".assembly.json"
+        report = paths["assemble"] / f"{variant}{suffix}"
+        return json.loads(report.read_text(encoding="utf-8"))
+
+    def view_render_input(self, paths: dict, variant: str, view: str) -> tuple[Path, float, str]:
+        animated = paths["assemble"] / f"{variant}.animated.glb"
+        yaw = assembly_render_yaw(self.read_assembly(paths, variant, animated=True), view)
+        settings = {"view": view, "yaw": yaw}
+        if view == PRONE_VIEW:
+            settings["pitch"] = PRONE_PITCH
+        return animated, yaw, self.render_signature(animated, **settings)
 
     def discard_sheet(self, paths: dict) -> None:
         """Drop the sheet outputs and everything derived from them, durably, before a rebuild."""
@@ -307,6 +386,15 @@ class Runner:
         self.require(step, not unexpected, "E_ASSEMBLE",
                      f"unexpected unmapped weapons: {'; '.join(unexpected)}")
 
+    def check_assemblies(self, paths: dict) -> None:
+        static = self.read_assembly(paths, self.args.variant, animated=False)
+        animated = self.read_assembly(paths, self.args.variant, animated=True)
+        for step, report in (("assemble-static", static), ("assemble-animated", animated)):
+            problem = assembly_completeness_problem(report)
+            self.require(step, problem is None, "E_ASSEMBLE", problem or "")
+        problem = assembly_pair_problem(static, animated)
+        self.require("assemble-animated", problem is None, "E_ASSEMBLE", problem or "")
+
     def step_render(self, paths: dict) -> None:
         animated = paths["assemble"] / f"{self.args.variant}.animated.glb"
         if self.input_changed("render", animated):
@@ -320,12 +408,13 @@ class Runner:
             self.steps.append({"name": "render", "status": "skipped", "durationS": 0})
             return
         variant = self.args.variant
+        yaw = assembly_render_yaw(self.read_assembly(paths, variant, animated=True), "board")
         self.step("render", [
             *self.blender(RENDER),
             "--model", str(paths["assemble"] / f"{variant}.animated.glb"),
             "--preset", str(self.repo / BOARD_PRESET),
             "--scale", f"{self.scale:g}",
-            "--model-yaw", "90",
+            "--model-yaw", f"{yaw:g}",
             "--fit", "--supersample", str(SUPERSAMPLE),
             "--clips", ",".join(CLIPS),
             "--static-pose", STATIC_POSE,
@@ -385,6 +474,7 @@ class Runner:
         # `unit-prone.png` lives here too and comes from the static model, so it is kept.
         self.discard_sheet(paths)
         variant = self.args.variant
+        yaw = assembly_render_yaw(self.read_assembly(paths, variant, animated=True), "board")
         self.step("sheet", [
             sys.executable, str(self.repo / SHEET),
             "--frames", str(paths["render"] / "frames"),
@@ -395,7 +485,7 @@ class Runner:
             "--out", str(sheet),
             "--frames-out", str(paths["render"] / "frames-1x"),
             "--name", variant,
-            "--model-yaw", "90",
+            "--model-yaw", f"{yaw:g}",
             "--mask-dilation", str(MASK_DILATION),
         ])
         for name in SHEET_OUTPUTS:
@@ -430,11 +520,10 @@ class Runner:
 
     def step_prone(self, paths: dict) -> None:
         variant = self.args.variant
-        static = paths["assemble"] / f"{variant}.glb"
-        animated = paths["assemble"] / f"{variant}.animated.glb"
         out = self.work / "prone"
         targets = [paths["sheet"] / name for name in PRONE_OUTPUTS]
-        if self.input_changed("prone", animated):
+        animated, yaw, signature = self.view_render_input(paths, variant, PRONE_VIEW)
+        if self.input_changed("prone", animated, signature):
             # The prone token is rendered from the animated assembly at the current scale; it carries
             # the skeleton vertex groups the part-mask pass classifies faces by. Its rest pose matches
             # the static assembly's canonical geometry.
@@ -454,7 +543,7 @@ class Runner:
             "--model", str(animated),
             "--preset", str(self.repo / BOARD_PRESET),
             "--scale", f"{self.scale:g}",
-            "--model-yaw", "90",
+            "--model-yaw", f"{yaw:g}",
             "--view", PRONE_VIEW,
             "--model-pitch", f"{PRONE_PITCH:g}",
             "--fit", "--supersample", str(SUPERSAMPLE),
@@ -490,14 +579,16 @@ class Runner:
         self.require("prone-parts", all(target.is_file() and target.stat().st_size > 0
                                         for target in targets), "E_PRONE",
                      "the prone part mask pair was not written")
-        self.record_input("prone", animated)
+        self.record_input("prone", animated, signature)
 
     def step_preview(self, paths: dict) -> None:
         preview = paths["preview"]
-        animated = paths["assemble"] / f"{self.args.variant}.animated.glb"
+        variant = self.args.variant
+        animated = paths["assemble"] / f"{variant}.animated.glb"
         png, metadata = preview / "unit-preview.png", preview / "unit-preview.json"
         outputs = [preview / name for name in PREVIEW_OUTPUTS]
-        if self.input_changed("preview", animated):
+        animated, yaw, signature = self.view_render_input(paths, variant, "preview")
+        if self.input_changed("preview", animated, signature):
             # The preview scale is derived from the static model's bounds, and the render runs on the
             # animated assembly so the part-mask pass has the skeleton's vertex groups.
             self.discard(paths, "preview")
@@ -514,14 +605,13 @@ class Runner:
                 self.steps.append({"name": "preview", "status": "skipped", "durationS": 0})
                 return
         self.discard(paths, "preview", "stage", package=True)
-        variant = self.args.variant
         report_path = preview / "render-report.json"
         self.step("preview-render", [
             *self.blender(RENDER),
             "--model", str(animated),
             "--preset", str(self.repo / PREVIEW_PRESET),
             "--scale", f"{self.preview_scale_applied:g}",
-            "--model-yaw", "90",
+            "--model-yaw", f"{yaw:g}",
             "--static-pose", STATIC_POSE,
             "--supersample", str(SUPERSAMPLE),
             "--preview",
@@ -557,7 +647,7 @@ class Runner:
         ])
         self.require("preview", all(path.is_file() and path.stat().st_size > 0 for path in outputs),
                      "E_PREVIEW", "unit-preview pair or part masks were not written")
-        self.record_input("preview", animated)
+        self.record_input("preview", animated, signature)
 
     def step_stage(self, paths: dict) -> None:
         variant = self.args.variant
@@ -682,15 +772,25 @@ class Runner:
     # -- orchestration ---------------------------------------------------------------------------
 
     def already_done(self) -> bool:
+        paths = self.paths()
         status_path = self.work / "status.json"
-        package = self.paths()["package"]
+        package = paths["package"]
         if not status_path.is_file() or not package.is_file():
             return False
         try:
             status = json.loads(status_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             return False
-        return status.get("status") == "ok" and self.verify(package).get("ok")
+        if status.get("status") != "ok" or not self.verify(package).get("ok"):
+            return False
+        for step, view in (("prone", PRONE_VIEW), ("preview", "preview")):
+            try:
+                animated, _, signature = self.view_render_input(paths, self.args.variant, view)
+            except (OSError, ValueError):
+                return False
+            if self.input_changed(step, animated, signature):
+                return False
+        return True
 
     def execute(self) -> int:
         paths = self.paths()
@@ -715,6 +815,7 @@ class Runner:
         try:
             self.step_assemble_static(paths)
             self.step_assemble_animated(paths)
+            self.check_assemblies(paths)
             self.step_render(paths)
             self.step_sheet(paths)
             self.step_prone(paths)
