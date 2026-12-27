@@ -366,6 +366,7 @@ def _parse_mask_palette(raw: bytes, problems: Problems) -> dict:
     if any(isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 255
            for value in values):
         problems.add("E_PALETTE", f"{MASK_PALETTE_ENTRY} has an id outside 1..255")
+        return {}
     if len(set(values)) != len(values):
         problems.add("E_PALETTE", f"{MASK_PALETTE_ENTRY} ids are not unique")
     folded_names = {name.casefold() for name in palette}

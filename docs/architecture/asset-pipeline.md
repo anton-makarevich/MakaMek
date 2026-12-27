@@ -544,7 +544,9 @@ and are usable as hitboxes/effect origins for the front or prone view. Both stil
 the skeleton vertex groups), and `tools/blender/parts.py` mode-downsamples, dilates and measures the pair.
 Each generator writes its own explicit palette evidence from the render report it used:
 `sheet.py` writes the shipped `unit-mask-palette.json`, while `parts.py` writes build-only
-`unit-preview-mask-palette.json` / `unit-prone-mask-palette.json`. `run-variant.py` requires those
+`unit-preview-mask-palette.json` / `unit-prone-mask-palette.json` (and with `--shared-palette` promotes
+the mapping to `unit-mask-palette.json` for a standalone still render, rejecting a differing existing
+mapping). `run-variant.py` requires those
 artifacts for reuse and compares the full name-to-ID maps (order-insensitive) before staging; a mismatch
 fails the variant instead of choosing a winner. Only `unit-mask-palette.json` and the geometry/image pairs
 are staged. A mismatched render must be regenerated with the same authoring palette. The runtime uses

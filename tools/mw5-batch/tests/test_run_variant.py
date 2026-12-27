@@ -131,6 +131,23 @@ class MaskPaletteTests(unittest.TestCase):
 
             self.assertEqual({"LeftArm": 102}, run_variant.load_mask_palette_artifact(path))
 
+    def test_overflowing_palette_id_is_reported_as_unreadable(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("unit-mask-palette.json", "unit-preview-mask-palette.json",
+                         "unit-prone-mask-palette.json"):
+                (root / name).write_text(json.dumps({"palette": {"LeftArm": 102}}),
+                                         encoding="utf-8")
+            (root / "unit-mask-palette.json").write_text(
+                '{"palette":{"LeftArm":1e400}}', encoding="utf-8")
+
+            problem = run_variant.Runner.mask_palette_problem(
+                object(), {"sheet": root, "preview": root})
+
+            self.assertIsNotNone(problem)
+            self.assertIn("top-down", problem)
+            self.assertIn("unreadable", problem)
+
 
 if __name__ == "__main__":
     unittest.main()

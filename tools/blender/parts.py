@@ -9,6 +9,9 @@ and writes the pair plus the build-only palette evidence:
     unit-<view>-parts.json             # geometry only (rects, static cell); no palette
     unit-<view>-mask-palette.json      # build-only working palette from the render report
 
+With --shared-palette it also writes unit-mask-palette.json for packaging, refusing to overwrite an
+existing shared palette whose mapping differs.
+
 Usage:
 
     python tools/blender/parts.py --kind preview \
@@ -34,6 +37,8 @@ EXIT_BAD_ARGS = 2
 EXIT_MISSING_INPUT = 3
 EXIT_INVALID = 4
 
+SHARED_PALETTE_NAME = "unit-mask-palette.json"
+
 VIEWS = {
     "preview": ("unit-preview-parts.png", "unit-preview-parts.json"),
     "prone": ("unit-prone-parts.png", "unit-prone-parts.json"),
@@ -58,12 +63,40 @@ def parse_args(argv):
                         help="grow each limb id into neighbouring pixels (default 2)")
     parser.add_argument("--downsample", default="auto",
                         help="downsample factor: 'auto' uses the report's supersample")
+    parser.add_argument("--shared-palette", action="store_true",
+                        help="also write unit-mask-palette.json for packaging, "
+                             "refusing to overwrite a different existing mapping")
     return parser.parse_args(argv)
 
 
 def load_json(path):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def palette_mapping(palette):
+    return {str(name): int(value) for name, value in palette.items()}
+
+
+def write_shared_palette(out_dir, palette):
+    """Promote the render palette to the package's shared file, checking any existing mapping."""
+    path = os.path.join(out_dir, SHARED_PALETTE_NAME)
+    if os.path.exists(path):
+        try:
+            document = load_json(path)
+            existing = document["palette"]
+            if not isinstance(existing, dict):
+                raise ValueError("palette is not an object")
+            if palette_mapping(existing) != palette_mapping(palette):
+                print(f"existing {SHARED_PALETTE_NAME} has a different palette: {path}",
+                      file=sys.stderr)
+                return False
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, OverflowError) as error:
+            print(f"cannot verify existing {SHARED_PALETTE_NAME}: {error}", file=sys.stderr)
+            return False
+        return True
+    sheet.write_mask_palette(out_dir, SHARED_PALETTE_NAME, palette)
+    return True
 
 
 def main(argv):
@@ -135,6 +168,8 @@ def main(argv):
     }
 
     os.makedirs(args.out, exist_ok=True)
+    if args.shared_palette and not write_shared_palette(args.out, palette):
+        return EXIT_INVALID
     mask_path = os.path.join(args.out, image_name)
     metadata_path = os.path.join(args.out, metadata_name)
     mask.save(mask_path, optimize=True)

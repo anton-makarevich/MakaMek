@@ -178,14 +178,16 @@ python tools/blender/parts.py --kind prone \
         --mask-frame artifacts/.../prone/frames-parts-static/001.png \
         --report artifacts/.../prone/report.json \
         --image artifacts/.../sheet/unit-prone.png \
-        --out artifacts/.../sheet --name AS7-D --mask-dilation 2
+        --out artifacts/.../sheet --name AS7-D --mask-dilation 2 --shared-palette
 ```
 
 The pair uses the geometry schema of `unit-parts.json` (`cellWidth/Height`, `rects`, `animations: {}`,
 `static`; **no** `palette`), with the mask image at the shipped still's dimensions and `rects` measured in
 that still's cell coordinates. The render report still records the palette used to encode the pixels; the
 build-only `unit-preview-mask-palette.json` / `unit-prone-mask-palette.json` keeps that evidence next to the
-still so the batch can verify all views share one mapping before staging.
+still so the batch can verify all views share one mapping before staging. `--shared-palette` also promotes
+the mapping to the package's `unit-mask-palette.json` for a standalone still render; if that file already
+exists, its mapping must match or the run fails instead of overwriting it.
 
 `sheet.py --frames-parts …` turns those frames into `unit-parts.png` (same cell grid as the sprite
 sheet plus one static row, both padded to a common power-of-two size), `unit-parts.json` (geometry only:
@@ -266,12 +268,13 @@ python tools/blender/parts.py --kind preview \
         --mask-frame artifacts/mw5/preview/AS7-D/frames-parts-preview/001.png \
         --report artifacts/mw5/preview/AS7-D/render-report.json \
         --image artifacts/mw5/preview/AS7-D/unit-preview.png \
-        --out artifacts/mw5/preview/AS7-D --name AS7-D --mask-dilation 2
+        --out artifacts/mw5/preview/AS7-D --name AS7-D --mask-dilation 2 --shared-palette
 ```
 
 Outputs: `frames-preview/001.png` (supersampled driver frame), `frames-parts-preview/001.png` (part-id
 mask), and `unit-preview.png` + `unit-preview.json` plus `unit-preview-parts.png` + `.json`. The mask pair
-is optional and independent; `MmuxPackager` copies all four when present.
+is optional and independent; `MmuxPackager` packages both pairs when present and requires the shared
+`unit-mask-palette.json`, which `--shared-palette` writes (or verifies against the existing mapping).
 
 Rules the tools enforce:
 

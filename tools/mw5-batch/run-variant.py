@@ -718,7 +718,7 @@ class Runner:
                 return f"{view} mask palette artifact is missing: {path}"
             try:
                 palettes[view] = load_mask_palette_artifact(path)
-            except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
+            except (OSError, json.JSONDecodeError, TypeError, ValueError, OverflowError) as error:
                 return f"{view} mask palette artifact is unreadable: {error}"
         return mask_palette_mismatch(palettes)
 
