@@ -1073,6 +1073,36 @@ public class PhysicalAttackStateTests
     }
 
     [Fact]
+    public void SkippedUnit_CannotBeSelectedAgainInTheSameTurn()
+    {
+        // Arrange - the player has a second unit to declare, so the step stays open after the skip
+        DeployPair();
+        SecondAttacker.Deploy(new HexPosition(AttackerHex.GetNeighbour(HexDirection.TopRight), HexDirection.Top), null);
+        _game.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = _player.Id,
+            UnitsToPlay = 2
+        });
+        SelectAttacker();
+        GetAction("Skip Attack").OnExecute();
+
+        // Act - the server accepts the skip and broadcasts it back
+        _game.HandleCommand(new PhysicalAttackCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = _player.Id,
+            UnitId = Attacker.Id,
+            Declaration = null,
+            IdempotencyKey = _idempotencyKey
+        });
+
+        // Assert - the skipped unit is done; the other unit can still declare
+        _sut.CanSelectUnit(Attacker).ShouldBeFalse();
+        _sut.CanSelectUnit(SecondAttacker).ShouldBeTrue();
+    }
+
+    [Fact]
     public void UnitWithoutAnAdjacentEnemy_CannotBeSelectedAsAttacker()
     {
         Attacker.Deploy(new HexPosition(AttackerHex, HexDirection.Top), null);

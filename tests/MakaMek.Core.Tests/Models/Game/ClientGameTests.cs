@@ -1341,8 +1341,9 @@ public class ClientGameTests
             Declaration = hasDeclaration ? declaration : null
         });
 
-        // Assert
+        // Assert - a declaration without an attack is the unit's skip, which is recorded too
         unit.HasDeclaredPhysicalAttack.ShouldBe(hasDeclaration);
+        unit.HasSkippedPhysicalAttack.ShouldBe(!hasDeclaration);
         if (hasDeclaration)
             unit.DeclaredPhysicalAttack!.AttackerLimbs.ShouldBe([PartLocation.LeftLeg]);
     }

@@ -34,9 +34,9 @@ public class PhysicalAttackEngineTests
     }
 
     [Fact]
-    public async Task MakeDecision_SendsANoAttackDeclarationForEveryPendingUnit()
+    public async Task MakeDecision_DeclaresOnlyOneUnitPerDecision()
     {
-        // Arrange
+        // Arrange - the server activates the player for one unit at a time and asks again for the next
         var first = CreateUnit(hasDeclared: false);
         var second = CreateUnit(hasDeclared: false);
         _player.AliveUnits.Returns([first, second]);
@@ -46,10 +46,55 @@ public class PhysicalAttackEngineTests
         await _sut.MakeDecision(_player);
 
         // Assert
+        await _clientGame.Received(1).DeclarePhysicalAttack(Arg.Any<PhysicalAttackCommand>());
         await _clientGame.Received(1).DeclarePhysicalAttack(Arg.Is<PhysicalAttackCommand>(cmd =>
             cmd.PlayerId == _player.Id && cmd.UnitId == first.Id && cmd.Declaration == null));
+    }
+
+    [Fact]
+    public async Task MakeDecision_SkipsUnitsThatSkippedEarlierThisTurn()
+    {
+        // Arrange - a unit that declared "no attack" has finished; sending it again is a duplicate
+        var skipped = CreateUnit(hasDeclared: false, hasSkipped: true);
+        var pending = CreateUnit(hasDeclared: false);
+        _player.AliveUnits.Returns([skipped, pending]);
+        _eligibility.HasAnyOption(Arg.Any<IUnit>(), Arg.Any<IEnumerable<IUnit>>(), _map).Returns(true);
+
+        // Act
+        await _sut.MakeDecision(_player);
+
+        // Assert
+        await _clientGame.DidNotReceive().DeclarePhysicalAttack(Arg.Is<PhysicalAttackCommand>(cmd =>
+            cmd.UnitId == skipped.Id));
         await _clientGame.Received(1).DeclarePhysicalAttack(Arg.Is<PhysicalAttackCommand>(cmd =>
-            cmd.PlayerId == _player.Id && cmd.UnitId == second.Id && cmd.Declaration == null));
+            cmd.UnitId == pending.Id));
+    }
+
+    [Fact]
+    public async Task MakeDecision_OnEachTurnStep_DeclaresEveryUnitExactlyOnce()
+    {
+        // Arrange - replay of the stalled play test: the bot is activated once per unit, and every
+        // accepted "no attack" comes back from the server and marks the unit as skipped
+        var first = CreateUnit(hasDeclared: false);
+        var second = CreateUnit(hasDeclared: false);
+        _player.AliveUnits.Returns([first, second]);
+        _eligibility.HasAnyOption(Arg.Any<IUnit>(), Arg.Any<IEnumerable<IUnit>>(), _map).Returns(true);
+        _clientGame.DeclarePhysicalAttack(Arg.Any<PhysicalAttackCommand>()).Returns(call =>
+        {
+            var unitId = call.Arg<PhysicalAttackCommand>().UnitId;
+            new[] { first, second }.Single(unit => unit.Id == unitId).HasSkippedPhysicalAttack.Returns(true);
+            return true;
+        });
+
+        // Act - two steps, then a late activation once nothing is left to declare
+        await _sut.MakeDecision(_player);
+        await _sut.MakeDecision(_player);
+        await _sut.MakeDecision(_player);
+
+        // Assert - no duplicate, no declaration outside a step
+        await _clientGame.Received(2).DeclarePhysicalAttack(Arg.Any<PhysicalAttackCommand>());
+        await _clientGame.Received(1).DeclarePhysicalAttack(Arg.Is<PhysicalAttackCommand>(cmd => cmd.UnitId == first.Id));
+        await _clientGame.Received(1).DeclarePhysicalAttack(Arg.Is<PhysicalAttackCommand>(cmd => cmd.UnitId == second.Id));
     }
 
     [Fact]
@@ -130,11 +175,12 @@ public class PhysicalAttackEngineTests
         await _clientGame.Received(1).DeclarePhysicalAttack(Arg.Any<PhysicalAttackCommand>());
     }
 
-    private static IUnit CreateUnit(bool hasDeclared)
+    private static IUnit CreateUnit(bool hasDeclared, bool hasSkipped = false)
     {
         var unit = Substitute.For<IUnit>();
         unit.Id.Returns(Guid.NewGuid());
         unit.HasDeclaredPhysicalAttack.Returns(hasDeclared);
+        unit.HasSkippedPhysicalAttack.Returns(hasSkipped);
         return unit;
     }
 }

@@ -2628,6 +2628,52 @@ public class UnitTests
     }
 
     [Fact]
+    public void SkipPhysicalAttack_ShouldRecordTheSkipWithoutDeclaringAnAttack()
+    {
+        // Arrange
+        var sut = CreateTestUnit();
+        sut.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+
+        // Act
+        sut.SkipPhysicalAttack();
+
+        // Assert
+        sut.HasSkippedPhysicalAttack.ShouldBeTrue();
+        sut.HasDeclaredPhysicalAttack.ShouldBeFalse();
+        sut.DeclaredPhysicalAttack.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ResetPhaseState_ShouldKeepTheSkippedPhysicalAttack()
+    {
+        // Arrange - the declaration step is turn-scoped, like a declared attack
+        var sut = CreateTestUnit();
+        sut.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        sut.SkipPhysicalAttack();
+
+        // Act
+        sut.ResetPhaseState();
+
+        // Assert
+        sut.HasSkippedPhysicalAttack.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ResetTurnState_ShouldClearTheSkippedPhysicalAttack()
+    {
+        // Arrange
+        var sut = CreateTestUnit();
+        sut.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        sut.SkipPhysicalAttack();
+
+        // Act
+        sut.ResetTurnState();
+
+        // Assert
+        sut.HasSkippedPhysicalAttack.ShouldBeFalse();
+    }
+
+    [Fact]
     public void ResetTurnState_ShouldGroundAPendingDfaPosition()
     {
         // Arrange

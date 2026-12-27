@@ -151,6 +151,12 @@ public interface IUnit : IUnitHeatPenalties
     bool HasDeclaredPhysicalAttack { get; }
 
     /// <summary>
+    /// Whether this unit declared that it makes no physical attack this turn. Like a declared attack,
+    /// it ends the unit's physical attack declaration step and lasts until the turn state is reset.
+    /// </summary>
+    bool HasSkippedPhysicalAttack { get; }
+
+    /// <summary>
     /// Whether the unit has a pending movement-origin physical attack (Charge or DFA) for the
     /// current turn. Such a declaration blocks weapon firing and other physical attacks until it
     /// resolves or the attacker is destroyed.
@@ -256,6 +262,12 @@ public interface IUnit : IUnitHeatPenalties
     /// </summary>
     /// <param name="declaration">The declared attack type, attacker limbs and target unit id</param>
     void DeclarePhysicalAttack(PhysicalAttackDeclarationData declaration);
+
+    /// <summary>
+    /// Records that the unit makes no physical attack this turn, which ends its declaration step
+    /// until the turn state is reset.
+    /// </summary>
+    void SkipPhysicalAttack();
 
     /// <summary>
     /// The physical attack declared by this unit for the current turn, or null if none was declared.

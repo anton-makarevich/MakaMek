@@ -502,6 +502,16 @@ public abstract class Unit : IUnit
     /// </summary>
     public bool HasDeclaredPhysicalAttack => DeclaredPhysicalAttack != null;
 
+    /// <inheritdoc />
+    public bool HasSkippedPhysicalAttack { get; private set; }
+
+    /// <inheritdoc />
+    public void SkipPhysicalAttack()
+    {
+        if (HasDeclaredPhysicalAttack) return;
+        HasSkippedPhysicalAttack = true;
+    }
+
     /// <summary>
     /// Whether the unit has a pending movement-origin physical attack (Charge or DFA) for the
     /// current turn. Such a declaration is made while moving and blocks weapon firing and other
@@ -579,6 +589,7 @@ public abstract class Unit : IUnit
     private void ResetPhysicalAttackDeclaration()
     {
         DeclaredPhysicalAttack = null;
+        HasSkippedPhysicalAttack = false;
         ClearAirborneLevel();
     }
 

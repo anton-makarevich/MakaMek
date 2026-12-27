@@ -529,12 +529,15 @@ public abstract class BaseGame : IGame, IDisposable
     
     internal void OnPhysicalAttack(PhysicalAttackCommand attackCommand)
     {
-        // No declaration means the unit makes no physical attack, so there is nothing to store.
-        if (attackCommand.Declaration is not { } declaration) return;
-
         var player = _players.FirstOrDefault(p => p.Id == attackCommand.PlayerId);
         var attackerUnit = player?.Units.FirstOrDefault(u => u.Id == attackCommand.UnitId);
-        attackerUnit?.DeclarePhysicalAttack(declaration);
+        if (attackerUnit == null) return;
+
+        // No declaration means the unit makes no physical attack; it still ends its declaration step.
+        if (attackCommand.Declaration is { } declaration)
+            attackerUnit.DeclarePhysicalAttack(declaration);
+        else
+            attackerUnit.SkipPhysicalAttack();
     }
 
     internal void OnAmmoExplosion(AmmoExplosionCommand explosionCommand)

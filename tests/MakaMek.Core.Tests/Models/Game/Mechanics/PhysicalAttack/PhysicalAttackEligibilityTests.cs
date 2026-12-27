@@ -302,6 +302,27 @@ public class PhysicalAttackEligibilityTests
         hasAnyOption.ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(PhysicalAttackType.Punch)]
+    [InlineData(PhysicalAttackType.Kick)]
+    [InlineData(PhysicalAttackType.Push)]
+    public void NoAttack_WhenAttackerHasSkippedItsPhysicalAttack(PhysicalAttackType attackType)
+    {
+        // Arrange - a unit that declared "no attack" has finished its declaration step this turn
+        var (attacker, target) = CreatePair(AttackerHex.GetNeighbour(HexDirection.Top));
+        attacker.SkipPhysicalAttack();
+
+        // Act
+        var limbs = _sut.GetEligibleLimbs(attacker, target, attackType, _map);
+        var limbEligibility = _sut.GetLimbEligibility(attacker, target, attackType, _map);
+        var hasAnyOption = _sut.HasAnyOption(attacker, [target], _map);
+
+        // Assert
+        limbs.ShouldBeEmpty();
+        limbEligibility.ShouldBeEmpty();
+        hasAnyOption.ShouldBeFalse();
+    }
+
     [Fact]
     public void NoAttack_WhenAttackerIsShutDown()
     {
