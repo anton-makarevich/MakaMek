@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
-using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 
@@ -117,18 +116,6 @@ public class MmtxTerrainPackageReaderTests
         package.Manifest.SupportedTerrains.ShouldNotBeNull().ShouldBe(
             [MakaMekTerrains.Clear, MakaMekTerrains.Rough],
             ignoreOrder: true);
-    }
-
-    [Fact]
-    public async Task Read_WhenReservedBiomeDeclaresRestrictedSupport_ThrowsInvalidOperationException()
-    {
-        using var stream = CreatePackage(
-            ManifestJson(BattleMapFactory.DefaultBiome, "[\"clear\"]"),
-            ("base.png", PngHeader()));
-
-        var exception = await Should.ThrowAsync<InvalidOperationException>(
-            () => _sut.Read(stream));
-        exception.Message.ShouldContain("Reserved biome");
     }
 
     private static string ManifestJson(string id, string? supportedTerrains = null) =>

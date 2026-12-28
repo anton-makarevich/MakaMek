@@ -201,19 +201,10 @@ class SupportedTerrainsManifestValidationTests(unittest.TestCase):
                 report = self.validate_manifest(make_config({"supportedTerrains": value}).manifest)
                 self.assertFalse(report.ok, f"expected rejection for {value!r}")
 
-    def test_grasslands_may_not_declare_restricted_support(self) -> None:
+    def test_grasslands_may_declare_explicit_support(self) -> None:
         manifest = make_config({
-            "id": validation.GRASSLANDS_ID,
+            "id": "makamek.biomes.grasslands",
             "supportedTerrains": ["clear", "rough"],
-        }).manifest
-        report = self.validate_manifest(manifest)
-        self.assertFalse(report.ok)
-        self.assertTrue(any("reserved universal biome" in error for error in report.errors), report.errors)
-
-    def test_grasslands_may_declare_full_support(self) -> None:
-        manifest = make_config({
-            "id": validation.GRASSLANDS_ID,
-            "supportedTerrains": list(validation.SUPPORTED_TERRAIN_NAMES),
         }).manifest
         report = self.validate_manifest(manifest)
         self.assertTrue(report.ok, report.errors)
@@ -241,10 +232,22 @@ class SupportedTerrainsPackageValidationTests(unittest.TestCase):
                 self.assertEqual(report.checks["waterMasks"], 0)
                 self.assertEqual(report.checks["roadMasks"], 0)
 
-    def test_shipped_snow_package_keeps_legacy_validation(self) -> None:
+    def test_shipped_snow_package_excludes_pavement_from_supported_terrains(self) -> None:
         report = validation.validate_package(REPO_ROOT / "data" / "hexes" / "biomes" / "snow.mmtx")
         self.assertTrue(report.ok, report.errors)
-        self.assertNotIn("supportedTerrains", report.checks)
+        self.assertEqual(
+            report.checks["supportedTerrains"],
+            [
+                "bridge",
+                "clear",
+                "heavywoods",
+                "lightwoods",
+                "road",
+                "rough",
+                "rubble",
+                "water",
+            ],
+        )
         self.assertEqual(report.checks["waterMasks"], 14)
         self.assertEqual(report.checks["roadMasks"], 14)
 

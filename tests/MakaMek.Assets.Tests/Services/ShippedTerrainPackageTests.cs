@@ -3,6 +3,7 @@ using NSubstitute;
 using Sanet.MakaMek.Assets.ResourceProviders;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
+using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
@@ -71,16 +72,39 @@ public class ShippedTerrainPackageTests
     }
 
     [Fact]
-    public async Task LegacyShippedBiomes_ShouldStillLoadAndRemainUniversal()
+    public async Task ShippedGrasslandsAndSnow_ShouldDeclareSupportForEveryTerrainExceptPavement()
     {
+        var expected = MakaMekTerrainsExtensions.AllTerrains
+            .Where(terrain => terrain != MakaMekTerrains.Pavement)
+            .ToHashSet();
+
         foreach (var biomeId in new[] { Grasslands, Snow })
         {
             var manifest = (await _sut.GetBiomeManifest(biomeId)).ShouldNotBeNull();
-            manifest.SupportedTerrains.ShouldBeNull();
+            manifest.SupportedTerrains.ShouldNotBeNull().ShouldBe(expected, ignoreOrder: true);
             (await _sut.GetBaseBiomeImage(biomeId, 0)).ShouldNotBeNull();
             _sut.TryGetSupportedTerrains(biomeId, out var supported).ShouldBeTrue();
-            supported.ShouldBeNull();
+            supported.ShouldNotBeNull().ShouldBe(expected, ignoreOrder: true);
         }
+    }
+
+    [Theory]
+    [InlineData(Grasslands)]
+    [InlineData(Snow)]
+    public async Task ShippedGrasslandsAndSnow_ShouldRejectPavement(string biomeId)
+    {
+        (await _sut.GetLoadedBiomes()).ShouldContain(biomeId);
+        var policy = new BiomeTerrainCompatibilityPolicy(_sut);
+        List<HexData> pavement =
+        [
+            new HexData
+            {
+                Coordinates = new HexCoordinateData(1, 1),
+                Terrains = [new TerrainData { Type = MakaMekTerrains.Pavement }]
+            }
+        ];
+
+        policy.IsCompatible(biomeId, pavement).ShouldBeFalse();
     }
 
     private static string HexesFolder()

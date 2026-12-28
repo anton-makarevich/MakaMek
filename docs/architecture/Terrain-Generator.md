@@ -67,8 +67,7 @@ Each config lives in `tools/terrain-generator/configs/<name>.json` and contains:
   emits only base/edges plus overlays declared in the list and only the water/road bitmask
   families their declarations require; the preview image and `preview-map.json` use the same
   filtered layout, replacing omitted sample terrains with `clear`. `clear` is the default
-  terrain every declaration must include. `makamek.biomes.grasslands` is reserved for the
-  universal fallback and may not declare a restricted list.
+  terrain every declaration must include.
 - `seeds`: deterministic integer seeds per tile family (`base`, overlay categories, `water`,
   `road`, `edges`).
 - `palette`:
@@ -231,9 +230,8 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
 - **Manifest:** required id/name/version(required MakaMek version/description/author/provenance),
   valid semver and id characters; optional `labelsColor` and `previewColors` must use opaque
   `#RRGGBB` strings; optional `supportedTerrains` must be a non-empty array of unique canonical
-  lowercase terrain names including `clear` and may not restrict the reserved Grasslands biome.
-  Manifest field names are matched case-insensitively, and conflicting case variants of the
-  same field are rejected.
+  lowercase terrain names including `clear`. Manifest field names are matched case-insensitively,
+  and conflicting case variants of the same field are rejected.
 - **Completeness:** `base.png` + at least one `base-N.png`; all 12 `edges/{top,bottom}-0..5.png`.
   Legacy packages (no `supportedTerrains`) require `lightwoods`, `heavywoods`, `rough`, `rubble`
   each with at least 3 variants and all 14 canonical water and road masks. Packages declaring
@@ -258,15 +256,17 @@ It accepts either a `.mmtx` archive or an unpacked directory and fails on any er
 
 ## Shipped biomes
 
-- **Snow** (`configs/snow.json`, `data/hexes/biomes/snow.mmtx`): legacy universal declaration
-  (omits `supportedTerrains`) covering all terrain families.
+- **Snow** (`configs/snow.json`, `data/hexes/biomes/snow.mmtx`): declares
+  `["clear", "lightwoods", "heavywoods", "rough", "water", "road", "bridge", "rubble"]`;
+  `pavement` is excluded until pavement is supported.
 - **Desert** (`configs/desert.json`, `data/hexes/biomes/desert.mmtx`): declares
   `["clear", "rough"]`; warm sand/sandstone base and cliff palette, original scatter rough sprites
   under `sprites/desert/rough/`, no water/road/woods art.
 - **Moon** (`configs/moon.json`, `data/hexes/biomes/moon.mmtx`): declares `["clear", "rough"]`;
   cool gray regolith/basalt palette, original fracture/crater/rubble sprites under
   `sprites/moon/rough/`, no water/road/woods art.
-- **Grasslands** (`data/hexes/biomes/grasslands.mmtx`): shipped legacy package, universal fallback.
+- **Grasslands** (`data/hexes/biomes/grasslands.mmtx`): shipped package declaring support for
+  every terrain except `pavement`; remains the default biome and fallback.
 
 ## Adding a New Biome
 

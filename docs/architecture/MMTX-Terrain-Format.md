@@ -77,8 +77,8 @@ rejected by the MMTX reader and the generator validator.
   `rubble`. Null values, non-arrays, numeric or otherwise invalid entries, duplicates,
   mixed-case names, unknown names, and lists omitting `clear` are rejected by the MMTX reader
   and the generator validator. When the field is omitted the package keeps legacy universal
-  support for every known terrain. `makamek.biomes.grasslands` is reserved as the universal
-  fallback and may not declare a restricted list.
+  support for every known terrain. The shipped Grasslands and Snow manifests declare support for
+  every terrain except `pavement`.
 
 When `supportedTerrains` is present, the package must contain the art needed for every
 declared terrain: base art, an overlay (`terrains/<name>.png`) for each declared
@@ -291,10 +291,9 @@ The parser handles malformed packages gracefully:
 - Missing `manifest.json`: Package is skipped, logged as warning
 - Missing `id` in manifest: Package is skipped
 - Invalid `supportedTerrains` (null, non-array, empty, duplicate, unknown, non-lowercase,
-  or missing `clear` identifiers), conflicting case variants of a manifest field, a restricted
-  declaration for `makamek.biomes.grasslands`, or a package declaring terrain support without
-  the required base/overlay/water/road art: the package is rejected before it can replace a
-  previously cached biome
+  or missing `clear` identifiers), conflicting case variants of a manifest field, or a package
+  declaring terrain support without the required base/overlay/water/road art: the package is
+  rejected before it can replace a previously cached biome
 - Invalid image files: Individual images are skipped, others loaded
 - Missing directories: Optional directories (terrains/, edges/) can be omitted when the
   manifest does not declare the corresponding terrain support

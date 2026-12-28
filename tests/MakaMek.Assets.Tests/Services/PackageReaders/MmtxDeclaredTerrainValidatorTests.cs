@@ -1,6 +1,5 @@
 using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
-using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Shouldly;
 
@@ -9,34 +8,7 @@ namespace Sanet.MakaMek.Assets.Tests.Services.PackageReaders;
 public class MmtxDeclaredTerrainValidatorTests
 {
     [Fact]
-    public void ValidateManifest_WhenReservedBiomeDeclaresAllTerrains_DoesNotThrow()
-    {
-        var manifest = new BiomeManifest
-        {
-            Id = BattleMapFactory.DefaultBiome,
-            SupportedTerrains = new HashSet<MakaMekTerrains>(MakaMekTerrainsExtensions.AllTerrains)
-        };
-
-        Should.NotThrow(() => MmtxDeclaredTerrainValidator.ValidateManifest(manifest));
-    }
-
-    [Fact]
-    public void ValidateManifest_WhenReservedBiomeDeclaresSubset_ThrowsWithReservedBiomeMessage()
-    {
-        var manifest = new BiomeManifest
-        {
-            Id = BattleMapFactory.DefaultBiome,
-            SupportedTerrains = new HashSet<MakaMekTerrains> { MakaMekTerrains.Clear }
-        };
-
-        var exception = Should.Throw<InvalidOperationException>(
-            () => MmtxDeclaredTerrainValidator.ValidateManifest(manifest));
-        exception.Message.ShouldContain("Reserved biome");
-        exception.Message.ShouldContain(BattleMapFactory.DefaultBiome);
-    }
-
-    [Fact]
-    public void ValidateManifest_WhenRestrictedDeclarationOmitsClear_ThrowsWithClearMessage()
+    public void ValidateManifest_WhenDeclarationOmitsClear_ThrowsWithClearMessage()
     {
         var manifest = new BiomeManifest
         {
