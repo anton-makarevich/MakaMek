@@ -220,7 +220,7 @@ def _check_manifest(archive: zipfile.ZipFile, variant: str, entries: set[str], p
         return {}
 
     version = str(manifest.get("version", ""))
-    expects_v2 = bool(entries & {"unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json"})
+    expects_v2 = bool(entries & ({"unit-sprites.png", "unit-sprites.json"} | MASK_VIEW_ENTRIES))
     if expects_v2 and version != "2.0":
         problems.add("E_MANIFEST", f"manifest version is {version!r}, expected '2.0' with sprites/parts")
     if not expects_v2 and version != "1.0":
@@ -460,7 +460,8 @@ def _read_legacy_palette(archive: zipfile.ZipFile, entries: set[str],
 
 
 def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, cell_height: int,
-                 sprite_clips: dict, palette: dict, problems: Problems) -> dict:
+                 sprite_clips: dict, palette: dict, problems: Problems,
+                 reject_embedded_palette: bool = False) -> dict:
     png_name, json_name = "unit-parts.png", "unit-parts.json"
     if png_name not in entries and json_name not in entries:
         return {}
@@ -471,6 +472,10 @@ def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, c
     sheet = _read_json_object(archive, json_name, "E_PARTS", problems)
     if sheet is None:
         return {}
+    if reject_embedded_palette and any(isinstance(key, str) and key.casefold() == "palette"
+                                       for key in sheet):
+        problems.add("E_PALETTE",
+                     f"{json_name} must not carry a palette when {MASK_PALETTE_ENTRY} is present")
 
     mask_cell_width = _as_int(sheet.get("cellWidth"))
     mask_cell_height = _as_int(sheet.get("cellHeight"))
@@ -535,7 +540,8 @@ def _rect_inside(rect: dict, width: int, height: int) -> bool:
 
 
 def _check_still_parts(archive: zipfile.ZipFile, entries: set[str], kind: str,
-                       expected_size: tuple[int, int] | None, palette: dict, problems: Problems) -> dict:
+                       expected_size: tuple[int, int] | None, palette: dict, problems: Problems,
+                       reject_embedded_palette: bool = False) -> dict:
     """Validate one still view's mask pair (front preview or prone)."""
     png_name, json_name = f"unit-{kind}-parts.png", f"unit-{kind}-parts.json"
     code = "E_PREVIEW_PARTS" if kind == "preview" else "E_PRONE_PARTS"
@@ -548,6 +554,10 @@ def _check_still_parts(archive: zipfile.ZipFile, entries: set[str], kind: str,
     sheet = _read_json_object(archive, json_name, code, problems)
     if sheet is None:
         return {}
+    if reject_embedded_palette and any(isinstance(key, str) and key.casefold() == "palette"
+                                       for key in sheet):
+        problems.add("E_PALETTE",
+                     f"{json_name} must not carry a palette when {MASK_PALETTE_ENTRY} is present")
     values = list(palette.values())
 
     cell_width = _as_int(sheet.get("cellWidth"))
@@ -785,7 +795,9 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
             _, cell_width, cell_height, clips = _check_sprites(archive, entries, problems)
             facts["cell"] = [cell_width, cell_height]
             facts["spriteClips"] = clips
-            _check_parts(archive, entries, cell_width, cell_height, clips, shared_palette, problems)
+            reject_embedded_palette = MASK_PALETTE_ENTRY in entries
+            _check_parts(archive, entries, cell_width, cell_height, clips, shared_palette, problems,
+                         reject_embedded_palette=reject_embedded_palette)
             facts["preview"] = _check_preview(archive, entries, problems)
             preview_canvas = (facts["preview"].get("canvas") or [0, 0])
             preview_size = (int(preview_canvas[0]), int(preview_canvas[1])) if len(preview_canvas) == 2 and \
@@ -798,9 +810,11 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
                 if not prone_size:
                     problems.add("E_PRONE_PARTS", "prone part masks are present without unit-prone.png")
             facts["previewParts"] = _check_still_parts(
-                archive, entries, "preview", preview_size, shared_palette, problems)
+                archive, entries, "preview", preview_size, shared_palette, problems,
+                reject_embedded_palette=reject_embedded_palette)
             facts["proneParts"] = _check_still_parts(
-                archive, entries, "prone", prone_size, shared_palette, problems)
+                archive, entries, "prone", prone_size, shared_palette, problems,
+                reject_embedded_palette=reject_embedded_palette)
 
             if facts.get("unitPng") and facts["cell"] != [0, 0] and facts["unitPng"] != facts["cell"]:
                 problems.add("E_CELL", f"unit.png {facts['unitPng']} does not match sprite cell {facts['cell']}")
@@ -916,10 +930,21 @@ def run_self_test(references: Path, repo: Path, packager: Path | None) -> int:
     rejected = 0
     source = next((package for package in packages if "AS7-D" in package.name), packages[0])
     with tempfile.TemporaryDirectory(prefix="mmux-selftest-") as temporary:
+        promoted = Path(temporary) / "promoted" / source.name
+        promoted.parent.mkdir(parents=True)
+        _prepare_mutation_source(source, promoted)
+        result = verify_package(promoted, repo, expected_variant=source.stem, packager=packager)
+        status = "ok" if result["ok"] else "FAILED"
+        print(f"self-test promoted reference {source.name}: {status}")
+        if not result["ok"]:
+            failures += 1
+            for problem in result["problems"]:
+                print(f"  {problem['code']}: {problem['message']}")
+
         for index, (label, mutate) in enumerate(mutations):
             target = Path(temporary) / f"mutation-{index}" / source.name
             target.parent.mkdir(parents=True)
-            _prepare_mutation_source(source, target)
+            shutil.copy2(promoted, target)
             mutate(target)
             result = verify_package(target, repo, expected_variant=source.stem, packager=packager)
             accepted = result["ok"]

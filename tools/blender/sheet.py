@@ -247,9 +247,9 @@ def remove_mask_outputs(out_dir):
             os.remove(path)
 
 
-def write_mask_palette(out_dir, filename, palette):
+def write_mask_palette(out_dir, filename, palette, exclusive=False):
     """Write a shared or build-only mask palette document."""
-    with open(os.path.join(out_dir, filename), "w", encoding="utf-8") as handle:
+    with open(os.path.join(out_dir, filename), "x" if exclusive else "w", encoding="utf-8") as handle:
         json.dump({"palette": palette}, handle, indent=2)
         handle.write("\n")
 

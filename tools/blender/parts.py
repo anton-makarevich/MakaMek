@@ -75,27 +75,50 @@ def load_json(path):
 
 
 def palette_mapping(palette):
-    return {str(name): int(value) for name, value in palette.items()}
+    """Validate a palette mapping for comparison without coercing its ids."""
+    if not isinstance(palette, dict) or not palette:
+        raise ValueError("palette is not a non-empty object")
+    mapping = {}
+    for name, value in palette.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError("palette contains an invalid part name")
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"palette id for '{name}' is not an integer")
+        if not 1 <= value <= 255:
+            raise ValueError(f"palette id for '{name}' is outside 1..255")
+        mapping[name] = value
+    return mapping
 
 
-def write_shared_palette(out_dir, palette):
-    """Promote the render palette to the package's shared file, checking any existing mapping."""
+def shared_palette_compatible(out_dir, palette):
+    """Return whether the shared palette is absent or matches the render palette."""
     path = os.path.join(out_dir, SHARED_PALETTE_NAME)
-    if os.path.exists(path):
-        try:
-            document = load_json(path)
-            existing = document["palette"]
-            if not isinstance(existing, dict):
-                raise ValueError("palette is not an object")
-            if palette_mapping(existing) != palette_mapping(palette):
-                print(f"existing {SHARED_PALETTE_NAME} has a different palette: {path}",
-                      file=sys.stderr)
-                return False
-        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, OverflowError) as error:
-            print(f"cannot verify existing {SHARED_PALETTE_NAME}: {error}", file=sys.stderr)
-            return False
+    if not os.path.exists(path):
         return True
-    sheet.write_mask_palette(out_dir, SHARED_PALETTE_NAME, palette)
+    try:
+        document = load_json(path)
+        existing = document["palette"]
+        if not isinstance(existing, dict):
+            raise ValueError("palette is not an object")
+        if palette_mapping(existing) != palette_mapping(palette):
+            print(f"existing {SHARED_PALETTE_NAME} has a different palette: {path}",
+                  file=sys.stderr)
+            return False
+    except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, OverflowError) as error:
+        print(f"cannot verify existing {SHARED_PALETTE_NAME}: {error}", file=sys.stderr)
+        return False
+    return True
+
+
+def promote_shared_palette(out_dir, palette):
+    """Create the shared palette exclusively, or verify a concurrently created one."""
+    try:
+        sheet.write_mask_palette(out_dir, SHARED_PALETTE_NAME, palette, exclusive=True)
+    except FileExistsError:
+        return shared_palette_compatible(out_dir, palette)
+    except OSError as error:
+        print(f"cannot write {SHARED_PALETTE_NAME}: {error}", file=sys.stderr)
+        return False
     return True
 
 
@@ -168,7 +191,7 @@ def main(argv):
     }
 
     os.makedirs(args.out, exist_ok=True)
-    if args.shared_palette and not write_shared_palette(args.out, palette):
+    if args.shared_palette and not shared_palette_compatible(args.out, palette):
         return EXIT_INVALID
     mask_path = os.path.join(args.out, image_name)
     metadata_path = os.path.join(args.out, metadata_name)
@@ -177,6 +200,8 @@ def main(argv):
         json.dump(document, handle, indent=2)
         handle.write("\n")
     sheet.write_mask_palette(args.out, f"unit-{args.kind}-mask-palette.json", palette)
+    if args.shared_palette and not promote_shared_palette(args.out, palette):
+        return EXIT_INVALID
 
     print(json.dumps({
         "kind": args.kind,

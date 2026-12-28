@@ -449,6 +449,37 @@ public class Program
                 $"Part-mask pair is incomplete: '{present}' is present but '{missing}' is missing.");
         }
 
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(metadataPath!));
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidOperationException(
+                    $"Part-mask metadata '{baseName}.json' is not a JSON object.");
+            }
+
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, UnitMaskPalette.PalettePropertyName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        $"Part-mask metadata '{baseName}.json' must not carry a palette; " +
+                        $"use '{UnitMaskPalette.EntryName}'.");
+                }
+            }
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException(
+                $"Part-mask metadata '{baseName}.json' is not valid JSON: {ex.Message}", ex);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            throw new InvalidOperationException(
+                $"Error reading '{baseName}.json': {ex.Message}", ex);
+        }
+
         return true;
     }
 
