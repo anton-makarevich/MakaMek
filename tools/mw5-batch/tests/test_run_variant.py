@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -100,6 +102,51 @@ class AssemblyCompletenessTests(unittest.TestCase):
         self.assertIsNone(run_variant.assembly_pair_problem(static, animated))
         animated["parts"][1]["triangleCount"] = 9
         self.assertIsNotNone(run_variant.assembly_pair_problem(static, animated))
+
+
+class MaskPaletteTests(unittest.TestCase):
+    def test_matching_palettes_in_different_key_order_pass(self) -> None:
+        top_down = {"LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170}
+        preview = {"RightLeg": 170, "LeftLeg": 153, "RightArm": 119, "LeftArm": 102}
+        prone = {"LeftLeg": 153, "LeftArm": 102, "RightLeg": 170, "RightArm": 119}
+
+        self.assertIsNone(run_variant.mask_palette_mismatch(
+            {"top-down": top_down, "preview": preview, "prone": prone}))
+
+    def test_swapped_ids_report_differing_view_and_mappings(self) -> None:
+        top_down = {"LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4}
+        preview = {"LeftArm": 2, "RightArm": 1, "LeftLeg": 3, "RightLeg": 4}
+
+        problem = run_variant.mask_palette_mismatch({"top-down": top_down, "preview": preview})
+
+        self.assertIsNotNone(problem)
+        self.assertIn("preview", problem)
+        self.assertIn("top-down", problem)
+        self.assertIn("'LeftArm': 2", problem)
+
+    def test_load_mask_palette_artifact_reads_root_palette(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "unit-mask-palette.json"
+            path.write_text(json.dumps({"palette": {"LeftArm": 102}}), encoding="utf-8")
+
+            self.assertEqual({"LeftArm": 102}, run_variant.load_mask_palette_artifact(path))
+
+    def test_overflowing_palette_id_is_reported_as_unreadable(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("unit-mask-palette.json", "unit-preview-mask-palette.json",
+                         "unit-prone-mask-palette.json"):
+                (root / name).write_text(json.dumps({"palette": {"LeftArm": 102}}),
+                                         encoding="utf-8")
+            (root / "unit-mask-palette.json").write_text(
+                '{"palette":{"LeftArm":1e400}}', encoding="utf-8")
+
+            problem = run_variant.Runner.mask_palette_problem(
+                object(), {"sheet": root, "preview": root})
+
+            self.assertIsNotNone(problem)
+            self.assertIn("top-down", problem)
+            self.assertIn("unreadable", problem)
 
 
 if __name__ == "__main__":

@@ -72,6 +72,13 @@ public class UnitSpriteServiceTests
                     ["Walk"] = new() { Row = 0, Frames = 1, Loop = true, Fps = 1, DistancePerCycle = 1 }
                 }
             })));
+        var palette = new Dictionary<string, int>
+        {
+            ["LeftArm"] = 1,
+            ["RightArm"] = 2,
+            ["LeftLeg"] = 3,
+            ["RightLeg"] = 4
+        };
         _unitCachingService.GetUnitPartMasks(model).Returns(Task.FromResult<UnitPartMaskData?>(null));
         _unitCachingService.GetUnitPronePartMasks(model).Returns(Task.FromResult<UnitPartMaskData?>(
             new UnitPartMaskData(png, new UnitPartMaskSheet
@@ -79,7 +86,7 @@ public class UnitSpriteServiceTests
                 CellWidth = 1,
                 CellHeight = 1,
                 Static = new UnitPartMaskCell { Width = 1, Height = 1 }
-            })));
+            }, palette)));
         _unitCachingService.GetUnitImage(model).Returns(Task.FromResult<byte[]?>(png));
         _unitCachingService.GetUnitProneImage(model).Returns(Task.FromResult<byte[]?>(png));
 
@@ -87,12 +94,14 @@ public class UnitSpriteServiceTests
         var masked = _sut.GetMaskedSpriteSet(model, 1, [1]);
 
         pristine.ShouldNotBeNull();
+        pristine.MaskPalette.ShouldBeSameAs(palette);
         masked.ShouldNotBeNull();
         masked.Atlas.ShouldBeSameAs(pristine.Atlas);
         masked.StaticImage.ShouldBeSameAs(pristine.StaticImage);
         masked.Clips.Count.ShouldBe(1);
         masked.ProneImage.ShouldNotBeNull();
         masked.ProneImage.ShouldNotBeSameAs(pristine.ProneImage);
+        masked.MaskPalette.ShouldBeSameAs(palette);
     });
 
     private static Task DispatchAsync(Func<Task> action) =>

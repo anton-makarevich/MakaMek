@@ -52,10 +52,13 @@ PREVIEW_MARGIN_PX = 8
 
 CLIPS = ("Walk", "Run")
 STATIC_POSE = "Idle"
-SHEET_OUTPUTS = ("unit.png", "unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json")
-PRONE_OUTPUTS = ("unit-prone.png", "unit-prone-parts.png", "unit-prone-parts.json")
-PREVIEW_OUTPUTS = ("unit-preview.png", "unit-preview.json",
-                   "unit-preview-parts.png", "unit-preview-parts.json")
+TOP_DOWN_PACKAGE_OUTPUTS = ("unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json")
+PRONE_PACKAGE_OUTPUTS = ("unit-prone.png", "unit-prone-parts.png", "unit-prone-parts.json")
+PREVIEW_PACKAGE_OUTPUTS = ("unit-preview.png", "unit-preview.json",
+                           "unit-preview-parts.png", "unit-preview-parts.json")
+SHEET_OUTPUTS = ("unit.png", *TOP_DOWN_PACKAGE_OUTPUTS, "unit-mask-palette.json")
+PRONE_OUTPUTS = (*PRONE_PACKAGE_OUTPUTS, "unit-prone-mask-palette.json")
+PREVIEW_OUTPUTS = (*PREVIEW_PACKAGE_OUTPUTS, "unit-preview-mask-palette.json")
 SUPERSAMPLE = 4
 MASK_DILATION = 2
 PRONE_PITCH = 85.0
@@ -189,6 +192,28 @@ def assembly_pair_problem(static: dict, animated: dict) -> str | None:
     for field in ("vertexCount", "triangleCount"):
         if static.get(field) != animated.get(field):
             return f"static and animated {field} differ"
+    return None
+
+
+def load_mask_palette_artifact(path: Path) -> dict:
+    """Read the name-to-id mapping written by a mask generator."""
+    with path.open(encoding="utf-8") as handle:
+        document = json.load(handle)
+    palette = document.get("palette") if isinstance(document, dict) else None
+    if not isinstance(palette, dict) or not palette:
+        raise ValueError(f"{path.name} has no palette object")
+    return {str(name): int(value) for name, value in palette.items()}
+
+
+def mask_palette_mismatch(view_palettes: dict[str, dict]) -> str | None:
+    """Require every view to use the exact same name-to-id map, independent of property order."""
+    if not view_palettes:
+        return "no mask palette artifacts were supplied"
+    reference_view, reference = next(iter(view_palettes.items()))
+    for view, palette in view_palettes.items():
+        if palette != reference:
+            return (f"mask palette for {view} view differs from {reference_view} view: "
+                    f"{view}={palette} expected={reference}")
     return None
 
 
@@ -681,6 +706,22 @@ class Runner:
                      "E_PREVIEW", "unit-preview pair or part masks were not written")
         self.record_input("preview", animated, signature)
 
+    def mask_palette_problem(self, paths: dict) -> str | None:
+        artifacts = {
+            "top-down": paths["sheet"] / "unit-mask-palette.json",
+            "preview": paths["preview"] / "unit-preview-mask-palette.json",
+            "prone": paths["sheet"] / "unit-prone-mask-palette.json",
+        }
+        palettes: dict[str, dict] = {}
+        for view, path in artifacts.items():
+            if not path.is_file() or path.stat().st_size == 0:
+                return f"{view} mask palette artifact is missing: {path}"
+            try:
+                palettes[view] = load_mask_palette_artifact(path)
+            except (OSError, json.JSONDecodeError, TypeError, ValueError, OverflowError) as error:
+                return f"{view} mask palette artifact is unreadable: {error}"
+        return mask_palette_mismatch(palettes)
+
     def step_stage(self, paths: dict) -> None:
         variant = self.args.variant
         stage = paths["stage"]
@@ -689,10 +730,15 @@ class Runner:
         sprites = stage / "sprites" / variant
         required = [unit_json, image, sprites / "unit-sprites.png", sprites / "unit-sprites.json",
                     sprites / "unit-parts.png", sprites / "unit-parts.json",
+                    sprites / "unit-mask-palette.json",
                     sprites / "unit-preview.png", sprites / "unit-preview.json",
                     sprites / "unit-preview-parts.png", sprites / "unit-preview-parts.json",
                     sprites / "unit-prone.png", sprites / "unit-prone-parts.png",
                     sprites / "unit-prone-parts.json"]
+        palette_problem = self.mask_palette_problem(paths)
+        if palette_problem is not None:
+            self.discard(paths, "stage", package=True)
+            self.require("stage", False, "E_STAGE", palette_problem)
         if not (self.reused("sheet") and self.reused("prone") and self.reused("preview")):
             # The stage copies every upstream product, so any regenerated one makes it and the
             # package built from it stale.
@@ -719,12 +765,13 @@ class Runner:
         sheet = paths["sheet"]
         shutil.copy2(sheet / "unit.png", image)
         sprites.mkdir(parents=True, exist_ok=True)
-        for name in ("unit-sprites.png", "unit-sprites.json", "unit-parts.png", "unit-parts.json"):
+        for name in TOP_DOWN_PACKAGE_OUTPUTS:
             shutil.copy2(sheet / name, sprites / name)
-        for name in ("unit-preview.png", "unit-preview.json",
-                     "unit-preview-parts.png", "unit-preview-parts.json"):
+        # Only the one shared palette ships; the still build-only palettes are staging evidence.
+        shutil.copy2(sheet / "unit-mask-palette.json", sprites / "unit-mask-palette.json")
+        for name in PREVIEW_PACKAGE_OUTPUTS:
             shutil.copy2(paths["preview"] / name, sprites / name)
-        for name in PRONE_OUTPUTS:
+        for name in PRONE_PACKAGE_OUTPUTS:
             shutil.copy2(sheet / name, sprites / name)
         self.steps.append({"name": "stage", "status": "ok", "durationS": 0})
 

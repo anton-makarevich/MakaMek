@@ -5,6 +5,7 @@ using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Units;
 using System.IO.Compression;
+using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Map.Models;
 
 namespace MakaMek.Tools.MmuxPackager;
@@ -32,10 +33,12 @@ public class Program
             Description = "Optional path to a folder containing <Model>/unit-sprites.png + " +
                           "<Model>/unit-sprites.json, <Model>/unit-parts.png + <Model>/unit-parts.json, " +
                           "<Model>/unit-preview-parts.png + <Model>/unit-preview-parts.json, " +
-                          "<Model>/unit-prone-parts.png + <Model>/unit-prone-parts.json " +
+                          "<Model>/unit-prone-parts.png + <Model>/unit-prone-parts.json, " +
+                          "<Model>/unit-mask-palette.json " +
                           "and/or <Model>/unit-preview.png + <Model>/unit-preview.json. " +
                           "Sprite and part-mask pairs make the package manifest 2.0; the preview pair is " +
-                          "optional in every version."
+                          "optional in every version. Any part-mask pair requires one shared " +
+                          "unit-mask-palette.json; per-view masks must not carry a palette."
         };
 
         var outputOption = new Option<string>("--output", "-o")
@@ -262,39 +265,16 @@ public class Program
                              && File.Exists(spriteImagePath)
                              && File.Exists(spriteMetadataPath);
 
-            var partMaskImagePath = spritesDirectory is null
-                ? null
-                : Path.Combine(spritesDirectory, "unit-parts.png");
-            var partMaskMetadataPath = spritesDirectory is null
-                ? null
-                : Path.Combine(spritesDirectory, "unit-parts.json");
-
-            var hasPartMasks = partMaskImagePath is not null
-                               && partMaskMetadataPath is not null
-                               && File.Exists(partMaskImagePath)
-                               && File.Exists(partMaskMetadataPath);
-
-            var previewPartsImagePath = spritesDirectory is null
-                ? null
-                : Path.Combine(spritesDirectory, "unit-preview-parts.png");
-            var previewPartsMetadataPath = spritesDirectory is null
-                ? null
-                : Path.Combine(spritesDirectory, "unit-preview-parts.json");
-            var hasPreviewPartMasks = previewPartsImagePath is not null
-                                      && previewPartsMetadataPath is not null
-                                      && File.Exists(previewPartsImagePath)
-                                      && File.Exists(previewPartsMetadataPath);
-
-            var pronePartsImagePath = spritesDirectory is null
-                ? null
-                : Path.Combine(spritesDirectory, "unit-prone-parts.png");
-            var pronePartsMetadataPath = spritesDirectory is null
-                ? null
-                : Path.Combine(spritesDirectory, "unit-prone-parts.json");
-            var hasPronePartMasks = pronePartsImagePath is not null
-                                    && pronePartsMetadataPath is not null
-                                    && File.Exists(pronePartsImagePath)
-                                    && File.Exists(pronePartsMetadataPath);
+            // Part-mask pairs are validated as a group before creating or replacing a package: every
+            // pair must be complete and share one palette entry.
+            var hasPartMasks = ValidateMaskPair(spritesDirectory, "unit-parts",
+                out var partMaskImagePath, out var partMaskMetadataPath);
+            var hasPreviewPartMasks = ValidateMaskPair(spritesDirectory, "unit-preview-parts",
+                out var previewPartsImagePath, out var previewPartsMetadataPath);
+            var hasPronePartMasks = ValidateMaskPair(spritesDirectory, "unit-prone-parts",
+                out var pronePartsImagePath, out var pronePartsMetadataPath);
+            var hasAnyPartMasks = hasPartMasks || hasPreviewPartMasks || hasPronePartMasks;
+            var maskPalettePath = await ValidateSharedMaskPalette(spritesDirectory, hasAnyPartMasks);
 
             // Optional UI preview. The PNG is only copied together with its JSON (the JSON carries the
             // canvas and unit rect the UI anchors the tint overlay to), but neither entry makes the
@@ -355,7 +335,7 @@ public class Program
                     "packaging without a preview.");
             }
 
-            var hasOptionalPayload = hasSprites || hasPartMasks || hasPreviewPartMasks || hasPronePartMasks;
+            var hasOptionalPayload = hasSprites || hasAnyPartMasks;
 
             // Create manifest
             var manifest = new ManifestData(
@@ -378,7 +358,8 @@ public class Program
                 hasPreviewPartMasks ? previewPartsImagePath : null,
                 hasPreviewPartMasks ? previewPartsMetadataPath : null,
                 hasPronePartMasks ? pronePartsImagePath : null,
-                hasPronePartMasks ? pronePartsMetadataPath : null);
+                hasPronePartMasks ? pronePartsMetadataPath : null,
+                maskPalettePath);
 
             var extras = (hasSprites ? ", with sprites" : "")
                          + (hasPartMasks ? ", with part masks" : "")
@@ -444,6 +425,108 @@ public class Program
         return prefixMatch;
     }
 
+    static bool ValidateMaskPair(
+        string? spritesDirectory,
+        string baseName,
+        out string? imagePath,
+        out string? metadataPath)
+    {
+        imagePath = spritesDirectory is null ? null : Path.Combine(spritesDirectory, $"{baseName}.png");
+        metadataPath = spritesDirectory is null ? null : Path.Combine(spritesDirectory, $"{baseName}.json");
+
+        var imageExists = imagePath is not null && File.Exists(imagePath);
+        var metadataExists = metadataPath is not null && File.Exists(metadataPath);
+        if (!imageExists && !metadataExists)
+        {
+            return false;
+        }
+
+        if (!imageExists || !metadataExists)
+        {
+            var present = imageExists ? $"{baseName}.png" : $"{baseName}.json";
+            var missing = imageExists ? $"{baseName}.json" : $"{baseName}.png";
+            throw new InvalidOperationException(
+                $"Part-mask pair is incomplete: '{present}' is present but '{missing}' is missing.");
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(metadataPath!));
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidOperationException(
+                    $"Part-mask metadata '{baseName}.json' is not a JSON object.");
+            }
+
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, UnitMaskPalette.PalettePropertyName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        $"Part-mask metadata '{baseName}.json' must not carry a palette; " +
+                        $"use '{UnitMaskPalette.EntryName}'.");
+                }
+            }
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException(
+                $"Part-mask metadata '{baseName}.json' is not valid JSON: {ex.Message}", ex);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            throw new InvalidOperationException(
+                $"Error reading '{baseName}.json': {ex.Message}", ex);
+        }
+
+        return true;
+    }
+
+    static async Task<string?> ValidateSharedMaskPalette(string? spritesDirectory, bool hasAnyPartMasks)
+    {
+        var palettePath = spritesDirectory is null
+            ? null
+            : Path.Combine(spritesDirectory, UnitMaskPalette.EntryName);
+        var paletteExists = palettePath is not null && File.Exists(palettePath);
+
+        if (hasAnyPartMasks && !paletteExists)
+        {
+            throw new InvalidOperationException(
+                $"Part-mask pairs are present but '{UnitMaskPalette.EntryName}' is missing.");
+        }
+
+        if (!hasAnyPartMasks && paletteExists)
+        {
+            throw new InvalidOperationException(
+                $"'{UnitMaskPalette.EntryName}' is present without any part-mask pair.");
+        }
+
+        if (!paletteExists)
+        {
+            return null;
+        }
+
+        string json;
+        try
+        {
+            json = await File.ReadAllTextAsync(palettePath!);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            throw new InvalidOperationException(
+                $"Error reading '{UnitMaskPalette.EntryName}': {ex.Message}", ex);
+        }
+
+        if (!UnitMaskPalette.TryParse(json, out _, out var error))
+        {
+            throw new InvalidOperationException(
+                $"Invalid '{UnitMaskPalette.EntryName}': {error}");
+        }
+
+        return palettePath;
+    }
+
     static string? FindSpritesDirectory(string? spritesSourcePath, string model)
     {
         if (string.IsNullOrWhiteSpace(spritesSourcePath) || !Directory.Exists(spritesSourcePath))
@@ -491,7 +574,8 @@ public class Program
         string? partMaskMetadataPath = null, string? previewImagePath = null,
         string? previewMetadataPath = null, string? proneImagePath = null,
         string? previewPartsImagePath = null, string? previewPartsMetadataPath = null,
-        string? pronePartsImagePath = null, string? pronePartsMetadataPath = null)
+        string? pronePartsImagePath = null, string? pronePartsMetadataPath = null,
+        string? maskPalettePath = null)
     {
         var mmuxFileName = $"{unitData.Model}.mmux";
         var mmuxFilePath = Path.Combine(outputPath, mmuxFileName);
@@ -590,6 +674,11 @@ public class Program
                 if (pronePartsMetadataPath is not null)
                 {
                     await AddFileEntry(archive, "unit-prone-parts.json", pronePartsMetadataPath);
+                }
+
+                if (maskPalettePath is not null)
+                {
+                    await AddFileEntry(archive, UnitMaskPalette.EntryName, maskPalettePath);
                 }
 
                 // Optional preview pair. Root-level siblings of unit.png like the other optional

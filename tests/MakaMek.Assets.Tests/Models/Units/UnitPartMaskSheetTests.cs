@@ -9,7 +9,6 @@ public class UnitPartMaskSheetTests
         int cellWidth = 16,
         int cellHeight = 18,
         int padding = 2,
-        Dictionary<string, int>? palette = null,
         Dictionary<string, UnitPartMaskAnimation>? animations = null,
         UnitPartMaskCell? staticCell = null) =>
         new()
@@ -17,13 +16,6 @@ public class UnitPartMaskSheetTests
             CellWidth = cellWidth,
             CellHeight = cellHeight,
             Padding = padding,
-            Palette = palette ?? new Dictionary<string, int>
-            {
-                ["LeftArm"] = 102,
-                ["RightArm"] = 119,
-                ["LeftLeg"] = 153,
-                ["RightLeg"] = 170
-            },
             Animations = animations ?? new Dictionary<string, UnitPartMaskAnimation>
             {
                 ["Walk"] = new() { Row = 0, Frames = 2 }
@@ -59,88 +51,17 @@ public class UnitPartMaskSheetTests
         CreateSheet(cellWidth, cellHeight, padding).IsValid.ShouldBeFalse();
     }
 
-    [Theory]
-    [InlineData("LeftArm")]
-    [InlineData("RightArm")]
-    [InlineData("LeftLeg")]
-    [InlineData("RightLeg")]
-    public void IsValid_IsFalse_WhenARequiredLimbIsMissing(string missing)
-    {
-        var palette = new Dictionary<string, int>
-        {
-            ["LeftArm"] = 102,
-            ["RightArm"] = 119,
-            ["LeftLeg"] = 153,
-            ["RightLeg"] = 170
-        };
-        palette.Remove(missing);
-
-        CreateSheet(palette: palette).IsValid.ShouldBeFalse();
-    }
-
-    [Fact]
-    public void IsValid_IsCaseInsensitive_ForPaletteNames()
-    {
-        var palette = new Dictionary<string, int>
-        {
-            ["leftarm"] = 102,
-            ["RIGHTARM"] = 119,
-            ["LeftLeg"] = 153,
-            ["rightleg"] = 170
-        };
-
-        CreateSheet(palette: palette).IsValid.ShouldBeTrue();
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(256)]
-    public void IsValid_IsFalse_WhenAPaletteIdIsNotAByte(int id)
-    {
-        var palette = new Dictionary<string, int>
-        {
-            ["LeftArm"] = id,
-            ["RightArm"] = 119,
-            ["LeftLeg"] = 153,
-            ["RightLeg"] = 170
-        };
-
-        CreateSheet(palette: palette).IsValid.ShouldBeFalse();
-    }
-
-    [Fact]
-    public void IsValid_IsFalse_WhenThePaletteIsEmpty()
-    {
-        CreateSheet(palette: []).IsValid.ShouldBeFalse();
-    }
-
-    [Fact]
-    public void IsValid_IsFalse_WhenThePaletteIsNull()
-    {
-        var sheet = CreateSheet() with { Palette = null! };
-
-        sheet.IsValid.ShouldBeFalse();
-    }
-
     [Fact]
     public void IsValid_IsFalse_WhenTheAnimationsAreNull()
     {
-        var sheet = CreateSheet() with { Animations = null! };
-
-        sheet.IsValid.ShouldBeFalse();
-    }
-
-    [Fact]
-    public void IsValid_IsFalse_WhenTwoPartsShareAPaletteId()
-    {
-        var palette = new Dictionary<string, int>
+        var sheet = new UnitPartMaskSheet
         {
-            ["LeftArm"] = 102,
-            ["RightArm"] = 102,
-            ["LeftLeg"] = 153,
-            ["RightLeg"] = 170
+            CellWidth = 16,
+            CellHeight = 18,
+            Padding = 2,
+            Animations = null!
         };
 
-        CreateSheet(palette: palette).IsValid.ShouldBeFalse();
+        sheet.IsValid.ShouldBeFalse();
     }
 }

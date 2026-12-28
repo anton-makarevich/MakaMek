@@ -632,8 +632,7 @@ public class UnitControl : Grid, IDisposable
     /// once per damage signature and cached by the sprite service, so this runs on destruction events,
     /// never per frame.
     /// </summary>
-    private IReadOnlyDictionary<string, int>? MaskPalette =>
-        _spriteSet?.PartMasks?.Sheet.Palette ?? _spriteSet?.PronePartMasks?.Sheet.Palette;
+    private IReadOnlyDictionary<string, int>? MaskPalette => _spriteSet?.MaskPalette;
 
     private int GetDestroyedPartSignature()
     {
