@@ -15,7 +15,7 @@ permissions: {}
 
 jobs:
   check-version:
-    uses: anton-makarevich/Sanet.Forge/.github/workflows/pr-version-check.yml@7f79129bdcbad1a89b89d71c3aae96bf28fe81a8
+    uses: anton-makarevich/Sanet.Forge/.github/workflows/pr-version-check.yml@d95bbc69b8d46ea76a1ac0483d25c6f5f20eb86f
     permissions:
       contents: read
     with:
