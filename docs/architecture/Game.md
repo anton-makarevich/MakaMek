@@ -37,6 +37,8 @@ The Game module orchestrates the core game loop, state, and player interactions 
 - **InitiativeOrder:** Tracks and resolves player initiative rolls, including tie-breakers and roll history.
 - **TurnOrder:** Determines the sequence in which players and units act within a turn, supporting complex initiative and multi-unit moves.
 - **TurnStep:** Encapsulates a single player's action within the turn order.
+- **Who still has to act:** `UnitExtensions.HasFinishedPhaseAction(PhaseNames)` and `IsStillToActIn(PhaseNames)` are the single rule shared by the server, the bots and the UI. A unit has finished the phase once it is deployed (Deployment), has completed its move (Movement), has declared weapons, including an empty "no attack" declaration (Weapons Attack), or has declared or skipped a physical attack (Physical Attack). A unit put out of commission never has to act. Every accepted action is recorded on the unit, so a unit that cannot fire still records an empty declaration.
+- **Step counts follow the rule:** `MainGamePhase` takes the step order from `TurnOrder` when the phase starts, but it caps each step at the number of the active player's units still to act. It caps the step again after every finalized action and skips a step that has no such unit. A unit put out of commission mid-phase, for example by a fall, therefore does not leave the server waiting for an action no client can send.
 
 ### 6. Mechanics & Dice
 - **Mechanics:**
