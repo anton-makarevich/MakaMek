@@ -80,6 +80,11 @@ MASK_VIEW_ENTRIES = {
     "unit-prone-parts.png",
     "unit-prone-parts.json",
 }
+LEGACY_MASK_METADATA = (
+    "unit-parts.json",
+    "unit-preview-parts.json",
+    "unit-prone-parts.json",
+)
 
 REQUIRED_LIMBS = ("LeftArm", "RightArm", "LeftLeg", "RightLeg")
 EXPECTED_CLIPS = {"Walk": 12, "Run": 16}
@@ -362,17 +367,27 @@ def _parse_mask_palette(raw: bytes, problems: Problems) -> dict:
         problems.add("E_PALETTE", f"{MASK_PALETTE_ENTRY} palette is empty")
         return {}
 
+    return _validate_palette_mapping(palette, MASK_PALETTE_ENTRY, problems)
+
+
+def _validate_palette_mapping(palette, label: str, problems: Problems) -> dict:
+    if not isinstance(palette, dict):
+        problems.add("E_PALETTE", f"{label} palette is not an object")
+        return {}
+    if not palette:
+        problems.add("E_PALETTE", f"{label} palette is empty")
+        return {}
     values = list(palette.values())
     if any(isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 255
            for value in values):
-        problems.add("E_PALETTE", f"{MASK_PALETTE_ENTRY} has an id outside 1..255")
+        problems.add("E_PALETTE", f"{label} has an id outside 1..255")
         return {}
     if len(set(values)) != len(values):
-        problems.add("E_PALETTE", f"{MASK_PALETTE_ENTRY} ids are not unique")
-    folded_names = {name.casefold() for name in palette}
+        problems.add("E_PALETTE", f"{label} ids are not unique")
+    folded_names = {name.casefold() for name in palette if isinstance(name, str)}
     for limb in REQUIRED_LIMBS:
         if limb.casefold() not in folded_names:
-            problems.add("E_PALETTE", f"{MASK_PALETTE_ENTRY} palette has no {limb}")
+            problems.add("E_PALETTE", f"{label} palette has no {limb}")
     return palette
 
 
@@ -384,25 +399,64 @@ def _palette_id(palette: dict, limb: str):
 
 
 def _check_mask_palette(archive: zipfile.ZipFile, names: list[str], entries: set[str],
-                        problems: Problems) -> dict:
+                        problems: Problems, allow_legacy: bool = False) -> tuple[dict, bool]:
     palette_entries = [name for name in names if name.casefold() == MASK_PALETTE_ENTRY]
     if len(palette_entries) > 1:
         problems.add("E_PALETTE", f"duplicate {MASK_PALETTE_ENTRY} entries in archive")
-        return {}
+        return {}, False
     has_palette = MASK_PALETTE_ENTRY in entries
     has_masks = bool(entries & MASK_VIEW_ENTRIES)
     if not has_palette:
         if has_masks:
+            if allow_legacy:
+                return _read_legacy_palette(archive, entries, problems)
             problems.add("E_PALETTE", f"mask entries are present without {MASK_PALETTE_ENTRY}")
-        return {}
+        return {}, False
     if not has_masks:
         problems.add("E_PALETTE", f"orphan {MASK_PALETTE_ENTRY} without any part-mask pair")
-        return {}
+        return {}, False
 
     raw = _entry_bytes(archive, MASK_PALETTE_ENTRY, problems)
     if raw is None:
-        return {}
-    return _parse_mask_palette(raw, problems)
+        return {}, False
+    return _parse_mask_palette(raw, problems), False
+
+
+def _read_legacy_palette(archive: zipfile.ZipFile, entries: set[str],
+                         problems: Problems) -> tuple[dict, bool]:
+    """Validate embedded per-view palettes in a legacy reference package.
+
+    All present views must carry a valid palette and agree on the same mapping, so the reference
+    is an independent baseline for the single shared palette contract.
+    """
+    before = len(problems.items)
+    palettes: dict[str, dict] = {}
+    found_metadata = False
+    for metadata_name in LEGACY_MASK_METADATA:
+        if metadata_name not in entries:
+            continue
+        found_metadata = True
+        sheet = _read_json_object(archive, metadata_name, "E_PALETTE", problems)
+        if sheet is None:
+            continue
+        if "palette" not in sheet:
+            problems.add("E_PALETTE",
+                         f"{metadata_name} has no embedded palette and {MASK_PALETTE_ENTRY} is missing")
+            continue
+        palette = _validate_palette_mapping(sheet.get("palette"), metadata_name, problems)
+        if palette:
+            palettes[metadata_name] = palette
+    if not found_metadata:
+        problems.add("E_PALETTE", f"mask entries are present without {MASK_PALETTE_ENTRY}")
+    if len(problems.items) != before:
+        return {}, False
+    first_name, first_palette = next(iter(palettes.items()))
+    for metadata_name, palette in palettes.items():
+        if palette != first_palette:
+            problems.add("E_PALETTE",
+                         f"legacy embedded palettes disagree: {metadata_name} differs from {first_name}")
+            return {}, False
+    return first_palette, True
 
 
 def _check_parts(archive: zipfile.ZipFile, entries: set[str], cell_width: int, cell_height: int,
@@ -657,7 +711,8 @@ def _catalog_tonnage(repo: Path, variant: str) -> int | None:
 
 def verify_package(package: Path, repo: Path, expected_variant: str | None = None,
                    expected_tonnage: int | None = None, require_complete: bool = True,
-                   packager: Path | None = None, hygiene_root: Path | None = None) -> dict:
+                   packager: Path | None = None, hygiene_root: Path | None = None,
+                   allow_legacy_palette: bool = False) -> dict:
     problems = Problems()
     variant = expected_variant or package.stem
     facts: dict = {"package": str(package.resolve())}
@@ -673,11 +728,17 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
         except ValueError:
             problems.add("E_HYGIENE", f"package is outside {hygiene_root}")
 
+    legacy_palette_used = False
     try:
         with zipfile.ZipFile(package) as archive:
             names = archive.namelist()
             entries = set(names)
             facts["entries"] = sorted(entries)
+            legacy_palette_candidate = (
+                allow_legacy_palette
+                and MASK_PALETTE_ENTRY not in entries
+                and bool(entries & MASK_VIEW_ENTRIES)
+            )
             unknown = entries - KNOWN_ENTRIES
             if unknown:
                 problems.add("E_ARCHIVE", f"unexpected entries: {', '.join(sorted(unknown))}")
@@ -686,6 +747,8 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
                     problems.add("E_ARCHIVE", f"missing required entry {required}")
             if require_complete:
                 for required in sorted(REQUIRED_COMPLETE_ENTRIES - entries):
+                    if legacy_palette_candidate and required == MASK_PALETTE_ENTRY:
+                        continue
                     problems.add("E_ARCHIVE", f"missing required entry {required}")
                 if "unit-prone.png" not in entries:
                     # Optional: only mech tokens ship a prone still, so its absence is not a failure.
@@ -694,8 +757,11 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
 
             manifest = _check_manifest(archive, variant, entries, problems)
             facts["manifestVersion"] = manifest.get("version")
-            shared_palette = _check_mask_palette(archive, names, entries, problems)
+            shared_palette, legacy_palette_used = _check_mask_palette(
+                archive, names, entries, problems, allow_legacy=allow_legacy_palette)
             facts["palette"] = shared_palette
+            if legacy_palette_used:
+                facts["entries"] = sorted(entries | {MASK_PALETTE_ENTRY})
             tonnage = expected_tonnage if expected_tonnage is not None else _catalog_tonnage(repo, variant)
             unit = _check_unit_json(archive, variant, tonnage, problems)
             facts["chassis"] = unit.get("chassis")
@@ -742,7 +808,7 @@ def verify_package(package: Path, repo: Path, expected_variant: str | None = Non
     except zipfile.BadZipFile as ex:
         problems.add("E_ARCHIVE", f"not a readable ZIP ({ex})")
 
-    if not problems:
+    if not problems and not legacy_palette_used:
         _check_reader(package, packager, require_complete, problems)
 
     facts["bytes"] = package.stat().st_size
@@ -825,7 +891,7 @@ def run_self_test(references: Path, repo: Path, packager: Path | None) -> int:
 
     failures = 0
     for package in packages:
-        result = verify_package(package, repo, packager=packager)
+        result = verify_package(package, repo, packager=packager, allow_legacy_palette=True)
         status = "ok" if result["ok"] else "FAILED"
         print(f"self-test reference {package.name}: {status}")
         if not result["ok"]:
@@ -853,7 +919,7 @@ def run_self_test(references: Path, repo: Path, packager: Path | None) -> int:
         for index, (label, mutate) in enumerate(mutations):
             target = Path(temporary) / f"mutation-{index}" / source.name
             target.parent.mkdir(parents=True)
-            shutil.copy2(source, target)
+            _prepare_mutation_source(source, target)
             mutate(target)
             result = verify_package(target, repo, expected_variant=source.stem, packager=packager)
             accepted = result["ok"]
@@ -878,6 +944,36 @@ def _rewrite_zip(path: Path, drop: set[str] | None = None, replace: dict[str, by
             if name in drop:
                 continue
             archive.writestr(name, replace.get(name, data))
+
+
+def _prepare_mutation_source(source: Path, target: Path) -> None:
+    """Copy a reference into a new-format package for mutation testing.
+
+    Legacy references keep their palette inside per-view metadata; promote it to the shared root
+    entry so the mutation checks exercise the current package contract.
+    """
+    with zipfile.ZipFile(source) as archive:
+        items = [(name, archive.read(name)) for name in archive.namelist()]
+    if any(name.casefold() == MASK_PALETTE_ENTRY for name, _ in items):
+        shutil.copy2(source, target)
+        return
+    palette = None
+    rewritten: list[tuple[str, bytes]] = []
+    for name, data in items:
+        if name in LEGACY_MASK_METADATA:
+            document = json.loads(data)
+            if palette is None:
+                palette = document.get("palette")
+            document.pop("palette", None)
+            data = (json.dumps(document, indent=2) + "\n").encode("utf-8")
+        rewritten.append((name, data))
+    if not isinstance(palette, dict) or not palette:
+        raise ValueError(f"{source.name} has no legacy embedded palette to promote")
+    rewritten.append((MASK_PALETTE_ENTRY,
+                      (json.dumps({"palette": palette}, indent=2) + "\n").encode("utf-8")))
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in rewritten:
+            archive.writestr(name, data)
 
 
 def _mutate_drop_part_masks(path: Path) -> None:
@@ -985,13 +1081,16 @@ def main() -> int:
                 "facts": {"package": str(package)},
             }
         results.append(result)
-        if not result["ok"]:
-            failures += 1
+        package_failed = not result["ok"]
         if args.compare_to:
             reference = verify_package(Path(args.compare_to), repo, require_complete=not args.allow_incomplete,
-                                       packager=packager)
+                                       packager=packager, allow_legacy_palette=True)
             result["comparison"] = compare_facts(result["facts"], reference["facts"])
             result["comparison"]["referenceOk"] = reference["ok"]
+            if not reference["ok"] or result["comparison"]["differences"]:
+                package_failed = True
+        if package_failed:
+            failures += 1
         if args.json:
             print(json.dumps(result))
         else:
@@ -1005,6 +1104,8 @@ def main() -> int:
                 comparison = result["comparison"]
                 differing = comparison["differences"]
                 print(f"  parity    {'all match' if not differing else ', '.join(differing)}")
+                if not comparison.get("referenceOk"):
+                    print("  reference FAILED")
 
     if not args.json:
         print(f"{len(results) - failures} of {len(results)} package(s) passed")

@@ -138,10 +138,13 @@ wrong `unitId`, out-of-canvas preview rect); every mutation must be rejected. If
 the self-test reports that it cannot run instead of passing silently.
 
 The verifier reads and validates the single root `unit-mask-palette.json` once and requires the four limbs
-with unique 1..255 ids. `run-variant.py` compares the top-down, preview and prone palette artifacts (full
-name-to-ID maps, order-insensitive) before staging and ships only `unit-mask-palette.json` plus the
-geometry/image pairs; a mismatched view fails with the differing view and mapping instead of overwriting
-another view's evidence.
+with unique 1..255 ids. `--self-test` and `--compare-to` accept legacy in-game-verified references whose
+palette is still embedded in the per-view metadata, as long as every present view carries a valid, matching
+palette; candidate packages must use the shared root entry. `run-variant.py` compares the top-down, preview
+and prone palette artifacts (full name-to-ID maps, order-insensitive) before staging and ships only
+`unit-mask-palette.json` plus the geometry/image pairs; a mismatched view fails with the differing view and
+mapping instead of overwriting another view's evidence. A `--compare-to` run fails when either the candidate
+fails, the reference fails, or the reported parity differs.
 
 The verifier is the source of truth: a package that passes `run-variant.py` but fails the independent
 sweep is reported as a failure.

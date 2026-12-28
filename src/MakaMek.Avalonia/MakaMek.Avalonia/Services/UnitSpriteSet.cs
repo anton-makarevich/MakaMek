@@ -1,6 +1,5 @@
 ﻿using System.Collections.Generic;
 using Avalonia.Media.Imaging;
-using Sanet.MakaMek.Assets.Models.Units;
 
 namespace Sanet.MakaMek.Avalonia.Services;
 
@@ -71,6 +70,3 @@ public sealed class UnitSpriteSet
     /// <summary>Shared package-level mask palette, or <c>null</c> when no mask view decoded.</summary>
     public IReadOnlyDictionary<string, int>? MaskPalette { get; }
 }
-
-/// <summary>The decoded destroyed-part mask atlas and the view geometry that addresses it.</summary>
-public sealed record UnitPartMaskSet(Bitmap Atlas, UnitPartMaskSheet Sheet);
