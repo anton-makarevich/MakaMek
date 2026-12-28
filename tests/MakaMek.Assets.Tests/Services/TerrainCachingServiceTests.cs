@@ -1263,7 +1263,7 @@ public class TerrainCachingServiceTests
     }
 
     [Fact]
-    public async Task LoadTerrainFromMmtxStream_WhenReservedGrasslandsRestrictsSupport_ShouldFail()
+    public async Task LoadTerrainFromMmtxStream_WhenGrasslandsDeclaresExplicitSupport_ShouldLoad()
     {
         using var mmtxStream = CreateMmtxPackage(
             biomeId: "makamek.biomes.grasslands",
@@ -1272,7 +1272,10 @@ public class TerrainCachingServiceTests
 
         var manifest = await _sut.LoadTerrainFromMmtxStream(mmtxStream);
 
-        manifest.ShouldBeNull();
+        manifest.ShouldNotBeNull();
+        manifest.SupportedTerrains.ShouldNotBeNull().ShouldBe(
+            [MakaMekTerrains.Clear, MakaMekTerrains.Rough],
+            ignoreOrder: true);
     }
 
     [Fact]

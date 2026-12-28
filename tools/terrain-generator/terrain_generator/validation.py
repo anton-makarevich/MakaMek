@@ -68,7 +68,6 @@ SUPPORTED_TERRAIN_NAMES = (
     "rubble",
 )
 ROAD_TERRAIN_NAMES = ("road", "pavement", "bridge")
-GRASSLANDS_ID = "makamek.biomes.grasslands"
 
 
 @dataclass
@@ -240,13 +239,8 @@ def _validate_manifest(files: dict[str, bytes], report: ValidationReport) -> Non
         if not isinstance(key, str) or key.lower() != "supportedterrains":
             continue
         parsed = _validate_supported_terrains(supported, key, report)
-        if parsed is not None:
-            if identifier == GRASSLANDS_ID and parsed != set(SUPPORTED_TERRAIN_NAMES):
-                report.error(
-                    f"manifest.json {key} must not restrict reserved universal biome {GRASSLANDS_ID!r}"
-                )
-            if "clear" not in parsed:
-                report.error(f"manifest.json {key} must include 'clear'")
+        if parsed is not None and "clear" not in parsed:
+            report.error(f"manifest.json {key} must include 'clear'")
     report.checks["manifest"] = manifest
 
 
