@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services.PackageReaders;
 
 namespace MakaMek.Tools.MmuxPackager;
@@ -121,6 +122,21 @@ internal static class MmuxVerifier
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
             {
                 entries.AddRange(archive.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+                var paletteEntries = entries
+                    .Where(entry => string.Equals(entry, UnitMaskPalette.EntryName,
+                        StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (paletteEntries.Count > 1)
+                {
+                    problems.Add($"duplicate {UnitMaskPalette.EntryName} entries");
+                }
+
+                var hasAnyMaskEntry = entries.Any(IsMaskEntryName);
+                if (paletteEntries.Count > 0 && !hasAnyMaskEntry)
+                {
+                    problems.Add($"orphan {UnitMaskPalette.EntryName} without any part-mask pair");
+                }
+
                 manifestVersion = ReadManifestVersion(archive);
 
                 var dataEntry = archive.GetEntry("unit.json");
@@ -192,21 +208,21 @@ internal static class MmuxVerifier
                 {
                     maskCellWidth = package.PartMasks.Sheet.CellWidth;
                     maskCellHeight = package.PartMasks.Sheet.CellHeight;
-                    maskPartCount = package.PartMasks.Sheet.Palette.Count;
+                    maskPartCount = package.PartMasks.Palette.Count;
                 }
 
                 if (package.PreviewPartMasks is not null)
                 {
                     previewPartMaskCellWidth = package.PreviewPartMasks.Sheet.CellWidth;
                     previewPartMaskCellHeight = package.PreviewPartMasks.Sheet.CellHeight;
-                    previewPartMaskPartCount = package.PreviewPartMasks.Sheet.Palette.Count;
+                    previewPartMaskPartCount = package.PreviewPartMasks.Palette.Count;
                 }
 
                 if (package.PronePartMasks is not null)
                 {
                     pronePartMaskCellWidth = package.PronePartMasks.Sheet.CellWidth;
                     pronePartMaskCellHeight = package.PronePartMasks.Sheet.CellHeight;
-                    pronePartMaskPartCount = package.PronePartMasks.Sheet.Palette.Count;
+                    pronePartMaskPartCount = package.PronePartMasks.Palette.Count;
                 }
 
                 if (package.Preview?.Sheet is not null)
@@ -285,6 +301,14 @@ internal static class MmuxVerifier
             ? version.GetString() ?? "none"
             : "none";
     }
+
+    private static bool IsMaskEntryName(string name) =>
+        name is "unit-parts.png"
+            or "unit-parts.json"
+            or "unit-preview-parts.png"
+            or "unit-preview-parts.json"
+            or "unit-prone-parts.png"
+            or "unit-prone-parts.json";
 
     private enum Pair
     {

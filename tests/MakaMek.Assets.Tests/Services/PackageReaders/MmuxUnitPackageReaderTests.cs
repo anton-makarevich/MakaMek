@@ -76,12 +76,25 @@ public class MmuxUnitPackageReaderTests
         }
         """;
 
+    private const string ValidMaskPaletteJson = """
+        {
+          "palette": {
+            "LeftArm": 102,
+            "RightArm": 119,
+            "LeftLeg": 153,
+            "RightLeg": 170,
+            "LeftTorso": 17,
+            "CenterTorso": 34,
+            "RightTorso": 51
+          }
+        }
+        """;
+
     private const string ValidStillMaskMetadataJson = """
         {
           "cellWidth": 128,
           "cellHeight": 128,
           "padding": 0,
-          "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
           "rects": {
             "LeftArm": { "x": 1, "y": 2, "width": 4, "height": 5 },
             "RightArm": { "x": 6, "y": 2, "width": 4, "height": 5 },
@@ -98,7 +111,6 @@ public class MmuxUnitPackageReaderTests
           "cellWidth": 16,
           "cellHeight": 18,
           "padding": 2,
-          "palette": { "LeftArm": 102, "RightArm": 119, "LeftLeg": 153, "RightLeg": 170 },
           "rects": {
             "LeftArm": { "x": 1, "y": 2, "width": 4, "height": 5 },
             "RightArm": { "x": 6, "y": 2, "width": 4, "height": 5 },
@@ -149,9 +161,16 @@ public class MmuxUnitPackageReaderTests
         bool includePronePartMaskMetadata = false,
         string? pronePartMaskMetadataJson = null,
         bool storeAtlasesUncompressed = false,
-        bool storePreviewMetadataUncompressed = false)
+        bool storePreviewMetadataUncompressed = false,
+        bool includeMaskPalette = true,
+        string? maskPaletteJson = null,
+        bool includeMaskPaletteWithoutMasks = false,
+        bool duplicateMaskPalette = false)
     {
         var memoryStream = new MemoryStream();
+        var hasAnyMaskEntry = includePartMaskImage || includePartMaskMetadata
+                              || includePreviewPartMaskImage || includePreviewPartMaskMetadata
+                              || includePronePartMaskImage || includePronePartMaskMetadata;
 
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
         {
@@ -228,6 +247,17 @@ public class MmuxUnitPackageReaderTests
             {
                 AddTextEntry(archive, "unit-prone-parts.json",
                     pronePartMaskMetadataJson ?? ValidStillMaskMetadataJson);
+            }
+
+            if (includeMaskPalette && (hasAnyMaskEntry || includeMaskPaletteWithoutMasks))
+            {
+                AddTextEntry(archive, UnitMaskPalette.EntryName,
+                    maskPaletteJson ?? ValidMaskPaletteJson);
+                if (duplicateMaskPalette)
+                {
+                    AddTextEntry(archive, UnitMaskPalette.EntryName,
+                        maskPaletteJson ?? ValidMaskPaletteJson);
+                }
             }
         }
 
@@ -476,7 +506,8 @@ public class MmuxUnitPackageReaderTests
         result.SpriteError.ShouldBeNull();
         result.PartMasks.ShouldNotBeNull();
         result.PartMasks.Atlas.ShouldBe(DefaultAtlas);
-        result.PartMasks.Sheet.Palette["LeftArm"].ShouldBe(102);
+        result.PartMasks.Palette["LeftArm"].ShouldBe(102);
+        result.PartMasks.Palette["CenterTorso"].ShouldBe(34);
         result.PartMasks.Sheet.Animations["Walk"].Frames.ShouldBe(2);
         result.PartMasks.Sheet.Static!.Width.ShouldBe(16);
         result.PartMasks.Sheet.Rects["LeftArm"].ShouldBe(
@@ -568,13 +599,10 @@ public class MmuxUnitPackageReaderTests
     }
 
     [Theory]
-    [InlineData("""{ "cellWidth": 0, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
-    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "padding": -1, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
-    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
-    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
-    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": null, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
-    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 }, "animations": null }""")]
-    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "palette": { "LeftArm": 1, "RightArm": 1, "LeftLeg": 3, "RightLeg": 4 }, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
+    [InlineData("""{ "cellWidth": 0, "cellHeight": 18, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "padding": -1, "static": { "x": 0, "y": 0, "width": 16, "height": 18 } }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18 }""")]
+    [InlineData("""{ "cellWidth": 16, "cellHeight": 18, "animations": null }""")]
     [InlineData("null")]
     public async Task Read_WithV2ManifestAndInvalidMaskSheet_ReportsError(string partMaskMetadataJson)
     {
@@ -621,9 +649,11 @@ public class MmuxUnitPackageReaderTests
         result.PreviewPartMasks.Sheet.CellWidth.ShouldBe(128);
         result.PreviewPartMasks.Sheet.Static!.Width.ShouldBe(128);
         result.PreviewPartMasks.Sheet.Animations.ShouldBeEmpty();
+        result.PreviewPartMasks.Palette["LeftArm"].ShouldBe(102);
         result.PreviewPartMaskError.ShouldBeNull();
         result.PronePartMasks.ShouldNotBeNull();
         result.PronePartMasks.Sheet.Rects["LeftArm"].Width.ShouldBe(4);
+        result.PronePartMasks.Palette.ShouldBeSameAs(result.PreviewPartMasks.Palette);
         result.PronePartMaskError.ShouldBeNull();
     }
 
@@ -673,6 +703,125 @@ public class MmuxUnitPackageReaderTests
         result.PronePartMasks.ShouldBeNull();
         result.PreviewPartMaskError.ShouldBeNull();
         result.PronePartMaskError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndAllMaskViews_SharesOnePaletteInstance()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePartMaskImage: true,
+            includePartMaskMetadata: true,
+            includePreviewPartMaskImage: true,
+            includePreviewPartMaskMetadata: true,
+            includePronePartMaskImage: true,
+            includePronePartMaskMetadata: true);
+
+        var result = await _sut.Read(package);
+
+        result.PartMasks.ShouldNotBeNull();
+        result.PreviewPartMasks.ShouldNotBeNull();
+        result.PronePartMasks.ShouldNotBeNull();
+        result.PreviewPartMasks.Palette.ShouldBeSameAs(result.PartMasks.Palette);
+        result.PronePartMasks.Palette.ShouldBeSameAs(result.PartMasks.Palette);
+        result.PartMaskError.ShouldBeNull();
+        result.PreviewPartMaskError.ShouldBeNull();
+        result.PronePartMaskError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndMissingMaskPalette_DisablesAllMasksAndKeepsBaseArt()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includeSpriteImage: true,
+            includeSpriteMetadata: true,
+            includePartMaskImage: true,
+            includePartMaskMetadata: true,
+            includePreviewPartMaskImage: true,
+            includePreviewPartMaskMetadata: true,
+            includePronePartMaskImage: true,
+            includePronePartMaskMetadata: true,
+            includeMaskPalette: false);
+
+        var result = await _sut.Read(package);
+
+        result.Data.Model.ShouldBe("LCT-1V");
+        result.Image.ShouldBe(DefaultImage);
+        result.Animation.ShouldNotBeNull();
+        result.SpriteError.ShouldBeNull();
+        result.PartMasks.ShouldBeNull();
+        result.PreviewPartMasks.ShouldBeNull();
+        result.PronePartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldNotBeNull();
+        result.PartMaskError.ShouldContain(UnitMaskPalette.EntryName);
+        result.PreviewPartMaskError.ShouldContain(UnitMaskPalette.EntryName);
+        result.PronePartMaskError.ShouldContain(UnitMaskPalette.EntryName);
+    }
+
+    [Theory]
+    [InlineData("""{ "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3 } }""")]
+    [InlineData("""{ "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 3 } }""")]
+    [InlineData("""{ "palette": { "LeftArm": 0, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("""{ "palette": { "LeftArm": 256, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("""{ "palette": { "LeftArm": 1, "leftarm": 2, "RightArm": 3, "LeftLeg": 4, "RightLeg": 5 } }""")]
+    [InlineData("""{ "palette": { "LeftArm": "1", "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("""{ "notPalette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("""{ "palette": null }""")]
+    [InlineData("""{ "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 }, "palette": { "LeftArm": 1, "RightArm": 2, "LeftLeg": 3, "RightLeg": 4 } }""")]
+    [InlineData("null")]
+    public async Task Read_WithV2ManifestAndInvalidMaskPalette_DisablesAllMasks(string paletteJson)
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePartMaskImage: true,
+            includePartMaskMetadata: true,
+            includePronePartMaskImage: true,
+            includePronePartMaskMetadata: true,
+            maskPaletteJson: paletteJson);
+
+        var result = await _sut.Read(package);
+
+        result.PartMasks.ShouldBeNull();
+        result.PronePartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldNotBeNull();
+        result.PartMaskError.ShouldContain(UnitMaskPalette.EntryName);
+        result.PronePartMaskError.ShouldContain(UnitMaskPalette.EntryName);
+        result.Image.ShouldBe(DefaultImage);
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndDuplicateMaskPaletteEntries_DisablesAllMasks()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"),
+            includePartMaskImage: true,
+            includePartMaskMetadata: true,
+            duplicateMaskPalette: true);
+
+        var result = await _sut.Read(package);
+
+        result.PartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldNotBeNull();
+        result.PartMaskError.ShouldContain("duplicate");
+        result.PartMaskError.ShouldContain(UnitMaskPalette.EntryName);
+    }
+
+    [Fact]
+    public async Task Read_WithV2ManifestAndOrphanMaskPalette_IgnoresIt()
+    {
+        await using var package = CreatePackage(
+            Manifest("2.0"), includeMaskPaletteWithoutMasks: true);
+
+        var result = await _sut.Read(package);
+
+        result.PartMasks.ShouldBeNull();
+        result.PartMaskError.ShouldBeNull();
+        result.PreviewPartMasks.ShouldBeNull();
+        result.PreviewPartMaskError.ShouldBeNull();
+        result.PronePartMasks.ShouldBeNull();
+        result.PronePartMaskError.ShouldBeNull();
+        result.Data.Model.ShouldBe("LCT-1V");
     }
 
     [Fact]
