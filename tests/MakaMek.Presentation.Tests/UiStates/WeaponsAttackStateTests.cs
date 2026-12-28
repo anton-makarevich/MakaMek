@@ -512,6 +512,35 @@ public class WeaponsAttackStateTests
     }
 
     [Fact]
+    public void HandleHexSelection_DoesNotSelectUnit_WhenANonFiringUnitHasSkippedItsAttack()
+    {
+        // Arrange - a unit with destroyed sensors skips its weapons step and the server echoes it
+        SetPhase(PhaseNames.WeaponsAttack);
+        SetActivePlayer();
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        var unit = _battleMapViewModel.Units.First(u => u.Owner!.Id == _player.Id);
+        unit.Deploy(position, null);
+        unit.AssignPilot(_pilot);
+        var sensors = unit.GetAllComponents<Sensors>().First();
+        sensors.Hit();
+        sensors.Hit();
+        unit.CanFireWeapons.ShouldBeFalse();
+        _game.HandleCommand(new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = _player.Id,
+            UnitId = unit.Id,
+            WeaponTargets = []
+        });
+
+        // Act
+        _sut.HandleHexSelection(new Hex(position.Coordinates));
+
+        // Assert - the unit has finished its weapons step
+        _battleMapViewModel.SelectedUnit.ShouldBeNull();
+    }
+
+    [Fact]
     public void HandleHexSelection_WhenAttackerCannotFireInActionSelection_DoesNotSelectTarget()
     {
         // Arrange

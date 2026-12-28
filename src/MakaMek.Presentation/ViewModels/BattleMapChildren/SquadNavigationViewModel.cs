@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using AsyncAwaitBestPractices.MVVM;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Presentation.UiStates;
@@ -134,14 +135,15 @@ public class SquadNavigationViewModel : BaseViewModel
 
         return currentState switch
         {
-            DeploymentState => _selectedUnitAccessor() == null && !unit.IsDeployed,
-            MovementState => !unit.HasMoved,
+            DeploymentState => _selectedUnitAccessor() == null
+                               && !unit.HasFinishedPhaseAction(PhaseNames.Deployment),
+            MovementState => !unit.HasFinishedPhaseAction(PhaseNames.Movement),
             WeaponsAttackState weapons =>
                 weapons.CurrentStep is WeaponsAttackStep.SelectingUnit or WeaponsAttackStep.ActionSelection
-                && !unit.HasDeclaredWeaponAttack,
+                && !unit.HasFinishedPhaseAction(PhaseNames.WeaponsAttack),
             PhysicalAttackState physical =>
                 physical.CurrentStep is PhysicalAttackStep.SelectingUnit or PhysicalAttackStep.TargetSelection
-                && !unit.HasDeclaredPhysicalAttack,
+                && !unit.HasFinishedPhaseAction(PhaseNames.PhysicalAttack),
             _ => false
         };
     }

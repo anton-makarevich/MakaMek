@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Map.Models;
@@ -224,7 +225,8 @@ public class WeaponsAttackState : IUiState, ICombatSelectionRoles
     /// </summary>
     private void SelectAttackerFromHex(IUnit unit)
     {
-        if (unit.Owner != Game.PhaseStepState?.ActivePlayer || unit.HasDeclaredWeaponAttack)
+        if (unit.Owner != Game.PhaseStepState?.ActivePlayer
+            || unit.HasFinishedPhaseAction(PhaseNames.WeaponsAttack))
             return;
 
         if (Attacker is not null)

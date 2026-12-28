@@ -321,8 +321,12 @@ public abstract class BaseGame : IGame, IDisposable
         if (attackerUnit == null) return;
 
         // Validate that the unit can fire weapons
-        if (!attackerUnit.CanFireWeapons) return;
-        
+        if (!attackerUnit.CanFireWeapons)
+        {
+            attackerUnit.DeclareWeaponAttack([]);
+            return;
+        }
+
         // Declare the weapon attack
         attackerUnit.DeclareWeaponAttack(attackCommand.WeaponTargets);
     }

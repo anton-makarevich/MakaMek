@@ -1264,7 +1264,7 @@ public sealed class BaseGameTests : BaseGame
     }
 
     [Fact]
-    public void OnWeaponsAttack_ShouldNotProcessAttack_WhenSensorsAreDestroyed()
+    public void OnWeaponsAttack_ShouldRecordANoAttackDeclaration_WhenTheUnitCannotFire()
     {
         // Arrange
         var joinCommand = new JoinGameCommand
@@ -1274,7 +1274,17 @@ public sealed class BaseGameTests : BaseGame
             GameOriginId = Guid.NewGuid(),
             Units =
             [
-                MechFactoryTests.CreateDummyMechData()
+                MechFactoryTests.CreateDummyMechData(
+                    [
+                        new ComponentData
+                        {
+                            Type = MakaMekComponent.LRM10,
+                            Assignments =
+                            [
+                                new LocationSlotAssignment(PartLocation.RightArm, 1, 1)
+                            ]
+                        }
+                    ])
             ],
             Tint = "#FF0000",
             PilotAssignments = []
@@ -1287,20 +1297,26 @@ public sealed class BaseGameTests : BaseGame
         sensors.Hit(); // First hit
         sensors.Hit(); // Second hit - destroys sensors
 
+        var weapon = mech.GetAllComponents<Weapon>().First();
         var command = new WeaponAttackDeclarationCommand
         {
             GameOriginId = Guid.NewGuid(),
             PlayerId = player.Id,
             UnitId = mech.Id,
-            WeaponTargets = []
+            WeaponTargets =
+            [
+                new WeaponTargetData { Weapon = weapon.ToData(), TargetId = Guid.NewGuid(), IsPrimaryTarget = true }
+            ]
         };
 
         // Act
         OnWeaponsAttack(command);
 
-        // Assert - Attack should not be processed
-        mech.HasDeclaredWeaponAttack.ShouldBeFalse();
+        // Assert - the unit has finished its weapons step, but cannot fire, so nothing is targeted
         mech.CanFireWeapons.ShouldBeFalse();
+        mech.HasDeclaredWeaponAttack.ShouldBeTrue();
+        mech.DeclaredWeaponTargets.ShouldNotBeNull();
+        mech.DeclaredWeaponTargets.ShouldBeEmpty();
     }
 
     [Fact]

@@ -1,4 +1,6 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units;
 
 namespace Sanet.MakaMek.Core.Models.Game.Phases;
 
@@ -26,15 +28,16 @@ public abstract class MainGamePhase : GamePhase
 
     private void SetNextPlayerActive()
     {
-        var nextStep = _turnOrder.GetNextStep();
-        if (nextStep == null)
+        while (_turnOrder.GetNextStep() is { } nextStep)
         {
-            Game.TransitionToNextPhase(Name);
+            _remainingUnits = Math.Min(nextStep.UnitsToMove, CountUnitsStillToAct(nextStep.Player));
+            if (_remainingUnits <= 0) continue;
+
+            Game.SetActivePlayer(nextStep.Player, _remainingUnits);
             return;
         }
 
-        _remainingUnits = nextStep.UnitsToMove;
-        Game.SetActivePlayer(nextStep.Player, _remainingUnits);
+        Game.TransitionToNextPhase(Name);
     }
 
     protected void HandleUnitAction(IGameCommand command, Guid playerId)
@@ -46,14 +49,23 @@ public abstract class MainGamePhase : GamePhase
         if (!ShouldFinalizeUnitsTurn(command))
             return;
 
-        _remainingUnits--;
+        var activePlayer = Game.PhaseStepState?.ActivePlayer;
+        _remainingUnits = Math.Min(_remainingUnits - 1, CountUnitsStillToAct(activePlayer));
         if (_remainingUnits <= 0)
         {
             SetNextPlayerActive();
             return;
         }
-        Game.SetActivePlayer(Game.PhaseStepState?.ActivePlayer, _remainingUnits);
+        Game.SetActivePlayer(activePlayer, _remainingUnits);
     }
+
+    /// <summary>
+    /// Whether the unit still has to act in this phase. A unit put out of action mid-phase never does.
+    /// </summary>
+    protected virtual bool IsStillToAct(IUnit unit) => unit.IsStillToActIn(Name);
+
+    private int CountUnitsStillToAct(IPlayer? player) =>
+        player?.Units.Count(IsStillToAct) ?? 0;
 
     /// <summary>
     /// When false, the phase does not advance the per-step unit counter or republish the active player

@@ -4,6 +4,7 @@ using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units;
 
 namespace Sanet.MakaMek.Bots.Models.DecisionEngines;
 
@@ -39,7 +40,7 @@ public class PhysicalAttackEngine : IBotDecisionEngine
 
         var allUnits = _clientGame.Players.SelectMany(p => p.Units).ToList();
         var unit = player.AliveUnits.FirstOrDefault(candidate =>
-            candidate is { HasDeclaredPhysicalAttack: false, HasSkippedPhysicalAttack: false }
+            candidate.IsStillToActIn(PhaseNames.PhysicalAttack)
             && _clientGame.PhysicalAttackEligibility.HasAnyOption(candidate, allUnits, map));
         if (unit == null) return;
 

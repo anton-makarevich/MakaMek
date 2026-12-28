@@ -155,6 +155,89 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_ShouldActivateNextPlayer_WhenTheActivePlayersOtherUnitIsPutOutOfActionMidStep()
+    {
+        // Arrange - player 1 starts with a two-unit step
+        _sut.Enter();
+        var player1 = Game.Players[0];
+        var player2 = Game.Players[1];
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player1);
+        var mover = player1.Units.Single(u => u.Id == _unit1Id);
+        DestroyUnit(player1.Units.Single(u => u.Id != _unit1Id));
+        mover.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.HandleCommand(CreateMoveCommand(player1.Id, mover.Id));
+
+        // Assert - no unit of player 1 is left to move, so the turn moves on
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player2);
+        CommandPublisher.Received().PublishCommand(Arg.Is<ChangeActivePlayerCommand>(cmd =>
+            cmd.PlayerId == player2.Id));
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldSkipAPlayerAndTransition_WhenTheirOnlyUnitIsPutOutOfActionBeforeTheirStep()
+    {
+        // Arrange - player 1 moves first, then player 2 would move their only unit
+        _sut.Enter();
+        var player1 = Game.Players[0];
+        DestroyUnit(Game.Players[1].Units.Single());
+
+        // Act
+        foreach (var unit in player1.Units)
+        {
+            unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+            _sut.HandleCommand(CreateMoveCommand(player1.Id, unit.Id));
+        }
+
+        // Assert - nobody is left to move
+        _mockNextPhase.Received(1).Enter();
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldCapTheNextStep_WhenAUnitOfThatPlayerIsPutOutOfActionBeforeTheirStep()
+    {
+        // Arrange - player 1 won initiative, so player 2 moves first and player 1 then has a two-unit step
+        var player1 = Game.Players[0];
+        var player2 = Game.Players[1];
+        Game.SetInitiativeOrder([player1, player2]);
+        _sut.Enter();
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player2);
+        DestroyUnit(player1.Units.Single(u => u.Id != _unit1Id));
+        var player2Unit = player2.Units.Single();
+        player2Unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.HandleCommand(CreateMoveCommand(player2.Id, player2Unit.Id));
+
+        // Assert - player 1 has a single unit left to move
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ChangeActivePlayerCommand>(cmd =>
+            cmd.PlayerId == player1.Id && cmd.UnitsToPlay == 1));
+    }
+
+    private MoveUnitCommand CreateMoveCommand(Guid playerId, Guid unitId) => new()
+    {
+        MovementType = MovementType.Walk,
+        GameOriginId = Game.Id,
+        PlayerId = playerId,
+        UnitId = unitId,
+        MovementPath =
+        [
+            new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(1, 1, HexDirection.Bottom),
+                [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }]).ToData()
+        ]
+    };
+
+    private static void DestroyUnit(IUnit unit)
+    {
+        var centerTorso = unit.Parts[PartLocation.CenterTorso];
+        centerTorso.ApplyDamage(centerTorso.CurrentArmor + centerTorso.CurrentStructure + 10, HitDirection.Front);
+        unit.UpdateDestroyedStatus();
+    }
+
+    [Fact]
     public void HandleCommand_WhenAllUnitsMoved_ShouldTransitionToNextPhase()
     {
         // Arrange

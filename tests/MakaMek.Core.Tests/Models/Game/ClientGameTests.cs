@@ -21,6 +21,7 @@ using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components.Internal;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
@@ -1296,6 +1297,49 @@ public class ClientGameTests
         // Assert
         // Verify that the unit has declared a weapon attack
         attackerUnit.HasDeclaredWeaponAttack.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldRecordANoAttackDeclaration_WhenTheDeclaringUnitCannotFire()
+    {
+        // Arrange - a bot's unit with destroyed sensors skips its weapons step
+        var player = new Player(Guid.NewGuid(), "Bot", PlayerControlType.Bot);
+        var unitData = MechFactoryTests.CreateDummyMechData();
+        unitData.Id = Guid.NewGuid();
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = player.Id,
+            GameOriginId = Guid.NewGuid(),
+            PlayerName = player.Name,
+            Units = [unitData],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        });
+        _sut.HandleCommand(new DeployUnitCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            Position = new HexCoordinateData(1, 1),
+            Direction = 0,
+            UnitId = unitData.Id.Value
+        });
+        var unit = _sut.Players.Single(p => p.Id == player.Id).Units.Single();
+        var sensors = unit.GetAllComponents<Sensors>().First();
+        sensors.Hit();
+        sensors.Hit();
+        unit.CanFireWeapons.ShouldBeFalse();
+
+        // Act - the server echoes the accepted skip
+        _sut.HandleCommand(new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitId = unit.Id,
+            WeaponTargets = []
+        });
+
+        // Assert - the client sees the unit as finished, so the bot does not send it again
+        unit.HasDeclaredWeaponAttack.ShouldBeTrue();
     }
 
     [Theory]

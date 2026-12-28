@@ -6,6 +6,7 @@ using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Models;
@@ -49,7 +50,7 @@ public class WeaponsEngine : IBotDecisionEngine
                 ? player.AliveUnits
                     .FirstOrDefault(u => u.Id == turnState.PhaseActiveUnitId)
                 : player.AliveUnits
-                    .FirstOrDefault(u => u is { HasDeclaredWeaponAttack: false, CanFireWeapons: true });
+                    .FirstOrDefault(u => u.IsStillToActIn(PhaseNames.WeaponsAttack) && u.CanFireWeapons);
 
             if (attacker?.Position == null)
             {
@@ -172,7 +173,7 @@ public class WeaponsEngine : IBotDecisionEngine
     private async Task SkipTurn(IPlayer player)
     {
         // Find any unit that hasn't declared attack yet
-        var unit = player.AliveUnits.FirstOrDefault(u => !u.HasDeclaredWeaponAttack);
+        var unit = player.AliveUnits.FirstOrDefault(u => u.IsStillToActIn(PhaseNames.WeaponsAttack));
         if (unit == null)
         {
             throw new BotDecisionException(
