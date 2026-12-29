@@ -6,5 +6,6 @@ public enum PhysicalAttackType
     Kick,
     Push,
     Charge,
-    DFA // Death From Above
+    DFA, // Death From Above
+    NoAttack
 }

@@ -36,7 +36,8 @@ internal sealed class PhysicalAttackResolutionQueueBuilder
     public List<ResolutionQueueItem> Build()
     {
         var queue = new List<ResolutionQueueItem>();
-        if (_game.InitiativeOrder.SelectMany(player => player.Units).All(unit => unit.DeclaredPhysicalAttack == null))
+        if (_game.InitiativeOrder.SelectMany(player => player.Units)
+            .All(unit => unit.DeclaredPhysicalAttack is null or { AttackType: PhysicalAttackType.NoAttack }))
             return queue;
 
         // The phase only starts on a configured map; this is an entry invariant, not a
@@ -49,7 +50,7 @@ internal sealed class PhysicalAttackResolutionQueueBuilder
             foreach (var attacker in player.Units)
             {
                 var declaration = attacker.DeclaredPhysicalAttack;
-                if (declaration is null) continue;
+                if (declaration is null or { AttackType: PhysicalAttackType.NoAttack }) continue;
 
                 queue.AddRange(CreateItems(player, attacker, declaration, allUnits, map));
             }
