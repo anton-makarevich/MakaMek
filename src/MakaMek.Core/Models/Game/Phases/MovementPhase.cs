@@ -1,6 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
-using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Displacement;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.PhysicalAttack;
@@ -59,13 +58,7 @@ public class MovementPhase(
             case MoveUnitCommand moveCommand:
                 if (HasUnitMoved(moveCommand.PlayerId, moveCommand.UnitId, "MoveUnitCommand"))
                 {
-                    Game.CommandPublisher.PublishCommand(new ErrorCommand
-                    {
-                        GameOriginId = Game.Id,
-                        IdempotencyKey = moveCommand.IdempotencyKey,
-                        ErrorCode = ErrorCode.InvalidGameState,
-                        Timestamp = DateTime.UtcNow
-                    });
+                    RejectCommand(moveCommand);
                     return;
                 }
 
@@ -82,13 +75,7 @@ public class MovementPhase(
 
                 if (HasUnitMoved(standupCommand.PlayerId, standupCommand.UnitId, "TryStandupCommand"))
                 {
-                    Game.CommandPublisher.PublishCommand(new ErrorCommand
-                    {
-                        GameOriginId = Game.Id,
-                        IdempotencyKey = standupCommand.IdempotencyKey,
-                        ErrorCode = ErrorCode.InvalidGameState,
-                        Timestamp = DateTime.UtcNow
-                    });
+                    RejectCommand(standupCommand);
                     return;
                 }
                 
@@ -146,13 +133,7 @@ public class MovementPhase(
         if (result.IsValid) return command with { Declaration = result.Declaration };
 
         Game.Logger.LogRejectingMovementAttackDeclaration(declaration.AttackType, command.UnitId, result.ErrorCode);
-        Game.CommandPublisher.PublishCommand(new ErrorCommand
-        {
-            GameOriginId = Game.Id,
-            IdempotencyKey = command.IdempotencyKey,
-            ErrorCode = result.ErrorCode ?? ErrorCode.ValidationFailed,
-            Timestamp = DateTime.UtcNow
-        });
+        RejectCommand(command, result.ErrorCode ?? ErrorCode.ValidationFailed);
         return null;
     }
 

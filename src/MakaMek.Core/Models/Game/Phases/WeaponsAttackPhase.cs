@@ -1,6 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
-using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Logger;
 
 namespace Sanet.MakaMek.Core.Models.Game.Phases;
@@ -34,13 +33,7 @@ public class WeaponsAttackPhase(ServerGame game) : MainGamePhase(game)
                 if (IsBlockedByMovementAttack(attackCommand))
                 {
                     Game.Logger.LogRejectingWeaponAttackDeclarationWithPendingMovementAttack(attackCommand.UnitId);
-                    Game.CommandPublisher.PublishCommand(new ErrorCommand
-                    {
-                        GameOriginId = Game.Id,
-                        IdempotencyKey = attackCommand.IdempotencyKey,
-                        ErrorCode = ErrorCode.InvalidGameState,
-                        Timestamp = DateTime.UtcNow
-                    });
+                    RejectCommand(attackCommand);
                     return;
                 }
                 HandleUnitAction(command, attackCommand.PlayerId);

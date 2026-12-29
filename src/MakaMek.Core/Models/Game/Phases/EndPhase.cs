@@ -80,7 +80,7 @@ public class EndPhase(ServerGame game) : GamePhase(game)
         if (unit == null) return;
         if (unit.IsOutOfCommission)
         {
-            PublishInvalidGameState(shutdownUnitCommand.IdempotencyKey);
+            Game.CommandProcessor.RejectPhaseCommand(shutdownUnitCommand, ErrorCode.InvalidGameState);
             return;
         }
         if (unit.IsShutdown) return;
@@ -120,7 +120,7 @@ public class EndPhase(ServerGame game) : GamePhase(game)
         if (unit == null) return;
         if (unit.IsOutOfCommission)
         {
-            PublishInvalidGameState(startupUnitCommand.IdempotencyKey);
+            Game.CommandProcessor.RejectPhaseCommand(startupUnitCommand, ErrorCode.InvalidGameState);
             return;
         }
         if (!unit.IsShutdown) return;
@@ -142,17 +142,6 @@ public class EndPhase(ServerGame game) : GamePhase(game)
         // Re-broadcast the original client command so clients can ACK their pending command
         startupUnitCommand.GameOriginId = Game.Id;
         Game.CommandPublisher.PublishCommand(startupUnitCommand);
-    }
-
-    private void PublishInvalidGameState(Guid? idempotencyKey)
-    {
-        Game.CommandPublisher.PublishCommand(new ErrorCommand
-        {
-            GameOriginId = Game.Id,
-            IdempotencyKey = idempotencyKey,
-            ErrorCode = ErrorCode.InvalidGameState,
-            Timestamp = DateTime.UtcNow
-        });
     }
 
     private bool HaveAllPlayersEndedTurn()

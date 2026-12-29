@@ -1,6 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
-using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 
@@ -86,13 +85,7 @@ public abstract class MainGamePhase : GamePhase
     /// </summary>
     protected void RejectCommand(IGameCommand command, ErrorCode errorCode = ErrorCode.InvalidGameState)
     {
-        Game.CommandPublisher.PublishCommand(new ErrorCommand
-        {
-            GameOriginId = Game.Id,
-            IdempotencyKey = (command as IClientCommand)?.IdempotencyKey,
-            ErrorCode = errorCode,
-            Timestamp = DateTime.UtcNow
-        });
+        Game.CommandProcessor.RejectPhaseCommand(command, errorCode);
     }
 
     private bool IsActivePlayersUnit(Guid unitId) =>

@@ -137,17 +137,37 @@ internal sealed class ServerCommandProcessor
     }
 
     /// <summary>
+    /// Reports a phase-level rejection and releases its idempotency key because the command had
+    /// no effect and may be retried after the game state changes.
+    /// </summary>
+    public void RejectPhaseCommand(IGameCommand command, ErrorCode errorCode)
+    {
+        PublishRejection(ReleaseIdempotencyKey(command), errorCode);
+    }
+
+    /// <summary>
     /// Reports a rejected command to its requester. The idempotency key is released because a
     /// rejected command had no effect, so a corrected retry with the same key must be processed.
     /// </summary>
     private void Reject(IGameCommand command, ErrorCode errorCode)
     {
-        Guid? idempotencyKey = command is IClientCommand { IdempotencyKey: { } key } ? key : null;
-        if (idempotencyKey is { } processedKey) _processedCommandKeys.TryRemove(processedKey, out _);
+        var idempotencyKey = ReleaseIdempotencyKey(command);
         _game.Logger.LogCommandRejectedByValidationFailure(
             command.GetType().Name,
             idempotencyKey?.ToString() ?? "none",
             errorCode);
+        PublishRejection(idempotencyKey, errorCode);
+    }
+
+    private Guid? ReleaseIdempotencyKey(IGameCommand command)
+    {
+        Guid? idempotencyKey = command is IClientCommand { IdempotencyKey: { } key } ? key : null;
+        if (idempotencyKey is { } processedKey) _processedCommandKeys.TryRemove(processedKey, out _);
+        return idempotencyKey;
+    }
+
+    private void PublishRejection(Guid? idempotencyKey, ErrorCode errorCode)
+    {
         _game.CommandPublisher.PublishCommand(new ErrorCommand
         {
             GameOriginId = _game.Id,
