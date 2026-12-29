@@ -84,8 +84,16 @@ public class MovementPhase(
                     });
                     return;
                 }
-                
+
                 ProcessStandupCommand(standupCommand);
+                var standupUnit = Game.Players.FirstOrDefault(player => player.Id == standupCommand.PlayerId)?
+                    .Units.FirstOrDefault(unit => unit.Id == standupCommand.UnitId);
+                if (standupUnit?.IsOutOfCommission == true)
+                {
+                    if (_deferredMovementUnitId == standupCommand.UnitId)
+                        _deferredMovementUnitId = null;
+                    CompleteUnitAction(standupCommand.PlayerId);
+                }
                 break;
         }
     }

@@ -441,7 +441,7 @@ public class UnitTests
         weaponTargetData.IsPrimaryTarget.ShouldBeTrue();
         attacker.HasDeclaredWeaponAttack.ShouldBeTrue();
     }
-    
+
     [Fact]
     public void DeclareWeaponAttack_ShouldHandleMultipleWeapons()
     {

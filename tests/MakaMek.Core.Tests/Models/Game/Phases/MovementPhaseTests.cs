@@ -1319,6 +1319,104 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_WhenUnitIsDestroyedDuringDeferredStandup_ShouldConsumeItsMovementStep()
+    {
+        SetMap();
+        _sut.Enter();
+        MockConsciousnessCalculator.MakeConsciousnessRolls(Arg.Any<IPilot>()).Returns([]);
+
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        var unit = activePlayer.Units.Single(u => u.Id == _unit1Id) as Mech;
+        var otherUnit = activePlayer.Units.Single(u => u.Id != _unit1Id);
+        unit!.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        otherUnit.Deploy(new HexPosition(5, 2, HexDirection.Top), null);
+        Game.BattleMap!.GetHex(new HexCoordinates(2, 2))!.AddTerrain(new WaterTerrain(-1));
+
+        var waterFallData = new FallContextData
+        {
+            UnitId = unit.Id,
+            GameId = Game.Id,
+            IsFalling = true,
+            PilotingSkillRoll = new PilotingSkillRollData
+            {
+                RollContext = new EnteringDeepWaterRollContext(1),
+                DiceResults = [2, 2],
+                IsSuccessful = false,
+                PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
+            },
+            FallingDamageData = new FallingDamageData(
+                HexDirection.Top,
+                new HitLocationsData([], 5),
+                new DiceResult(3), HitDirection.Front)
+        };
+        MockFallProcessor.ProcessMovementAttempt(
+                unit,
+                Arg.Is<EnteringDeepWaterRollContext>(context => context.WaterDepth == 1),
+                Game,
+                MovementType.Walk,
+                Arg.Any<HexPosition?>())
+            .Returns(waterFallData);
+
+        var failedStandupData = new FallContextData
+        {
+            UnitId = unit.Id,
+            GameId = Game.Id,
+            IsFalling = true,
+            PilotingSkillRoll = new PilotingSkillRollData
+            {
+                RollContext = new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt),
+                DiceResults = [1, 1],
+                IsSuccessful = false,
+                PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
+            },
+            FallingDamageData = new FallingDamageData(
+                HexDirection.Top,
+                new HitLocationsData([], 5),
+                new DiceResult(3), HitDirection.Front)
+        };
+        MockFallProcessor.ProcessMovementAttempt(
+                unit,
+                Arg.Is<PilotingSkillRollContext>(context => context.RollType == PilotingSkillRollType.StandupAttempt),
+                Game,
+                MovementType.StandingStill)
+            .Returns(_ =>
+            {
+                DestroyUnit(unit);
+                return failedStandupData;
+            });
+
+        _sut.HandleCommand(new MoveUnitCommand
+        {
+            MovementType = MovementType.Walk,
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = unit.Id,
+            MovementPath =
+            [
+                new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(2, 2, HexDirection.Top),
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 2 }]).ToData()
+            ]
+        });
+
+        unit.IsOutOfCommission.ShouldBeFalse();
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(2);
+
+        // Act - the failed stand-up fall takes the deferred unit out of commission.
+        _sut.HandleCommand(new TryStandupCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = unit.Id,
+            Timestamp = DateTime.UtcNow
+        });
+
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(activePlayer);
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(1);
+        unit.IsOutOfCommission.ShouldBeTrue();
+        otherUnit.IsStillToActIn(PhaseNames.Movement).ShouldBeTrue();
+    }
+
+    [Fact]
     public void ProcessMoveCommand_WhenWaterFallAndStandupAndContinue_ShouldPreserveCombinedPath()
     {
         // Arrange

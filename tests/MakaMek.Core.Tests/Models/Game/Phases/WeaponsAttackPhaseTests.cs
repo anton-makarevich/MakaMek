@@ -8,6 +8,7 @@ using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Energy;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
@@ -182,6 +183,54 @@ public class WeaponsAttackPhaseTests : GamePhaseTestsBase
             cmd.UnitId == _unit1Id));
         CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<ErrorCommand>());
         Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(1, "the skip completes the unit's weapons step");
+    }
+
+    [Fact]
+    public void HandleCommand_WhenUnitDeclaresWeaponsTwice_ShouldRejectTheSecondDeclarationWithoutOverwritingTheFirst()
+    {
+        _sut.Enter();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var attacker = player.Units.Single(unit => unit.Id == _unit1Id) as Mech;
+        var target = Game.Players.Single(otherPlayer => otherPlayer.Id != player.Id).Units[0];
+        var weapon = new MediumLaser();
+        attacker!.Parts[PartLocation.RightArm].TryAddComponent(weapon).ShouldBeTrue();
+        var firstTargetId = target.Id;
+        var firstDeclaration = new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = player.Id,
+            UnitId = attacker.Id,
+            WeaponTargets =
+            [
+                new WeaponTargetData
+                {
+                    Weapon = weapon.ToData(),
+                    TargetId = firstTargetId,
+                    IsPrimaryTarget = true
+                }
+            ]
+        };
+
+        _sut.HandleCommand(firstDeclaration);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act - a second, empty declaration must not erase the accepted target or consume another step.
+        _sut.HandleCommand(new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = player.Id,
+            UnitId = attacker.Id,
+            WeaponTargets = []
+        });
+
+        attacker.DeclaredWeaponTargets.ShouldNotBeNull();
+        attacker.DeclaredWeaponTargets.Count.ShouldBe(1);
+        attacker.DeclaredWeaponTargets[0].TargetId.ShouldBe(firstTargetId);
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player);
+        Game.PhaseStepState.Value.UnitsToPlay.ShouldBe(1);
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<WeaponAttackDeclarationCommand>());
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(command =>
+            command.ErrorCode == ErrorCode.InvalidGameState));
     }
 
     [Fact]
