@@ -20,6 +20,7 @@ public partial class UnitItemControl : UserControl
     private const double IconSize = 110;
 
     private int _requestVersion;
+    private int _maskRequestVersion = -1;
     private UnitPreview<Bitmap>? _preview;
     private UnitPartMask<Bitmap>? _previewMask;
     private Bitmap? _retiredPreviewImage;
@@ -69,7 +70,7 @@ public partial class UnitItemControl : UserControl
         // Class handlers are registered once per type: a change on any card reloads that card only.
         PlayerTintProperty.Changed.AddClassHandler<UnitItemControl>((control, _) => control.ReloadImage());
         ImageServiceProperty.Changed.AddClassHandler<UnitItemControl>((control, _) => control.ReloadImage());
-        DamageSnapshotProperty.Changed.AddClassHandler<UnitItemControl>((control, _) => control.ReloadImage());
+        DamageSnapshotProperty.Changed.AddClassHandler<UnitItemControl>((control, _) => control.OnDamageSnapshotChanged());
     }
 
     public ICommand? InfoCommand
@@ -176,15 +177,33 @@ public partial class UnitItemControl : UserControl
 
         // Captured next to the request so the image and the tint always belong together.
         var tint = PlayerTint;
-        var snapshot = DamageSnapshot;
-        LoadUnitImage(imageService, unitVm, tint, snapshot, version).SafeFireAndForget();
+        LoadUnitImage(imageService, unitVm, tint, version).SafeFireAndForget();
+    }
+
+    private void OnDamageSnapshotChanged()
+    {
+        if (_preview is null)
+        {
+            ReloadImage();
+            return;
+        }
+
+        _damageSnapshot = DamageSnapshot;
+        if (_damageSnapshot is { IsPristine: false }
+            && _previewMask is null
+            && _maskRequestVersion != _requestVersion)
+        {
+            LoadPreviewMask().SafeFireAndForget();
+            return;
+        }
+
+        RenderPreview();
     }
 
     private async Task LoadUnitImage(
         IImageService<Bitmap> imageService,
         UnitViewModel unitVm,
         string? tint,
-        UnitDamageSnapshot? snapshot,
         int version)
     {
         var model = unitVm.Model.ToUpperInvariant();
@@ -199,21 +218,37 @@ public partial class UnitItemControl : UserControl
         }
         if (preview is not null)
         {
-            var mask = snapshot is { IsPristine: false }
-                ? await imageService.GetUnitPreviewPartMasks(model)
-                : null;
-            if (version != _requestVersion)
+            _preview = preview;
+            _tint = tint;
+            _damageSnapshot = DamageSnapshot;
+            if (_damageSnapshot is { IsPristine: false }
+                && _previewMask is null
+                && _maskRequestVersion != version)
             {
-                DisposeIfUnused(preview.Image);
-                DisposeIfUnused(mask?.Image);
-                return;
+                _maskRequestVersion = version;
+                var mask = await imageService.GetUnitPreviewPartMasks(model);
+                if (version != _requestVersion)
+                {
+                    DisposeIfUnused(mask?.Image);
+                    return;
+                }
+
+                if (mask is not null && _previewMask is null)
+                {
+                    ReleaseRetiredImages(preview.Image, mask.Image);
+                    _previewMask = mask;
+                }
+                else
+                {
+                    DisposeIfUnused(mask?.Image);
+                    ReleaseRetiredImages(preview.Image, _previewMask?.Image);
+                }
+            }
+            else
+            {
+                ReleaseRetiredImages(preview.Image, _previewMask?.Image);
             }
 
-            ReleaseRetiredImages(preview.Image, mask?.Image);
-            _preview = preview;
-            _previewMask = mask;
-            _tint = tint;
-            _damageSnapshot = snapshot;
             RenderPreview();
             return;
         }
@@ -226,6 +261,35 @@ public partial class UnitItemControl : UserControl
         }
         ReleaseRetiredImages(image, null);
         Apply(image, tint, isPreview: false, metadata: null);
+    }
+
+    private async Task LoadPreviewMask()
+    {
+        if (_maskRequestVersion == _requestVersion) return;
+        if (DataContext is not UnitViewModel unitVm
+            || ImageService is not IImageService<Bitmap> imageService)
+        {
+            return;
+        }
+
+        _maskRequestVersion = _requestVersion;
+        var version = _requestVersion;
+        var model = unitVm.Model.ToUpperInvariant();
+        var mask = await imageService.GetUnitPreviewPartMasks(model);
+        if (version != _requestVersion)
+        {
+            DisposeIfUnused(mask?.Image);
+            return;
+        }
+        if (mask is null || _previewMask is not null)
+        {
+            DisposeIfUnused(mask?.Image);
+            RenderPreview();
+            return;
+        }
+
+        _previewMask = mask;
+        RenderPreview();
     }
 
     private void RenderPreview()

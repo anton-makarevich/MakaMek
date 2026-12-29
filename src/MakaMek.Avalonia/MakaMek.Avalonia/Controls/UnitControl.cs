@@ -641,7 +641,7 @@ public class UnitControl : Grid, IDisposable
         ApplyDamageVisuals(GetDestroyedPartSignature(), UnitDamageSnapshot.Capture(_unit));
 
         // The prone still is independent of unit.png: a failed static decode must not suppress it.
-        // ShowStaticImage() no-ops on a null static bitmap, so the call is safe either way.
+        // ShowStaticImage() clears the slot on a null static bitmap, so the call is safe either way.
         if (!_isPlaying)
         {
             ShowAuthoritativeVisual();
@@ -775,8 +775,8 @@ public class UnitControl : Grid, IDisposable
             return;
         }
 
-        DisposeDamagedProne();
         ShowStaticImage();
+        DisposeDamagedProne();
     }
 
     /// <summary>
@@ -837,7 +837,13 @@ public class UnitControl : Grid, IDisposable
         if (image != null)
         {
             ShowImage(image);
+            return;
         }
+
+        _unitImage.Source = null;
+        _damageOverlay.Source = null;
+        _tintMaskBrush.Source = null;
+        _tintBorder.OpacityMask = null;
     }
 
     /// <summary>

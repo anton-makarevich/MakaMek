@@ -1,8 +1,10 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
@@ -263,6 +265,59 @@ public class UnitItemControlTests
         SourceOf(control).ShouldBeSameAs(previewBitmap);
         control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
     });
+
+    [Fact]
+    public async Task DamageSnapshotChange_ReusesLoadedPreviewAndMask() => DispatchAsync(async () =>
+    {
+        var previewBitmap = CreateBitmap();
+        var maskBitmap = CreateMaskBitmap([1]);
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+        service.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(
+            new UnitPartMask<Bitmap>(maskBitmap, new Dictionary<string, int> { ["LeftArm"] = 1 })));
+        var lightDamage = new UnitDamageSnapshot(
+        [
+            new UnitPartDamage(PartLocation.LeftArm, false, 1, 2, 0, 0, 1, 1)
+        ]);
+        var heavyDamage = new UnitDamageSnapshot(
+        [
+            new UnitPartDamage(PartLocation.LeftArm, false, 0, 2, 0, 0, 0, 1)
+        ]);
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service,
+            DamageSnapshot = lightDamage
+        };
+        await Settle();
+
+        control.DamageSnapshot = heavyDamage;
+        await Settle();
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        control.FindControl<Image>("DamageOverlay")!.Source.ShouldNotBeNull();
+        await service.Received(1).GetUnitPreview(Model);
+        await service.Received(1).GetUnitPreviewPartMasks(Model);
+    });
+
+    private static Bitmap CreateMaskBitmap(int[] ids)
+    {
+        var bitmap = new WriteableBitmap(
+            new PixelSize(ids.Length, 1),
+            new Vector(96, 96),
+            PixelFormat.Bgra8888,
+            AlphaFormat.Premul);
+        using var buffer = bitmap.Lock();
+        for (var x = 0; x < ids.Length; x++)
+        {
+            Marshal.WriteInt32(
+                buffer.Address + x * 4,
+                unchecked((int)(0xFF000000 | (uint)(ids[x] << 16))));
+        }
+
+        return bitmap;
+    }
 
     private static UnitPreviewMetadata CreateMetadata() =>
         new(128, 128, 23, 12, 82, 108, 64, 120);

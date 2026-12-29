@@ -139,6 +139,57 @@ public class UnitControlDamageTests
         }
     });
 
+    [Fact]
+    public Task StandingUp_WithNoStaticImage_ClearsDamagedProneSources() => HarnessSession.Run(async () =>
+    {
+        var (mech, centerTorso, leftArm) = CreateProneMech();
+        centerTorso.ApplyDamage(2, HitDirection.Rear);
+        leftArm.BlowOff();
+        var proneImage = CreateBitmap(2, 1, [unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
+        var mask = CreateMaskBitmap([10, 34]);
+        var palette = new Dictionary<string, int>
+        {
+            ["LeftArm"] = 10,
+            ["CenterTorso"] = 34
+        };
+        var spriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: null,
+            CellWidth: 2,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: null,
+            ProneImage: proneImage,
+            PronePartMasks: new UnitPartMaskSet(mask, new UnitPartMaskSheet
+            {
+                CellWidth = 2,
+                CellHeight = 1,
+                Static = new UnitPartMaskCell { Width = 2, Height = 1 }
+            }),
+            MaskPalette: palette);
+        var control = CreateControl(mech, spriteSet);
+        var window = new Window { Content = control };
+        try
+        {
+            window.Show();
+            await WaitForAsync(() => OverlayOf(control).Source is not null
+                                    && ImageOf(control).Source is not null);
+
+            mech.StandUp(HexDirection.Top);
+            await WaitForAsync(() => ImageOf(control).Source is null
+                                    && OverlayOf(control).Source is null);
+
+            control.Children.OfType<Border>().Single().OpacityMask.ShouldBeNull(
+                "the tint mask must not keep a disposed composition bitmap alive");
+        }
+        finally
+        {
+            window.Close();
+            control.Dispose();
+        }
+    });
+
     private static UnitControl CreateControl(
         IUnit unit,
         UnitSpriteSet spriteSet,
