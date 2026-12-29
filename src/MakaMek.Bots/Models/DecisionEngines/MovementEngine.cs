@@ -4,6 +4,7 @@ using Sanet.MakaMek.Bots.Models.Evaluation;
 using Sanet.MakaMek.Bots.Models.Logger;
 using Sanet.MakaMek.Bots.Models.Movement;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Models;
@@ -47,7 +48,7 @@ public class MovementEngine : IBotDecisionEngine
                 ? player.AliveUnits
                     .Where(u => u.Id == turnState.PhaseActiveUnitId)
                     .ToList()
-                : [.. player.AliveUnits.Where(u => u is { HasMoved: false })];
+                : [.. player.AliveUnits.Where(u => u.IsStillToActIn(PhaseNames.Movement))];
 
             if (myUnitsToMove.Count == 0)
             {
@@ -75,7 +76,7 @@ public class MovementEngine : IBotDecisionEngine
                 .ToHashSet();
 
             // 3. Analyze Phase State
-            var enemyUnitsToMoveCount = enemyUnits.Count(u => !u.HasMoved);
+            var enemyUnitsToMoveCount = enemyUnits.Count(u => u.IsStillToActIn(PhaseNames.Movement));
 
             var state = new MovementPhaseState(
                 EnemyUnitsRemaining: enemyUnitsToMoveCount

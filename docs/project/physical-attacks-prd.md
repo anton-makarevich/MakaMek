@@ -185,7 +185,7 @@ Requires a new `PhaseNames.PhysicalAttackResolution` value. `PhysicalAttackPhase
 1.5. Skipping works without any `SkipPhysicalAttackCommand`. Two distinct cases:
 
     - **Players with no physical-attack option** are skipped by the phase's turn-order filter (R1.7): they are never set as `ActivePlayer`, so no `ActivePlayerChanged` is broadcast for them — that silence *is* the skip signal.
-    - **A player with options who chooses not to declare** simply ends its step through the normal turn-advance path, sending no command; the `HandleUnitAction` unit counter moves on.
+    - **A player with options who chooses not to declare** ends that unit's step by sending a `PhysicalAttackCommand` without a declaration (the UI's "Skip", and what bots send); the `HandleUnitAction` unit counter moves on. The server and every client record it on the unit (`IUnit.HasSkippedPhysicalAttack`) for the rest of the turn, cleared by `ResetTurnState()` like a declared attack, so the eligibility policy treats a unit that skipped as having finished its declaration and it is not offered or sent again.
 
 1.6. **Movement-phase declaration flow (authoritative on the server).** Charge/DFA declarations are sent to the server **immediately as part of the movement command** and stored in server game state at declaration time; they reach the `PhysicalAttackResolutionPhase` through this state — persistence across phases comes for free from the uniform turn-scoped lifetime (R1.1), with no extra clearing logic:
 

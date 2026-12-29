@@ -1,8 +1,11 @@
 using System.Text.Json;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game;
+using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Data.Units.Components;
+using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
@@ -32,6 +35,121 @@ public class UnitExtensionsTests
         _originalUnitData = MechFactoryTests.CreateDummyMechData();
         _originalUnitData.Id = Guid.NewGuid();
         _mechFactory = new MechFactory(_rulesProvider, _componentProvider, Substitute.For<ILocalizationService>());
+    }
+
+    [Fact]
+    public void HasFinishedPhaseAction_Deployment_IsTrueOnceTheUnitIsDeployed()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+
+        // Act + Assert
+        mech.HasFinishedPhaseAction(PhaseNames.Deployment).ShouldBeFalse();
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        mech.HasFinishedPhaseAction(PhaseNames.Deployment).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void HasFinishedPhaseAction_Movement_IsTrueOnlyAfterACompletedMove()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        mech.Deploy(start, null);
+        var path = new MovementPath([
+            new PathSegment(start, new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom),
+                [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])
+        ], MovementType.Walk);
+
+        // Act + Assert - a move held open by a fall is not finished yet
+        mech.HasFinishedPhaseAction(PhaseNames.Movement).ShouldBeFalse();
+        mech.Move(path, null, isCompleted: false);
+        mech.HasFinishedPhaseAction(PhaseNames.Movement).ShouldBeFalse();
+        mech.Move(path, null);
+        mech.HasFinishedPhaseAction(PhaseNames.Movement).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void HasFinishedPhaseAction_WeaponsAttack_IsTrueAfterAnyDeclaration_IncludingNoAttack()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+
+        // Act + Assert
+        mech.HasFinishedPhaseAction(PhaseNames.WeaponsAttack).ShouldBeFalse();
+        mech.DeclareWeaponAttack([]);
+        mech.HasFinishedPhaseAction(PhaseNames.WeaponsAttack).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void HasFinishedPhaseAction_PhysicalAttack_IsTrueAfterASkip()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+
+        // Act + Assert
+        mech.HasFinishedPhaseAction(PhaseNames.PhysicalAttack).ShouldBeFalse();
+        mech.SkipPhysicalAttack();
+        mech.HasFinishedPhaseAction(PhaseNames.PhysicalAttack).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void HasFinishedPhaseAction_PhysicalAttack_IsTrueAfterADeclaredAttack()
+    {
+        // Arrange
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+
+        // Act
+        mech.DeclarePhysicalAttack(new PhysicalAttackDeclarationData
+        {
+            AttackType = PhysicalAttackType.Punch,
+            AttackerLimbs = [PartLocation.RightArm],
+            TargetId = Guid.NewGuid()
+        });
+
+        // Assert
+        mech.HasFinishedPhaseAction(PhaseNames.PhysicalAttack).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(PhaseNames.Start)]
+    [InlineData(PhaseNames.Initiative)]
+    [InlineData(PhaseNames.WeaponAttackResolution)]
+    [InlineData(PhaseNames.PhysicalAttackResolution)]
+    [InlineData(PhaseNames.Heat)]
+    [InlineData(PhaseNames.End)]
+    public void HasFinishedPhaseAction_IsFalse_ForAPhaseWithoutAUnitAction(PhaseNames phase)
+    {
+        // Arrange - a unit that has finished every phase with a unit action
+        var mech = _mechFactory.Create(_originalUnitData);
+        var start = new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom);
+        mech.Deploy(start, null);
+        mech.Move(MovementPath.CreateSingleSegmentPath(start), null);
+        mech.DeclareWeaponAttack([]);
+        mech.SkipPhysicalAttack();
+
+        // Act + Assert
+        mech.HasFinishedPhaseAction(phase).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsStillToActIn_IsFalse_ForAUnitPutOutOfAction()
+    {
+        // Arrange - a unit destroyed mid-phase can never send its action
+        var mech = _mechFactory.Create(_originalUnitData);
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        mech.IsStillToActIn(PhaseNames.Movement).ShouldBeTrue();
+
+        // Act
+        var centerTorso = mech.Parts[PartLocation.CenterTorso];
+        centerTorso.ApplyDamage(centerTorso.CurrentArmor + centerTorso.CurrentStructure + 10, HitDirection.Front);
+        mech.UpdateDestroyedStatus();
+
+        // Assert
+        mech.IsStillToActIn(PhaseNames.Movement).ShouldBeFalse();
     }
 
     [Fact]

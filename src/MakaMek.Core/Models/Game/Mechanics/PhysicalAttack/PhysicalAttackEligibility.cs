@@ -44,11 +44,13 @@ public class PhysicalAttackEligibility : IPhysicalAttackEligibility
 {
     public IReadOnlyList<PartLocation> GetEligibleLimbs(IUnit attacker, IUnit target, PhysicalAttackType attackType,
         IBattleMap map) =>
-        attacker is Mech { HasDeclaredPhysicalAttack: false } ? GetReachingLimbs(attacker, target, attackType, map) : [];
+        attacker is Mech { HasDeclaredPhysicalAttack: false, HasSkippedPhysicalAttack: false }
+            ? GetReachingLimbs(attacker, target, attackType, map)
+            : [];
 
     public IReadOnlyList<PhysicalAttackLimbEligibility> GetLimbEligibility(IUnit attacker, IUnit target,
         PhysicalAttackType attackType, IBattleMap map) =>
-        attacker is Mech { HasDeclaredPhysicalAttack: false }
+        attacker is Mech { HasDeclaredPhysicalAttack: false, HasSkippedPhysicalAttack: false }
             ? Evaluate(attacker, target, attackType, map).LimbEligibility
             : [];
 
@@ -100,11 +102,15 @@ public class PhysicalAttackEligibility : IPhysicalAttackEligibility
     /// it and the reason for every candidate limb. A null restriction always pairs with at least
     /// one reaching limb.
     /// </summary>
-    private sealed record Evaluation(
-        PhysicalAttackRestriction? Restriction,
-        IReadOnlyList<PartLocation> Limbs,
-        IReadOnlyList<PhysicalAttackLimbEligibility> LimbEligibility)
+    private sealed class Evaluation(
+        PhysicalAttackRestriction? restriction,
+        IReadOnlyList<PartLocation> limbs,
+        IReadOnlyList<PhysicalAttackLimbEligibility> limbEligibility)
     {
+        public PhysicalAttackRestriction? Restriction { get; } = restriction;
+        public IReadOnlyList<PartLocation> Limbs { get; } = limbs;
+        public IReadOnlyList<PhysicalAttackLimbEligibility> LimbEligibility { get; } = limbEligibility;
+
         public static Evaluation Fail(PhysicalAttackRestriction restriction,
             IReadOnlyList<PartLocation> candidateLimbs)
         {

@@ -155,6 +155,117 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_ShouldActivateNextPlayer_WhenTheActivePlayersOtherUnitIsPutOutOfActionMidStep()
+    {
+        // Arrange - player 1 starts with a two-unit step
+        _sut.Enter();
+        var player1 = Game.Players[0];
+        var player2 = Game.Players[1];
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player1);
+        var mover = player1.Units.Single(u => u.Id == _unit1Id);
+        DestroyUnit(player1.Units.Single(u => u.Id != _unit1Id));
+        mover.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.HandleCommand(CreateMoveCommand(player1.Id, mover.Id));
+
+        // Assert - no unit of player 1 is left to move, so the turn moves on
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player2);
+        CommandPublisher.Received().PublishCommand(Arg.Is<ChangeActivePlayerCommand>(cmd =>
+            cmd.PlayerId == player2.Id));
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldSkipAPlayerAndTransition_WhenTheirOnlyUnitIsPutOutOfActionBeforeTheirStep()
+    {
+        // Arrange - player 1 moves first, then player 2 would move their only unit
+        _sut.Enter();
+        var player1 = Game.Players[0];
+        DestroyUnit(Game.Players[1].Units.Single());
+
+        // Act
+        foreach (var unit in player1.Units)
+        {
+            unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+            _sut.HandleCommand(CreateMoveCommand(player1.Id, unit.Id));
+        }
+
+        // Assert - nobody is left to move
+        _mockNextPhase.Received(1).Enter();
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldCapTheNextStep_WhenAUnitOfThatPlayerIsPutOutOfActionBeforeTheirStep()
+    {
+        // Arrange - player 1 won initiative, so player 2 moves first and player 1 then has a two-unit step
+        var player1 = Game.Players[0];
+        var player2 = Game.Players[1];
+        Game.SetInitiativeOrder([player1, player2]);
+        _sut.Enter();
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player2);
+        DestroyUnit(player1.Units.Single(u => u.Id != _unit1Id));
+        var player2Unit = player2.Units.Single();
+        player2Unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.HandleCommand(CreateMoveCommand(player2.Id, player2Unit.Id));
+
+        // Assert - player 1 has a single unit left to move
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ChangeActivePlayerCommand>(cmd =>
+            cmd.PlayerId == player1.Id && cmd.UnitsToPlay == 1));
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldGrantTheSameStepAgain_WhenTheOtherPlayersEmptiedStepIsSkipped()
+    {
+        // Arrange - two players with two units each alternate one-unit steps
+        var player3Id = Guid.NewGuid();
+        Game.HandleCommand(CreateJoinCommand(player3Id, "Player 3", 2));
+        Game.HandleCommand(CreateStatusCommand(player3Id, PlayerStatus.Ready));
+        var player1 = Game.Players.Single(p => p.Id == _player1Id);
+        var player3 = Game.Players.Single(p => p.Id == player3Id);
+        Game.SetInitiativeOrder([player3, player1]);
+        _sut.Enter();
+        var player1Units = player1.Units.ToList();
+        var player3Unit = player3.Units.First();
+        player1Units[0].Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        player3Unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        _sut.HandleCommand(CreateMoveCommand(player1.Id, player1Units[0].Id));
+        DestroyUnit(player1Units[1]);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act - player 3 ends their step; player 1's next step has no unit left
+        _sut.HandleCommand(CreateMoveCommand(player3.Id, player3Unit.Id));
+
+        // Assert - player 3 is granted another one-unit step, identical to the last one
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player3);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ChangeActivePlayerCommand>(cmd =>
+            cmd.PlayerId == player3.Id && cmd.UnitsToPlay == 1));
+    }
+
+    private MoveUnitCommand CreateMoveCommand(Guid playerId, Guid unitId) => new()
+    {
+        MovementType = MovementType.Walk,
+        GameOriginId = Game.Id,
+        PlayerId = playerId,
+        UnitId = unitId,
+        MovementPath =
+        [
+            new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(1, 1, HexDirection.Bottom),
+                [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }]).ToData()
+        ]
+    };
+
+    private static void DestroyUnit(IUnit unit)
+    {
+        var centerTorso = unit.Parts[PartLocation.CenterTorso];
+        centerTorso.ApplyDamage(centerTorso.CurrentArmor + centerTorso.CurrentStructure + 10, HitDirection.Front);
+        unit.UpdateDestroyedStatus();
+    }
+
+    [Fact]
     public void HandleCommand_WhenAllUnitsMoved_ShouldTransitionToNextPhase()
     {
         // Arrange
@@ -1205,6 +1316,134 @@ public class MovementPhaseTests : GamePhaseTestsBase
 
         CommandPublisher.Received(1).PublishCommand(Arg.Any<ChangeActivePlayerCommand>());
         CommandPublisher.Received(1).PublishCommand(Arg.Is<MoveUnitCommand>(cmd => cmd.UnitId == _unit1Id && cmd.IsCompleted));
+    }
+
+    [Fact]
+    public void HandleCommand_WhenAlreadyDisabledUnitAttemptsToStandUp_ShouldNotConsumeAnotherUnitsMovementStep()
+    {
+        // Arrange - the disabled unit is excluded from the movement allocation when the phase starts.
+        var player = Game.Players.Single(p => p.Id == _player1Id);
+        var disabledUnit = player.Units.Single(u => u.Id == _unit1Id);
+        var survivingUnit = player.Units.Single(u => u.Id != _unit1Id);
+        DestroyUnit(disabledUnit);
+        survivingUnit.Deploy(new HexPosition(5, 2, HexDirection.Top), null);
+        _sut.Enter();
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player);
+        Game.PhaseStepState.Value.UnitsToPlay.ShouldBe(1);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.HandleCommand(new TryStandupCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = player.Id,
+            UnitId = disabledUnit.Id,
+            Timestamp = DateTime.UtcNow
+        });
+
+        // Assert - the no-op attempt cannot consume the surviving unit's movement allocation.
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player);
+        Game.PhaseStepState.Value.UnitsToPlay.ShouldBe(1);
+        survivingUnit.IsStillToActIn(PhaseNames.Movement).ShouldBeTrue();
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<ChangeActivePlayerCommand>());
+    }
+
+    [Fact]
+    public void HandleCommand_WhenUnitIsDestroyedDuringDeferredStandup_ShouldConsumeItsMovementStep()
+    {
+        SetMap();
+        _sut.Enter();
+        MockConsciousnessCalculator.MakeConsciousnessRolls(Arg.Any<IPilot>()).Returns([]);
+
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        var unit = activePlayer.Units.Single(u => u.Id == _unit1Id) as Mech;
+        var otherUnit = activePlayer.Units.Single(u => u.Id != _unit1Id);
+        unit!.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        otherUnit.Deploy(new HexPosition(5, 2, HexDirection.Top), null);
+        Game.BattleMap!.GetHex(new HexCoordinates(2, 2))!.AddTerrain(new WaterTerrain(-1));
+
+        var waterFallData = new FallContextData
+        {
+            UnitId = unit.Id,
+            GameId = Game.Id,
+            IsFalling = true,
+            PilotingSkillRoll = new PilotingSkillRollData
+            {
+                RollContext = new EnteringDeepWaterRollContext(1),
+                DiceResults = [2, 2],
+                IsSuccessful = false,
+                PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
+            },
+            FallingDamageData = new FallingDamageData(
+                HexDirection.Top,
+                new HitLocationsData([], 5),
+                new DiceResult(3), HitDirection.Front)
+        };
+        MockFallProcessor.ProcessMovementAttempt(
+                unit,
+                Arg.Is<EnteringDeepWaterRollContext>(context => context.WaterDepth == 1),
+                Game,
+                MovementType.Walk,
+                Arg.Any<HexPosition?>())
+            .Returns(waterFallData);
+
+        var failedStandupData = new FallContextData
+        {
+            UnitId = unit.Id,
+            GameId = Game.Id,
+            IsFalling = true,
+            PilotingSkillRoll = new PilotingSkillRollData
+            {
+                RollContext = new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt),
+                DiceResults = [1, 1],
+                IsSuccessful = false,
+                PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
+            },
+            FallingDamageData = new FallingDamageData(
+                HexDirection.Top,
+                new HitLocationsData([], 5),
+                new DiceResult(3), HitDirection.Front)
+        };
+        MockFallProcessor.ProcessMovementAttempt(
+                unit,
+                Arg.Is<PilotingSkillRollContext>(context => context.RollType == PilotingSkillRollType.StandupAttempt),
+                Game,
+                MovementType.StandingStill)
+            .Returns(_ =>
+            {
+                DestroyUnit(unit);
+                return failedStandupData;
+            });
+
+        _sut.HandleCommand(new MoveUnitCommand
+        {
+            MovementType = MovementType.Walk,
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = unit.Id,
+            MovementPath =
+            [
+                new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(2, 2, HexDirection.Top),
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 2 }]).ToData()
+            ]
+        });
+
+        unit.IsOutOfCommission.ShouldBeFalse();
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(2);
+
+        // Act - the failed stand-up fall takes the deferred unit out of commission.
+        _sut.HandleCommand(new TryStandupCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = unit.Id,
+            Timestamp = DateTime.UtcNow
+        });
+
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(activePlayer);
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(1);
+        unit.IsOutOfCommission.ShouldBeTrue();
+        otherUnit.IsStillToActIn(PhaseNames.Movement).ShouldBeTrue();
     }
 
     [Fact]

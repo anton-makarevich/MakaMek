@@ -21,6 +21,7 @@ using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components.Internal;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
@@ -1298,6 +1299,49 @@ public class ClientGameTests
         attackerUnit.HasDeclaredWeaponAttack.ShouldBeTrue();
     }
 
+    [Fact]
+    public void HandleCommand_ShouldRecordANoAttackDeclaration_WhenTheDeclaringUnitCannotFire()
+    {
+        // Arrange - a bot's unit with destroyed sensors skips its weapons step
+        var player = new Player(Guid.NewGuid(), "Bot", PlayerControlType.Bot);
+        var unitData = MechFactoryTests.CreateDummyMechData();
+        unitData.Id = Guid.NewGuid();
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = player.Id,
+            GameOriginId = Guid.NewGuid(),
+            PlayerName = player.Name,
+            Units = [unitData],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        });
+        _sut.HandleCommand(new DeployUnitCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            Position = new HexCoordinateData(1, 1),
+            Direction = 0,
+            UnitId = unitData.Id.Value
+        });
+        var unit = _sut.Players.Single(p => p.Id == player.Id).Units.Single();
+        var sensors = unit.GetAllComponents<Sensors>().First();
+        sensors.Hit();
+        sensors.Hit();
+        unit.CanFireWeapons.ShouldBeFalse();
+
+        // Act - the server echoes the accepted skip
+        _sut.HandleCommand(new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitId = unit.Id,
+            WeaponTargets = []
+        });
+
+        // Assert - the client sees the unit as finished, so the bot does not send it again
+        unit.HasDeclaredWeaponAttack.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1341,10 +1385,13 @@ public class ClientGameTests
             Declaration = hasDeclaration ? declaration : null
         });
 
-        // Assert
+        // Assert - a declaration without an attack is the unit's skip, which is recorded too
         unit.HasDeclaredPhysicalAttack.ShouldBe(hasDeclaration);
+        unit.HasSkippedPhysicalAttack.ShouldBe(!hasDeclaration);
         if (hasDeclaration)
             unit.DeclaredPhysicalAttack!.AttackerLimbs.ShouldBe([PartLocation.LeftLeg]);
+        else
+            unit.DeclaredPhysicalAttack!.AttackType.ShouldBe(PhysicalAttackType.NoAttack);
     }
 
     [Fact]
@@ -2379,6 +2426,45 @@ public class ClientGameTests
         stateChanged.ShouldBe(shouldPublish);
     }
     
+    [Fact]
+    public void HandleCommand_ShouldPublishEachActivation_WhenTheSameStepIsGrantedTwiceInARow()
+    {
+        // Arrange - the server skipped an emptied step and handed the same player another
+        // one-unit step, so two identical activations arrive back to back
+        var player = new Player(Guid.NewGuid(), "Bot", PlayerControlType.Bot);
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = player.Id,
+            GameOriginId = Guid.NewGuid(),
+            PlayerName = player.Name,
+            Units = [],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        });
+        _sut.HandleCommand(new ChangePhaseCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Phase = PhaseNames.Movement
+        });
+        var activations = new List<PhaseStepState?>();
+        using var subscription = _sut.PhaseStepChanges.Subscribe(activations.Add);
+        var activation = new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitsToPlay = 1
+        };
+
+        // Act
+        _sut.HandleCommand(activation);
+        _sut.HandleCommand(activation with { Timestamp = DateTime.UtcNow.AddSeconds(1) });
+
+        // Assert - each granted step is a new turn the player must act on
+        activations.Count.ShouldBe(2);
+        activations.ShouldAllBe(state => state!.Value.ActivePlayer.Id == player.Id
+                                         && state.Value.UnitsToPlay == 1);
+    }
+
     [Fact]
     public void HandleCommand_ShouldUpdateTurn_WhenTurnIncrementedCommandIsReceived()
     {

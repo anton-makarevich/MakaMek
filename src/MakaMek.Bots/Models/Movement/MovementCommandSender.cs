@@ -1,6 +1,7 @@
 using Sanet.MakaMek.Bots.Exceptions;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
@@ -55,7 +56,7 @@ public sealed class MovementCommandSender(IClientGame game, Random? random = nul
     public async Task SkipTurn(IPlayer player, IUnit? unit)
     {
         // Find any unit that hasn't moved yet (fallback)
-        var unmovedUnit = unit ?? player.AliveUnits.FirstOrDefault(u => !u.HasMoved);
+        var unmovedUnit = unit ?? player.AliveUnits.FirstOrDefault(u => u.IsStillToActIn(PhaseNames.Movement));
         var position = unmovedUnit?.Position;
         if (unmovedUnit == null || position == null)
         {

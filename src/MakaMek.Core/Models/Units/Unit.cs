@@ -498,9 +498,27 @@ public abstract class Unit : IUnit
     public bool HasDeclaredWeaponAttack => DeclaredWeaponTargets != null;
 
     /// <summary>
-    /// Indicates whether this unit has declared a physical attack for the current turn
+    /// Indicates whether this unit has declared an actual physical attack for the current turn.
     /// </summary>
-    public bool HasDeclaredPhysicalAttack => DeclaredPhysicalAttack != null;
+    public bool HasDeclaredPhysicalAttack =>
+        DeclaredPhysicalAttack is { AttackType: not PhysicalAttackType.NoAttack };
+
+    /// <inheritdoc />
+    public bool HasSkippedPhysicalAttack =>
+        DeclaredPhysicalAttack is { AttackType: PhysicalAttackType.NoAttack };
+
+    /// <inheritdoc />
+    public void SkipPhysicalAttack()
+    {
+        if (DeclaredPhysicalAttack is not null) return;
+
+        DeclaredPhysicalAttack = new PhysicalAttackDeclarationData
+        {
+            AttackType = PhysicalAttackType.NoAttack,
+            AttackerLimbs = [],
+            TargetId = Guid.Empty
+        };
+    }
 
     /// <summary>
     /// Whether the unit has a pending movement-origin physical attack (Charge or DFA) for the
@@ -520,8 +538,9 @@ public abstract class Unit : IUnit
     public IReadOnlyList<WeaponTargetData>? DeclaredWeaponTargets { get; private set; }
 
     /// <summary>
-    /// The physical attack declared by this unit for the current turn, or null if none was declared.
-    /// A declaration is turn-scoped: it survives phase resets and is cleared only by <see cref="ResetTurnState"/>.
+    /// The physical attack declaration for this unit's current turn, including an explicit NoAttack
+    /// declaration when it skips. Null means no declaration was made. It survives phase resets and
+    /// is cleared only by <see cref="ResetTurnState"/>.
     /// </summary>
     public PhysicalAttackDeclarationData? DeclaredPhysicalAttack { get; private set; }
 
@@ -645,8 +664,8 @@ public abstract class Unit : IUnit
             throw new InvalidOperationException("Unit is not deployed.");
         }
 
-        // Single attack limit: the first declaration of the turn wins
-        if (HasDeclaredPhysicalAttack) return;
+        // Single declaration limit: the first declaration of the turn wins, including a skip.
+        if (DeclaredPhysicalAttack is not null) return;
 
         DeclaredPhysicalAttack = declaration with
         {

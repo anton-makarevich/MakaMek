@@ -73,19 +73,7 @@ public class MovementPhase(
                 HandleUnitAction(commandToProcess, moveCommand.PlayerId);
                 break;
             case TryStandupCommand standupCommand:
-                if (HasUnitMoved(standupCommand.PlayerId, standupCommand.UnitId, "TryStandupCommand"))
-                {
-                    Game.CommandPublisher.PublishCommand(new ErrorCommand
-                    {
-                        GameOriginId = Game.Id,
-                        IdempotencyKey = standupCommand.IdempotencyKey,
-                        ErrorCode = ErrorCode.InvalidGameState,
-                        Timestamp = DateTime.UtcNow
-                    });
-                    return;
-                }
-                
-                ProcessStandupCommand(standupCommand);
+                HandleStandupCommand(standupCommand);
                 break;
         }
     }
@@ -187,9 +175,30 @@ public class MovementPhase(
         }
     }
 
-    private void ProcessStandupCommand(TryStandupCommand tryStandUpCommand)
+    private void HandleStandupCommand(TryStandupCommand standupCommand)
     {
-        _standupResolver.Process(tryStandUpCommand);
+        if (HasUnitMoved(standupCommand.PlayerId, standupCommand.UnitId, "TryStandupCommand"))
+        {
+            Game.CommandPublisher.PublishCommand(new ErrorCommand
+            {
+                GameOriginId = Game.Id,
+                IdempotencyKey = standupCommand.IdempotencyKey,
+                ErrorCode = ErrorCode.InvalidGameState,
+                Timestamp = DateTime.UtcNow
+            });
+            return;
+        }
+
+        var standupUnit = Game.Players.FirstOrDefault(player => player.Id == standupCommand.PlayerId)?
+            .Units.FirstOrDefault(unit => unit.Id == standupCommand.UnitId);
+        var wasOutOfCommission = standupUnit?.IsOutOfCommission == true;
+        _standupResolver.Process(standupCommand);
+        if (!wasOutOfCommission && standupUnit?.IsOutOfCommission == true)
+        {
+            if (_deferredMovementUnitId == standupCommand.UnitId)
+                _deferredMovementUnitId = null;
+            CompleteUnitAction(standupCommand.PlayerId);
+        }
     }
 
     public override PhaseNames Name => PhaseNames.Movement;

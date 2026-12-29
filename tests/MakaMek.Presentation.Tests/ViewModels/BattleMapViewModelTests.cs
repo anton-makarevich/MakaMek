@@ -22,6 +22,7 @@ using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components.Internal;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Energy;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
@@ -6440,6 +6441,32 @@ public class BattleMapViewModelTests
         // Acknowledge the command so the test does not leave a timeout running.
         _game.HandleCommand(command with { GameOriginId = Guid.NewGuid(), IdempotencyKey = _idempotencyKey });
         (await pendingCommand).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task SelectNextAvailableUnit_SkipsANonFiringUnitThatSkippedItsWeaponsAttack()
+    {
+        // Arrange - a unit with destroyed sensors skips its weapons step and the server echoes it
+        var squad = SetUpSquadNavigation(PhaseNames.WeaponsAttack, 2);
+        squad[0].Deploy(new HexPosition(1, 1, HexDirection.Bottom), null);
+        squad[1].Deploy(new HexPosition(2, 1, HexDirection.Bottom), null);
+        var sensors = squad[0].GetAllComponents<Sensors>().First();
+        sensors.Hit();
+        sensors.Hit();
+        squad[0].CanFireWeapons.ShouldBeFalse();
+        _game.HandleCommand(new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = squad[0].Owner!.Id,
+            UnitId = squad[0].Id,
+            WeaponTargets = []
+        });
+
+        // Act
+        await _sut.SelectNextAvailableUnit();
+
+        // Assert - the squad bar moves past the finished unit
+        _sut.SelectedUnit.ShouldBe(squad[1]);
     }
 
     [Theory]

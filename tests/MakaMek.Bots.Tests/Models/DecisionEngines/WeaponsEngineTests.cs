@@ -941,6 +941,34 @@ public class WeaponsEngineTests
     }
 
     [Fact]
+    public async Task MakeDecision_OnEachTurnStep_SkipsEveryNonFiringUnitExactlyOnce()
+    {
+        // Arrange - replay of the weapons-phase stall: the bot is activated once per unit, and every
+        // accepted "no attack" comes back from the server and marks the unit as declared
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        var first = CreateMockUnit(canFireWeapons: false, hasDeclaredWeaponAttack: false, position: position);
+        var second = CreateMockUnit(canFireWeapons: false, hasDeclaredWeaponAttack: false, position: position);
+        _player.AliveUnits.Returns([first, second]);
+        _clientGame.DeclareWeaponAttack(Arg.Any<WeaponAttackDeclarationCommand>()).Returns(call =>
+        {
+            var unitId = call.Arg<WeaponAttackDeclarationCommand>().UnitId;
+            new[] { first, second }.Single(unit => unit.Id == unitId).HasDeclaredWeaponAttack.Returns(true);
+            return true;
+        });
+
+        // Act - one decision per turn step
+        await _sut.MakeDecision(_player, _turnState);
+        await _sut.MakeDecision(_player, _turnState);
+
+        // Assert - no duplicate: each unit skips once, with no targets
+        await _clientGame.Received(2).DeclareWeaponAttack(Arg.Any<WeaponAttackDeclarationCommand>());
+        await _clientGame.Received(1).DeclareWeaponAttack(Arg.Is<WeaponAttackDeclarationCommand>(cmd =>
+            cmd.UnitId == first.Id && cmd.WeaponTargets.Count == 0));
+        await _clientGame.Received(1).DeclareWeaponAttack(Arg.Is<WeaponAttackDeclarationCommand>(cmd =>
+            cmd.UnitId == second.Id && cmd.WeaponTargets.Count == 0));
+    }
+
+    [Fact]
     public async Task MakeDecision_WhenPhaseActiveUnitIdSet_ShouldSelectThatUnit()
     {
         // 1. Setup multiple units

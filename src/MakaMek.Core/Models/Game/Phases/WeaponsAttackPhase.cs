@@ -17,22 +17,36 @@ public class WeaponsAttackPhase(ServerGame game) : MainGamePhase(game)
                 ProcessWeaponConfiguration(configCommand);
                 break;
             case WeaponAttackDeclarationCommand attackCommand:
+                if (HasAlreadyDeclared(attackCommand))
+                {
+                    RejectWeaponDeclaration(attackCommand);
+                    return;
+                }
+
                 if (IsBlockedByMovementAttack(attackCommand))
                 {
                     Game.Logger.LogRejectingWeaponAttackDeclarationWithPendingMovementAttack(attackCommand.UnitId);
-                    Game.CommandPublisher.PublishCommand(new ErrorCommand
-                    {
-                        GameOriginId = Game.Id,
-                        IdempotencyKey = attackCommand.IdempotencyKey,
-                        ErrorCode = ErrorCode.InvalidGameState,
-                        Timestamp = DateTime.UtcNow
-                    });
+                    RejectWeaponDeclaration(attackCommand);
                     return;
                 }
+
                 HandleUnitAction(command, attackCommand.PlayerId);
                 break;
         }
     }
+
+    private bool HasAlreadyDeclared(WeaponAttackDeclarationCommand attackCommand) =>
+        Game.Players.FirstOrDefault(player => player.Id == attackCommand.PlayerId)?
+            .Units.FirstOrDefault(unit => unit.Id == attackCommand.UnitId)?.HasDeclaredWeaponAttack == true;
+
+    private void RejectWeaponDeclaration(WeaponAttackDeclarationCommand attackCommand) =>
+        Game.CommandPublisher.PublishCommand(new ErrorCommand
+        {
+            GameOriginId = Game.Id,
+            IdempotencyKey = attackCommand.IdempotencyKey,
+            ErrorCode = ErrorCode.InvalidGameState,
+            Timestamp = DateTime.UtcNow
+        });
 
     /// <summary>
     /// A charging or DFA'ing unit cannot fire this turn. An empty declaration is the unit's skip

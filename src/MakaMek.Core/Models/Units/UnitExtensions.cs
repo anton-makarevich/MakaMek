@@ -1,4 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Models;
@@ -31,6 +32,24 @@ public static class UnitExtensions
             unit.HasPendingMovementAttack
             && unit.DeclaredPhysicalAttack.IsDfa()
             && unit.Position?.AirborneLevel is not null;
+
+        /// <summary>
+        /// Whether the unit has finished its action in the given phase.
+        /// </summary>
+        public bool HasFinishedPhaseAction(PhaseNames phase) => phase switch
+        {
+            PhaseNames.Deployment => unit.IsDeployed,
+            PhaseNames.Movement => unit.HasMoved,
+            PhaseNames.WeaponsAttack => unit.HasDeclaredWeaponAttack,
+            PhaseNames.PhysicalAttack => unit.HasDeclaredPhysicalAttack || unit.HasSkippedPhysicalAttack,
+            _ => false
+        };
+
+        /// <summary>
+        /// Whether the unit still has to act in the given phase.
+        /// </summary>
+        public bool IsStillToActIn(PhaseNames phase) =>
+            !unit.IsOutOfCommission && !unit.HasFinishedPhaseAction(phase);
 
         /// <summary>
         /// Determines the direction an attack enters this unit's hex, taken from this unit's own

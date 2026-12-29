@@ -97,6 +97,22 @@ public class PhysicalAttackResolutionPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void Enter_WithOnlySkippedDeclarations_PublishesOnlyThePhaseChange()
+    {
+        // Arrange
+        _player1Mech.SkipPhysicalAttack();
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.Enter();
+
+        // Assert
+        PublishedCommands().ShouldHaveSingleItem().ShouldBeOfType<ChangePhaseCommand>();
+        MockPhaseManager.Received(1).GetNextPhase(PhaseNames.PhysicalAttackResolution, Game);
+        _mockNextPhase.Received(1).Enter();
+    }
+
+    [Fact]
     public void Enter_ChargeHit_AppliesDamageToBothUnitsAndMovesBoth()
     {
         // Arrange

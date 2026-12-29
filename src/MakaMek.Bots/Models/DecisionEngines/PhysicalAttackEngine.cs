@@ -4,16 +4,22 @@ using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units;
 
 namespace Sanet.MakaMek.Bots.Models.DecisionEngines;
 
 /// <summary>
 /// Decision engine for the physical attack declaration phase.
 /// <para>
-/// Physical attack tactics are not implemented yet (M2/M3), so every unit the server expects to
+/// Physical attack tactics are not implemented yet (M2/M3), so the unit the server expects to
 /// declare sends a null declaration, which means "no attack". The server only advances the turn
 /// order when it receives a <see cref="PhysicalAttackCommand"/>, so without this the phase would
 /// stall forever.
+/// </para>
+/// <para>
+/// Declarations alternate one unit at a time: each decision declares a single unit, and the server
+/// activates the player again for its next unit. A unit that already declared, or skipped, has
+/// finished its step and is never sent again.
 /// </para>
 /// </summary>
 public class PhysicalAttackEngine : IBotDecisionEngine
@@ -33,26 +39,20 @@ public class PhysicalAttackEngine : IBotDecisionEngine
         if (map == null) return;
 
         var allUnits = _clientGame.Players.SelectMany(p => p.Units).ToList();
-        var pendingUnits = player.AliveUnits
-            .Where(unit => !unit.HasDeclaredPhysicalAttack
-                           && _clientGame.PhysicalAttackEligibility.HasAnyOption(unit, allUnits, map))
-            .ToList();
+        var unit = player.AliveUnits.FirstOrDefault(candidate =>
+            candidate.IsStillToActIn(PhaseNames.PhysicalAttack)
+            && _clientGame.PhysicalAttackEligibility.HasAnyOption(candidate, allUnits, map));
+        if (unit == null) return;
 
-        foreach (var unit in pendingUnits)
+        var command = new PhysicalAttackCommand
         {
-            var command = new PhysicalAttackCommand
-            {
-                GameOriginId = _clientGame.Id,
-                PlayerId = player.Id,
-                UnitId = unit.Id,
-                Declaration = null
-            };
+            GameOriginId = _clientGame.Id,
+            PlayerId = player.Id,
+            UnitId = unit.Id,
+            Declaration = null
+        };
 
-            var accepted = await _clientGame.DeclarePhysicalAttack(command);
-            if (accepted) continue;
-
+        if (!await _clientGame.DeclarePhysicalAttack(command))
             _clientGame.Logger.LogBotCouldNotDeclarePhysicalAttackPhaseEnd(player.Name, unit.Id);
-            return;
-        }
     }
 }

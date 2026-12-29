@@ -115,8 +115,7 @@ public abstract class BaseGame : IGame, IDisposable
         {
             if (field == value) return;
             field = value;
-            if (TurnPhase != PhaseNames.Initiative)
-                _phaseStepStateSubject.OnNext(value);
+            PublishPhaseStepState(value);
         }
     }
 
@@ -125,6 +124,28 @@ public abstract class BaseGame : IGame, IDisposable
     /// active-player step state while keeping the property setter protected.
     /// </summary>
     internal void SetPhaseStepState(PhaseStepState? state) => PhaseStepState = state;
+
+    /// <summary>
+    /// Applies a step granted by the server. Each grant is a new turn the player must act on, so it
+    /// is published even when it repeats the current state (the same player and unit count after
+    /// an emptied step was skipped).
+    /// </summary>
+    internal void ActivatePhaseStep(PhaseStepState? state)
+    {
+        if (PhaseStepState == state)
+        {
+            PublishPhaseStepState(state);
+            return;
+        }
+
+        PhaseStepState = state;
+    }
+
+    private void PublishPhaseStepState(PhaseStepState? state)
+    {
+        if (TurnPhase != PhaseNames.Initiative)
+            _phaseStepStateSubject.OnNext(state);
+    }
 
     internal void SetTurn(int turn) => Turn = turn;
 
@@ -318,11 +339,15 @@ public abstract class BaseGame : IGame, IDisposable
 
         // Find the attacking unit
         var attackerUnit = player.Units.FirstOrDefault(u => u.Id == attackCommand.UnitId);
-        if (attackerUnit == null) return;
+        if (attackerUnit == null || attackerUnit.HasDeclaredWeaponAttack) return;
 
         // Validate that the unit can fire weapons
-        if (!attackerUnit.CanFireWeapons) return;
-        
+        if (!attackerUnit.CanFireWeapons)
+        {
+            attackerUnit.DeclareWeaponAttack([]);
+            return;
+        }
+
         // Declare the weapon attack
         attackerUnit.DeclareWeaponAttack(attackCommand.WeaponTargets);
     }
@@ -529,12 +554,15 @@ public abstract class BaseGame : IGame, IDisposable
     
     internal void OnPhysicalAttack(PhysicalAttackCommand attackCommand)
     {
-        // No declaration means the unit makes no physical attack, so there is nothing to store.
-        if (attackCommand.Declaration is not { } declaration) return;
-
         var player = _players.FirstOrDefault(p => p.Id == attackCommand.PlayerId);
         var attackerUnit = player?.Units.FirstOrDefault(u => u.Id == attackCommand.UnitId);
-        attackerUnit?.DeclarePhysicalAttack(declaration);
+        if (attackerUnit == null) return;
+
+        // No declaration means the unit makes no physical attack; it still ends its declaration step.
+        if (attackCommand.Declaration is { } declaration)
+            attackerUnit.DeclarePhysicalAttack(declaration);
+        else
+            attackerUnit.SkipPhysicalAttack();
     }
 
     internal void OnAmmoExplosion(AmmoExplosionCommand explosionCommand)
