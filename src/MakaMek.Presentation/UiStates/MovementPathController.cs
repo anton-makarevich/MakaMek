@@ -239,14 +239,16 @@ internal static class MovementPathController
         var movementType = host.SelectedPath.MovementType;
         var remainingMp = host.SelectedPath?.RemainingMovementPoints(host.SelectedUnit) ?? 0;
         host.TransitionTo(MovementStep.ConfirmMovement);
-        if (movementType is MovementType.Walk or MovementType.Run && remainingMp > 0)
+        if (movementType is MovementType.Walk or MovementType.Run
+            && remainingMp > 0
+            && host.SelectedUnit is not Mech { IsProne: true })
         {
             host.HighlightReachableHexes();
         }
         else
         {
-            // Reachability is not recomputed from the new destination (a jump or a path that
-            // used every MP), so the candidates and their highlights are stale.
+            // Reachability is not recomputed from the new destination (a jump, a prone rotation, or
+            // a path that used every MP), so the candidates and their highlights are stale.
             ClearAttackCandidates(host);
         }
         host.ViewModel.NotifyStateChanged();
@@ -282,6 +284,9 @@ internal static class MovementPathController
         Hex hex,
         MovementAttackCoordinator attacks)
     {
+        // A prone mech cannot leave its hex, so there is no next target hex to select.
+        if (host.SelectedUnit is Mech { IsProne: true }) return;
+
         // An enemy hex can open a Charge/DFA declaration even in the confirmation step.
         if (MovementDeclarationController.TryHandleEnemyHex(host, attacks, hex)) return;
 

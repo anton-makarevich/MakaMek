@@ -680,7 +680,7 @@ public abstract class BaseGame : IGame, IDisposable
             DeployUnitCommand deployUnitCommand => ValidateDeployCommand(deployUnitCommand),
             TurnIncrementedCommand turnIncrementedCommand => ValidateTurnIncrementedCommand(turnIncrementedCommand),
             SetBattleMapCommand => CommandValidationResult.Valid(),
-            MoveUnitCommand => CommandValidationResult.Valid(),
+            MoveUnitCommand moveUnitCommand => ValidateMoveUnitCommand(moveUnitCommand),
             WeaponConfigurationCommand => CommandValidationResult.Valid(),
             WeaponAttackDeclarationCommand attackCommand => ValidateWeaponAttackDeclarationCommand(attackCommand),
             WeaponAttackResolutionCommand => CommandValidationResult.Valid(),
@@ -708,6 +708,17 @@ public abstract class BaseGame : IGame, IDisposable
             DfaLandingCommand => CommandValidationResult.Valid(),
             _ => CommandValidationResult.Invalid(ErrorCode.ValidationFailed)
         };
+    }
+
+    private CommandValidationResult ValidateMoveUnitCommand(MoveUnitCommand command)
+    {
+        var player = _players.FirstOrDefault(p => p.Id == command.PlayerId);
+        var unit = player?.Units.FirstOrDefault(u => u.Id == command.UnitId);
+        if (unit is not Mech { IsProne: true } proneMech) return CommandValidationResult.Valid();
+
+        return proneMech.IsMovementPathLegalWhileProne(command.MovementType, command.MovementPath)
+            ? CommandValidationResult.Valid()
+            : CommandValidationResult.Invalid(ErrorCode.ValidationFailed);
     }
 
     private CommandValidationResult ValidatePlayer(UpdatePlayerStatusCommand updatePlayerStateCommand)

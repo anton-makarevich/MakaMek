@@ -2737,6 +2737,164 @@ public class MovementStateTests
     }
 
     [Fact]
+    public void HandleFacingSelection_AfterProneRotation_HighlightsNoHexes_AndConfirmsWithPlainLabel()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        var position = new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom);
+        mech!.Deploy(position, null);
+        _pilotingSkillCalculator.GetPsrBreakdown(mech, new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt))
+            .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
+        mech.SetProne();
+        _sut.HandleUnitSelectionFromList(mech);
+
+        var changeFacingAction = _sut.GetAvailableActions().First(a => a.Label.Contains("Change Facing"));
+        changeFacingAction.OnExecute();
+        var direction = _battleMapViewModel.AvailableDirections!.First();
+
+        // Act
+        _sut.HandleFacingSelection(direction);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _sut.ActionLabel.ShouldBe("Confirm movement");
+        HasAnyMovementHighlight().ShouldBeFalse();
+
+        // Act - confirming sends a pure rotation path
+        _sut.ExecutePlayerAction();
+
+        _game.Received(1).MoveUnit(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == mech.Id
+            && cmd.MovementType == MovementType.Walk
+            && cmd.MovementPath.Count == 1
+            && cmd.MovementPath[0].From.Coordinates == cmd.MovementPath[0].To.Coordinates
+            && cmd.MovementPath[0].From.Facing != cmd.MovementPath[0].To.Facing));
+    }
+
+    [Fact]
+    public void HandleHexSelection_InConfirmStep_AfterProneRotation_DoesNotStartMovementToAnotherHex()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        var position = new HexPosition(new HexCoordinates(1, 2), HexDirection.Bottom);
+        mech!.Deploy(position, null);
+        _pilotingSkillCalculator.GetPsrBreakdown(mech, new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt))
+            .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
+        mech.SetProne();
+        _sut.HandleUnitSelectionFromList(mech);
+        _sut.GetAvailableActions().First(a => a.Label.Contains("Change Facing")).OnExecute();
+        _sut.HandleFacingSelection(_battleMapViewModel.AvailableDirections!.First());
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        var pathBefore = _battleMapViewModel.MovementPath;
+        var otherHex = _game.BattleMap!.GetHex(new HexCoordinates(1, 3))!;
+
+        // Act
+        _sut.HandleHexSelection(otherHex);
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
+        _sut.ActionLabel.ShouldBe("Confirm movement");
+        _battleMapViewModel.MovementPath.ShouldBe(pathBefore);
+        _battleMapViewModel.DirectionSelectorPosition.ShouldBe(position.Coordinates);
+        HasAnyMovementHighlight().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void GetAvailableActions_PostFallProneMech_CannotStandUp_StillShowsChangeFacing()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        mech!.Deploy(position, null);
+        _pilotingSkillCalculator.GetPsrBreakdown(mech, new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt))
+            .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
+        _sut.HandleUnitSelectionFromList(mech);
+        _sut.HandleMovementTypeSelection(MovementType.Walk);
+        mech.Move(MovementPath.CreateSingleSegmentPath(position, MovementType.Walk), null, false);
+        var gyro = mech.GetAvailableComponents<Gyro>().First();
+        gyro.Hit();
+        gyro.Hit();
+        mech.SetProne();
+        mech.CanStandup().ShouldBeFalse();
+
+        // Act
+        _sut.ResumeMovementAfterFall(mech.Id);
+        var actions = _sut.GetAvailableActions().ToList();
+
+        // Assert
+        _sut.CurrentMovementStep.ShouldBe(MovementStep.SelectingMovementType);
+        actions.Select(a => a.Label).ShouldContain("Stay Prone");
+        actions.ShouldContain(a => a.Label.Contains("Change Facing"));
+        actions.ShouldNotContain(a => a.Label.StartsWith("Walk") || a.Label.StartsWith("Run"));
+    }
+
+    [Fact]
+    public void GetAvailableActions_PostFallProneMech_ChangeFacing_PreservesDeclaredRunMovementType()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        mech!.Deploy(position, null);
+        _pilotingSkillCalculator.GetPsrBreakdown(mech, new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt))
+            .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
+        _sut.HandleUnitSelectionFromList(mech);
+        _sut.HandleMovementTypeSelection(MovementType.Run);
+        mech.Move(MovementPath.CreateSingleSegmentPath(position, MovementType.Run), null, false);
+        mech.SetProne();
+        _sut.ResumeMovementAfterFall(mech.Id);
+
+        var changeFacingAction = _sut.GetAvailableActions().First(a => a.Label.Contains("Change Facing"));
+        changeFacingAction.OnExecute();
+        _sut.HandleFacingSelection(_battleMapViewModel.AvailableDirections!.First());
+
+        // Act
+        _sut.ExecutePlayerAction();
+
+        // Assert
+        _game.Received(1).MoveUnit(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == mech.Id
+            && cmd.MovementType == MovementType.Run
+            && cmd.MovementPath.Count == 1
+            && cmd.MovementPath[0].From.Coordinates == cmd.MovementPath[0].To.Coordinates));
+    }
+
+    [Fact]
+    public void GetAvailableActions_ProneMech_WithOneLegDestroyed_OnlyOffersOneHexsideFacingChange()
+    {
+        // Arrange
+        SetPhase(PhaseNames.Movement);
+        SetActivePlayer();
+        var mech = _unit1 as Mech;
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        mech!.Deploy(position, null);
+        var leg = mech.Parts[PartLocation.LeftLeg];
+        leg.ApplyDamage(20, HitDirection.Front);
+        mech.GetMovementPoints(MovementType.Walk).ShouldBe(1);
+        _pilotingSkillCalculator.GetPsrBreakdown(mech, new PilotingSkillRollContext(PilotingSkillRollType.StandupAttempt))
+            .Returns(new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] });
+        mech.SetProne();
+        _sut.HandleUnitSelectionFromList(mech);
+
+        // Act
+        _sut.GetAvailableActions().First(a => a.Label.Contains("Change Facing")).OnExecute();
+
+        // Assert
+        var directions = _battleMapViewModel.AvailableDirections!.ToList();
+        directions.Count.ShouldBe(2, "one leg destroyed limits a prone mech to one hexside per turn");
+        directions.ShouldContain(HexDirection.TopRight);
+        directions.ShouldContain(HexDirection.TopLeft);
+        directions.ShouldNotContain(HexDirection.Bottom);
+    }
+
+    [Fact]
     public void ResumeMovementAfterFall_Ignores_WhenUnitIdDoesNotMatchSelectedUnit()
     {
         SetPhase(PhaseNames.Movement);
@@ -4101,7 +4259,7 @@ public class MovementStateTests
     [Fact]
     public void ConfirmLabel_WithoutAPath_ReturnsThePlainConfirmLabel()
     {
-        var label = MovementActionBuilder.ConfirmLabel(null, _unit1, _localizationService);
+        var label = MovementActionBuilder.ConfirmLabel(null, _unit1, _localizationService, hasReachableContinuation: false);
 
         label.ShouldBe("Confirm movement");
     }
