@@ -179,7 +179,7 @@ public class UnitMovementPlaybackTests
         harness.Control.Dispose();
 
         Canvas.GetLeft(harness.Control).ShouldBe(harness.AuthoritativePosition.Coordinates.H, 0.001);
-        ImageSourceOf(harness).ShouldBeSameAs(harness.StaticImage);
+        ImageSourceOf(harness).ShouldBeNull("a disposed control releases its image references");
     });
 
     [Fact]
@@ -649,7 +649,7 @@ public class UnitMovementPlaybackTests
 
             ViewModel = viewModel;
             Control = new UnitControl(unit, imageService, viewModel, spriteService,
-                Substitute.For<IAvaloniaResourcesLocator>());
+                Substitute.For<IAvaloniaResourcesLocator>(), Substitute.For<ILogger>());
             Canvas = new Canvas();
             Canvas.Children.Add(Control);
         }

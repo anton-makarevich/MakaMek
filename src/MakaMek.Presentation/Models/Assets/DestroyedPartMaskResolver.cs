@@ -1,25 +1,11 @@
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 
 namespace Sanet.MakaMek.Presentation.Models.Assets;
 
 /// <summary>
-/// The destroyed-part state of one unit resolved against a package's mask palette: a stable
-/// <see cref="Signature"/> for caching the masked atlas, plus the part ids the renderer must erase.
-/// </summary>
-/// <param name="Signature">Bit per erasable part, stable for a palette and a damage state.</param>
-/// <param name="HiddenPartIds">Mask ids of the destroyed limbs, ascending.</param>
-public sealed record DestroyedPartMaskState(int Signature, IReadOnlyList<int> HiddenPartIds)
-{
-    /// <summary>Nothing to erase: the unit is undamaged or the package has no usable masks.</summary>
-    public static DestroyedPartMaskState None { get; } = new(0, []);
-
-    /// <summary>True when at least one limb must be hidden.</summary>
-    public bool HasHiddenParts => HiddenPartIds.Count > 0;
-}
-
-/// <summary>
-/// Maps the unit's destroyed limbs onto a package's mask palette. Pure presentation logic: it reads
-/// the core part state and returns data the platform layer can use to erase pixels.
+/// Maps the unit's live part state onto a package's mask palette. Pure presentation logic: it reads
+/// the core part state and returns data the platform layer can use to erase or darken pixels.
 /// </summary>
 /// <remarks>
 /// Only arms and legs are erasable. Torsos are optional tint/smoke ids (erasing a torso would remove the
@@ -36,6 +22,8 @@ public static class DestroyedPartMaskResolver
         PartLocation.LeftLeg,
         PartLocation.RightLeg
     ];
+
+    private static readonly PartLocation[] MappedLocations = Enum.GetValues<PartLocation>();
 
     /// <summary>
     /// Resolves the hidden part ids and cache signature for a unit against a mask palette.
@@ -56,7 +44,7 @@ public static class DestroyedPartMaskResolver
         for (var index = 0; index < ErasableParts.Length; index++)
         {
             var location = ErasableParts[index];
-            if (!TryGetId(palette, location, out var id))
+            if (!palette.TryGetPartId(location, out var id))
             {
                 continue;
             }
@@ -88,7 +76,7 @@ public static class DestroyedPartMaskResolver
         for (var index = 0; index < ErasableParts.Length; index++)
         {
             var location = ErasableParts[index];
-            if (TryGetId(palette, location, out _) && IsDestroyed(unit, location))
+            if (palette.TryGetPartId(location, out _) && IsDestroyed(unit, location))
             {
                 signature |= 1 << index;
             }
@@ -97,24 +85,120 @@ public static class DestroyedPartMaskResolver
         return signature;
     }
 
-    private static bool IsDestroyed(IUnit unit, PartLocation location) =>
-        unit.Parts.TryGetValue(location, out var part) && part.IsDestroyed;
-
-    private static bool TryGetId(
-        IReadOnlyDictionary<string, int> palette,
-        PartLocation location,
-        out int id)
+    /// <summary>
+    /// True when any part of the unit is damaged, destroyed or not pristine, so callers can skip
+    /// loading mask assets for a pristine unit.
+    /// </summary>
+    public static bool HasDamage(IUnit unit)
     {
-        foreach (var (name, value) in palette)
+        var parts = unit.Parts;
+        if (parts is null || parts.Count == 0)
         {
-            if (name.Equals(location.ToString(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        }
+
+        foreach (var part in parts.Values)
+        {
+            if (part.IsDestroyed || !part.IsPristine)
             {
-                id = value;
                 return true;
             }
         }
 
-        id = 0;
         return false;
     }
+
+    /// <summary>
+    /// Resolves the visual damage effects for one view directly from the live unit state.
+    /// Surviving locations are darkened by lost visible-side armor and structure; destroyed limbs are
+    /// hidden; destroyed heads and torsos stay visible at maximum darkening.
+    /// </summary>
+    /// <param name="unit">Unit whose part state is authoritative.</param>
+    /// <param name="palette">Mask palette from <c>unit-parts.json</c> (part name → id).</param>
+    /// <param name="view">Render view; rear uses torso rear armor, front uses front armor.</param>
+    public static UnitDamageMaskState ResolveDamage(
+        IUnit unit,
+        IReadOnlyDictionary<string, int> palette,
+        UnitDamageView view)
+    {
+        var parts = unit.Parts;
+        if (parts is null || parts.Count == 0 || palette.Count == 0)
+        {
+            return UnitDamageMaskState.None;
+        }
+
+        var hidden = new List<int>();
+        var damage = new Dictionary<int, double>();
+
+        foreach (var location in MappedLocations)
+        {
+            if (!parts.TryGetValue(location, out var part) ||
+                !palette.TryGetPartId(location, out var id))
+            {
+                continue;
+            }
+
+            AddPartEffects(part, id, view, hidden, damage);
+        }
+
+        if (hidden.Count == 0 && damage.Count == 0)
+        {
+            return UnitDamageMaskState.None;
+        }
+
+        hidden.Sort();
+        return new UnitDamageMaskState(hidden, damage);
+    }
+
+    private static void AddPartEffects(
+        UnitPart part,
+        int id,
+        UnitDamageView view,
+        List<int> hidden,
+        Dictionary<int, double> damage)
+    {
+        if (part.IsDestroyed)
+        {
+            if (part.Location.IsArm() || part.Location.IsLeg())
+            {
+                hidden.Add(id);
+            }
+            else
+            {
+                damage[id] = 1.0;
+            }
+
+            return;
+        }
+
+        var intensity = ResolveIntensity(part, view);
+        if (intensity > 0)
+        {
+            damage[id] = intensity;
+        }
+    }
+
+    private static double ResolveIntensity(UnitPart part, UnitDamageView view)
+    {
+        var currentArmor = part.CurrentArmor;
+        var maxArmor = part.MaxArmor;
+        if (view == UnitDamageView.Rear && part.Location.IsTorso() && part is Torso torso)
+        {
+            currentArmor = torso.CurrentRearArmor;
+            maxArmor = torso.MaxRearArmor;
+        }
+
+        var maxTotal = maxArmor + part.MaxStructure;
+        if (maxTotal <= 0)
+        {
+            return 0;
+        }
+
+        var lostArmor = Math.Max(0, maxArmor - currentArmor);
+        var lostStructure = Math.Max(0, part.MaxStructure - part.CurrentStructure);
+        return Math.Clamp((lostArmor + lostStructure) / (double)maxTotal, 0d, 1d);
+    }
+
+    private static bool IsDestroyed(IUnit unit, PartLocation location) =>
+        unit.Parts.TryGetValue(location, out var part) && part.IsDestroyed;
 }

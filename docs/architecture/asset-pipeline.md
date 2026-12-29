@@ -571,6 +571,17 @@ per signature** (cached) and `UnitControl` swaps it on the existing 32 ms poll; 
 owner tint are unchanged. A package without the pair, a broken pair, or a mask/sprite size mismatch keeps
 today's art and the whole-unit cross.
 
+`DestroyedPartMaskResolver.ResolveDamage` (`MakaMek.Presentation`) reads the live `IUnit` parts and maps
+them onto the shared palette for a view to drive the front previews (squad tiles and end-game cards) and
+the prone rear still: surviving locations darken progressively with lost visible-side armor and structure
+(up to a 65% black overlay after the owner tint), destroyed arms and legs are erased, and destroyed heads
+and torsos stay visible at maximum darkening. Front previews load and validate their `unit-preview-parts`
+mask against the preview image geometry; a missing or mismatched mask keeps the pristine preview.
+`UnitControl` composes the damaged prone image from `unit-prone-parts` and tracks rear-only armor changes
+through its existing unit-state poll; squad tiles resolve damage on their existing command/state refresh,
+and end-game cards receive the unit whose final state they show directly. No separate damage snapshot or
+squad timer is needed.
+
 **Review gate (AS7-D, static pose + Walk/Run, left arm + right leg erased, 1× on a hex background):** the
 cut reads as "missing" without a status panel; the shoulder stays with the torso (arm restricted to the
 outside), 2 px dilation removes the outline remnant, and a stump/char decal is not needed. Artifacts:
