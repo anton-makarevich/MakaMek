@@ -115,8 +115,7 @@ public abstract class BaseGame : IGame, IDisposable
         {
             if (field == value) return;
             field = value;
-            if (TurnPhase != PhaseNames.Initiative)
-                _phaseStepStateSubject.OnNext(value);
+            PublishPhaseStepState(value);
         }
     }
 
@@ -125,6 +124,28 @@ public abstract class BaseGame : IGame, IDisposable
     /// active-player step state while keeping the property setter protected.
     /// </summary>
     internal void SetPhaseStepState(PhaseStepState? state) => PhaseStepState = state;
+
+    /// <summary>
+    /// Applies a step granted by the server. Each grant is a new turn the player must act on, so it
+    /// is published even when it repeats the current state (the same player and unit count after
+    /// an emptied step was skipped).
+    /// </summary>
+    internal void ActivatePhaseStep(PhaseStepState? state)
+    {
+        if (PhaseStepState == state)
+        {
+            PublishPhaseStepState(state);
+            return;
+        }
+
+        PhaseStepState = state;
+    }
+
+    private void PublishPhaseStepState(PhaseStepState? state)
+    {
+        if (TurnPhase != PhaseNames.Initiative)
+            _phaseStepStateSubject.OnNext(state);
+    }
 
     internal void SetTurn(int turn) => Turn = turn;
 

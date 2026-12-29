@@ -107,7 +107,7 @@ internal sealed class ClientGameStateApplier
     private void ApplyActivePlayerChange(ChangeActivePlayerCommand command)
     {
         var player = _game.Players.FirstOrDefault(p => p.Id == command.PlayerId);
-        _game.SetPhaseStepState(player != null
+        _game.ActivatePhaseStep(player != null
             ? new PhaseStepState(_game.TurnPhase, player, command.UnitsToPlay)
             : null);
     }

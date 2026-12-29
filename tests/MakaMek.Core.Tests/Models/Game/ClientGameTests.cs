@@ -2425,6 +2425,45 @@ public class ClientGameTests
     }
     
     [Fact]
+    public void HandleCommand_ShouldPublishEachActivation_WhenTheSameStepIsGrantedTwiceInARow()
+    {
+        // Arrange - the server skipped an emptied step and handed the same player another
+        // one-unit step, so two identical activations arrive back to back
+        var player = new Player(Guid.NewGuid(), "Bot", PlayerControlType.Bot);
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = player.Id,
+            GameOriginId = Guid.NewGuid(),
+            PlayerName = player.Name,
+            Units = [],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        });
+        _sut.HandleCommand(new ChangePhaseCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Phase = PhaseNames.Movement
+        });
+        var activations = new List<PhaseStepState?>();
+        using var subscription = _sut.PhaseStepChanges.Subscribe(activations.Add);
+        var activation = new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitsToPlay = 1
+        };
+
+        // Act
+        _sut.HandleCommand(activation);
+        _sut.HandleCommand(activation with { Timestamp = DateTime.UtcNow.AddSeconds(1) });
+
+        // Assert - each granted step is a new turn the player must act on
+        activations.Count.ShouldBe(2);
+        activations.ShouldAllBe(state => state!.Value.ActivePlayer.Id == player.Id
+                                         && state.Value.UnitsToPlay == 1);
+    }
+
+    [Fact]
     public void HandleCommand_ShouldUpdateTurn_WhenTurnIncrementedCommandIsReceived()
     {
         // Arrange

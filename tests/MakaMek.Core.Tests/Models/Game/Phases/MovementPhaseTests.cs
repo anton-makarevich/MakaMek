@@ -333,6 +333,34 @@ public class MovementPhaseTests : GamePhaseTestsBase
             cmd.PlayerId == player1.Id && cmd.UnitsToPlay == 1));
     }
 
+    [Fact]
+    public void HandleCommand_ShouldGrantTheSameStepAgain_WhenTheOtherPlayersEmptiedStepIsSkipped()
+    {
+        // Arrange - two players with two units each alternate one-unit steps
+        var player3Id = Guid.NewGuid();
+        Game.HandleCommand(CreateJoinCommand(player3Id, "Player 3", 2));
+        Game.HandleCommand(CreateStatusCommand(player3Id, PlayerStatus.Ready));
+        var player1 = Game.Players.Single(p => p.Id == _player1Id);
+        var player3 = Game.Players.Single(p => p.Id == player3Id);
+        Game.SetInitiativeOrder([player3, player1]);
+        _sut.Enter();
+        var player1Units = player1.Units.ToList();
+        var player3Unit = player3.Units.First();
+        player1Units[0].Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        player3Unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        _sut.HandleCommand(CreateMoveCommand(player1.Id, player1Units[0].Id));
+        DestroyUnit(player1Units[1]);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act - player 3 ends their step; player 1's next step has no unit left
+        _sut.HandleCommand(CreateMoveCommand(player3.Id, player3Unit.Id));
+
+        // Assert - player 3 is granted another one-unit step, identical to the last one
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player3);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ChangeActivePlayerCommand>(cmd =>
+            cmd.PlayerId == player3.Id && cmd.UnitsToPlay == 1));
+    }
+
     private MoveUnitCommand CreateMoveCommand(Guid playerId, Guid unitId) => new()
     {
         MovementType = MovementType.Walk,
