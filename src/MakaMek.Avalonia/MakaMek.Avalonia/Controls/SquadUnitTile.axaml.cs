@@ -24,6 +24,10 @@ public partial class SquadUnitTile : UserControl
     /// <summary>Side of the square tile image slot declared in the AXAML.</summary>
     private const double IconSize = 64;
 
+    // One shared 60 fps ticker for every attached tile; tiles cancel their own subscription on detach.
+    private static readonly IObservable<long> DamagePollTicks =
+        Observable.Interval(TimeSpan.FromMilliseconds(32)).Publish().RefCount();
+
     private int _requestVersion;
     private int _maskRequestVersion = -1;
     private bool _isPreview;
@@ -35,6 +39,7 @@ public partial class SquadUnitTile : UserControl
     private UnitDamageSnapshot? _damageSnapshot;
     private UnitPartMaskComposition? _previewDamage;
     private IDisposable? _damageSubscription;
+    private bool _isAttached;
     private bool _detached;
 
     public static readonly StyledProperty<ICommand?> SelectCommandProperty =
@@ -96,17 +101,23 @@ public partial class SquadUnitTile : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        StartPolling();
+        _isAttached = true;
+        if (_preview is not null && DataContext is IUnit unit)
+        {
+            OnDamageChanged(UnitDamageSnapshot.Capture(unit));
+        }
         if (_detached)
         {
             _detached = false;
             RenderPreview();
         }
+        StartPolling();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        _isAttached = false;
         StopPolling();
         _detached = true;
         if (_preview is not null)
@@ -118,20 +129,29 @@ public partial class SquadUnitTile : UserControl
 
     private void StartPolling()
     {
-        if (_damageSubscription is not null) return;
+        StopPolling();
+        if (!_isAttached || _preview is null || DataContext is not IUnit unit) return;
 
-        _damageSubscription = Observable
-            .Interval(TimeSpan.FromMilliseconds(32))
-            .ObserveOn(SynchronizationContext.Current)
-            .Select(_ => DataContext is IUnit unit ? UnitDamageSnapshot.Capture(unit) : null)
+        var initialSignature = UnitDamageSnapshot.GetChangeSignature(unit);
+        _damageSubscription = DamagePollTicks
+            .Select(_ => UnitDamageSnapshot.GetChangeSignature(unit))
+            .StartWith(initialSignature)
             .DistinctUntilChanged()
-            .Subscribe(OnDamageChanged);
+            .Skip(1)
+            .ObserveOn(SynchronizationContext.Current)
+            .Subscribe(_ => OnDamagePolled(unit));
     }
 
     private void StopPolling()
     {
         _damageSubscription?.Dispose();
         _damageSubscription = null;
+    }
+
+    private void OnDamagePolled(IUnit unit)
+    {
+        if (!ReferenceEquals(DataContext, unit)) return;
+        OnDamageChanged(UnitDamageSnapshot.Capture(unit));
     }
 
     private void OnDamageChanged(UnitDamageSnapshot? snapshot)
@@ -163,6 +183,7 @@ public partial class SquadUnitTile : UserControl
     {
         // Bumped per request so an image that arrives after the tile changed hands is discarded.
         var version = ++_requestVersion;
+        StopPolling();
         Apply(null, null, isPreview: false, metadata: null);
         DisposePreviewDamage();
         RetireLoadedImages();
@@ -215,6 +236,7 @@ public partial class SquadUnitTile : UserControl
             _previewMask = mask;
             _tint = tint;
             _damageSnapshot = UnitDamageSnapshot.Capture(unit);
+            StartPolling();
             RenderPreview();
             return;
         }

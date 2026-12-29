@@ -182,13 +182,9 @@ public partial class UnitItemControl : UserControl
 
     private void OnDamageSnapshotChanged()
     {
-        if (_preview is null)
-        {
-            ReloadImage();
-            return;
-        }
-
         _damageSnapshot = DamageSnapshot;
+        if (_preview is null) return;
+
         if (_damageSnapshot is { IsPristine: false }
             && _previewMask is null
             && _maskRequestVersion != _requestVersion)

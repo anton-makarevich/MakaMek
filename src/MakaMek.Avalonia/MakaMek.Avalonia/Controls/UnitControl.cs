@@ -329,29 +329,41 @@ public class UnitControl : Grid, IDisposable
         Children.Add(_statusPanel);
 
         // Create an observable that polls the unit's position and selection state
+        var lastDamageSignature = long.MinValue;
+        UnitDamageSnapshot? lastDamageSnapshot = null;
         _subscription = Observable
             .Interval(TimeSpan.FromMilliseconds(32)) // ~60fps
-            .Select(_ => new UnitState
+            .Select(_ =>
             {
-                Position = _unit.Position,
-                IsDeployed = _unit.IsDeployed,
-                SelectedUnit = viewModel.SelectedUnit,
-                SelectionKind = UnitSelectionKindResolver.Resolve(_unit, viewModel.SelectedUnit, viewModel.CurrentState),
-                Actions = viewModel.AvailableActions,
-                IsWeaponsPhase = viewModel.CurrentState is WeaponsAttackState,
-                TorsoDirection = (_unit as Mech)?.TorsoDirection,
-                TotalMaxArmor = _unit.TotalMaxArmor,
-                TotalCurrentArmor = _unit.TotalCurrentArmor,
-                TotalMaxStructure = _unit.TotalMaxStructure,
-                TotalCurrentStructure = _unit.TotalCurrentStructure,
-                Status = _unit.Status,
-                Events = _unit.Notifications,
-                CurrentHeat = _unit.CurrentHeat,
-                MovementTaken = _unit.MovementTaken,
-                HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
-                AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
-                DestroyedPartSignature = GetDestroyedPartSignature(),
-                DamageSnapshot = UnitDamageSnapshot.Capture(_unit)
+                var damageSignature = UnitDamageSnapshot.GetChangeSignature(_unit);
+                if (damageSignature != lastDamageSignature)
+                {
+                    lastDamageSignature = damageSignature;
+                    lastDamageSnapshot = UnitDamageSnapshot.Capture(_unit);
+                }
+
+                return new UnitState
+                {
+                    Position = _unit.Position,
+                    IsDeployed = _unit.IsDeployed,
+                    SelectedUnit = viewModel.SelectedUnit,
+                    SelectionKind = UnitSelectionKindResolver.Resolve(_unit, viewModel.SelectedUnit, viewModel.CurrentState),
+                    Actions = viewModel.AvailableActions,
+                    IsWeaponsPhase = viewModel.CurrentState is WeaponsAttackState,
+                    TorsoDirection = (_unit as Mech)?.TorsoDirection,
+                    TotalMaxArmor = _unit.TotalMaxArmor,
+                    TotalCurrentArmor = _unit.TotalCurrentArmor,
+                    TotalMaxStructure = _unit.TotalMaxStructure,
+                    TotalCurrentStructure = _unit.TotalCurrentStructure,
+                    Status = _unit.Status,
+                    Events = _unit.Notifications,
+                    CurrentHeat = _unit.CurrentHeat,
+                    MovementTaken = _unit.MovementTaken,
+                    HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
+                    AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
+                    DestroyedPartSignature = GetDestroyedPartSignature(),
+                    DamageSnapshot = lastDamageSnapshot
+                };
             })
             .DistinctUntilChanged()
             .ObserveOn(SynchronizationContext.Current) // Ensure events are processed on the UI thread

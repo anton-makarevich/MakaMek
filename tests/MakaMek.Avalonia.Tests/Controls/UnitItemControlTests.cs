@@ -301,6 +301,31 @@ public class UnitItemControlTests
         await service.Received(1).GetUnitPreviewPartMasks(Model);
     });
 
+    [Fact]
+    public async Task DamageSnapshotChange_BeforePreviewArrives_DoesNotReloadPreview() => DispatchAsync(async () =>
+    {
+        var previewBitmap = CreateBitmap();
+        var previewRequest = new TaskCompletionSource<UnitPreview<Bitmap>?>();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(previewRequest.Task);
+        service.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service
+        };
+
+        control.DamageSnapshot = new UnitDamageSnapshot(
+        [
+            new UnitPartDamage(PartLocation.LeftArm, false, 1, 2, 0, 0, 1, 1)
+        ]);
+        previewRequest.SetResult(new UnitPreview<Bitmap>(previewBitmap, CreateMetadata()));
+        await Settle();
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        await service.Received(1).GetUnitPreview(Model);
+    });
+
     private static Bitmap CreateMaskBitmap(int[] ids)
     {
         var bitmap = new WriteableBitmap(

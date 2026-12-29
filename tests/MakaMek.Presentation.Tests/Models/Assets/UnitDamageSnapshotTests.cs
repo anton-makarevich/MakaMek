@@ -102,6 +102,35 @@ public class UnitDamageSnapshotTests
     }
 
     [Fact]
+    public void Constructor_SortsPartsByLocation_AndComputesPristine()
+    {
+        var snapshot = new UnitDamageSnapshot(
+        [
+            new UnitPartDamage(PartLocation.RightLeg, false, 1, 1, 0, 0, 1, 1),
+            new UnitPartDamage(PartLocation.Head, false, 1, 1, 0, 0, 1, 1),
+            new UnitPartDamage(PartLocation.LeftArm, false, 1, 2, 0, 0, 1, 1)
+        ]);
+
+        snapshot.Parts.Select(part => part.Location)
+            .ShouldBe([PartLocation.Head, PartLocation.LeftArm, PartLocation.RightLeg]);
+        snapshot.IsPristine.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void GetChangeSignature_TracksArmorDamageAndDestruction()
+    {
+        var (mech, centerTorso, leftArm) = CreateMech();
+        var pristine = UnitDamageSnapshot.GetChangeSignature(mech);
+
+        centerTorso.ApplyDamage(1, HitDirection.Rear);
+        var rearDamaged = UnitDamageSnapshot.GetChangeSignature(mech);
+        rearDamaged.ShouldNotBe(pristine);
+
+        leftArm.BlowOff();
+        UnitDamageSnapshot.GetChangeSignature(mech).ShouldNotBe(rearDamaged);
+    }
+
+    [Fact]
     public void Equals_ComparesStructurally_ThroughObjectEquals()
     {
         var (mech, _, leftArm) = CreateMech();
