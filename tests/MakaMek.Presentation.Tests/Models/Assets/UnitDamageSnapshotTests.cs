@@ -1,3 +1,4 @@
+using NSubstitute;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Presentation.Models.Assets;
@@ -79,5 +80,40 @@ public class UnitDamageSnapshotTests
         snapshot.IsPristine.ShouldBeTrue();
         snapshot.Parts.ShouldAllBe(part => !part.IsDestroyed);
         UnitDamageSnapshot.Capture(mech).ShouldNotBe(snapshot);
+    }
+
+    [Fact]
+    public void Capture_IncludesOnlyMappedParts_WhenUnitHasPartialPartSet()
+    {
+        var leftArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        var unit = NSubstitute.Substitute.For<IUnit>();
+        unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            [PartLocation.LeftArm] = leftArm
+        });
+
+        var snapshot = UnitDamageSnapshot.Capture(unit);
+
+        snapshot.Parts.Count.ShouldBe(1);
+        snapshot.Parts[0].Location.ShouldBe(PartLocation.LeftArm);
+        snapshot.Parts[0].MaxArmor.ShouldBe(2);
+        snapshot.Parts[0].MaxStructure.ShouldBe(1);
+        snapshot.IsPristine.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Equals_ComparesStructurally_ThroughObjectEquals()
+    {
+        var (mech, _, leftArm) = CreateMech();
+        var first = UnitDamageSnapshot.Capture(mech);
+        var copy = UnitDamageSnapshot.Capture(mech);
+
+        leftArm.ApplyDamage(1, HitDirection.Front);
+        var damaged = UnitDamageSnapshot.Capture(mech);
+
+        first.Equals((object)copy).ShouldBeTrue();
+        first.Equals((object)damaged).ShouldBeFalse();
+        first.Equals((object?)null).ShouldBeFalse();
+        first.Equals("not a snapshot").ShouldBeFalse();
     }
 }
