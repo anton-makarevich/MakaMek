@@ -1319,6 +1319,36 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_WhenAlreadyDisabledUnitAttemptsToStandUp_ShouldNotConsumeAnotherUnitsMovementStep()
+    {
+        // Arrange - the disabled unit is excluded from the movement allocation when the phase starts.
+        var player = Game.Players.Single(p => p.Id == _player1Id);
+        var disabledUnit = player.Units.Single(u => u.Id == _unit1Id);
+        var survivingUnit = player.Units.Single(u => u.Id != _unit1Id);
+        DestroyUnit(disabledUnit);
+        survivingUnit.Deploy(new HexPosition(5, 2, HexDirection.Top), null);
+        _sut.Enter();
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player);
+        Game.PhaseStepState.Value.UnitsToPlay.ShouldBe(1);
+        CommandPublisher.ClearReceivedCalls();
+
+        // Act
+        _sut.HandleCommand(new TryStandupCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = player.Id,
+            UnitId = disabledUnit.Id,
+            Timestamp = DateTime.UtcNow
+        });
+
+        // Assert - the no-op attempt cannot consume the surviving unit's movement allocation.
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(player);
+        Game.PhaseStepState.Value.UnitsToPlay.ShouldBe(1);
+        survivingUnit.IsStillToActIn(PhaseNames.Movement).ShouldBeTrue();
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<ChangeActivePlayerCommand>());
+    }
+
+    [Fact]
     public void HandleCommand_WhenUnitIsDestroyedDuringDeferredStandup_ShouldConsumeItsMovementStep()
     {
         SetMap();
