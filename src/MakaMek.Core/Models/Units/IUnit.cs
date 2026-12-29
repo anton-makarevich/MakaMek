@@ -146,13 +146,13 @@ public interface IUnit : IUnitHeatPenalties
     bool HasDeclaredWeaponAttack { get; }
 
     /// <summary>
-    /// Indicates whether this unit has declared a physical attack for the current turn
+    /// Indicates whether this unit has declared an actual physical attack for the current turn.
     /// </summary>
     bool HasDeclaredPhysicalAttack { get; }
 
     /// <summary>
-    /// Whether this unit declared that it makes no physical attack this turn. Like a declared attack,
-    /// it ends the unit's physical attack declaration step and lasts until the turn state is reset.
+    /// Whether this unit's physical attack declaration is the explicit NoAttack kind. Like an attack
+    /// declaration, it ends the unit's physical attack declaration step and lasts until turn reset.
     /// </summary>
     bool HasSkippedPhysicalAttack { get; }
 

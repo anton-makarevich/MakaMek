@@ -344,7 +344,7 @@ public sealed class BaseGameTests : BaseGame
     }
 
     [Fact]
-    public void OnWeaponsAttack_ShouldDeclareWeaponAttack_WhenAttackerAndTargetsFound()
+    public void OnWeaponsAttack_ShouldPreserveFirstDeclaration_WhenCalledAgain()
     {
         // Arrange
         // Add attacker player and unit
@@ -408,11 +408,13 @@ public sealed class BaseGameTests : BaseGame
 
         // Act
         OnWeaponsAttack(command);
+        OnWeaponsAttack(command with { WeaponTargets = [] });
 
         // Assert
         attackerMech.HasDeclaredWeaponAttack.ShouldBeTrue();
         attackerMech.DeclaredWeaponTargets.ShouldNotBeNull();
         attackerMech.DeclaredWeaponTargets.Count.ShouldBe(1);
+        attackerMech.DeclaredWeaponTargets[0].TargetId.ShouldBe(targetMech.Id);
     }
 
     [Fact]

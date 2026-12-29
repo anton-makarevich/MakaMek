@@ -441,7 +441,7 @@ public class UnitTests
         weaponTargetData.IsPrimaryTarget.ShouldBeTrue();
         attacker.HasDeclaredWeaponAttack.ShouldBeTrue();
     }
-    
+
     [Fact]
     public void DeclareWeaponAttack_ShouldHandleMultipleWeapons()
     {
@@ -2640,7 +2640,59 @@ public class UnitTests
         // Assert
         sut.HasSkippedPhysicalAttack.ShouldBeTrue();
         sut.HasDeclaredPhysicalAttack.ShouldBeFalse();
-        sut.DeclaredPhysicalAttack.ShouldBeNull();
+        sut.DeclaredPhysicalAttack.ShouldNotBeNull().AttackType.ShouldBe(PhysicalAttackType.NoAttack);
+    }
+
+    [Fact]
+    public void DeclarePhysicalAttack_ShouldNotReplaceAnEarlierSkip()
+    {
+        // Arrange
+        var sut = CreateTestUnit();
+        var target = CreateTestUnit();
+        sut.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        sut.SkipPhysicalAttack();
+
+        // Act
+        sut.DeclarePhysicalAttack(new PhysicalAttackDeclarationData
+        {
+            AttackType = PhysicalAttackType.Punch,
+            AttackerLimbs = [PartLocation.LeftArm],
+            TargetId = target.Id
+        });
+
+        // Assert
+        sut.HasSkippedPhysicalAttack.ShouldBeTrue();
+        sut.HasDeclaredPhysicalAttack.ShouldBeFalse();
+        sut.DeclaredPhysicalAttack.ShouldNotBeNull().AttackType.ShouldBe(PhysicalAttackType.NoAttack);
+    }
+
+    [Fact]
+    public void SkipPhysicalAttack_ShouldNotReplaceAnEarlierAttackDeclaration()
+    {
+        // Arrange
+        var sut = CreateTestUnit();
+        var target = CreateTestUnit();
+        sut.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Bottom), null);
+        var declaration = new PhysicalAttackDeclarationData
+        {
+            AttackType = PhysicalAttackType.Punch,
+            AttackerLimbs = [PartLocation.LeftArm],
+            TargetId = target.Id
+        };
+        sut.DeclarePhysicalAttack(declaration);
+
+        // Act
+        sut.SkipPhysicalAttack();
+
+        // Assert
+        sut.HasSkippedPhysicalAttack.ShouldBeFalse();
+        sut.HasDeclaredPhysicalAttack.ShouldBeTrue();
+        sut.DeclaredPhysicalAttack.ShouldNotBeNull().ShouldSatisfyAllConditions(stored =>
+        {
+            stored.AttackType.ShouldBe(PhysicalAttackType.Punch);
+            stored.AttackerLimbs.ShouldBe([PartLocation.LeftArm]);
+            stored.TargetId.ShouldBe(target.Id);
+        });
     }
 
     [Fact]

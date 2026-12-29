@@ -1390,6 +1390,8 @@ public class ClientGameTests
         unit.HasSkippedPhysicalAttack.ShouldBe(!hasDeclaration);
         if (hasDeclaration)
             unit.DeclaredPhysicalAttack!.AttackerLimbs.ShouldBe([PartLocation.LeftLeg]);
+        else
+            unit.DeclaredPhysicalAttack!.AttackType.ShouldBe(PhysicalAttackType.NoAttack);
     }
 
     [Fact]

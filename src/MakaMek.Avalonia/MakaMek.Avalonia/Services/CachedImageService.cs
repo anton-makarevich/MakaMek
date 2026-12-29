@@ -69,6 +69,94 @@ public class CachedImageService : IImageService<Bitmap>
     }
 
     /// <summary>
+    /// Gets the optional destroyed-part mask for the front preview. A missing mask, a corrupt mask or
+    /// one whose geometry does not match the preview image returns <c>null</c>, so the caller keeps
+    /// the existing unmasked preview.
+    /// </summary>
+    /// <param name="assetName">The unit model identifier</param>
+    /// <returns>Mask bitmap and shared palette, or null when no usable mask is available</returns>
+    public async Task<UnitPartMask<Bitmap>?> GetUnitPreviewPartMasks(string assetName)
+    {
+        try
+        {
+            var preview = await _unitCachingService.GetUnitPreview(assetName);
+            var masks = await _unitCachingService.GetUnitPreviewPartMasks(assetName);
+            if (preview is null || masks is null) return null;
+
+            if (!TryReadPngSize(preview.Image, out var previewWidth, out var previewHeight) ||
+                !TryReadPngSize(masks.Atlas, out var maskWidth, out var maskHeight))
+            {
+                _logger.LogWarning(
+                    "Preview or preview mask of unit '{Model}' is not a valid PNG; ignoring the mask pair",
+                    assetName);
+                return null;
+            }
+
+            if (maskWidth != previewWidth || maskHeight != previewHeight)
+            {
+                _logger.LogWarning(
+                    "Preview mask of unit '{Model}' is {MaskWidth}x{MaskHeight} but its preview image is " +
+                    "{ImageWidth}x{ImageHeight}; ignoring the mask pair",
+                    assetName, maskWidth, maskHeight, previewWidth, previewHeight);
+                return null;
+            }
+
+            if (!IsUsableStillMask(masks.Sheet, previewWidth, previewHeight))
+            {
+                _logger.LogWarning(
+                    "Preview mask of unit '{Model}' has unusable geometry; ignoring the mask pair",
+                    assetName);
+                return null;
+            }
+
+            using var maskStream = new MemoryStream(masks.Atlas);
+            var maskBitmap = new Bitmap(maskStream);
+            if (maskBitmap.PixelSize.Width != previewWidth || maskBitmap.PixelSize.Height != previewHeight)
+            {
+                _logger.LogWarning(
+                    "Decoded preview mask of unit '{Model}' does not match its declared dimensions; " +
+                    "ignoring the mask pair",
+                    assetName);
+                maskBitmap.Dispose();
+                return null;
+            }
+
+            return new UnitPartMask<Bitmap>(maskBitmap, masks.Palette);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading preview masks for unit '{Model}'", assetName);
+            return null;
+        }
+    }
+
+    private static bool IsUsableStillMask(UnitPartMaskSheet sheet, int width, int height)
+    {
+        if (!sheet.IsValid || sheet.Static is not { } cell) return false;
+
+        return cell.X == 0 &&
+               cell.Y == 0 &&
+               cell.Width == width &&
+               cell.Height == height;
+    }
+
+    private static bool TryReadPngSize(byte[] bytes, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        const int headerEnd = 24;
+        if (bytes.Length < headerEnd) return false;
+
+        ReadOnlySpan<byte> signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        if (!bytes.AsSpan(0, signature.Length).SequenceEqual(signature)) return false;
+        if (bytes[12] != 'I' || bytes[13] != 'H' || bytes[14] != 'D' || bytes[15] != 'R') return false;
+
+        width = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
+        height = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+        return width > 0 && height > 0;
+    }
+
+    /// <summary>
     /// Maps the package metadata onto canvas pixels, falling back to the whole image when the JSON was
     /// missing or unusable.
     /// </summary>

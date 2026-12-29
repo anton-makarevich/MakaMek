@@ -52,10 +52,15 @@ public abstract class MainGamePhase : GamePhase
 
         ProcessCommand(command);
 
-        if (!ShouldFinalizeUnitsTurn(command))
-            return;
+        if (ShouldFinalizeUnitsTurn(command))
+            CompleteUnitAction(playerId);
+    }
 
+    protected void CompleteUnitAction(Guid playerId)
+    {
         var activePlayer = Game.PhaseStepState?.ActivePlayer;
+        if (activePlayer?.Id != playerId) return;
+
         _remainingUnits = Math.Min(_remainingUnits - 1, CountUnitsStillToAct(activePlayer));
         if (_remainingUnits <= 0)
         {

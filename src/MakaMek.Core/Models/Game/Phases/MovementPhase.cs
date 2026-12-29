@@ -67,19 +67,7 @@ public class MovementPhase(
                 HandleUnitAction(commandToProcess, moveCommand.PlayerId);
                 break;
             case TryStandupCommand standupCommand:
-                if (standupCommand.PlayerId != Game.PhaseStepState?.ActivePlayer.Id)
-                {
-                    RejectCommand(standupCommand);
-                    return;
-                }
-
-                if (HasUnitMoved(standupCommand.PlayerId, standupCommand.UnitId, "TryStandupCommand"))
-                {
-                    RejectCommand(standupCommand);
-                    return;
-                }
-                
-                ProcessStandupCommand(standupCommand);
+                HandleStandupCommand(standupCommand);
                 break;
         }
     }
@@ -175,9 +163,25 @@ public class MovementPhase(
         }
     }
 
-    private void ProcessStandupCommand(TryStandupCommand tryStandUpCommand)
+    private void HandleStandupCommand(TryStandupCommand standupCommand)
     {
-        _standupResolver.Process(tryStandUpCommand);
+        if (standupCommand.PlayerId != Game.PhaseStepState?.ActivePlayer.Id
+            || HasUnitMoved(standupCommand.PlayerId, standupCommand.UnitId, "TryStandupCommand"))
+        {
+            RejectCommand(standupCommand);
+            return;
+        }
+
+        var standupUnit = Game.Players.FirstOrDefault(player => player.Id == standupCommand.PlayerId)?
+            .Units.FirstOrDefault(unit => unit.Id == standupCommand.UnitId);
+        var wasOutOfCommission = standupUnit?.IsOutOfCommission == true;
+        _standupResolver.Process(standupCommand);
+        if (!wasOutOfCommission && standupUnit?.IsOutOfCommission == true)
+        {
+            if (_deferredMovementUnitId == standupCommand.UnitId)
+                _deferredMovementUnitId = null;
+            CompleteUnitAction(standupCommand.PlayerId);
+        }
     }
 
     public override PhaseNames Name => PhaseNames.Movement;

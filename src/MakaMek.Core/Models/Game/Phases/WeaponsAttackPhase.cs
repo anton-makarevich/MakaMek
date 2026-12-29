@@ -36,6 +36,7 @@ public class WeaponsAttackPhase(ServerGame game) : MainGamePhase(game)
                     RejectCommand(attackCommand);
                     return;
                 }
+
                 HandleUnitAction(command, attackCommand.PlayerId);
                 break;
         }

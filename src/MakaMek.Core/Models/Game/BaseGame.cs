@@ -339,7 +339,7 @@ public abstract class BaseGame : IGame, IDisposable
 
         // Find the attacking unit
         var attackerUnit = player.Units.FirstOrDefault(u => u.Id == attackCommand.UnitId);
-        if (attackerUnit == null) return;
+        if (attackerUnit == null || attackerUnit.HasDeclaredWeaponAttack) return;
 
         // Validate that the unit can fire weapons
         if (!attackerUnit.CanFireWeapons)
