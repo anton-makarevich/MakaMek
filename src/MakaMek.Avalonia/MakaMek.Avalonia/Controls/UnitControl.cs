@@ -57,9 +57,12 @@ public class UnitControl : Grid, IDisposable
     private UnitSpriteSet? _spriteSet;
     private UnitSpriteSet? _maskedSpriteSet;
     private UnitPartMaskComposition? _damagedProne;
-    private UnitDamageSnapshot? _damagedProneSnapshot;
+    private int _proneDamageArmor = -1;
+    private int _proneDamageStructure = -1;
+    private int _proneDamageSignature = -1;
     private int _damageSignature = -1;
-    private UnitDamageSnapshot? _damageSnapshot;
+    private int _damageArmor = -1;
+    private int _damageStructure = -1;
     private MovementPlaybackTimeline? _activeTimeline;
     private Timer? _playbackTimer;
     private PlaybackPoint? _displayPosition;
@@ -329,41 +332,28 @@ public class UnitControl : Grid, IDisposable
         Children.Add(_statusPanel);
 
         // Create an observable that polls the unit's position and selection state
-        var lastDamageSignature = long.MinValue;
-        UnitDamageSnapshot? lastDamageSnapshot = null;
         _subscription = Observable
             .Interval(TimeSpan.FromMilliseconds(32)) // ~60fps
-            .Select(_ =>
+            .Select(_ => new UnitState
             {
-                var damageSignature = UnitDamageSnapshot.GetChangeSignature(_unit);
-                if (damageSignature != lastDamageSignature)
-                {
-                    lastDamageSignature = damageSignature;
-                    lastDamageSnapshot = UnitDamageSnapshot.Capture(_unit);
-                }
-
-                return new UnitState
-                {
-                    Position = _unit.Position,
-                    IsDeployed = _unit.IsDeployed,
-                    SelectedUnit = viewModel.SelectedUnit,
-                    SelectionKind = UnitSelectionKindResolver.Resolve(_unit, viewModel.SelectedUnit, viewModel.CurrentState),
-                    Actions = viewModel.AvailableActions,
-                    IsWeaponsPhase = viewModel.CurrentState is WeaponsAttackState,
-                    TorsoDirection = (_unit as Mech)?.TorsoDirection,
-                    TotalMaxArmor = _unit.TotalMaxArmor,
-                    TotalCurrentArmor = _unit.TotalCurrentArmor,
-                    TotalMaxStructure = _unit.TotalMaxStructure,
-                    TotalCurrentStructure = _unit.TotalCurrentStructure,
-                    Status = _unit.Status,
-                    Events = _unit.Notifications,
-                    CurrentHeat = _unit.CurrentHeat,
-                    MovementTaken = _unit.MovementTaken,
-                    HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
-                    AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
-                    DestroyedPartSignature = GetDestroyedPartSignature(),
-                    DamageSnapshot = lastDamageSnapshot
-                };
+                Position = _unit.Position,
+                IsDeployed = _unit.IsDeployed,
+                SelectedUnit = viewModel.SelectedUnit,
+                SelectionKind = UnitSelectionKindResolver.Resolve(_unit, viewModel.SelectedUnit, viewModel.CurrentState),
+                Actions = viewModel.AvailableActions,
+                IsWeaponsPhase = viewModel.CurrentState is WeaponsAttackState,
+                TorsoDirection = (_unit as Mech)?.TorsoDirection,
+                TotalMaxArmor = _unit.TotalMaxArmor,
+                TotalCurrentArmor = _unit.TotalCurrentArmor,
+                TotalMaxStructure = _unit.TotalMaxStructure,
+                TotalCurrentStructure = _unit.TotalCurrentStructure,
+                Status = _unit.Status,
+                Events = _unit.Notifications,
+                CurrentHeat = _unit.CurrentHeat,
+                MovementTaken = _unit.MovementTaken,
+                HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
+                AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
+                DestroyedPartSignature = GetDestroyedPartSignature()
             })
             .DistinctUntilChanged()
             .ObserveOn(SynchronizationContext.Current) // Ensure events are processed on the UI thread
@@ -371,7 +361,7 @@ public class UnitControl : Grid, IDisposable
             {
                 // Phase 1: Update state-based visuals (independent of positioning)
                 UpdateDestroyedState(destroyedCross);
-                ApplyDamageVisuals(state.DestroyedPartSignature, state.DamageSnapshot);
+                ApplyDamageVisuals(state.DestroyedPartSignature, state.TotalCurrentArmor, state.TotalCurrentStructure);
                 if (!_isPlaying || _unit.ShouldKeepAuthoritativeStill())
                 {
                     // A prone or destroyed unit swaps the static image for the shipped standalone
@@ -630,7 +620,8 @@ public class UnitControl : Grid, IDisposable
             // the current damage state against the freshly decoded mask atlas.
             _maskedSpriteSet = null;
             _damageSignature = -1;
-            _damageSnapshot = null;
+            _damageArmor = -1;
+            _damageStructure = -1;
             DisposeDamagedProne();
         }
 
@@ -650,7 +641,7 @@ public class UnitControl : Grid, IDisposable
             _damageOverlay.Height = _unitImage.Height;
         }
 
-        ApplyDamageVisuals(GetDestroyedPartSignature(), UnitDamageSnapshot.Capture(_unit));
+        ApplyDamageVisuals(GetDestroyedPartSignature(), _unit.TotalCurrentArmor, _unit.TotalCurrentStructure);
 
         // The prone still is independent of unit.png: a failed static decode must not suppress it.
         // ShowStaticImage() clears the slot on a null static bitmap, so the call is safe either way.
@@ -682,18 +673,22 @@ public class UnitControl : Grid, IDisposable
         return palette is null ? 0 : DestroyedPartMaskResolver.GetSignature(_unit, palette);
     }
 
-    private void ApplyDamageVisuals(int signature, UnitDamageSnapshot? snapshot)
+    private void ApplyDamageVisuals(int destroyedPartSignature, int totalArmor, int totalStructure)
     {
-        var palette = MaskPalette;
-        if (palette is null) return;
-
         var changed = false;
-        if (signature != _damageSignature)
+        if (totalArmor != _damageArmor || totalStructure != _damageStructure)
+        {
+            _damageArmor = totalArmor;
+            _damageStructure = totalStructure;
+            changed = true;
+        }
+
+        var palette = MaskPalette;
+        if (palette is not null && destroyedPartSignature != _damageSignature)
         {
             _maskedSpriteSet = null;
 
-            // Resolve once: the cache key and the ids must describe the same damage snapshot, otherwise a
-            // limb destroyed between the poll and this call would be hidden under an older signature.
+            // Resolve once: the signature and the hidden ids must describe the same unit state.
             var state = DestroyedPartMaskResolver.Resolve(_unit, palette);
             _damageSignature = state.Signature;
 
@@ -706,64 +701,69 @@ public class UnitControl : Grid, IDisposable
             changed = true;
         }
 
-        if (!Equals(snapshot, _damageSnapshot))
-        {
-            _damageSnapshot = snapshot;
-            changed = true;
-        }
-
         if (changed && !_isPlaying)
         {
             ShowAuthoritativeVisual();
         }
     }
 
-    private void ComposeDamagedProne(UnitDamageSnapshot? snapshot)
+    private void ComposeDamagedProne()
     {
         DisposeDamagedProne();
-        _damagedProneSnapshot = snapshot;
         var set = _spriteSet;
         var palette = MaskPalette;
-        if (snapshot is null
-            || set?.ProneImage is null
+        if (set?.ProneImage is null
             || set.PronePartMasks is not { } masks
             || palette is null)
         {
+            MarkProneDamageApplied();
             return;
         }
 
         try
         {
-            var state = snapshot.Resolve(palette, UnitDamageView.Rear);
-            if (!state.HasEffects) return;
+            var state = DestroyedPartMaskResolver.ResolveDamage(_unit, palette, UnitDamageView.Rear);
+            if (state.HasEffects)
+            {
+                var proneCell = masks.Sheet.Static;
+                var maskRect = proneCell is not null
+                    ? new PixelRect(proneCell.X, proneCell.Y, proneCell.Width, proneCell.Height)
+                    : new PixelRect(0, 0, masks.Atlas.PixelSize.Width, masks.Atlas.PixelSize.Height);
+                var imageRect = new PixelRect(
+                    0, 0, set.ProneImage.PixelSize.Width, set.ProneImage.PixelSize.Height);
+                _damagedProne = UnitPartMaskComposer.ComposeDamaged(
+                    set.ProneImage,
+                    imageRect,
+                    masks.Atlas,
+                    maskRect,
+                    state.HiddenPartIds,
+                    state.DamageByPartId);
+            }
 
-            var proneCell = masks.Sheet.Static;
-            var maskRect = proneCell is not null
-                ? new PixelRect(proneCell.X, proneCell.Y, proneCell.Width, proneCell.Height)
-                : new PixelRect(0, 0, masks.Atlas.PixelSize.Width, masks.Atlas.PixelSize.Height);
-            var imageRect = new PixelRect(
-                0, 0, set.ProneImage.PixelSize.Width, set.ProneImage.PixelSize.Height);
-            _damagedProne = UnitPartMaskComposer.ComposeDamaged(
-                set.ProneImage,
-                imageRect,
-                masks.Atlas,
-                maskRect,
-                state.HiddenPartIds,
-                state.DamageByPartId);
+            MarkProneDamageApplied();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error composing damaged prone visual for unit '{Model}'", _unit.Model);
             DisposeDamagedProne();
-            _damagedProneSnapshot = snapshot;
+            MarkProneDamageApplied();
         }
+    }
+
+    private void MarkProneDamageApplied()
+    {
+        _proneDamageArmor = _damageArmor;
+        _proneDamageStructure = _damageStructure;
+        _proneDamageSignature = _damageSignature;
     }
 
     private void DisposeDamagedProne()
     {
         _damagedProne?.Dispose();
         _damagedProne = null;
-        _damagedProneSnapshot = null;
+        _proneDamageArmor = -1;
+        _proneDamageStructure = -1;
+        _proneDamageSignature = -1;
     }
 
     /// <summary>
@@ -778,9 +778,11 @@ public class UnitControl : Grid, IDisposable
         if (proneImage is not null
             && UnitStaticVisualResolver.ShouldUseProneImage(_unit, hasProneImage: true))
         {
-            if (!Equals(_damagedProneSnapshot, _damageSnapshot))
+            if (_proneDamageArmor != _damageArmor ||
+                _proneDamageStructure != _damageStructure ||
+                _proneDamageSignature != _damageSignature)
             {
-                ComposeDamagedProne(_damageSnapshot);
+                ComposeDamagedProne();
             }
 
             ShowImage(_damagedProne?.Image ?? proneImage, _damagedProne?.Overlay);

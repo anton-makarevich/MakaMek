@@ -96,7 +96,7 @@ public class UnitDamagePreviewScreenshotTests
     });
 
     [Fact]
-    public Task EndGameScreen_ShowsDamageFromTheCapturedSnapshot() => HarnessSession.Run(async () =>
+    public Task EndGameScreen_ShowsDamageFromTheUnitState() => HarnessSession.Run(async () =>
     {
         var services = ((App)Application.Current!).ServiceProvider!;
         var (_, _, _, game, units) = await CreateDeployedGame();

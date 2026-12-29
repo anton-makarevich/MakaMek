@@ -8,6 +8,7 @@ using Avalonia.Logging;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Sanet.MakaMek.Avalonia.Services;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
@@ -28,7 +29,6 @@ public partial class UnitItemControl : UserControl
     private Bitmap? _retiredPreviewImage;
     private Bitmap? _retiredMaskImage;
     private string? _tint;
-    private UnitDamageSnapshot? _damageSnapshot;
     private UnitPartMaskComposition? _previewDamage;
     private bool _detached;
 
@@ -61,18 +61,18 @@ public partial class UnitItemControl : UserControl
         AvaloniaProperty.Register<UnitItemControl, IImageService?>(nameof(ImageService));
 
     /// <summary>
-    /// Optional end-game damage snapshot. Cards outside the end-game screen leave this unset and
-    /// stay pristine.
+    /// Optional unit whose damage is rendered on the preview. Setup cards leave this unset and stay
+    /// pristine; end-game cards bind it to the unit whose final state they show.
     /// </summary>
-    public static readonly StyledProperty<UnitDamageSnapshot?> DamageSnapshotProperty =
-        AvaloniaProperty.Register<UnitItemControl, UnitDamageSnapshot?>(nameof(DamageSnapshot));
+    public static readonly StyledProperty<IUnit?> DamageSourceProperty =
+        AvaloniaProperty.Register<UnitItemControl, IUnit?>(nameof(DamageSource));
 
     static UnitItemControl()
     {
         // Class handlers are registered once per type: a change on any card reloads that card only.
         PlayerTintProperty.Changed.AddClassHandler<UnitItemControl>((control, _) => control.ReloadImage());
         ImageServiceProperty.Changed.AddClassHandler<UnitItemControl>((control, _) => control.ReloadImage());
-        DamageSnapshotProperty.Changed.AddClassHandler<UnitItemControl>((control, _) => control.OnDamageSnapshotChanged());
+        DamageSourceProperty.Changed.AddClassHandler<UnitItemControl>((control, _) => control.OnDamageSourceChanged());
     }
 
     public ICommand? InfoCommand
@@ -123,10 +123,10 @@ public partial class UnitItemControl : UserControl
         set => SetValue(ImageServiceProperty, value);
     }
 
-    public UnitDamageSnapshot? DamageSnapshot
+    public IUnit? DamageSource
     {
-        get => GetValue(DamageSnapshotProperty);
-        set => SetValue(DamageSnapshotProperty, value);
+        get => GetValue(DamageSourceProperty);
+        set => SetValue(DamageSourceProperty, value);
     }
 
     public UnitItemControl()
@@ -164,7 +164,6 @@ public partial class UnitItemControl : UserControl
         Apply(null, null, isPreview: false, metadata: null);
         DisposePreviewDamage();
         RetireLoadedImages();
-        _damageSnapshot = null;
         _tint = null;
 
         if (DataContext is not UnitViewModel unitVm || ImageService is not { } service)
@@ -182,12 +181,12 @@ public partial class UnitItemControl : UserControl
         LoadUnitImage(imageService, unitVm, tint, version).SafeFireAndForget();
     }
 
-    private void OnDamageSnapshotChanged()
+    private void OnDamageSourceChanged()
     {
-        _damageSnapshot = DamageSnapshot;
         if (_preview is null) return;
 
-        if (_damageSnapshot is { IsPristine: false }
+        if (DamageSource is { } source
+            && DestroyedPartMaskResolver.HasDamage(source)
             && _previewMask is null
             && _maskRequestVersion != _requestVersion)
         {
@@ -218,8 +217,8 @@ public partial class UnitItemControl : UserControl
         {
             _preview = preview;
             _tint = tint;
-            _damageSnapshot = DamageSnapshot;
-            if (_damageSnapshot is { IsPristine: false }
+            if (DamageSource is { } source
+                && DestroyedPartMaskResolver.HasDamage(source)
                 && _previewMask is null
                 && _maskRequestVersion != version)
             {
@@ -299,7 +298,7 @@ public partial class UnitItemControl : UserControl
         try
         {
             composition = UnitPreviewDamageComposer.Compose(
-                preview.Image, _previewMask, _damageSnapshot, UnitDamageView.Front);
+                preview.Image, _previewMask, DamageSource, UnitDamageView.Front);
         }
         catch (Exception exception)
         {

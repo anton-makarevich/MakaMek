@@ -4,7 +4,6 @@ using System.Linq;
 using Sanet.MakaMek.Core.Events;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.UiStates;
 
 namespace Sanet.MakaMek.Avalonia.Utils;
@@ -48,12 +47,6 @@ internal class UnitState : IEquatable<UnitState>
     /// </summary>
     public int DestroyedPartSignature { get; init; }
 
-    /// <summary>
-    /// Complete per-location damage snapshot including rear-only armor changes. Participates in change
-    /// detection so the control recomposes its damaged visuals only when the state changes.
-    /// </summary>
-    public UnitDamageSnapshot? DamageSnapshot { get; init; }
-
     public bool Equals(UnitState? other)
     {
         if (other == null) return false;
@@ -74,7 +67,6 @@ internal class UnitState : IEquatable<UnitState>
                HasDeclaredMovementAttack == other.HasDeclaredMovementAttack &&
                AnimateMovementDots == other.AnimateMovementDots &&
                DestroyedPartSignature == other.DestroyedPartSignature &&
-               Equals(DamageSnapshot, other.DamageSnapshot) &&
                AreMovementPathsEqual(MovementTaken, other.MovementTaken) &&
                AreEventsEqual(Events, other.Events);
     }
@@ -96,8 +88,7 @@ internal class UnitState : IEquatable<UnitState>
             Status,
             HashCode.Combine(TotalCurrentArmor, TotalCurrentStructure),
             HashCode.Combine(CurrentHeat, MovementTaken?.GetHashCode() ?? 0, SelectionKind.GetHashCode(),
-                HasDeclaredMovementAttack.GetHashCode(), AnimateMovementDots.GetHashCode(), DestroyedPartSignature,
-                DamageSnapshot?.GetHashCode() ?? 0)
+                HasDeclaredMovementAttack.GetHashCode(), AnimateMovementDots.GetHashCode(), DestroyedPartSignature)
         );
     }
 

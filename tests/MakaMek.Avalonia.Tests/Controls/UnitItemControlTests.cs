@@ -8,6 +8,7 @@ using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
@@ -204,7 +205,7 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public Task SetupCard_WithoutDamageSnapshot_StaysPristineAndSkipsMasks() => Dispatch(() =>
+    public Task SetupCard_WithoutDamageSource_StaysPristineAndSkipsMasks() => Dispatch(() =>
     {
         var previewBitmap = CreateBitmap();
         var service = Substitute.For<IImageService<Bitmap>>();
@@ -225,15 +226,13 @@ public class UnitItemControlTests
         var service = Substitute.For<IImageService<Bitmap>>();
         service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
             new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+        var pristineArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
 
         var control = new UnitItemControl
         {
             DataContext = CreateUnit(Model),
             ImageService = service,
-            DamageSnapshot = new UnitDamageSnapshot(
-            [
-                new UnitPartDamage(PartLocation.LeftArm, false, 2, 2, 0, 0, 1, 1)
-            ])
+            DamageSource = CreateDamageSource(pristineArm)
         };
 
         SourceOf(control).ShouldBeSameAs(previewBitmap);
@@ -242,22 +241,21 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public Task DamageSnapshot_WithoutUsableMask_KeepsTheExistingPreview() => Dispatch(() =>
+    public Task DamageSource_WithoutUsableMask_KeepsTheExistingPreview() => Dispatch(() =>
     {
         var previewBitmap = CreateBitmap();
         var service = Substitute.For<IImageService<Bitmap>>();
         service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
             new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
         service.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
+        var destroyedArm = new Arm("LeftArm", PartLocation.LeftArm, 1, 1);
+        destroyedArm.BlowOff();
 
         var control = new UnitItemControl
         {
             DataContext = CreateUnit(Model),
             ImageService = service,
-            DamageSnapshot = new UnitDamageSnapshot(
-            [
-                new UnitPartDamage(PartLocation.LeftArm, true, 0, 1, 0, 0, 0, 1)
-            ])
+            DamageSource = CreateDamageSource(destroyedArm)
         };
 
         SourceOf(control).ShouldBeSameAs(previewBitmap);
@@ -265,7 +263,7 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public Task DamageSnapshotChange_ReusesLoadedPreviewAndMask() => DispatchAsync(async () =>
+    public Task DamageSourceChange_ReusesLoadedPreviewAndMask() => DispatchAsync(async () =>
     {
         var previewBitmap = CreateBitmap();
         var maskBitmap = CreateBitmap();
@@ -274,23 +272,19 @@ public class UnitItemControlTests
             new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
         service.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(
             new UnitPartMask<Bitmap>(maskBitmap, new Dictionary<string, int> { ["LeftArm"] = 1 })));
-        var lightDamage = new UnitDamageSnapshot(
-        [
-            new UnitPartDamage(PartLocation.LeftArm, false, 1, 2, 0, 0, 1, 1)
-        ]);
-        var heavyDamage = new UnitDamageSnapshot(
-        [
-            new UnitPartDamage(PartLocation.LeftArm, false, 0, 2, 0, 0, 0, 1)
-        ]);
+        var lightArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        lightArm.ApplyDamage(1, HitDirection.Front);
+        var heavyArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        heavyArm.ApplyDamage(2, HitDirection.Front);
         var control = new UnitItemControl
         {
             DataContext = CreateUnit(Model),
             ImageService = service,
-            DamageSnapshot = lightDamage
+            DamageSource = CreateDamageSource(lightArm)
         };
         await Settle();
 
-        control.DamageSnapshot = heavyDamage;
+        control.DamageSource = CreateDamageSource(heavyArm);
         await Settle();
 
         SourceOf(control).ShouldBeSameAs(previewBitmap);
@@ -299,7 +293,7 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public Task DamageSnapshotChange_BeforePreviewArrives_DoesNotReloadPreview() => DispatchAsync(async () =>
+    public Task DamageSourceChange_BeforePreviewArrives_DoesNotReloadPreview() => DispatchAsync(async () =>
     {
         var previewBitmap = CreateBitmap();
         var previewRequest = new TaskCompletionSource<UnitPreview<Bitmap>?>();
@@ -311,11 +305,10 @@ public class UnitItemControlTests
             DataContext = CreateUnit(Model),
             ImageService = service
         };
+        var arm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        arm.ApplyDamage(1, HitDirection.Front);
 
-        control.DamageSnapshot = new UnitDamageSnapshot(
-        [
-            new UnitPartDamage(PartLocation.LeftArm, false, 1, 2, 0, 0, 1, 1)
-        ]);
+        control.DamageSource = CreateDamageSource(arm);
         previewRequest.SetResult(new UnitPreview<Bitmap>(previewBitmap, CreateMetadata()));
         await Settle();
 
@@ -337,6 +330,17 @@ public class UnitItemControlTests
 
     private static Bitmap CreateBitmap() =>
         new(new MemoryStream(Convert.FromBase64String(PngBase64)));
+
+    private static IUnit CreateDamageSource(UnitPart part)
+    {
+        var unit = Substitute.For<IUnit>();
+        unit.Model.Returns(Model);
+        unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            [part.Location] = part
+        });
+        return unit;
+    }
 
     private static UnitViewModel CreateUnit(string model) => new(new UnitData
     {

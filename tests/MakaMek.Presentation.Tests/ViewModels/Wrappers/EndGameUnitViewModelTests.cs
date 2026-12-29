@@ -275,30 +275,16 @@ public class EndGameUnitViewModelTests
     }
 
     [Fact]
-    public void DamageSnapshot_ShouldBeCapturedInTheConstructor()
+    public void Unit_ShouldExposeTheWrappedUnit()
     {
-        // Arrange
         var mech = CreateMech();
-        var leftArm = mech.Parts[PartLocation.LeftArm];
-        leftArm.ApplyDamage(1, Sanet.MakaMek.Core.Models.Units.HitDirection.Front);
+        mech.Parts[PartLocation.LeftArm].ApplyDamage(1, HitDirection.Front);
 
-        // Act
         var sut = new EndGameUnitViewModel(mech);
-        leftArm.BlowOff();
 
-        // Assert
-        sut.DamageSnapshot.IsPristine.ShouldBeFalse();
-        var arm = sut.DamageSnapshot.Parts.First(part => part.Location == PartLocation.LeftArm);
-        arm.IsDestroyed.ShouldBeFalse("the snapshot was taken before the arm was blown off");
-        arm.CurrentArmor.ShouldBeLessThan(arm.MaxArmor);
-    }
-
-    [Fact]
-    public void DamageSnapshot_ShouldBePristine_ForAnUndamagedUnit()
-    {
-        var sut = new EndGameUnitViewModel(CreateMech());
-
-        sut.DamageSnapshot.IsPristine.ShouldBeTrue();
+        sut.Unit.ShouldBeSameAs(mech);
+        sut.Unit.Parts[PartLocation.LeftArm].CurrentArmor
+            .ShouldBeLessThan(sut.Unit.Parts[PartLocation.LeftArm].MaxArmor);
     }
 
     [Fact]

@@ -67,7 +67,7 @@ public class UnitDamagePreviewTests
     });
 
     [Fact]
-    public Task SquadTile_LiveUpdate_ComposesOnlyWhenDamageStateChanges() => HarnessSession.Run(async () =>
+    public Task SquadTile_LiveUpdate_ResolvesOnStateRefresh_NotOnATimer() => HarnessSession.Run(async () =>
     {
         var preview = CreateOpaqueBitmap(2, 1);
         var service = CreatePreviewService(preview);
@@ -82,15 +82,21 @@ public class UnitDamagePreviewTests
             overlayImage.Source.ShouldBeNull();
 
             arm.ApplyDamage(1, HitDirection.Front);
+            await Task.Delay(120);
+            Pump();
+            overlayImage.Source.ShouldBeNull("a squad tile has no timer-driven damage refresh");
+
+            tile.DataContext = CreateUnit(Model, arm);
             await WaitForAsync(() => overlayImage.Source is not null);
             var firstOverlay = overlayImage.Source;
 
-            await Task.Delay(150);
+            arm.ApplyDamage(1, HitDirection.Front);
+            await Task.Delay(120);
             Pump();
             overlayImage.Source.ShouldBeSameAs(firstOverlay,
-                "a poll with unchanged damage must not recompose");
+                "unchanged damage waits for the existing state refresh");
 
-            arm.ApplyDamage(1, HitDirection.Front);
+            tile.DataContext = CreateUnit(Model, arm);
             await WaitForAsync(() => overlayImage.Source is not null
                                     && !ReferenceEquals(overlayImage.Source, firstOverlay));
             var updated = overlayImage.Source.ShouldBeAssignableTo<Bitmap>();
@@ -103,29 +109,25 @@ public class UnitDamagePreviewTests
     });
 
     [Fact]
-    public Task UnitItemControl_UsesPerCardDamageSnapshot_AndSharedModelsKeepDistinctVariants() =>
+    public Task UnitItemControl_UsesPerCardDamageSource_AndSharedModelsKeepDistinctVariants() =>
         HarnessSession.Run(() =>
         {
             var preview = CreateOpaqueBitmap(2, 1);
             var service = CreatePreviewService(preview);
-            var lightDamage = new UnitDamageSnapshot(
-            [
-                new UnitPartDamage(PartLocation.LeftArm, false, 1, 2, 0, 0, 1, 1)
-            ]);
-            var fullDamage = new UnitDamageSnapshot(
-            [
-                new UnitPartDamage(PartLocation.LeftArm, false, 0, 2, 0, 0, 0, 1)
-            ]);
+            var lightArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+            lightArm.ApplyDamage(1, HitDirection.Front);
+            var heavyArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+            heavyArm.ApplyDamage(2, HitDirection.Front);
 
             var light = new UnitItemControl
             {
                 DataContext = CreateCard(Model), ImageService = service,
-                PlayerTint = "#FF0000", DamageSnapshot = lightDamage
+                PlayerTint = "#FF0000", DamageSource = CreateUnit(Model, lightArm)
             };
             var heavy = new UnitItemControl
             {
                 DataContext = CreateCard(Model), ImageService = service,
-                PlayerTint = "#FF0000", DamageSnapshot = fullDamage
+                PlayerTint = "#FF0000", DamageSource = CreateUnit(Model, heavyArm)
             };
 
             var lightOverlay = light.FindControl<Image>("DamageOverlay")!.Source.ShouldBeAssignableTo<Bitmap>();
@@ -137,10 +139,9 @@ public class UnitDamagePreviewTests
             light.FindControl<Border>("TintBorder")!.OpacityMask.ShouldBeOfType<ImageBrush>()
                 .Source.ShouldBeSameAs(preview);
 
-            heavy.DamageSnapshot = new UnitDamageSnapshot(
-            [
-                new UnitPartDamage(PartLocation.LeftArm, true, 0, 1, 0, 0, 0, 1)
-            ]);
+            var destroyedArm = new Arm("LeftArm", PartLocation.LeftArm, 1, 1);
+            destroyedArm.BlowOff();
+            heavy.DamageSource = CreateUnit(Model, destroyedArm);
             var erased = heavy.FindControl<Image>("UnitImage")!.Source.ShouldBeAssignableTo<Bitmap>();
             erased.ShouldNotBeSameAs(preview);
             PixelAlpha(erased, 0).ShouldBe(0);

@@ -1,6 +1,4 @@
 using System;
-using System.Reactive.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
@@ -26,10 +24,6 @@ public partial class SquadUnitTile : UserControl
     private const double IconSize = 64;
     private const string LogArea = nameof(SquadUnitTile);
 
-    // One shared 60 fps ticker for every attached tile; tiles cancel their own subscription on detach.
-    private static readonly IObservable<long> DamagePollTicks =
-        Observable.Interval(TimeSpan.FromMilliseconds(32)).Publish().RefCount();
-
     private int _requestVersion;
     private int _maskRequestVersion = -1;
     private bool _isPreview;
@@ -38,10 +32,7 @@ public partial class SquadUnitTile : UserControl
     private Bitmap? _retiredPreviewImage;
     private Bitmap? _retiredMaskImage;
     private string? _tint;
-    private UnitDamageSnapshot? _damageSnapshot;
     private UnitPartMaskComposition? _previewDamage;
-    private IDisposable? _damageSubscription;
-    private bool _isAttached;
     private bool _detached;
 
     public static readonly StyledProperty<ICommand?> SelectCommandProperty =
@@ -103,73 +94,29 @@ public partial class SquadUnitTile : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        _isAttached = true;
-        if (_preview is not null && DataContext is IUnit unit)
-        {
-            OnDamageChanged(UnitDamageSnapshot.Capture(unit));
-        }
         if (_detached)
         {
             _detached = false;
             RenderPreview();
         }
-        StartPolling();
+        if (_preview is not null && DataContext is IUnit unit
+            && _previewMask is null
+            && _maskRequestVersion != _requestVersion
+            && DestroyedPartMaskResolver.HasDamage(unit))
+        {
+            EnsurePreviewMask(unit).SafeFireAndForget();
+        }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        _isAttached = false;
-        StopPolling();
         _detached = true;
         if (_preview is not null)
         {
             Apply(_preview.Image, _tint, isPreview: true, _preview.Metadata);
         }
         DisposePreviewDamage();
-    }
-
-    private void StartPolling()
-    {
-        StopPolling();
-        if (!_isAttached || _preview is null || DataContext is not IUnit unit) return;
-
-        var initialSignature = UnitDamageSnapshot.GetChangeSignature(unit);
-        _damageSubscription = DamagePollTicks
-            .Select(_ => UnitDamageSnapshot.GetChangeSignature(unit))
-            .StartWith(initialSignature)
-            .DistinctUntilChanged()
-            .Skip(1)
-            .ObserveOn(SynchronizationContext.Current)
-            .Subscribe(_ => OnDamagePolled(unit));
-    }
-
-    private void StopPolling()
-    {
-        _damageSubscription?.Dispose();
-        _damageSubscription = null;
-    }
-
-    private void OnDamagePolled(IUnit unit)
-    {
-        if (!ReferenceEquals(DataContext, unit)) return;
-        OnDamageChanged(UnitDamageSnapshot.Capture(unit));
-    }
-
-    private void OnDamageChanged(UnitDamageSnapshot? snapshot)
-    {
-        if (DataContext is not IUnit unit) return;
-        if (Equals(snapshot, _damageSnapshot)) return;
-
-        _damageSnapshot = snapshot;
-        if (_preview is null) return;
-
-        if (snapshot is { IsPristine: false } && _previewMask is null && _maskRequestVersion != _requestVersion)
-        {
-            EnsurePreviewMask(unit).SafeFireAndForget();
-            return;
-        }
-        RenderPreview();
     }
 
     private void ShowFacing()
@@ -185,11 +132,9 @@ public partial class SquadUnitTile : UserControl
     {
         // Bumped per request so an image that arrives after the tile changed hands is discarded.
         var version = ++_requestVersion;
-        StopPolling();
         Apply(null, null, isPreview: false, metadata: null);
         DisposePreviewDamage();
         RetireLoadedImages();
-        _damageSnapshot = null;
         _tint = null;
 
         if (DataContext is not IUnit unit || ImageService is not { } service)
@@ -219,9 +164,8 @@ public partial class SquadUnitTile : UserControl
         }
         if (preview is not null)
         {
-            var snapshot = UnitDamageSnapshot.Capture(unit);
             UnitPartMask<Bitmap>? mask = null;
-            if (!snapshot.IsPristine)
+            if (DestroyedPartMaskResolver.HasDamage(unit))
             {
                 _maskRequestVersion = version;
                 mask = await imageService.GetUnitPreviewPartMasks(model);
@@ -237,8 +181,6 @@ public partial class SquadUnitTile : UserControl
             _preview = preview;
             _previewMask = mask;
             _tint = tint;
-            _damageSnapshot = UnitDamageSnapshot.Capture(unit);
-            StartPolling();
             RenderPreview();
             return;
         }
@@ -287,7 +229,7 @@ public partial class SquadUnitTile : UserControl
         try
         {
             composition = UnitPreviewDamageComposer.Compose(
-                preview.Image, _previewMask, _damageSnapshot, UnitDamageView.Front);
+                preview.Image, _previewMask, DataContext as IUnit, UnitDamageView.Front);
         }
         catch (Exception exception)
         {

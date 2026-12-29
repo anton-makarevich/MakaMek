@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
 
@@ -14,15 +15,15 @@ internal static class UnitPreviewDamageComposer
     public static UnitPartMaskComposition? Compose(
         Bitmap previewImage,
         UnitPartMask<Bitmap>? mask,
-        UnitDamageSnapshot? snapshot,
+        IUnit? unit,
         UnitDamageView view)
     {
-        if (mask is null || snapshot is null || snapshot.IsPristine)
+        if (mask is null || unit is null)
         {
             return null;
         }
 
-        var state = snapshot.Resolve(mask.Palette, view);
+        var state = DestroyedPartMaskResolver.ResolveDamage(unit, mask.Palette, view);
         if (!state.HasEffects)
         {
             return null;
