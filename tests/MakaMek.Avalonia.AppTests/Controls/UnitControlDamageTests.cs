@@ -190,6 +190,56 @@ public class UnitControlDamageTests
         }
     });
 
+    [Fact]
+    public Task ProneImage_RecomposesWhenPartIsBlownOff() => HarnessSession.Run(async () =>
+    {
+        var (mech, _, _) = CreateProneMech();
+        var head = mech.Parts[PartLocation.Head];
+        head.ApplyDamage(1, HitDirection.Front);
+        var proneImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
+        var mask = CreateMaskBitmap([50]);
+        var palette = new Dictionary<string, int> { ["Head"] = 50 };
+        var spriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]),
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: null,
+            ProneImage: proneImage,
+            PronePartMasks: new UnitPartMaskSet(mask, new UnitPartMaskSheet
+            {
+                CellWidth = 1,
+                CellHeight = 1,
+                Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+            }),
+            MaskPalette: palette);
+        var control = CreateControl(mech, spriteSet);
+        var window = new Window { Content = control };
+        try
+        {
+            window.Show();
+            await WaitForAsync(() => OverlayOf(control).Source is not null);
+            var firstOverlay = OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>();
+            var firstAlpha = (int)PixelAlpha(firstOverlay, 0);
+            firstAlpha.ShouldBeGreaterThan(0);
+            firstAlpha.ShouldBeLessThan(166);
+
+            // BlowOff leaves armor and structure totals unchanged; destruction must still invalidate the cache.
+            head.BlowOff();
+            await WaitForAsync(() => OverlayOf(control).Source is Bitmap bitmap
+                                    && !ReferenceEquals(bitmap, firstOverlay));
+            var updated = OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>();
+            ((int)PixelAlpha(updated, 0)).ShouldBe(166, "a destroyed head uses the maximum darkening");
+        }
+        finally
+        {
+            window.Close();
+            control.Dispose();
+        }
+    });
+
     private static UnitControl CreateControl(
         IUnit unit,
         UnitSpriteSet spriteSet,

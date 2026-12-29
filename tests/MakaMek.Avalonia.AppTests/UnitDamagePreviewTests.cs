@@ -94,7 +94,7 @@ public class UnitDamagePreviewTests
             await Task.Delay(120);
             Pump();
             overlayImage.Source.ShouldBeSameAs(firstOverlay,
-                "unchanged damage waits for the existing state refresh");
+                "the overlay waits for the state refresh after damage increases");
 
             tile.DataContext = CreateUnit(Model, arm);
             await WaitForAsync(() => overlayImage.Source is not null

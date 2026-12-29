@@ -60,9 +60,11 @@ public class UnitControl : Grid, IDisposable
     private int _proneDamageArmor = -1;
     private int _proneDamageStructure = -1;
     private int _proneDamageSignature = -1;
+    private int _proneDamageDestroyedLocations = -1;
     private int _damageSignature = -1;
     private int _damageArmor = -1;
     private int _damageStructure = -1;
+    private int _damageDestroyedLocations = -1;
     private MovementPlaybackTimeline? _activeTimeline;
     private Timer? _playbackTimer;
     private PlaybackPoint? _displayPosition;
@@ -353,7 +355,8 @@ public class UnitControl : Grid, IDisposable
                 MovementTaken = _unit.MovementTaken,
                 HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
                 AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
-                DestroyedPartSignature = GetDestroyedPartSignature()
+                DestroyedPartSignature = GetDestroyedPartSignature(),
+                DestroyedLocationSignature = GetDestroyedLocationSignature()
             })
             .DistinctUntilChanged()
             .ObserveOn(SynchronizationContext.Current) // Ensure events are processed on the UI thread
@@ -361,7 +364,11 @@ public class UnitControl : Grid, IDisposable
             {
                 // Phase 1: Update state-based visuals (independent of positioning)
                 UpdateDestroyedState(destroyedCross);
-                ApplyDamageVisuals(state.DestroyedPartSignature, state.TotalCurrentArmor, state.TotalCurrentStructure);
+                ApplyDamageVisuals(
+                    state.DestroyedPartSignature,
+                    state.TotalCurrentArmor,
+                    state.TotalCurrentStructure,
+                    state.DestroyedLocationSignature);
                 if (!_isPlaying || _unit.ShouldKeepAuthoritativeStill())
                 {
                     // A prone or destroyed unit swaps the static image for the shipped standalone
@@ -622,6 +629,7 @@ public class UnitControl : Grid, IDisposable
             _damageSignature = -1;
             _damageArmor = -1;
             _damageStructure = -1;
+            _damageDestroyedLocations = -1;
             DisposeDamagedProne();
         }
 
@@ -641,7 +649,11 @@ public class UnitControl : Grid, IDisposable
             _damageOverlay.Height = _unitImage.Height;
         }
 
-        ApplyDamageVisuals(GetDestroyedPartSignature(), _unit.TotalCurrentArmor, _unit.TotalCurrentStructure);
+        ApplyDamageVisuals(
+            GetDestroyedPartSignature(),
+            _unit.TotalCurrentArmor,
+            _unit.TotalCurrentStructure,
+            GetDestroyedLocationSignature());
 
         // The prone still is independent of unit.png: a failed static decode must not suppress it.
         // ShowStaticImage() clears the slot on a null static bitmap, so the call is safe either way.
@@ -673,13 +685,36 @@ public class UnitControl : Grid, IDisposable
         return palette is null ? 0 : DestroyedPartMaskResolver.GetSignature(_unit, palette);
     }
 
-    private void ApplyDamageVisuals(int destroyedPartSignature, int totalArmor, int totalStructure)
+    private int GetDestroyedLocationSignature()
+    {
+        if (_unit.Parts is not { } parts) return 0;
+
+        var signature = 0;
+        foreach (var (location, part) in parts)
+        {
+            if (part.IsDestroyed)
+            {
+                signature |= 1 << (int)location;
+            }
+        }
+
+        return signature;
+    }
+
+    private void ApplyDamageVisuals(
+        int destroyedPartSignature,
+        int totalArmor,
+        int totalStructure,
+        int destroyedLocations)
     {
         var changed = false;
-        if (totalArmor != _damageArmor || totalStructure != _damageStructure)
+        if (totalArmor != _damageArmor ||
+            totalStructure != _damageStructure ||
+            destroyedLocations != _damageDestroyedLocations)
         {
             _damageArmor = totalArmor;
             _damageStructure = totalStructure;
+            _damageDestroyedLocations = destroyedLocations;
             changed = true;
         }
 
@@ -755,6 +790,7 @@ public class UnitControl : Grid, IDisposable
         _proneDamageArmor = _damageArmor;
         _proneDamageStructure = _damageStructure;
         _proneDamageSignature = _damageSignature;
+        _proneDamageDestroyedLocations = _damageDestroyedLocations;
     }
 
     private void DisposeDamagedProne()
@@ -764,6 +800,7 @@ public class UnitControl : Grid, IDisposable
         _proneDamageArmor = -1;
         _proneDamageStructure = -1;
         _proneDamageSignature = -1;
+        _proneDamageDestroyedLocations = -1;
     }
 
     /// <summary>
@@ -780,7 +817,8 @@ public class UnitControl : Grid, IDisposable
         {
             if (_proneDamageArmor != _damageArmor ||
                 _proneDamageStructure != _damageStructure ||
-                _proneDamageSignature != _damageSignature)
+                _proneDamageSignature != _damageSignature ||
+                _proneDamageDestroyedLocations != _damageDestroyedLocations)
             {
                 ComposeDamagedProne();
             }
