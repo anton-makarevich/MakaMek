@@ -1,0 +1,83 @@
+using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Sanet.MakaMek.Presentation.Models.Assets;
+using Shouldly;
+
+namespace Sanet.MakaMek.Presentation.Tests.Models.Assets;
+
+public class UnitDamageSnapshotTests
+{
+    private static (Mech Mech, CenterTorso CenterTorso, Arm LeftArm) CreateMech()
+    {
+        var head = new Head("Head", 1, 1);
+        var centerTorso = new CenterTorso("CenterTorso", 4, 2, 2);
+        var leftTorso = new SideTorso("LeftTorso", PartLocation.LeftTorso, 1, 0, 1);
+        var rightTorso = new SideTorso("RightTorso", PartLocation.RightTorso, 1, 0, 1);
+        var leftArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        var rightArm = new Arm("RightArm", PartLocation.RightArm, 1, 1);
+        var leftLeg = new Leg("LeftLeg", PartLocation.LeftLeg, 1, 1);
+        var rightLeg = new Leg("RightLeg", PartLocation.RightLeg, 1, 1);
+
+        var mech = new Mech("Atlas", "AS7-D", 100,
+            [head, centerTorso, leftTorso, rightTorso, leftArm, rightArm, leftLeg, rightLeg]);
+        return (mech, centerTorso, leftArm);
+    }
+
+    [Fact]
+    public void Capture_IsPristine_ForAnUndamagedUnit()
+    {
+        var (mech, _, _) = CreateMech();
+
+        var snapshot = UnitDamageSnapshot.Capture(mech);
+
+        snapshot.IsPristine.ShouldBeTrue();
+        snapshot.Parts.Count.ShouldBe(8);
+        snapshot.ShouldBe(UnitDamageSnapshot.Capture(mech));
+        snapshot.GetHashCode().ShouldBe(UnitDamageSnapshot.Capture(mech).GetHashCode());
+    }
+
+    [Fact]
+    public void Capture_IsEmpty_ForAUnitWithoutParts()
+    {
+        var unit = NSubstitute.Substitute.For<IUnit>();
+
+        var snapshot = UnitDamageSnapshot.Capture(unit);
+
+        snapshot.Parts.ShouldBeEmpty();
+        snapshot.IsPristine.ShouldBeTrue();
+        snapshot.ShouldBe(UnitDamageSnapshot.Empty);
+    }
+
+    [Fact]
+    public void Capture_TracksFrontArmorStructureAndRearArmorChangesInEquality()
+    {
+        var (mech, centerTorso, leftArm) = CreateMech();
+        var pristine = UnitDamageSnapshot.Capture(mech);
+
+        leftArm.ApplyDamage(1, HitDirection.Front);
+        var frontDamaged = UnitDamageSnapshot.Capture(mech);
+
+        centerTorso.ApplyDamage(1, HitDirection.Rear);
+        var rearDamaged = UnitDamageSnapshot.Capture(mech);
+
+        pristine.IsPristine.ShouldBeTrue();
+        frontDamaged.IsPristine.ShouldBeFalse();
+        rearDamaged.IsPristine.ShouldBeFalse();
+        frontDamaged.ShouldNotBe(pristine);
+        rearDamaged.ShouldNotBe(frontDamaged);
+        rearDamaged.ShouldBe(UnitDamageSnapshot.Capture(mech));
+    }
+
+    [Fact]
+    public void Capture_DoesNotChange_WhenTheUnitIsDamagedAfterwards()
+    {
+        var (mech, _, leftArm) = CreateMech();
+        var snapshot = UnitDamageSnapshot.Capture(mech);
+
+        leftArm.BlowOff();
+
+        snapshot.IsPristine.ShouldBeTrue();
+        snapshot.Parts.ShouldAllBe(part => !part.IsDestroyed);
+        UnitDamageSnapshot.Capture(mech).ShouldNotBe(snapshot);
+    }
+}

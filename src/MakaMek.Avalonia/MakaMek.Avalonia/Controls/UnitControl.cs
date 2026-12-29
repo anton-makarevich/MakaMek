@@ -54,13 +54,16 @@ public class UnitControl : Grid, IDisposable
     private Bitmap? _proneUnitImage;
     private UnitSpriteSet? _spriteSet;
     private UnitSpriteSet? _maskedSpriteSet;
+    private UnitPartMaskComposition? _damagedProne;
     private int _damageSignature = -1;
+    private UnitDamageSnapshot? _damageSnapshot;
     private MovementPlaybackTimeline? _activeTimeline;
     private Timer? _playbackTimer;
     private PlaybackPoint? _displayPosition;
     private double? _displayFacingDegrees;
     private bool _isPlaying;
     private bool _disposed;
+    private readonly Image _damageOverlay;
     private readonly Border _tintBorder;
     private readonly StackPanel _actionButtons;
     private readonly StackPanel _healthBars;
@@ -120,6 +123,16 @@ public class UnitControl : Grid, IDisposable
             VerticalAlignment = VerticalAlignment.Center,
             Background = new SolidColorBrush(Colors.White),
             Opacity = 0.7
+        };
+
+        _damageOverlay = new Image
+        {
+            Width = _unitImage.Width,
+            Height = _unitImage.Height,
+            Stretch = Stretch.Fill,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
         };
 
         _actionButtons = new StackPanel
@@ -305,6 +318,7 @@ public class UnitControl : Grid, IDisposable
         Children.Add(_selectionHex);
         Children.Add(_unitImage);
         Children.Add(_tintBorder);
+        Children.Add(_damageOverlay);
         Children.Add(torsoArrow);
         Children.Add(destroyedCross);
         Children.Add(_statusPanel);
@@ -331,7 +345,8 @@ public class UnitControl : Grid, IDisposable
                 MovementTaken = _unit.MovementTaken,
                 HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
                 AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
-                DestroyedPartSignature = GetDestroyedPartSignature()
+                DestroyedPartSignature = GetDestroyedPartSignature(),
+                DamageSnapshot = UnitDamageSnapshot.Capture(_unit)
             })
             .DistinctUntilChanged()
             .ObserveOn(SynchronizationContext.Current) // Ensure events are processed on the UI thread
@@ -339,7 +354,7 @@ public class UnitControl : Grid, IDisposable
             {
                 // Phase 1: Update state-based visuals (independent of positioning)
                 UpdateDestroyedState(destroyedCross);
-                ApplyDamageVisuals(state.DestroyedPartSignature);
+                ApplyDamageVisuals(state.DestroyedPartSignature, state.DamageSnapshot);
                 if (!_isPlaying || _unit.ShouldKeepAuthoritativeStill())
                 {
                     // A prone or destroyed unit swaps the static image for the shipped standalone
@@ -593,8 +608,11 @@ public class UnitControl : Grid, IDisposable
         {
             _spriteSet = await _spriteService.GetSpriteSet(model);
             // A unit can be damaged before its visuals finish loading; force the next poll to apply
-            // the current damage signature against the freshly decoded mask atlas.
+            // the current damage state against the freshly decoded mask atlas.
+            _maskedSpriteSet = null;
             _damageSignature = -1;
+            _damageSnapshot = null;
+            DisposeDamagedProne();
         }
 
         _staticUnitImage = image;
@@ -608,7 +626,11 @@ public class UnitControl : Grid, IDisposable
             _unitImage.Height = Height * 0.84;
             _tintBorder.Width = _unitImage.Width;
             _tintBorder.Height = _unitImage.Height;
+            _damageOverlay.Width = _unitImage.Width;
+            _damageOverlay.Height = _unitImage.Height;
         }
+
+        ApplyDamageVisuals(GetDestroyedPartSignature(), UnitDamageSnapshot.Capture(_unit));
 
         // The prone still is independent of unit.png: a failed static decode must not suppress it.
         // ShowStaticImage() no-ops on a null static bitmap, so the call is safe either way.
@@ -640,28 +662,85 @@ public class UnitControl : Grid, IDisposable
         return palette is null ? 0 : DestroyedPartMaskResolver.GetSignature(_unit, palette);
     }
 
-    private void ApplyDamageVisuals(int signature)
+    private void ApplyDamageVisuals(int signature, UnitDamageSnapshot? snapshot)
     {
         var palette = MaskPalette;
-        if (palette is null || signature == _damageSignature) return;
+        if (palette is null) return;
 
-        _maskedSpriteSet = null;
-
-        // Resolve once: the cache key and the ids must describe the same damage snapshot, otherwise a
-        // limb destroyed between the poll and this call would be hidden under an older signature.
-        var state = DestroyedPartMaskResolver.Resolve(_unit, palette);
-        _damageSignature = state.Signature;
-
-        if (state.HasHiddenParts && _spriteService is not null)
+        var changed = false;
+        if (signature != _damageSignature)
         {
-            _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(
-                _spriteSet!.Model, state.Signature, state.HiddenPartIds);
+            _maskedSpriteSet = null;
+
+            // Resolve once: the cache key and the ids must describe the same damage snapshot, otherwise a
+            // limb destroyed between the poll and this call would be hidden under an older signature.
+            var state = DestroyedPartMaskResolver.Resolve(_unit, palette);
+            _damageSignature = state.Signature;
+
+            if (state.HasHiddenParts && _spriteService is not null)
+            {
+                _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(
+                    _spriteSet!.Model, state.Signature, state.HiddenPartIds);
+            }
+
+            changed = true;
         }
 
-        if (!_isPlaying)
+        if (!Equals(snapshot, _damageSnapshot))
+        {
+            _damageSnapshot = snapshot;
+            ComposeDamagedProne(snapshot);
+            changed = true;
+        }
+
+        if (changed && !_isPlaying)
         {
             ShowAuthoritativeVisual();
         }
+    }
+
+    private void ComposeDamagedProne(UnitDamageSnapshot? snapshot)
+    {
+        DisposeDamagedProne();
+        var set = _spriteSet;
+        var palette = MaskPalette;
+        if (snapshot is null
+            || set?.ProneImage is null
+            || set.PronePartMasks is not { } masks
+            || palette is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var state = UnitDamageMaskResolver.Resolve(snapshot, palette, UnitDamageView.Rear);
+            if (!state.HasEffects) return;
+
+            var proneCell = masks.Sheet.Static;
+            var maskRect = proneCell is not null
+                ? new PixelRect(proneCell.X, proneCell.Y, proneCell.Width, proneCell.Height)
+                : new PixelRect(0, 0, masks.Atlas.PixelSize.Width, masks.Atlas.PixelSize.Height);
+            var imageRect = new PixelRect(
+                0, 0, set.ProneImage.PixelSize.Width, set.ProneImage.PixelSize.Height);
+            _damagedProne = UnitPartMaskComposer.ComposeDamaged(
+                set.ProneImage,
+                imageRect,
+                masks.Atlas,
+                maskRect,
+                state.HiddenPartIds,
+                state.DamageByPartId);
+        }
+        catch (Exception)
+        {
+            DisposeDamagedProne();
+        }
+    }
+
+    private void DisposeDamagedProne()
+    {
+        _damagedProne?.Dispose();
+        _damagedProne = null;
     }
 
     /// <summary>
@@ -672,11 +751,11 @@ public class UnitControl : Grid, IDisposable
     private void ShowAuthoritativeVisual()
     {
         var set = _maskedSpriteSet ?? _spriteSet;
-        var proneImage = set?.ProneImage ?? _proneUnitImage;
+        var proneImage = _damagedProne?.Image ?? set?.ProneImage ?? _proneUnitImage;
         if (proneImage is not null
             && UnitStaticVisualResolver.ShouldUseProneImage(_unit, hasProneImage: true))
         {
-            ShowImage(proneImage);
+            ShowImage(proneImage, _damagedProne?.Overlay);
             return;
         }
 
@@ -687,9 +766,10 @@ public class UnitControl : Grid, IDisposable
     /// Shows an image in the unit slot and uses the same bitmap as the owner-tint mask, so the tint
     /// follows the sprite frame instead of staying on the idle art.
     /// </summary>
-    private void ShowImage(IImage image)
+    private void ShowImage(IImage image, Bitmap? damageOverlay = null)
     {
         _unitImage.Source = image;
+        _damageOverlay.Source = damageOverlay;
 
         var set = _maskedSpriteSet ?? _spriteSet;
         if (set?.Atlas is not null && image is CroppedBitmap cropped)
@@ -727,6 +807,8 @@ public class UnitControl : Grid, IDisposable
             _unitImage.Height = height;
             _tintBorder.Width = width;
             _tintBorder.Height = height;
+            _damageOverlay.Width = width;
+            _damageOverlay.Height = height;
         }
     }
 
@@ -995,6 +1077,7 @@ public class UnitControl : Grid, IDisposable
 
         CancelPlayback();
         DetachFromParent();
+        DisposeDamagedProne();
         _subscription.Dispose();
         _moveSubscription?.Dispose();
         _interruptionSubscription?.Dispose();

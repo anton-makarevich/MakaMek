@@ -28,6 +28,14 @@ public interface IImageService<T> : IImageService
         Task.FromResult<UnitPreview<T>?>(null);
 
     /// <summary>
+    /// Gets the optional destroyed-part mask for the front preview of a unit, or <c>null</c> when
+    /// the package has no mask or its geometry cannot be aligned with the preview image.
+    /// </summary>
+    /// <param name="assetName">Unit model identifier</param>
+    Task<UnitPartMask<T>?> GetUnitPreviewPartMasks(string assetName) =>
+        Task.FromResult<UnitPartMask<T>?>(null);
+
+    /// <summary>
     /// Gets the optional standalone prone image for a unit model, or <c>null</c> when the package has no
     /// <c>unit-prone.png</c>. It is a still token drawn like <c>unit.png</c>, not an atlas row.
     /// </summary>

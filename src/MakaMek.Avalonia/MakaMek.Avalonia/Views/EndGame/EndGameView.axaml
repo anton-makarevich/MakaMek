@@ -97,6 +97,7 @@
                                                         <StackPanel>
                                                             <controls:UnitItemControl
                                                                 DataContext="{Binding CardViewModel}"
+                                                                DamageSnapshot="{Binding $parent[StackPanel].((wrappers:EndGameUnitViewModel)DataContext).DamageSnapshot}"
                                                                 PlayerTint="{Binding $parent[ItemsControl].((wrappers:EndGamePlayerViewModel)DataContext).Tint}"
                                                                 InfoCommand="{Binding $parent[UserControl].((viewModels:EndGameViewModel)DataContext).ShowUnitInfoCommand}"
                                                                 InfoCommandParameter="{Binding $parent[StackPanel].DataContext}"

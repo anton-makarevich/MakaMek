@@ -163,6 +163,31 @@ public class SquadUnitTileTests
         mask.SourceRect.Rect.Height.ShouldBe(108.0 / 128, 0.001);
     });
 
+    [Fact]
+    public Task PreviewDamage_StaleMaskResult_DoesNotWinOverTheNewUnit() => DispatchAsync(async () =>
+    {
+        var firstMask = new TaskCompletionSource<UnitPartMask<Bitmap>?>();
+        var secondPreview = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(CreateBitmap(), new UnitPreviewMetadata(1, 1, 0, 0, 1, 1, 0.5, 1))));
+        service.GetUnitPreviewPartMasks(Model).Returns(firstMask.Task);
+        service.GetUnitPreview(OtherModel).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(secondPreview, new UnitPreviewMetadata(1, 1, 0, 0, 1, 1, 0.5, 1))));
+        service.GetUnitPreviewPartMasks(OtherModel).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
+
+        var tile = new SquadUnitTile { DataContext = CreateUnit(Model), ImageService = service };
+        tile.DataContext = CreateUnit(OtherModel);
+        SourceOf(tile).ShouldBeSameAs(secondPreview);
+
+        firstMask.SetResult(new UnitPartMask<Bitmap>(
+            CreateBitmap(), new Dictionary<string, int> { ["LeftArm"] = 255 }));
+        await Settle();
+
+        SourceOf(tile).ShouldBeSameAs(secondPreview);
+        tile.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+    });
+
     private static IImage? SourceOf(SquadUnitTile tile) =>
         tile.FindControl<Image>("UnitImage")!.Source;
 

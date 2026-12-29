@@ -76,6 +76,7 @@
                     <Panel x:Name="UnitIcon" RenderTransformOrigin="50%,50%">
                         <Image x:Name="UnitImage" Stretch="Uniform"/>
                         <Border x:Name="UnitTint" Opacity="0.7"/>
+                        <Image x:Name="DamageOverlay" Stretch="Uniform" IsHitTestVisible="False"/>
                     </Panel>
                     <!-- Destroyed or pilot dead: crossed out instead of described. -->
                     <Path x:Name="NotOperationalMark"

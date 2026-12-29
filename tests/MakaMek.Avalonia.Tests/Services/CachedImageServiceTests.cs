@@ -20,7 +20,30 @@ public class CachedImageServiceTests
     private const string PngBase64 =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
+    private const string LargerPngBase64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAQAAAABACAYAAAD1Xam+AAAA4UlEQVR4nO3UgQnAMADDsBR2eD/fYG9YguQEn+2+Z5uZLbfnfyBJACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACDsA3ELA7uBKX0+AAAAAElFTkSuQmCC";
+
+    private static readonly Dictionary<string, int> Palette = new()
+    {
+        ["LeftArm"] = 102,
+        ["RightArm"] = 119,
+        ["LeftLeg"] = 153,
+        ["RightLeg"] = 170
+    };
+
     private static byte[] PngBytes() => Convert.FromBase64String(PngBase64);
+
+    private static byte[] LargerPngBytes() => Convert.FromBase64String(LargerPngBase64);
+
+    private static UnitPartMaskData ValidMask(byte[]? atlas = null) => new(
+        atlas ?? PngBytes(),
+        new UnitPartMaskSheet
+        {
+            CellWidth = 1,
+            CellHeight = 1,
+            Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+        },
+        Palette);
 
     private static UnitPreviewSheet DefaultSheet() => new()
     {
@@ -135,6 +158,101 @@ public class CachedImageServiceTests
 
         result.ShouldNotBeNull();
         result.PixelSize.Width.ShouldBe(1);
+    });
+
+    [Fact]
+    public Task GetUnitPreviewPartMasks_ReturnsTheMaskAndPalette_WhenGeometryMatches() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitPreview(Model)
+            .Returns(Task.FromResult<UnitPreviewData?>(new UnitPreviewData(PngBytes())));
+        cache.GetUnitPreviewPartMasks(Model)
+            .Returns(Task.FromResult<UnitPartMaskData?>(ValidMask()));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        var result = await sut.GetUnitPreviewPartMasks(Model);
+
+        result.ShouldNotBeNull();
+        result.Image.PixelSize.Width.ShouldBe(1);
+        result.Image.PixelSize.Height.ShouldBe(1);
+        result.Palette.ShouldBeSameAs(Palette);
+    });
+
+    [Fact]
+    public Task GetUnitPreviewPartMasks_ReturnsNull_WhenThePackageHasNoMask() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitPreview(Model)
+            .Returns(Task.FromResult<UnitPreviewData?>(new UnitPreviewData(PngBytes())));
+        cache.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMaskData?>(null));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        (await sut.GetUnitPreviewPartMasks(Model)).ShouldBeNull();
+    });
+
+    [Fact]
+    public Task GetUnitPreviewPartMasks_ReturnsNull_WhenThePackageHasNoPreview() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreviewData?>(null));
+        cache.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMaskData?>(ValidMask()));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        (await sut.GetUnitPreviewPartMasks(Model)).ShouldBeNull();
+    });
+
+    [Fact]
+    public Task GetUnitPreviewPartMasks_ReturnsNull_WhenMaskGeometryDoesNotMatchThePreview() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitPreview(Model)
+            .Returns(Task.FromResult<UnitPreviewData?>(new UnitPreviewData(PngBytes())));
+        cache.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMaskData?>(ValidMask(LargerPngBytes())));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        (await sut.GetUnitPreviewPartMasks(Model)).ShouldBeNull(
+            "a mismatched mask must not be applied to differently framed art");
+    });
+
+    [Fact]
+    public Task GetUnitPreviewPartMasks_ReturnsNull_WhenTheMaskSheetGeometryIsUnusable() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitPreview(Model)
+            .Returns(Task.FromResult<UnitPreviewData?>(new UnitPreviewData(PngBytes())));
+        cache.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMaskData?>(new UnitPartMaskData(
+            PngBytes(),
+            new UnitPartMaskSheet { CellWidth = 1, CellHeight = 1 },
+            Palette)));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        (await sut.GetUnitPreviewPartMasks(Model)).ShouldBeNull();
+    });
+
+    [Fact]
+    public Task GetUnitPreviewPartMasks_ReturnsNull_WhenTheMaskBytesAreCorrupt() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitPreview(Model)
+            .Returns(Task.FromResult<UnitPreviewData?>(new UnitPreviewData(PngBytes())));
+        cache.GetUnitPreviewPartMasks(Model)
+            .Returns(Task.FromResult<UnitPartMaskData?>(ValidMask([1, 2, 3, 4])));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        (await sut.GetUnitPreviewPartMasks(Model)).ShouldBeNull();
+    });
+
+    [Fact]
+    public Task GetUnitPreviewPartMasks_ReturnsNull_WhenTheLookupFails() => DispatchAsync(async () =>
+    {
+        var cache = Substitute.For<IUnitCachingService>();
+        cache.GetUnitPreview(Model)
+            .Returns(Task.FromResult<UnitPreviewData?>(new UnitPreviewData(PngBytes())));
+        cache.GetUnitPreviewPartMasks(Model)
+            .Returns<Task<UnitPartMaskData?>>(_ => throw new InvalidOperationException("cache failed"));
+        var sut = new CachedImageService(cache, NullLogger<CachedImageService>.Instance);
+
+        (await sut.GetUnitPreviewPartMasks(Model)).ShouldBeNull();
     });
 
     private static Task DispatchAsync(Func<Task> action) =>

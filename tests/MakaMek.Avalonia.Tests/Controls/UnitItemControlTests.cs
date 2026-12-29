@@ -7,6 +7,8 @@ using Avalonia.Threading;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
@@ -199,6 +201,67 @@ public class UnitItemControlTests
         var mask = TileTintOf(control).OpacityMask.ShouldBeOfType<ImageBrush>();
         mask.Stretch.ShouldBe(Stretch.Uniform);
         mask.SourceRect.ShouldBe(RelativeRect.Fill);
+    });
+
+    [Fact]
+    public Task SetupCard_WithoutDamageSnapshot_StaysPristineAndSkipsMasks() => Dispatch(() =>
+    {
+        var previewBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+
+        var control = new UnitItemControl { DataContext = CreateUnit(Model), ImageService = service };
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+        service.DidNotReceive().GetUnitPreviewPartMasks(Model);
+    });
+
+    [Fact]
+    public Task PristineCard_DoesNotRequestPreviewMasks_AndStaysUnmodified() => Dispatch(() =>
+    {
+        var previewBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service,
+            DamageSnapshot = new UnitDamageSnapshot(
+            [
+                new UnitPartDamage(PartLocation.LeftArm, false, 2, 2, 0, 0, 1, 1)
+            ])
+        };
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+        service.DidNotReceive().GetUnitPreviewPartMasks(Model);
+    });
+
+    [Fact]
+    public Task DamageSnapshot_WithoutUsableMask_KeepsTheExistingPreview() => Dispatch(() =>
+    {
+        var previewBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+        service.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
+
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service,
+            DamageSnapshot = new UnitDamageSnapshot(
+            [
+                new UnitPartDamage(PartLocation.LeftArm, true, 0, 1, 0, 0, 0, 1)
+            ])
+        };
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
     });
 
     private static UnitPreviewMetadata CreateMetadata() =>

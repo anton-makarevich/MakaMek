@@ -2,6 +2,7 @@
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Presentation.Models;
+using Sanet.MakaMek.Presentation.Models.Assets;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
@@ -19,10 +20,16 @@ public class EndGameUnitViewModel
         _localizationService = localizationService;
         UnitData = unit.ToData();
         PilotData = unit.Pilot?.ToData();
+        DamageSnapshot = UnitDamageSnapshot.Capture(unit);
         CardViewModel = new UnitViewModel(UnitData, PilotData, localizationService);
     }
 
     public UnitData UnitData { get; }
+
+    /// <summary>
+    /// Gets the damage snapshot captured when this end-game card was created.
+    /// </summary>
+    public UnitDamageSnapshot DamageSnapshot { get; }
 
     /// <summary>
     /// Gets the snapshot of the pilot assigned to the unit, if any

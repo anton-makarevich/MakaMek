@@ -1,4 +1,6 @@
 using System;
+using System.Reactive.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
@@ -6,7 +8,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Sanet.MakaMek.Avalonia.Services;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
 
@@ -22,6 +26,13 @@ public partial class SquadUnitTile : UserControl
 
     private int _requestVersion;
     private bool _isPreview;
+    private UnitPreview<Bitmap>? _preview;
+    private UnitPartMask<Bitmap>? _previewMask;
+    private string? _tint;
+    private UnitDamageSnapshot? _damageSnapshot;
+    private UnitPartMaskComposition? _previewDamage;
+    private IDisposable? _damageSubscription;
+    private bool _detached;
 
     public static readonly StyledProperty<ICommand?> SelectCommandProperty =
         AvaloniaProperty.Register<SquadUnitTile, ICommand?>(nameof(SelectCommand));
@@ -79,6 +90,59 @@ public partial class SquadUnitTile : UserControl
         };
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        StartPolling();
+        if (_detached)
+        {
+            _detached = false;
+            RenderPreview();
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        StopPolling();
+        _detached = true;
+        DisposePreviewDamage();
+        if (_preview is not null)
+        {
+            Apply(_preview.Image, _tint, isPreview: true, _preview.Metadata);
+        }
+    }
+
+    private void StartPolling()
+    {
+        if (_damageSubscription is not null) return;
+
+        _damageSubscription = Observable
+            .Interval(TimeSpan.FromMilliseconds(32))
+            .ObserveOn(SynchronizationContext.Current)
+            .Select(_ => DataContext is IUnit unit ? UnitDamageSnapshot.Capture(unit) : null)
+            .DistinctUntilChanged()
+            .Subscribe(OnDamageChanged);
+    }
+
+    private void StopPolling()
+    {
+        _damageSubscription?.Dispose();
+        _damageSubscription = null;
+    }
+
+    private void OnDamageChanged(UnitDamageSnapshot? snapshot)
+    {
+        if (DataContext is not IUnit) return;
+        if (Equals(snapshot, _damageSnapshot)) return;
+
+        _damageSnapshot = snapshot;
+        if (_preview is not null)
+        {
+            RenderPreview();
+        }
+    }
+
     private void ShowFacing()
     {
         // A unit that has not deployed has no facing and stays upright. A portrait preview is never
@@ -92,6 +156,11 @@ public partial class SquadUnitTile : UserControl
     {
         // Bumped per request so an image that arrives after the tile changed hands is discarded.
         var version = ++_requestVersion;
+        DisposePreviewDamage();
+        _preview = null;
+        _previewMask = null;
+        _damageSnapshot = null;
+        _tint = null;
 
         if (DataContext is not IUnit unit || ImageService is not { } service)
         {
@@ -116,7 +185,14 @@ public partial class SquadUnitTile : UserControl
         if (version != _requestVersion) return;
         if (preview is not null)
         {
-            Apply(preview.Image, tint, isPreview: true, preview.Metadata);
+            var mask = await imageService.GetUnitPreviewPartMasks(model);
+            if (version != _requestVersion) return;
+
+            _preview = preview;
+            _previewMask = mask;
+            _tint = tint;
+            _damageSnapshot = UnitDamageSnapshot.Capture(unit);
+            RenderPreview();
             return;
         }
 
@@ -125,10 +201,31 @@ public partial class SquadUnitTile : UserControl
         Apply(image, tint, isPreview: false, metadata: null);
     }
 
-    private void Apply(Bitmap? image, string? tint, bool isPreview, UnitPreviewMetadata? metadata)
+    private void RenderPreview()
+    {
+        if (_preview is not { } preview) return;
+
+        DisposePreviewDamage();
+        _previewDamage = UnitPreviewDamageComposer.Compose(
+            preview.Image, _previewMask, _damageSnapshot, UnitDamageView.Front);
+        Apply(
+            _previewDamage?.Image ?? preview.Image,
+            _tint,
+            isPreview: true,
+            preview.Metadata,
+            _previewDamage?.Overlay);
+    }
+
+    private void Apply(
+        Bitmap? image,
+        string? tint,
+        bool isPreview,
+        UnitPreviewMetadata? metadata,
+        Bitmap? damageOverlay = null)
     {
         _isPreview = isPreview;
         if (UnitImage != null) UnitImage.Source = image;
+        if (DamageOverlay != null) DamageOverlay.Source = damageOverlay;
         ShowFacing();
 
         if (UnitTint == null) return;
@@ -144,5 +241,11 @@ public partial class SquadUnitTile : UserControl
         UnitTint.OpacityMask = UnitPreviewLayout.CreateTintMask(
             image, isPreview ? metadata : null, IconSize, IconSize);
         UnitTint.Background = new SolidColorBrush(color);
+    }
+
+    private void DisposePreviewDamage()
+    {
+        _previewDamage?.Dispose();
+        _previewDamage = null;
     }
 }
