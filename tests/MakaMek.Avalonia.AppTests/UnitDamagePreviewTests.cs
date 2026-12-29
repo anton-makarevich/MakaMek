@@ -161,7 +161,9 @@ public class UnitDamagePreviewTests
             new UnitPreview<Bitmap>(secondPreview, CreateMetadata())));
         service.GetUnitPreviewPartMasks(OtherModel).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
 
-        var tile = new SquadUnitTile { DataContext = CreateUnit(Model), ImageService = service };
+        var arm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        arm.ApplyDamage(1, HitDirection.Front);
+        var tile = new SquadUnitTile { DataContext = CreateUnit(Model, arm), ImageService = service };
         tile.DataContext = CreateUnit(OtherModel);
 
         firstMask.SetResult(CreateMask(new Dictionary<string, int> { ["LeftArm"] = 10 }));

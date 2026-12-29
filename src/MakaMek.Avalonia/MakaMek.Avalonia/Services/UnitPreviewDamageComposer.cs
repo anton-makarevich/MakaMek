@@ -22,7 +22,7 @@ internal static class UnitPreviewDamageComposer
             return null;
         }
 
-        var state = UnitDamageMaskResolver.Resolve(snapshot, mask.Palette, view);
+        var state = snapshot.Resolve(mask.Palette, view);
         if (!state.HasEffects)
         {
             return null;

@@ -5,7 +5,7 @@ using Shouldly;
 
 namespace Sanet.MakaMek.Presentation.Tests.Models.Assets;
 
-public class UnitDamageMaskResolverTests
+public class UnitDamageSnapshotExtensionsTests
 {
     private static readonly Dictionary<string, int> Palette = new()
     {
@@ -45,10 +45,8 @@ public class UnitDamageMaskResolverTests
     {
         var (mech, _, _, _, _, _, _, _, _) = CreateMech();
 
-        var front = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), Palette, UnitDamageView.Front);
-        var rear = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), Palette, UnitDamageView.Rear);
+        var front = UnitDamageSnapshot.Capture(mech).Resolve(Palette, UnitDamageView.Front);
+        var rear = UnitDamageSnapshot.Capture(mech).Resolve(Palette, UnitDamageView.Rear);
 
         front.HasEffects.ShouldBeFalse();
         rear.HasEffects.ShouldBeFalse();
@@ -60,8 +58,7 @@ public class UnitDamageMaskResolverTests
         var (mech, _, _, _, _, leftArm, _, _, _) = CreateMech(armor: 4, structure: 2);
         leftArm.ApplyDamage(2, HitDirection.Front);
 
-        var result = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), Palette, UnitDamageView.Front);
+        var result = UnitDamageSnapshot.Capture(mech).Resolve(Palette, UnitDamageView.Front);
 
         result.HiddenPartIds.ShouldBeEmpty();
         result.DamageByPartId[102].ShouldBe(2.0 / 6.0, 0.0001);
@@ -73,8 +70,7 @@ public class UnitDamageMaskResolverTests
         var (mech, _, centerTorso, _, _, _, _, _, _) = CreateMech(armor: 4, structure: 2);
         centerTorso.ApplyDamage(5, HitDirection.Front);
 
-        var result = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), Palette, UnitDamageView.Front);
+        var result = UnitDamageSnapshot.Capture(mech).Resolve(Palette, UnitDamageView.Front);
 
         result.DamageByPartId[34].ShouldBe(5.0 / 6.0, 0.0001);
     }
@@ -86,8 +82,8 @@ public class UnitDamageMaskResolverTests
         centerTorso.ApplyDamage(2, HitDirection.Rear);
         var snapshot = UnitDamageSnapshot.Capture(mech);
 
-        var front = UnitDamageMaskResolver.Resolve(snapshot, Palette, UnitDamageView.Front);
-        var rear = UnitDamageMaskResolver.Resolve(snapshot, Palette, UnitDamageView.Rear);
+        var front = snapshot.Resolve(Palette, UnitDamageView.Front);
+        var rear = snapshot.Resolve(Palette, UnitDamageView.Rear);
 
         front.HasEffects.ShouldBeFalse();
         rear.DamageByPartId[34].ShouldBe(2.0 / 9.0, 0.0001);
@@ -99,8 +95,7 @@ public class UnitDamageMaskResolverTests
         var (mech, _, _, _, _, leftArm, _, _, _) = CreateMech(armor: 4, rearArmor: 2, structure: 2);
         leftArm.ApplyDamage(1, HitDirection.Front);
 
-        var result = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), Palette, UnitDamageView.Rear);
+        var result = UnitDamageSnapshot.Capture(mech).Resolve(Palette, UnitDamageView.Rear);
 
         result.DamageByPartId[102].ShouldBe(1.0 / 6.0, 0.0001);
     }
@@ -121,7 +116,7 @@ public class UnitDamageMaskResolverTests
                 MaxStructure: 0)
         ]);
 
-        var result = UnitDamageMaskResolver.Resolve(snapshot, Palette, UnitDamageView.Front);
+        var result = snapshot.Resolve(Palette, UnitDamageView.Front);
 
         result.HasEffects.ShouldBeFalse();
     }
@@ -135,8 +130,7 @@ public class UnitDamageMaskResolverTests
         leftLeg.ApplyDamage(100, HitDirection.Front);
         rightLeg.ApplyDamage(100, HitDirection.Front);
 
-        var result = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), Palette, UnitDamageView.Front);
+        var result = UnitDamageSnapshot.Capture(mech).Resolve(Palette, UnitDamageView.Front);
 
         result.HiddenPartIds.ShouldBe([102, 119, 153, 170]);
         result.DamageByPartId.ShouldNotContainKey(102);
@@ -152,8 +146,7 @@ public class UnitDamageMaskResolverTests
         head.ApplyDamage(100, HitDirection.Front);
         centerTorso.ApplyDamage(100, HitDirection.Front);
 
-        var result = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), Palette, UnitDamageView.Front);
+        var result = UnitDamageSnapshot.Capture(mech).Resolve(Palette, UnitDamageView.Front);
 
         result.HiddenPartIds.ShouldNotContain(8);
         result.HiddenPartIds.ShouldNotContain(34);
@@ -167,8 +160,7 @@ public class UnitDamageMaskResolverTests
         var (mech, _, _, leftTorso, _, leftArm, _, _, _) = CreateMech(armor: 1, structure: 1);
         leftTorso.ApplyDamage(2, HitDirection.Front);
 
-        var result = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), Palette, UnitDamageView.Front);
+        var result = UnitDamageSnapshot.Capture(mech).Resolve(Palette, UnitDamageView.Front);
 
         result.HiddenPartIds.ShouldBe([102]);
         result.DamageByPartId[17].ShouldBe(1.0);
@@ -188,8 +180,7 @@ public class UnitDamageMaskResolverTests
             ["RightLeg"] = 170
         };
 
-        var result = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), limbsOnly, UnitDamageView.Front);
+        var result = UnitDamageSnapshot.Capture(mech).Resolve(limbsOnly, UnitDamageView.Front);
 
         result.HasEffects.ShouldBeFalse();
     }
@@ -200,8 +191,8 @@ public class UnitDamageMaskResolverTests
         var (mech, _, _, _, _, leftArm, _, _, _) = CreateMech();
         leftArm.BlowOff();
 
-        var result = UnitDamageMaskResolver.Resolve(
-            UnitDamageSnapshot.Capture(mech), new Dictionary<string, int>(), UnitDamageView.Front);
+        var result = UnitDamageSnapshot.Capture(mech)
+            .Resolve(new Dictionary<string, int>(), UnitDamageView.Front);
 
         result.ShouldBe(UnitDamageMaskState.None);
     }

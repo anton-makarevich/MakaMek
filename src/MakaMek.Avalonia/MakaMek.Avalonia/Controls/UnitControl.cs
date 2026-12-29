@@ -13,6 +13,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
+using Microsoft.Extensions.Logging;
 using MonacoLabs.Presto;
 using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Avalonia.Controls.Services;
@@ -47,6 +48,7 @@ public class UnitControl : Grid, IDisposable
     private readonly IDisposable? _moveSubscription;
     private readonly IDisposable? _interruptionSubscription;
     private readonly IUnitSpriteService<UnitSpriteSet>? _spriteService;
+    private readonly ILogger _logger;
     private readonly ControlScope _playbackScope;
     private readonly Queue<MoveUnitCommand> _pendingMoves = new();
     private readonly ImageBrush _tintMaskBrush = new();
@@ -55,6 +57,7 @@ public class UnitControl : Grid, IDisposable
     private UnitSpriteSet? _spriteSet;
     private UnitSpriteSet? _maskedSpriteSet;
     private UnitPartMaskComposition? _damagedProne;
+    private UnitDamageSnapshot? _damagedProneSnapshot;
     private int _damageSignature = -1;
     private UnitDamageSnapshot? _damageSnapshot;
     private MovementPlaybackTimeline? _activeTimeline;
@@ -88,13 +91,15 @@ public class UnitControl : Grid, IDisposable
 
     public UnitControl(IUnit unit, IImageService<Bitmap> imageService, BattleMapViewModel viewModel,
         IUnitSpriteService<UnitSpriteSet>? spriteService,
-        IAvaloniaResourcesLocator resourcesLocator)
+        IAvaloniaResourcesLocator resourcesLocator,
+        ILogger logger)
     {
         _unit = unit;
         _imageService = imageService;
         _viewModel = viewModel;
         _spriteService = spriteService;
         _resourcesLocator = resourcesLocator;
+        _logger = logger;
 
         // Every playback timer lives in this scope, so it stops when the control leaves the tree.
         _playbackScope = PrestoAvalonia.CreateScope(this);
@@ -603,10 +608,12 @@ public class UnitControl : Grid, IDisposable
     {
         var model = _unit.Model.ToUpperInvariant();
         var image = await _imageService.GetImage("units/mechs", model);
+        if (_disposed) return;
 
         if (_spriteService != null)
         {
             _spriteSet = await _spriteService.GetSpriteSet(model);
+            if (_disposed) return;
             // A unit can be damaged before its visuals finish loading; force the next poll to apply
             // the current damage state against the freshly decoded mask atlas.
             _maskedSpriteSet = null;
@@ -617,6 +624,7 @@ public class UnitControl : Grid, IDisposable
 
         _staticUnitImage = image;
         _proneUnitImage = _spriteSet?.ProneImage ?? await _imageService.GetUnitProneImage(model);
+        if (_disposed) return;
 
         if (_spriteSet is null || _spriteSet.Atlas is null)
         {
@@ -689,7 +697,6 @@ public class UnitControl : Grid, IDisposable
         if (!Equals(snapshot, _damageSnapshot))
         {
             _damageSnapshot = snapshot;
-            ComposeDamagedProne(snapshot);
             changed = true;
         }
 
@@ -702,6 +709,7 @@ public class UnitControl : Grid, IDisposable
     private void ComposeDamagedProne(UnitDamageSnapshot? snapshot)
     {
         DisposeDamagedProne();
+        _damagedProneSnapshot = snapshot;
         var set = _spriteSet;
         var palette = MaskPalette;
         if (snapshot is null
@@ -714,7 +722,7 @@ public class UnitControl : Grid, IDisposable
 
         try
         {
-            var state = UnitDamageMaskResolver.Resolve(snapshot, palette, UnitDamageView.Rear);
+            var state = snapshot.Resolve(palette, UnitDamageView.Rear);
             if (!state.HasEffects) return;
 
             var proneCell = masks.Sheet.Static;
@@ -731,9 +739,11 @@ public class UnitControl : Grid, IDisposable
                 state.HiddenPartIds,
                 state.DamageByPartId);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogError(ex, "Error composing damaged prone visual for unit '{Model}'", _unit.Model);
             DisposeDamagedProne();
+            _damagedProneSnapshot = snapshot;
         }
     }
 
@@ -741,6 +751,7 @@ public class UnitControl : Grid, IDisposable
     {
         _damagedProne?.Dispose();
         _damagedProne = null;
+        _damagedProneSnapshot = null;
     }
 
     /// <summary>
@@ -751,14 +762,20 @@ public class UnitControl : Grid, IDisposable
     private void ShowAuthoritativeVisual()
     {
         var set = _maskedSpriteSet ?? _spriteSet;
-        var proneImage = _damagedProne?.Image ?? set?.ProneImage ?? _proneUnitImage;
+        var proneImage = set?.ProneImage ?? _proneUnitImage;
         if (proneImage is not null
             && UnitStaticVisualResolver.ShouldUseProneImage(_unit, hasProneImage: true))
         {
-            ShowImage(proneImage, _damagedProne?.Overlay);
+            if (!Equals(_damagedProneSnapshot, _damageSnapshot))
+            {
+                ComposeDamagedProne(_damageSnapshot);
+            }
+
+            ShowImage(_damagedProne?.Image ?? proneImage, _damagedProne?.Overlay);
             return;
         }
 
+        DisposeDamagedProne();
         ShowStaticImage();
     }
 

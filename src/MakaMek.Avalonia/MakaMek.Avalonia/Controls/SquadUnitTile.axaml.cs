@@ -25,9 +25,12 @@ public partial class SquadUnitTile : UserControl
     private const double IconSize = 64;
 
     private int _requestVersion;
+    private int _maskRequestVersion = -1;
     private bool _isPreview;
     private UnitPreview<Bitmap>? _preview;
     private UnitPartMask<Bitmap>? _previewMask;
+    private Bitmap? _retiredPreviewImage;
+    private Bitmap? _retiredMaskImage;
     private string? _tint;
     private UnitDamageSnapshot? _damageSnapshot;
     private UnitPartMaskComposition? _previewDamage;
@@ -106,11 +109,11 @@ public partial class SquadUnitTile : UserControl
         base.OnDetachedFromVisualTree(e);
         StopPolling();
         _detached = true;
-        DisposePreviewDamage();
         if (_preview is not null)
         {
             Apply(_preview.Image, _tint, isPreview: true, _preview.Metadata);
         }
+        DisposePreviewDamage();
     }
 
     private void StartPolling()
@@ -133,14 +136,18 @@ public partial class SquadUnitTile : UserControl
 
     private void OnDamageChanged(UnitDamageSnapshot? snapshot)
     {
-        if (DataContext is not IUnit) return;
+        if (DataContext is not IUnit unit) return;
         if (Equals(snapshot, _damageSnapshot)) return;
 
         _damageSnapshot = snapshot;
-        if (_preview is not null)
+        if (_preview is null) return;
+
+        if (snapshot is { IsPristine: false } && _previewMask is null && _maskRequestVersion != _requestVersion)
         {
-            RenderPreview();
+            EnsurePreviewMask(unit).SafeFireAndForget();
+            return;
         }
+        RenderPreview();
     }
 
     private void ShowFacing()
@@ -156,15 +163,15 @@ public partial class SquadUnitTile : UserControl
     {
         // Bumped per request so an image that arrives after the tile changed hands is discarded.
         var version = ++_requestVersion;
+        Apply(null, null, isPreview: false, metadata: null);
         DisposePreviewDamage();
-        _preview = null;
-        _previewMask = null;
+        RetireLoadedImages();
         _damageSnapshot = null;
         _tint = null;
 
         if (DataContext is not IUnit unit || ImageService is not { } service)
         {
-            Apply(null, null, isPreview: false, metadata: null);
+            ReleaseRetiredImages(null, null);
             return;
         }
 
@@ -182,12 +189,28 @@ public partial class SquadUnitTile : UserControl
         var model = unit.Model.ToUpperInvariant();
 
         var preview = await imageService.GetUnitPreview(model);
-        if (version != _requestVersion) return;
+        if (version != _requestVersion)
+        {
+            DisposeIfUnused(preview?.Image);
+            return;
+        }
         if (preview is not null)
         {
-            var mask = await imageService.GetUnitPreviewPartMasks(model);
-            if (version != _requestVersion) return;
+            var snapshot = UnitDamageSnapshot.Capture(unit);
+            UnitPartMask<Bitmap>? mask = null;
+            if (!snapshot.IsPristine)
+            {
+                _maskRequestVersion = version;
+                mask = await imageService.GetUnitPreviewPartMasks(model);
+            }
+            if (version != _requestVersion)
+            {
+                DisposeIfUnused(preview.Image);
+                DisposeIfUnused(mask?.Image);
+                return;
+            }
 
+            ReleaseRetiredImages(preview.Image, mask?.Image);
             _preview = preview;
             _previewMask = mask;
             _tint = tint;
@@ -197,23 +220,65 @@ public partial class SquadUnitTile : UserControl
         }
 
         var image = await imageService.GetImage("units/mechs", model);
-        if (version != _requestVersion) return;
+        if (version != _requestVersion)
+        {
+            DisposeIfUnused(image);
+            return;
+        }
+        ReleaseRetiredImages(image, null);
         Apply(image, tint, isPreview: false, metadata: null);
+    }
+
+    private async Task EnsurePreviewMask(IUnit unit)
+    {
+        if (_maskRequestVersion == _requestVersion) return;
+        _maskRequestVersion = _requestVersion;
+        if (ImageService is not IImageService<Bitmap> imageService) return;
+
+        var version = _requestVersion;
+        var model = unit.Model.ToUpperInvariant();
+        var mask = await imageService.GetUnitPreviewPartMasks(model);
+        if (version != _requestVersion)
+        {
+            DisposeIfUnused(mask?.Image);
+            return;
+        }
+        if (mask is null || _previewMask is not null)
+        {
+            DisposeIfUnused(mask?.Image);
+            RenderPreview();
+            return;
+        }
+
+        _previewMask = mask;
+        RenderPreview();
     }
 
     private void RenderPreview()
     {
-        if (_preview is not { } preview) return;
+        if (_detached || _preview is not { } preview) return;
 
-        DisposePreviewDamage();
-        _previewDamage = UnitPreviewDamageComposer.Compose(
-            preview.Image, _previewMask, _damageSnapshot, UnitDamageView.Front);
+        var previous = _previewDamage;
+        UnitPartMaskComposition? composition = null;
+        try
+        {
+            composition = UnitPreviewDamageComposer.Compose(
+                preview.Image, _previewMask, _damageSnapshot, UnitDamageView.Front);
+        }
+        catch (Exception)
+        {
+            composition?.Dispose();
+            composition = null;
+        }
+
+        _previewDamage = composition;
         Apply(
-            _previewDamage?.Image ?? preview.Image,
+            composition?.Image ?? preview.Image,
             _tint,
             isPreview: true,
             preview.Metadata,
-            _previewDamage?.Overlay);
+            composition?.Overlay);
+        previous?.Dispose();
     }
 
     private void Apply(
@@ -247,5 +312,53 @@ public partial class SquadUnitTile : UserControl
     {
         _previewDamage?.Dispose();
         _previewDamage = null;
+    }
+
+    private void RetireLoadedImages()
+    {
+        if (_preview is null && _previewMask is null) return;
+
+        ReleaseRetiredImages(null, null);
+        _retiredPreviewImage = _preview?.Image;
+        _retiredMaskImage = _previewMask?.Image;
+        _preview = null;
+        _previewMask = null;
+    }
+
+    private void ReleaseRetiredImages(Bitmap? keepFirst, Bitmap? keepSecond)
+    {
+        var retiredPreview = _retiredPreviewImage;
+        var retiredMask = _retiredMaskImage;
+        _retiredPreviewImage = null;
+        _retiredMaskImage = null;
+
+        if (retiredPreview is not null &&
+            !ReferenceEquals(retiredPreview, keepFirst) &&
+            !ReferenceEquals(retiredPreview, keepSecond))
+        {
+            retiredPreview.Dispose();
+        }
+
+        if (retiredMask is not null &&
+            !ReferenceEquals(retiredMask, keepFirst) &&
+            !ReferenceEquals(retiredMask, keepSecond) &&
+            !ReferenceEquals(retiredMask, retiredPreview))
+        {
+            retiredMask.Dispose();
+        }
+    }
+
+    private void DisposeIfUnused(Bitmap? bitmap)
+    {
+        if (bitmap is null) return;
+        if (ReferenceEquals(bitmap, _preview?.Image) ||
+            ReferenceEquals(bitmap, _previewMask?.Image) ||
+            ReferenceEquals(bitmap, _retiredPreviewImage) ||
+            ReferenceEquals(bitmap, _retiredMaskImage))
+        {
+            return;
+        }
+
+        bitmap.Dispose();
     }
 }

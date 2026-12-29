@@ -571,7 +571,7 @@ per signature** (cached) and `UnitControl` swaps it on the existing 32 ms poll; 
 owner tint are unchanged. A package without the pair, a broken pair, or a mask/sprite size mismatch keeps
 today's art and the whole-unit cross.
 
-`UnitDamageSnapshot` and `UnitDamageMaskResolver` also drive the front previews (squad tiles and
+`UnitDamageSnapshot.Resolve` (`UnitDamageSnapshotExtensions`) also drives the front previews (squad tiles and
 end-game cards) and the prone rear still: surviving locations darken progressively with lost visible-side
 armor and structure (up to a 65% black overlay after the owner tint), destroyed arms and legs are erased,
 and destroyed heads and torsos stay visible at maximum darkening. Previews load and validate their

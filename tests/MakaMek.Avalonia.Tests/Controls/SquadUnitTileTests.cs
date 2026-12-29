@@ -7,6 +7,7 @@ using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
@@ -118,6 +119,7 @@ public class SquadUnitTileTests
 
         SourceOf(tile).ShouldBeSameAs(previewBitmap);
         service.DidNotReceive().GetImage("units/mechs", Model);
+        service.DidNotReceive().GetUnitPreviewPartMasks(Model);
         tile.FindControl<Panel>("UnitIcon")!.RenderTransform
             .ShouldBeNull("a portrait preview must not be turned to the board facing");
     });
@@ -176,7 +178,9 @@ public class SquadUnitTileTests
             new UnitPreview<Bitmap>(secondPreview, new UnitPreviewMetadata(1, 1, 0, 0, 1, 1, 0.5, 1))));
         service.GetUnitPreviewPartMasks(OtherModel).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
 
-        var tile = new SquadUnitTile { DataContext = CreateUnit(Model), ImageService = service };
+        var arm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        arm.ApplyDamage(1, HitDirection.Front);
+        var tile = new SquadUnitTile { DataContext = CreateUnit(Model, arm), ImageService = service };
         tile.DataContext = CreateUnit(OtherModel);
         SourceOf(tile).ShouldBeSameAs(secondPreview);
 
@@ -194,10 +198,13 @@ public class SquadUnitTileTests
     private static Bitmap CreateBitmap() =>
         new(new MemoryStream(Convert.FromBase64String(PngBase64)));
 
-    private static IUnit CreateUnit(string model)
+    private static IUnit CreateUnit(string model, UnitPart? part = null)
     {
         var unit = Substitute.For<IUnit>();
         unit.Model.Returns(model);
+        unit.Parts.Returns(part is null
+            ? new Dictionary<PartLocation, UnitPart>()
+            : new Dictionary<PartLocation, UnitPart> { [part.Location] = part });
         return unit;
     }
 

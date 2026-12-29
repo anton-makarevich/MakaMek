@@ -7,44 +7,45 @@ namespace Sanet.MakaMek.Presentation.Models.Assets;
 /// darkened by lost visible-side armor and structure; destroyed limbs are hidden; destroyed heads
 /// and torsos stay visible at maximum darkening.
 /// </summary>
-public static class UnitDamageMaskResolver
+public static class UnitDamageSnapshotExtensions
 {
-    /// <summary>
-    /// Resolves the mask effects for one view of a unit.
-    /// </summary>
-    /// <param name="snapshot">Damage state captured from the unit.</param>
-    /// <param name="palette">Shared package palette mapping part names to mask ids.</param>
-    /// <param name="view">Render view; rear uses torso rear armor, front uses front armor.</param>
-    public static UnitDamageMaskState Resolve(
-        UnitDamageSnapshot snapshot,
-        IReadOnlyDictionary<string, int> palette,
-        UnitDamageView view)
+    extension(UnitDamageSnapshot snapshot)
     {
-        if (snapshot.Parts.Count == 0 || palette.Count == 0)
+        /// <summary>
+        /// Resolves the mask effects for one view of a unit.
+        /// </summary>
+        /// <param name="palette">Shared package palette mapping part names to mask ids.</param>
+        /// <param name="view">Render view; rear uses torso rear armor, front uses front armor.</param>
+        public UnitDamageMaskState Resolve(
+            IReadOnlyDictionary<string, int> palette,
+            UnitDamageView view)
         {
-            return UnitDamageMaskState.None;
-        }
-
-        var hidden = new List<int>();
-        var damage = new Dictionary<int, double>();
-
-        foreach (var part in snapshot.Parts)
-        {
-            if (!palette.TryGetPartId(part.Location, out var id))
+            if (snapshot.Parts.Count == 0 || palette.Count == 0)
             {
-                continue;
+                return UnitDamageMaskState.None;
             }
 
-            AddPartEffects(part, id, view, hidden, damage);
-        }
+            var hidden = new List<int>();
+            var damage = new Dictionary<int, double>();
 
-        if (hidden.Count == 0 && damage.Count == 0)
-        {
-            return UnitDamageMaskState.None;
-        }
+            foreach (var part in snapshot.Parts)
+            {
+                if (!palette.TryGetPartId(part.Location, out var id))
+                {
+                    continue;
+                }
 
-        hidden.Sort();
-        return new UnitDamageMaskState(hidden, damage);
+                AddPartEffects(part, id, view, hidden, damage);
+            }
+
+            if (hidden.Count == 0 && damage.Count == 0)
+            {
+                return UnitDamageMaskState.None;
+            }
+
+            hidden.Sort();
+            return new UnitDamageMaskState(hidden, damage);
+        }
     }
 
     private static void AddPartEffects(

@@ -139,11 +139,14 @@ public class UnitControlDamageTests
         }
     });
 
-    private static UnitControl CreateControl(IUnit unit, UnitSpriteSet spriteSet)
+    private static UnitControl CreateControl(
+        IUnit unit,
+        UnitSpriteSet spriteSet,
+        Task<Bitmap?>? imageTask = null)
     {
         var imageService = Substitute.For<IImageService<Bitmap>>();
         imageService.GetImage("units/mechs", Model)
-            .Returns(Task.FromResult<Bitmap?>(spriteSet.StaticImage));
+            .Returns(imageTask ?? Task.FromResult<Bitmap?>(spriteSet.StaticImage));
         imageService.GetUnitProneImage(Model).Returns(Task.FromResult<Bitmap?>(null));
         var spriteService = Substitute.For<IUnitSpriteService<UnitSpriteSet>>();
         spriteService.GetSpriteSet(Model).Returns(Task.FromResult<UnitSpriteSet?>(spriteSet));
@@ -151,8 +154,94 @@ public class UnitControlDamageTests
         var viewModel = ActivatorUtilities.CreateInstance<BattleMapViewModel>(
             services, new TestDispatcherService());
         return new UnitControl(unit, imageService, viewModel, spriteService,
-            Substitute.For<IAvaloniaResourcesLocator>());
+            Substitute.For<IAvaloniaResourcesLocator>(), Substitute.For<ILogger>());
     }
+
+    [Fact]
+    public Task StandingDamage_IsComposedLazily_WhenUnitFallsProne() => HarnessSession.Run(async () =>
+    {
+        var (mech, centerTorso, _) = CreateProneMech();
+        mech.StandUp(HexDirection.Top);
+        var proneImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
+        var mask = CreateMaskBitmap([34]);
+        var palette = new Dictionary<string, int> { ["CenterTorso"] = 34 };
+        var spriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]),
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: null,
+            ProneImage: proneImage,
+            PronePartMasks: new UnitPartMaskSet(mask, new UnitPartMaskSheet
+            {
+                CellWidth = 1,
+                CellHeight = 1,
+                Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+            }),
+            MaskPalette: palette);
+        var control = CreateControl(mech, spriteSet);
+        var window = new Window { Content = control };
+        try
+        {
+            window.Show();
+            await Task.Delay(60);
+            Pump();
+
+            centerTorso.ApplyDamage(2, HitDirection.Rear);
+            await Task.Delay(100);
+            Pump();
+            OverlayOf(control).Source.ShouldBeNull(
+                "standing damage must not compose the prone visual");
+
+            mech.SetProne();
+            await WaitForAsync(() => OverlayOf(control).Source is not null);
+            ((int)PixelAlpha(OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>(), 0))
+                .ShouldBeGreaterThan(0);
+        }
+        finally
+        {
+            window.Close();
+            control.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task DisposedControl_DoesNotApplyDelayedImageOrDamageVisuals() => HarnessSession.Run(async () =>
+    {
+        var (mech, centerTorso, _) = CreateProneMech();
+        centerTorso.ApplyDamage(2, HitDirection.Rear);
+        var proneImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
+        var mask = CreateMaskBitmap([34]);
+        var palette = new Dictionary<string, int> { ["CenterTorso"] = 34 };
+        var spriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]),
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: null,
+            ProneImage: proneImage,
+            PronePartMasks: new UnitPartMaskSet(mask, new UnitPartMaskSheet
+            {
+                CellWidth = 1,
+                CellHeight = 1,
+                Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+            }),
+            MaskPalette: palette);
+        var delayedImage = new TaskCompletionSource<Bitmap?>();
+        var control = CreateControl(mech, spriteSet, delayedImage.Task);
+
+        control.Dispose();
+        delayedImage.SetResult(spriteSet.StaticImage);
+        await Task.Delay(60);
+        Pump();
+
+        ImageOf(control).Source.ShouldBeNull();
+        OverlayOf(control).Source.ShouldBeNull();
+    });
 
     private static (Mech Mech, CenterTorso CenterTorso, Arm LeftArm) CreateProneMech()
     {

@@ -649,7 +649,7 @@ public class UnitMovementPlaybackTests
 
             ViewModel = viewModel;
             Control = new UnitControl(unit, imageService, viewModel, spriteService,
-                Substitute.For<IAvaloniaResourcesLocator>());
+                Substitute.For<IAvaloniaResourcesLocator>(), Substitute.For<ILogger>());
             Canvas = new Canvas();
             Canvas.Children.Add(Control);
         }
