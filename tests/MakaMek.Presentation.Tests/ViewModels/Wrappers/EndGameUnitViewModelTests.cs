@@ -275,6 +275,19 @@ public class EndGameUnitViewModelTests
     }
 
     [Fact]
+    public void Unit_ShouldExposeTheWrappedUnit()
+    {
+        var mech = CreateMech();
+        mech.Parts[PartLocation.LeftArm].ApplyDamage(1, HitDirection.Front);
+
+        var sut = new EndGameUnitViewModel(mech);
+
+        sut.Unit.ShouldBeSameAs(mech);
+        sut.Unit.Parts[PartLocation.LeftArm].CurrentArmor
+            .ShouldBeLessThan(sut.Unit.Parts[PartLocation.LeftArm].MaxArmor);
+    }
+
+    [Fact]
     public void WeightClass_ShouldReturnCorrectClass()
     {
         // Arrange

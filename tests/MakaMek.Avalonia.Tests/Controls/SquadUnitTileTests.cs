@@ -7,6 +7,7 @@ using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
@@ -118,6 +119,7 @@ public class SquadUnitTileTests
 
         SourceOf(tile).ShouldBeSameAs(previewBitmap);
         service.DidNotReceive().GetImage("units/mechs", Model);
+        service.DidNotReceive().GetUnitPreviewPartMasks(Model);
         tile.FindControl<Panel>("UnitIcon")!.RenderTransform
             .ShouldBeNull("a portrait preview must not be turned to the board facing");
     });
@@ -163,16 +165,78 @@ public class SquadUnitTileTests
         mask.SourceRect.Rect.Height.ShouldBe(108.0 / 128, 0.001);
     });
 
+    [Fact]
+    public Task PreviewDamage_StaleMaskResult_DoesNotWinOverTheNewUnit() => DispatchAsync(async () =>
+    {
+        var firstMask = new TaskCompletionSource<UnitPartMask<Bitmap>?>();
+        var secondPreview = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(CreateBitmap(), new UnitPreviewMetadata(1, 1, 0, 0, 1, 1, 0.5, 1))));
+        service.GetUnitPreviewPartMasks(Model).Returns(firstMask.Task);
+        service.GetUnitPreview(OtherModel).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(secondPreview, new UnitPreviewMetadata(1, 1, 0, 0, 1, 1, 0.5, 1))));
+        service.GetUnitPreviewPartMasks(OtherModel).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
+
+        var arm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        arm.ApplyDamage(1, HitDirection.Front);
+        var tile = new SquadUnitTile { DataContext = CreateUnit(Model, arm), ImageService = service };
+        tile.DataContext = CreateUnit(OtherModel);
+        SourceOf(tile).ShouldBeSameAs(secondPreview);
+
+        firstMask.SetResult(new UnitPartMask<Bitmap>(
+            CreateBitmap(), new Dictionary<string, int> { ["LeftArm"] = 255 }));
+        await Settle();
+
+        SourceOf(tile).ShouldBeSameAs(secondPreview);
+        tile.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+    });
+
+    [Fact]
+    public Task Detach_ReleasesLoadedImages_AndReattachReloads() => DispatchAsync(async () =>
+    {
+        var firstPreview = CreateBitmap();
+        var secondPreview = CreateBitmap();
+        var previews = new Queue<Bitmap>([firstPreview, secondPreview]);
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(_ => Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previews.Dequeue(),
+                new UnitPreviewMetadata(1, 1, 0, 0, 1, 1, 0.5, 1))));
+        var tile = new SquadUnitTile { DataContext = CreateUnit(Model), ImageService = service };
+        var window = new Window { Content = tile };
+        try
+        {
+            window.Show();
+            await Settle();
+            SourceOf(tile).ShouldBeSameAs(firstPreview);
+
+            window.Content = null;
+            SourceOf(tile).ShouldBeNull();
+            tile.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+
+            window.Content = tile;
+            await Settle();
+            SourceOf(tile).ShouldBeSameAs(secondPreview);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static IImage? SourceOf(SquadUnitTile tile) =>
         tile.FindControl<Image>("UnitImage")!.Source;
 
     private static Bitmap CreateBitmap() =>
         new(new MemoryStream(Convert.FromBase64String(PngBase64)));
 
-    private static IUnit CreateUnit(string model)
+    private static IUnit CreateUnit(string model, UnitPart? part = null)
     {
         var unit = Substitute.For<IUnit>();
         unit.Model.Returns(model);
+        unit.Parts.Returns(part is null
+            ? new Dictionary<PartLocation, UnitPart>()
+            : new Dictionary<PartLocation, UnitPart> { [part.Location] = part });
         return unit;
     }
 

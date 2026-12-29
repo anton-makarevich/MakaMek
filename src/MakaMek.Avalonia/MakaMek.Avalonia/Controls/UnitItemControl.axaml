@@ -28,6 +28,7 @@
                        VerticalAlignment="Stretch"/>
                 <!-- Tint Border - uses opacity mask to apply color only to non-transparent pixels -->
                 <Border x:Name="TintBorder" Opacity="0.7"/>
+                <Image x:Name="DamageOverlay" Stretch="Uniform" IsHitTestVisible="False"/>
             </Panel>
 
             <Grid RowDefinitions="Auto,*,Auto" RowSpacing="2">

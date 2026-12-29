@@ -82,6 +82,16 @@ public class HybridImageService : IImageService<Bitmap>
     }
 
     /// <summary>
+    /// Gets the optional destroyed-part mask for the front preview of a unit from the MMUX-backed cache.
+    /// </summary>
+    /// <param name="assetName">The unit model identifier</param>
+    /// <returns>Mask bitmap and shared palette, or null when no usable mask is available</returns>
+    public Task<UnitPartMask<Bitmap>?> GetUnitPreviewPartMasks(string assetName)
+    {
+        return _cachedImageService.GetUnitPreviewPartMasks(assetName);
+    }
+
+    /// <summary>
     /// Gets the optional standalone prone image for a unit from the MMUX-backed cache.
     /// </summary>
     /// <param name="assetName">The unit model identifier</param>

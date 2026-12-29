@@ -25,6 +25,11 @@ public class EndGameUnitViewModel
     public UnitData UnitData { get; }
 
     /// <summary>
+    /// Gets the unit whose final state is shown on the card.
+    /// </summary>
+    public IUnit Unit => _unit;
+
+    /// <summary>
     /// Gets the snapshot of the pilot assigned to the unit, if any
     /// </summary>
     public PilotData? PilotData { get; }

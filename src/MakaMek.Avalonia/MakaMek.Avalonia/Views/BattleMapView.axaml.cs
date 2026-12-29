@@ -155,7 +155,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
         {
             if (_unitControls.ContainsKey(unit.Id)) continue;
 
-            var control = new UnitControl(unit, imageService, viewModel, spriteService, resourcesLocator);
+            var control = new UnitControl(unit, imageService, viewModel, spriteService, resourcesLocator, game.Logger);
             _unitControls[unit.Id] = control;
             MapCanvas.UnitsLayer.Children.Add(control);
         }

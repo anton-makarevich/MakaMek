@@ -47,6 +47,12 @@ internal class UnitState : IEquatable<UnitState>
     /// </summary>
     public int DestroyedPartSignature { get; init; }
 
+    /// <summary>
+    /// Bitmask of all destroyed part locations. Blowing off a part does not change its armor or
+    /// structure totals, so destruction participates in change detection for damage visuals.
+    /// </summary>
+    public int DestroyedLocationSignature { get; init; }
+
     public bool Equals(UnitState? other)
     {
         if (other == null) return false;
@@ -67,6 +73,7 @@ internal class UnitState : IEquatable<UnitState>
                HasDeclaredMovementAttack == other.HasDeclaredMovementAttack &&
                AnimateMovementDots == other.AnimateMovementDots &&
                DestroyedPartSignature == other.DestroyedPartSignature &&
+               DestroyedLocationSignature == other.DestroyedLocationSignature &&
                AreMovementPathsEqual(MovementTaken, other.MovementTaken) &&
                AreEventsEqual(Events, other.Events);
     }
@@ -88,7 +95,8 @@ internal class UnitState : IEquatable<UnitState>
             Status,
             HashCode.Combine(TotalCurrentArmor, TotalCurrentStructure),
             HashCode.Combine(CurrentHeat, MovementTaken?.GetHashCode() ?? 0, SelectionKind.GetHashCode(),
-                HasDeclaredMovementAttack.GetHashCode(), AnimateMovementDots.GetHashCode(), DestroyedPartSignature)
+                HasDeclaredMovementAttack.GetHashCode(), AnimateMovementDots.GetHashCode(), DestroyedPartSignature,
+                DestroyedLocationSignature)
         );
     }
 

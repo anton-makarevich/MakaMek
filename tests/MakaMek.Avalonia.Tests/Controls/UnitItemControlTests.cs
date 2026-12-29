@@ -7,6 +7,9 @@ using Avalonia.Threading;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;
@@ -65,7 +68,7 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public async Task ResultArrivingAfterTheCardChangedHands_IsDiscarded() => DispatchAsync(async () =>
+    public Task ResultArrivingAfterTheCardChangedHands_IsDiscarded() => DispatchAsync(async () =>
     {
         var firstImage = CreateBitmap();
         var secondImage = CreateBitmap();
@@ -105,7 +108,7 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public async Task PlayerTintChange_ReloadsOncePerControl_NotOncePerConstructedCard() => DispatchAsync(async () =>
+    public Task PlayerTintChange_ReloadsOncePerControl_NotOncePerConstructedCard() => DispatchAsync(async () =>
     {
         var bitmap = CreateBitmap();
         var service = Substitute.For<IImageService<Bitmap>>();
@@ -201,6 +204,149 @@ public class UnitItemControlTests
         mask.SourceRect.ShouldBe(RelativeRect.Fill);
     });
 
+    [Fact]
+    public Task SetupCard_WithoutDamageSource_StaysPristineAndSkipsMasks() => Dispatch(() =>
+    {
+        var previewBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+
+        var control = new UnitItemControl { DataContext = CreateUnit(Model), ImageService = service };
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+        service.DidNotReceive().GetUnitPreviewPartMasks(Model);
+    });
+
+    [Fact]
+    public Task PristineCard_DoesNotRequestPreviewMasks_AndStaysUnmodified() => Dispatch(() =>
+    {
+        var previewBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+        var pristineArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service,
+            DamageSource = CreateDamageSource(pristineArm)
+        };
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+        service.DidNotReceive().GetUnitPreviewPartMasks(Model);
+    });
+
+    [Fact]
+    public Task DamageSource_WithoutUsableMask_KeepsTheExistingPreview() => Dispatch(() =>
+    {
+        var previewBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+        service.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
+        var destroyedArm = new Arm("LeftArm", PartLocation.LeftArm, 1, 1);
+        destroyedArm.BlowOff();
+
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service,
+            DamageSource = CreateDamageSource(destroyedArm)
+        };
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+    });
+
+    [Fact]
+    public Task DamageSourceChange_ReusesLoadedPreviewAndMask() => DispatchAsync(async () =>
+    {
+        var previewBitmap = CreateBitmap();
+        var maskBitmap = CreateBitmap();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
+        service.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(
+            new UnitPartMask<Bitmap>(maskBitmap, new Dictionary<string, int> { ["LeftArm"] = 1 })));
+        var lightArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        lightArm.ApplyDamage(1, HitDirection.Front);
+        var heavyArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        heavyArm.ApplyDamage(2, HitDirection.Front);
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service,
+            DamageSource = CreateDamageSource(lightArm)
+        };
+        await Settle();
+
+        control.DamageSource = CreateDamageSource(heavyArm);
+        await Settle();
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        await service.Received(1).GetUnitPreview(Model);
+        await service.Received(1).GetUnitPreviewPartMasks(Model);
+    });
+
+    [Fact]
+    public Task DamageSourceChange_BeforePreviewArrives_DoesNotReloadPreview() => DispatchAsync(async () =>
+    {
+        var previewBitmap = CreateBitmap();
+        var previewRequest = new TaskCompletionSource<UnitPreview<Bitmap>?>();
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(previewRequest.Task);
+        service.GetUnitPreviewPartMasks(Model).Returns(Task.FromResult<UnitPartMask<Bitmap>?>(null));
+        var control = new UnitItemControl
+        {
+            DataContext = CreateUnit(Model),
+            ImageService = service
+        };
+        var arm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        arm.ApplyDamage(1, HitDirection.Front);
+
+        control.DamageSource = CreateDamageSource(arm);
+        previewRequest.SetResult(new UnitPreview<Bitmap>(previewBitmap, CreateMetadata()));
+        await Settle();
+
+        SourceOf(control).ShouldBeSameAs(previewBitmap);
+        await service.Received(1).GetUnitPreview(Model);
+    });
+
+    [Fact]
+    public Task Detach_ReleasesLoadedImages_AndReattachReloads() => DispatchAsync(async () =>
+    {
+        var firstPreview = CreateBitmap();
+        var secondPreview = CreateBitmap();
+        var previews = new Queue<Bitmap>([firstPreview, secondPreview]);
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(_ => Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previews.Dequeue(), CreateMetadata())));
+        var control = new UnitItemControl { DataContext = CreateUnit(Model), ImageService = service };
+        var window = new Window { Content = control };
+        try
+        {
+            window.Show();
+            await Settle();
+            SourceOf(control).ShouldBeSameAs(firstPreview);
+
+            window.Content = null;
+            SourceOf(control).ShouldBeNull();
+            control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+
+            window.Content = control;
+            await Settle();
+            SourceOf(control).ShouldBeSameAs(secondPreview);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static UnitPreviewMetadata CreateMetadata() =>
         new(128, 128, 23, 12, 82, 108, 64, 120);
 
@@ -215,6 +361,17 @@ public class UnitItemControlTests
 
     private static Bitmap CreateBitmap() =>
         new(new MemoryStream(Convert.FromBase64String(PngBase64)));
+
+    private static IUnit CreateDamageSource(UnitPart part)
+    {
+        var unit = Substitute.For<IUnit>();
+        unit.Model.Returns(Model);
+        unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            [part.Location] = part
+        });
+        return unit;
+    }
 
     private static UnitViewModel CreateUnit(string model) => new(new UnitData
     {
@@ -244,13 +401,11 @@ public class UnitItemControlTests
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UnitItemControlTests).Assembly)
             .Dispatch(action, CancellationToken.None);
 
-    private static void DispatchAsync(Func<Task> action)
-    {
+    private static Task DispatchAsync(Func<Task> action) =>
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UnitItemControlTests).Assembly)
             .Dispatch(async () =>
             {
                 await action();
                 return true;
             }, CancellationToken.None);
-    }
 }
