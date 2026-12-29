@@ -436,7 +436,7 @@ public class UnitControl : Grid, IDisposable
     private void UpdateHeatBar(int currentHeat)
     {
         _heatBar.Value = currentHeat;
-        _heatBar.IsVisible = currentHeat > 0;
+        _heatBar.IsVisible = currentHeat > 0 && !_unit.IsDestroyed;
     }
 
     private void UpdateActionButtons(IEnumerable<StateAction> actions)
