@@ -145,4 +145,80 @@ public class UnitDamageSnapshotTests
         first.Equals((object?)null).ShouldBeFalse();
         first.Equals("not a snapshot").ShouldBeFalse();
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetChangeSignature_IsZero_ForAUnitWithoutParts(bool useEmptyDictionary)
+    {
+        var unit = NSubstitute.Substitute.For<IUnit>();
+        if (useEmptyDictionary)
+        {
+            unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>());
+        }
+
+        UnitDamageSnapshot.GetChangeSignature(unit).ShouldBe(0);
+    }
+
+    [Fact]
+    public void Capture_IsEmpty_WhenNoPartHasAMappedLocation()
+    {
+        var unit = NSubstitute.Substitute.For<IUnit>();
+        unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            [(PartLocation)99] = new Arm("Unknown", PartLocation.LeftArm, 2, 1)
+        });
+
+        var snapshot = UnitDamageSnapshot.Capture(unit);
+
+        snapshot.ShouldBe(UnitDamageSnapshot.Empty);
+        snapshot.IsPristine.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Capture_TrimsUnmappedLocations_WithoutLeavingEmptySlots()
+    {
+        var leftArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        var unit = NSubstitute.Substitute.For<IUnit>();
+        unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            [PartLocation.LeftArm] = leftArm,
+            [(PartLocation)99] = leftArm
+        });
+        var mappedOnlyUnit = NSubstitute.Substitute.For<IUnit>();
+        mappedOnlyUnit.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            [PartLocation.LeftArm] = leftArm
+        });
+
+        var snapshot = UnitDamageSnapshot.Capture(unit);
+
+        snapshot.Parts.Count.ShouldBe(1);
+        snapshot.Parts[0].Location.ShouldBe(PartLocation.LeftArm);
+        snapshot.IsPristine.ShouldBeTrue();
+        snapshot.ShouldBe(UnitDamageSnapshot.Capture(mappedOnlyUnit));
+        UnitDamageSnapshot.GetChangeSignature(unit)
+            .ShouldBe(UnitDamageSnapshot.GetChangeSignature(mappedOnlyUnit));
+    }
+
+    [Fact]
+    public void GetChangeSignature_IgnoresLocationsOutsideTheEnum()
+    {
+        var leftArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        var unit = NSubstitute.Substitute.For<IUnit>();
+        unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            [(PartLocation)99] = leftArm
+        });
+        var unitWithOtherUnmappedLocation = NSubstitute.Substitute.For<IUnit>();
+        unitWithOtherUnmappedLocation.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            [(PartLocation)100] = leftArm
+        });
+
+        var signature = UnitDamageSnapshot.GetChangeSignature(unit);
+
+        signature.ShouldNotBe(0);
+        signature.ShouldBe(UnitDamageSnapshot.GetChangeSignature(unitWithOtherUnmappedLocation));
+    }
 }
