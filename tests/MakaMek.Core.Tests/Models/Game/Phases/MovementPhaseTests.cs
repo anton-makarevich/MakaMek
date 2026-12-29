@@ -204,6 +204,28 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_WhenStandupArrivesBeforePhaseEntry_ShouldRejectCommand()
+    {
+        // Arrange
+        var idempotencyKey = Guid.NewGuid();
+
+        // Act
+        _sut.HandleCommand(new TryStandupCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = _player1Id,
+            UnitId = _unit1Id,
+            IdempotencyKey = idempotencyKey,
+            NewFacing = HexDirection.Top
+        });
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<TryStandupCommand>());
+    }
+
+    [Fact]
     public void HandleCommand_WhenUnitBelongsToAnotherPlayer_ShouldRejectCommandWithoutConsumingTheStep()
     {
         // Arrange - the active player sends a move for a unit it does not own
