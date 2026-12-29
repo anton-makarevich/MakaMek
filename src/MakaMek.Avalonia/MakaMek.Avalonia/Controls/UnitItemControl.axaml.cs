@@ -4,6 +4,7 @@ using System.Windows.Input;
 using AsyncAwaitBestPractices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Logging;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Sanet.MakaMek.Avalonia.Services;
@@ -18,6 +19,7 @@ public partial class UnitItemControl : UserControl
 {
     /// <summary>Side of the square card image slot declared in the AXAML.</summary>
     private const double IconSize = 110;
+    private const string LogArea = nameof(UnitItemControl);
 
     private int _requestVersion;
     private int _maskRequestVersion = -1;
@@ -299,8 +301,12 @@ public partial class UnitItemControl : UserControl
             composition = UnitPreviewDamageComposer.Compose(
                 preview.Image, _previewMask, _damageSnapshot, UnitDamageView.Front);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            LogError(
+                "Error composing damaged preview for unit '{Model}': {Exception}",
+                DataContext is UnitViewModel unit ? unit.Model : "unknown",
+                exception);
             composition?.Dispose();
             composition = null;
         }
@@ -355,6 +361,9 @@ public partial class UnitItemControl : UserControl
         _previewDamage?.Dispose();
         _previewDamage = null;
     }
+
+    private void LogError(string messageTemplate, params object?[] propertyValues) =>
+        Logger.Sink?.Log(LogEventLevel.Error, LogArea, this, messageTemplate, propertyValues);
 
     private void RetireLoadedImages()
     {

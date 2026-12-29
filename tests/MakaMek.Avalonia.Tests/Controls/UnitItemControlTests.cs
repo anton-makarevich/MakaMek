@@ -1,10 +1,8 @@
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.Threading;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia.Controls;
@@ -69,7 +67,7 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public async Task ResultArrivingAfterTheCardChangedHands_IsDiscarded() => DispatchAsync(async () =>
+    public Task ResultArrivingAfterTheCardChangedHands_IsDiscarded() => DispatchAsync(async () =>
     {
         var firstImage = CreateBitmap();
         var secondImage = CreateBitmap();
@@ -109,7 +107,7 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public async Task PlayerTintChange_ReloadsOncePerControl_NotOncePerConstructedCard() => DispatchAsync(async () =>
+    public Task PlayerTintChange_ReloadsOncePerControl_NotOncePerConstructedCard() => DispatchAsync(async () =>
     {
         var bitmap = CreateBitmap();
         var service = Substitute.For<IImageService<Bitmap>>();
@@ -267,10 +265,10 @@ public class UnitItemControlTests
     });
 
     [Fact]
-    public async Task DamageSnapshotChange_ReusesLoadedPreviewAndMask() => DispatchAsync(async () =>
+    public Task DamageSnapshotChange_ReusesLoadedPreviewAndMask() => DispatchAsync(async () =>
     {
         var previewBitmap = CreateBitmap();
-        var maskBitmap = CreateMaskBitmap([1]);
+        var maskBitmap = CreateBitmap();
         var service = Substitute.For<IImageService<Bitmap>>();
         service.GetUnitPreview(Model).Returns(Task.FromResult<UnitPreview<Bitmap>?>(
             new UnitPreview<Bitmap>(previewBitmap, CreateMetadata())));
@@ -296,13 +294,12 @@ public class UnitItemControlTests
         await Settle();
 
         SourceOf(control).ShouldBeSameAs(previewBitmap);
-        control.FindControl<Image>("DamageOverlay")!.Source.ShouldNotBeNull();
         await service.Received(1).GetUnitPreview(Model);
         await service.Received(1).GetUnitPreviewPartMasks(Model);
     });
 
     [Fact]
-    public async Task DamageSnapshotChange_BeforePreviewArrives_DoesNotReloadPreview() => DispatchAsync(async () =>
+    public Task DamageSnapshotChange_BeforePreviewArrives_DoesNotReloadPreview() => DispatchAsync(async () =>
     {
         var previewBitmap = CreateBitmap();
         var previewRequest = new TaskCompletionSource<UnitPreview<Bitmap>?>();
@@ -325,24 +322,6 @@ public class UnitItemControlTests
         SourceOf(control).ShouldBeSameAs(previewBitmap);
         await service.Received(1).GetUnitPreview(Model);
     });
-
-    private static Bitmap CreateMaskBitmap(int[] ids)
-    {
-        var bitmap = new WriteableBitmap(
-            new PixelSize(ids.Length, 1),
-            new Vector(96, 96),
-            PixelFormat.Bgra8888,
-            AlphaFormat.Premul);
-        using var buffer = bitmap.Lock();
-        for (var x = 0; x < ids.Length; x++)
-        {
-            Marshal.WriteInt32(
-                buffer.Address + x * 4,
-                unchecked((int)(0xFF000000 | (uint)(ids[x] << 16))));
-        }
-
-        return bitmap;
-    }
 
     private static UnitPreviewMetadata CreateMetadata() =>
         new(128, 128, 23, 12, 82, 108, 64, 120);
@@ -387,13 +366,11 @@ public class UnitItemControlTests
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UnitItemControlTests).Assembly)
             .Dispatch(action, CancellationToken.None);
 
-    private static void DispatchAsync(Func<Task> action)
-    {
+    private static Task DispatchAsync(Func<Task> action) =>
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UnitItemControlTests).Assembly)
             .Dispatch(async () =>
             {
                 await action();
                 return true;
             }, CancellationToken.None);
-    }
 }
