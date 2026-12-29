@@ -742,46 +742,43 @@ public class UnitControl : Grid, IDisposable
         }
     }
 
-    private void ComposeDamagedProne()
+    private UnitPartMaskComposition? ComposeDamagedProne()
     {
-        DisposeDamagedProne();
         var set = _spriteSet;
         var palette = MaskPalette;
         if (set?.ProneImage is null
             || set.PronePartMasks is not { } masks
             || palette is null)
         {
-            MarkProneDamageApplied();
-            return;
+            return null;
         }
 
         try
         {
             var state = DestroyedPartMaskResolver.ResolveDamage(_unit, palette, UnitDamageView.Rear);
-            if (state.HasEffects)
+            if (!state.HasEffects)
             {
-                var proneCell = masks.Sheet.Static;
-                var maskRect = proneCell is not null
-                    ? new PixelRect(proneCell.X, proneCell.Y, proneCell.Width, proneCell.Height)
-                    : new PixelRect(0, 0, masks.Atlas.PixelSize.Width, masks.Atlas.PixelSize.Height);
-                var imageRect = new PixelRect(
-                    0, 0, set.ProneImage.PixelSize.Width, set.ProneImage.PixelSize.Height);
-                _damagedProne = UnitPartMaskComposer.ComposeDamaged(
-                    set.ProneImage,
-                    imageRect,
-                    masks.Atlas,
-                    maskRect,
-                    state.HiddenPartIds,
-                    state.DamageByPartId);
+                return null;
             }
 
-            MarkProneDamageApplied();
+            var proneCell = masks.Sheet.Static;
+            var maskRect = proneCell is not null
+                ? new PixelRect(proneCell.X, proneCell.Y, proneCell.Width, proneCell.Height)
+                : new PixelRect(0, 0, masks.Atlas.PixelSize.Width, masks.Atlas.PixelSize.Height);
+            var imageRect = new PixelRect(
+                0, 0, set.ProneImage.PixelSize.Width, set.ProneImage.PixelSize.Height);
+            return UnitPartMaskComposer.ComposeDamaged(
+                set.ProneImage,
+                imageRect,
+                masks.Atlas,
+                maskRect,
+                state.HiddenPartIds,
+                state.DamageByPartId);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error composing damaged prone visual for unit '{Model}'", _unit.Model);
-            DisposeDamagedProne();
-            MarkProneDamageApplied();
+            return null;
         }
     }
 
@@ -795,8 +792,29 @@ public class UnitControl : Grid, IDisposable
 
     private void DisposeDamagedProne()
     {
-        _damagedProne?.Dispose();
+        var composition = _damagedProne;
         _damagedProne = null;
+        if (composition is not null)
+        {
+            if (ReferenceEquals(_unitImage.Source, composition.Image))
+            {
+                _unitImage.Source = null;
+            }
+
+            if (ReferenceEquals(_damageOverlay.Source, composition.Overlay))
+            {
+                _damageOverlay.Source = null;
+            }
+
+            if (ReferenceEquals(_tintMaskBrush.Source, composition.Image))
+            {
+                _tintMaskBrush.Source = null;
+                _tintBorder.OpacityMask = null;
+            }
+
+            composition.Dispose();
+        }
+
         _proneDamageArmor = -1;
         _proneDamageStructure = -1;
         _proneDamageSignature = -1;
@@ -815,15 +833,22 @@ public class UnitControl : Grid, IDisposable
         if (proneImage is not null
             && UnitStaticVisualResolver.ShouldUseProneImage(_unit, hasProneImage: true))
         {
+            var previous = _damagedProne;
             if (_proneDamageArmor != _damageArmor ||
                 _proneDamageStructure != _damageStructure ||
                 _proneDamageSignature != _damageSignature ||
                 _proneDamageDestroyedLocations != _damageDestroyedLocations)
             {
-                ComposeDamagedProne();
+                _damagedProne = ComposeDamagedProne();
+                MarkProneDamageApplied();
             }
 
             ShowImage(_damagedProne?.Image ?? proneImage, _damagedProne?.Overlay);
+            if (!ReferenceEquals(previous, _damagedProne))
+            {
+                previous?.Dispose();
+            }
+
             return;
         }
 
@@ -1153,6 +1178,10 @@ public class UnitControl : Grid, IDisposable
         CancelPlayback();
         DetachFromParent();
         DisposeDamagedProne();
+        _unitImage.Source = null;
+        _damageOverlay.Source = null;
+        _tintMaskBrush.Source = null;
+        _tintBorder.OpacityMask = null;
         _subscription.Dispose();
         _moveSubscription?.Dispose();
         _interruptionSubscription?.Dispose();

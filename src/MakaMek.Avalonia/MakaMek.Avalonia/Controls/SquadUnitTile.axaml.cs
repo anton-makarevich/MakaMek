@@ -97,7 +97,7 @@ public partial class SquadUnitTile : UserControl
         if (_detached)
         {
             _detached = false;
-            RenderPreview();
+            LoadUnitImage();
         }
         if (_preview is not null && DataContext is IUnit unit
             && _previewMask is null
@@ -112,11 +112,12 @@ public partial class SquadUnitTile : UserControl
     {
         base.OnDetachedFromVisualTree(e);
         _detached = true;
-        if (_preview is not null)
-        {
-            Apply(_preview.Image, _tint, isPreview: true, _preview.Metadata);
-        }
+        ++_requestVersion;
+        Apply(null, null, isPreview: false, metadata: null);
         DisposePreviewDamage();
+        RetireLoadedImages();
+        ReleaseRetiredImages(null, null);
+        _tint = null;
     }
 
     private void ShowFacing()
@@ -137,7 +138,7 @@ public partial class SquadUnitTile : UserControl
         RetireLoadedImages();
         _tint = null;
 
-        if (DataContext is not IUnit unit || ImageService is not { } service)
+        if (_detached || DataContext is not IUnit unit || ImageService is not { } service)
         {
             ReleaseRetiredImages(null, null);
             return;

@@ -192,6 +192,38 @@ public class SquadUnitTileTests
         tile.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
     });
 
+    [Fact]
+    public Task Detach_ReleasesLoadedImages_AndReattachReloads() => DispatchAsync(async () =>
+    {
+        var firstPreview = CreateBitmap();
+        var secondPreview = CreateBitmap();
+        var previews = new Queue<Bitmap>([firstPreview, secondPreview]);
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(_ => Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previews.Dequeue(),
+                new UnitPreviewMetadata(1, 1, 0, 0, 1, 1, 0.5, 1))));
+        var tile = new SquadUnitTile { DataContext = CreateUnit(Model), ImageService = service };
+        var window = new Window { Content = tile };
+        try
+        {
+            window.Show();
+            await Settle();
+            SourceOf(tile).ShouldBeSameAs(firstPreview);
+
+            window.Content = null;
+            SourceOf(tile).ShouldBeNull();
+            tile.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+
+            window.Content = tile;
+            await Settle();
+            SourceOf(tile).ShouldBeSameAs(secondPreview);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static IImage? SourceOf(SquadUnitTile tile) =>
         tile.FindControl<Image>("UnitImage")!.Source;
 

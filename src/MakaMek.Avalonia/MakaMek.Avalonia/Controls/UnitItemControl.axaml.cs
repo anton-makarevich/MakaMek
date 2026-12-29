@@ -142,7 +142,7 @@ public partial class UnitItemControl : UserControl
         if (_detached)
         {
             _detached = false;
-            RenderPreview();
+            ReloadImage();
         }
     }
 
@@ -150,11 +150,12 @@ public partial class UnitItemControl : UserControl
     {
         base.OnDetachedFromVisualTree(e);
         _detached = true;
-        if (_preview is not null)
-        {
-            Apply(_preview.Image, _tint, isPreview: true, _preview.Metadata);
-        }
+        ++_requestVersion;
+        Apply(null, null, isPreview: false, metadata: null);
         DisposePreviewDamage();
+        RetireLoadedImages();
+        ReleaseRetiredImages(null, null);
+        _tint = null;
     }
 
     private void ReloadImage()
@@ -166,7 +167,7 @@ public partial class UnitItemControl : UserControl
         RetireLoadedImages();
         _tint = null;
 
-        if (DataContext is not UnitViewModel unitVm || ImageService is not { } service)
+        if (_detached || DataContext is not UnitViewModel unitVm || ImageService is not { } service)
         {
             ReleaseRetiredImages(null, null);
             return;

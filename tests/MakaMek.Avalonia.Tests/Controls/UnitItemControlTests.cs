@@ -316,6 +316,37 @@ public class UnitItemControlTests
         await service.Received(1).GetUnitPreview(Model);
     });
 
+    [Fact]
+    public Task Detach_ReleasesLoadedImages_AndReattachReloads() => DispatchAsync(async () =>
+    {
+        var firstPreview = CreateBitmap();
+        var secondPreview = CreateBitmap();
+        var previews = new Queue<Bitmap>([firstPreview, secondPreview]);
+        var service = Substitute.For<IImageService<Bitmap>>();
+        service.GetUnitPreview(Model).Returns(_ => Task.FromResult<UnitPreview<Bitmap>?>(
+            new UnitPreview<Bitmap>(previews.Dequeue(), CreateMetadata())));
+        var control = new UnitItemControl { DataContext = CreateUnit(Model), ImageService = service };
+        var window = new Window { Content = control };
+        try
+        {
+            window.Show();
+            await Settle();
+            SourceOf(control).ShouldBeSameAs(firstPreview);
+
+            window.Content = null;
+            SourceOf(control).ShouldBeNull();
+            control.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+
+            window.Content = control;
+            await Settle();
+            SourceOf(control).ShouldBeSameAs(secondPreview);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static UnitPreviewMetadata CreateMetadata() =>
         new(128, 128, 23, 12, 82, 108, 64, 120);
 
