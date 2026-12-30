@@ -192,7 +192,7 @@ public class Bot : IBot
         {
             for (var retry = 1; ; retry++)
             {
-                await TryMakeDecision();
+                await TryMakeDecision(generation);
                 if (!await IsStalledAfterRetryDelay(generation, token)) return;
 
                 if (retry > MaxDecisionRetries)
@@ -210,11 +210,11 @@ public class Bot : IBot
         }
     }
 
-    private async Task TryMakeDecision()
+    private async Task TryMakeDecision(int generation)
     {
         try
         {
-            await MakeDecision();
+            await MakeDecision(generation);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -242,11 +242,9 @@ public class Bot : IBot
         DecisionEngine = _decisionEngineProvider.GetEngineForPhase(phase);
     }
 
-    private async Task MakeDecision()
+    private async Task MakeDecision(int generation)
     {
-        if (_isDisposed) return;
-
-        if (DecisionEngine == null) return;
+        if (_isDisposed || DecisionEngine is not { } decisionEngine) return;
 
         // Get the current Player instance from the game's Players collection
         var player = _clientGame.Players.FirstOrDefault(p => p.Id == PlayerId);
@@ -256,16 +254,45 @@ public class Bot : IBot
             return;
         }
 
+        var phase = _clientGame.TurnPhase;
+        var phaseStepState = _clientGame.PhaseStepState;
+        if (phaseStepState is { } activeStep
+            && (activeStep.Phase != phase || activeStep.ActivePlayer.Id != PlayerId)) return;
+
         var phaseActiveUnitId = _currentTurnState?.PhaseActiveUnitId;
+        var turnState = _currentTurnState;
         await Task.Delay(_decisionDelayMilliseconds); // Make more human-like
 
-        if (_clientGame.TurnPhase == PhaseNames.Movement && phaseActiveUnitId is { } unitId)
-        {
-            var activeUnit = player.Units.FirstOrDefault(unit => unit.Id == unitId);
-            if (activeUnit is null || !activeUnit.IsStillToActIn(PhaseNames.Movement)) return;
-        }
+        if (!IsDecisionContextCurrent(generation, phase, phaseStepState)
+            || !IsPinnedUnitEligible(phase, phaseActiveUnitId)) return;
 
-        await DecisionEngine.MakeDecision(player, _currentTurnState, Settings);
+        await decisionEngine.MakeDecision(player, turnState, Settings);
+    }
+
+    private bool IsDecisionContextCurrent(int generation, PhaseNames phase, PhaseStepState? expectedPhaseStep)
+    {
+        if (_isDisposed
+            || generation != Volatile.Read(ref _decisionGeneration)
+            || _clientGame.TurnPhase != phase) return false;
+
+        var currentPhaseStep = _clientGame.PhaseStepState;
+        if (expectedPhaseStep is not { } expectedStep) return currentPhaseStep is null;
+
+        return currentPhaseStep is { } currentStep
+            && currentStep.Phase == expectedStep.Phase
+            && currentStep.ActivePlayer.Id == expectedStep.ActivePlayer.Id
+            && currentStep.UnitsToPlay == expectedStep.UnitsToPlay
+            && currentStep.ActivePlayer.Id == PlayerId;
+    }
+
+    private bool IsPinnedUnitEligible(PhaseNames phase, Guid? phaseActiveUnitId)
+    {
+        if (phaseActiveUnitId is not { } unitId) return true;
+
+        var activeUnit = _clientGame.Players
+            .FirstOrDefault(player => player.Id == PlayerId)?.Units
+            .FirstOrDefault(unit => unit.Id == unitId);
+        return activeUnit?.IsStillToActIn(phase) == true;
     }
 
     public IBotDecisionEngine? DecisionEngine { get; private set; }

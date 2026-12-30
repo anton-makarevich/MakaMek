@@ -129,6 +129,80 @@ public class BotTests : IDisposable
     }
 
     [Fact]
+    public async Task OnPhaseChanged_DuringDecisionDelay_ShouldDiscardTheOldPhaseDecision()
+    {
+        // Arrange
+        var endPhaseEngine = Substitute.For<IBotDecisionEngine>();
+        var otherPlayer = Substitute.For<IPlayer>();
+        otherPlayer.Id.Returns(Guid.NewGuid());
+        var nextStep = new PhaseStepState(PhaseNames.End, otherPlayer, 0);
+        endPhaseEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(_ =>
+            {
+                _clientGame.PhaseStepState.Returns(nextStep);
+                _phaseStepChanges.OnNext(nextStep);
+                return Task.CompletedTask;
+            });
+        _decisionEngineProvider.GetEngineForPhase(PhaseNames.End).Returns(endPhaseEngine);
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
+        _sut.Dispose();
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 300);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
+        await Task.Delay(50);
+
+        // Act - the old scheduled movement decision becomes stale before its delay expires
+        _clientGame.TurnPhase.Returns(PhaseNames.End);
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.End, _player, 0));
+        _phaseSubject.OnNext(PhaseNames.End);
+        _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.End, _player, 0));
+        await Task.Delay(400);
+
+        // Assert - only the fresh end-phase decision executes
+        await endPhaseEngine.Received(1).MakeDecision(_player, Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
+    public async Task OnActivePlayerChanged_DuringDecisionDelay_ShouldDiscardOldDecisionAndRunFreshBotTurn()
+    {
+        // Arrange
+        var otherPlayer = Substitute.For<IPlayer>();
+        otherPlayer.Id.Returns(Guid.NewGuid());
+        var firstStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var otherPlayersStep = new PhaseStepState(PhaseNames.Movement, otherPlayer, 1);
+        var nextBotStep = new PhaseStepState(PhaseNames.Movement, _player, 2);
+        _movementEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(_ =>
+            {
+                _clientGame.PhaseStepState.Returns(otherPlayersStep);
+                _phaseStepChanges.OnNext(otherPlayersStep);
+                return Task.CompletedTask;
+            });
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(firstStep);
+        _sut.Dispose();
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 300);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        _phaseStepChanges.OnNext(firstStep);
+        await Task.Delay(50);
+
+        // Act - the active step advances away and then returns with a fresh step for this bot
+        _clientGame.PhaseStepState.Returns(otherPlayersStep);
+        _phaseStepChanges.OnNext(otherPlayersStep);
+        _clientGame.PhaseStepState.Returns(nextBotStep);
+        _phaseStepChanges.OnNext(nextBotStep);
+        await WaitUntilAsync(() => _movementEngine.ReceivedCalls().Any());
+        await Task.Delay(100);
+
+        // Assert - the stale request was discarded and the new active step got one decision
+        await _movementEngine.Received(1).MakeDecision(_player, Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
     public void OnActivePlayerChanged_WhenActivePlayerIsOtherPlayer_ShouldNotMakeDecision()
     {
         // Arrange
@@ -283,11 +357,15 @@ public class BotTests : IDisposable
         
         _clientGame.TurnPhase.Returns(PhaseNames.WeaponsAttack);
         _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.WeaponsAttack, _player, 1));
+        var unit = Substitute.For<IUnit>();
+        var unitId = Guid.NewGuid();
+        unit.Id.Returns(unitId);
+        _player.Units.Returns([unit]);
 
         var weaponConfigCommand = new WeaponConfigurationCommand
         {
             PlayerId = _player.Id,
-            UnitId = Guid.NewGuid(),
+            UnitId = unitId,
             Configuration = new WeaponConfiguration
             {
                 Type = WeaponConfigurationType.TorsoRotation,
