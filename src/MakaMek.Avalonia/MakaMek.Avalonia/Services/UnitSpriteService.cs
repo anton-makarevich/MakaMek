@@ -23,13 +23,14 @@ namespace Sanet.MakaMek.Avalonia.Services;
 /// which makes the atlas's <c>distancePerCycle</c> values (in sprite pixels) directly comparable with
 /// the board's pixel distances.
 /// <para>
-/// The mask atlas is a third optional product of the same package. A damage variant is one masked
-/// copy of the atlas per damage signature, built lazily on the first request and cached, so playback
-/// speed and per-frame cost never change.
+/// The mask atlas is a third optional product of the same package. The pristine atlas is retained;
+/// per damage signature one black overlay atlas (plus cropped overlay frames and a static overlay) is
+/// built lazily on the first request and cached, so playback speed and per-frame cost never change.
 /// </para>
 /// </remarks>
 public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
 {
+    private static readonly IReadOnlyDictionary<int, double> EmptyDamage = new Dictionary<int, double>();
     private readonly IUnitCachingService _unitCachingService;
     private readonly ILogger<UnitSpriteService> _logger;
     private readonly ConcurrentDictionary<string, UnitSpriteSet?> _cache =
@@ -80,14 +81,14 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     public UnitSpriteSet? GetMaskedSpriteSet(
         string model,
         int signature,
-        IReadOnlyCollection<int> hiddenPartIds)
+        IReadOnlyCollection<int> blackenedPartIds)
     {
         if (!_cache.TryGetValue(model, out var pristine) || pristine is null)
         {
             return null;
         }
 
-        if (signature == 0 || hiddenPartIds.Count == 0 || !HasMaskableArt(pristine))
+        if (signature == 0 || blackenedPartIds.Count == 0 || !HasMaskableArt(pristine))
         {
             return pristine;
         }
@@ -97,7 +98,7 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
             return cached;
         }
 
-        var masked = ComposeMasked(model, pristine, hiddenPartIds);
+        var masked = ComposeMasked(model, pristine, blackenedPartIds);
         if (masked is null)
         {
             return pristine;
@@ -128,7 +129,7 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     }
 
     private static bool HasMaskableArt(UnitSpriteSet set) =>
-        set.PartMasks is not null || set.PronePartMasks is not null;
+        set.PartMasks is not null;
 
     private void DisposeSet(UnitSpriteSet? set, HashSet<Bitmap> disposed)
     {
@@ -144,6 +145,16 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
         if (set.PronePartMasks is not null && disposed.Add(set.PronePartMasks.Atlas))
         {
             set.PronePartMasks.Atlas.Dispose();
+        }
+
+        if (set.AtlasOverlay is not null && disposed.Add(set.AtlasOverlay))
+        {
+            set.AtlasOverlay.Dispose();
+        }
+
+        if (set.StaticOverlay is not null && disposed.Add(set.StaticOverlay))
+        {
+            set.StaticOverlay.Dispose();
         }
     }
 
@@ -194,8 +205,8 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                 {
                     if (atlas is not null && (maskAtlas.PixelSize != atlas.PixelSize))
                     {
-                        // A mask that does not share the sprite atlas geometry cannot be trusted to erase
-                        // the right pixels; keep today's art instead of a wrong hole.
+                        // A mask that does not share the sprite atlas geometry cannot be trusted to darken
+                        // the right pixels; keep today's art instead of a wrong silhouette.
                         _logger.LogWarning(
                             "Mask atlas of unit '{Model}' is {MaskWidth}x{MaskHeight} but its sprite atlas is " +
                             "{AtlasWidth}x{AtlasHeight}; ignoring the mask pair",
@@ -306,81 +317,69 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     private UnitSpriteSet? ComposeMasked(
         string model,
         UnitSpriteSet pristine,
-        IReadOnlyCollection<int> hiddenPartIds)
+        IReadOnlyCollection<int> blackenedPartIds)
     {
         var masks = pristine.PartMasks;
-        Bitmap? maskedAtlas = null;
-        Bitmap? maskedStatic = null;
-        Bitmap? maskedProne = null;
+        Bitmap? atlasOverlay = null;
+        Bitmap? staticOverlay = null;
         try
         {
             if (pristine.Atlas is not null && masks is not null)
             {
-                maskedAtlas = UnitPartMaskComposer.Compose(
+                atlasOverlay = UnitPartMaskComposer.ComposeOverlay(
                     pristine.Atlas,
                     new PixelRect(0, 0, pristine.Atlas.PixelSize.Width, pristine.Atlas.PixelSize.Height),
                     masks.Atlas,
                     new PixelRect(0, 0, masks.Atlas.PixelSize.Width, masks.Atlas.PixelSize.Height),
-                    hiddenPartIds);
+                    blackenedPartIds,
+                    EmptyDamage);
             }
 
             if (pristine.StaticImage is not null && masks?.Sheet.Static is { } staticCell)
             {
-                maskedStatic = UnitPartMaskComposer.Compose(
+                staticOverlay = UnitPartMaskComposer.ComposeOverlay(
                     pristine.StaticImage,
                     new PixelRect(0, 0, pristine.StaticImage.PixelSize.Width, pristine.StaticImage.PixelSize.Height),
                     masks.Atlas,
                     new PixelRect(staticCell.X, staticCell.Y, staticCell.Width, staticCell.Height),
-                    hiddenPartIds);
+                    blackenedPartIds,
+                    EmptyDamage);
             }
 
-            if (pristine.ProneImage is not null && pristine.PronePartMasks is { } proneMasks)
+            Dictionary<string, IReadOnlyList<CroppedBitmap>>? overlayFrames = null;
+            if (atlasOverlay is not null && pristine.Clips.Count > 0)
             {
-                var proneCell = proneMasks.Sheet.Static;
-                maskedProne = UnitPartMaskComposer.Compose(
-                    pristine.ProneImage,
-                    new PixelRect(0, 0, pristine.ProneImage.PixelSize.Width, pristine.ProneImage.PixelSize.Height),
-                    proneMasks.Atlas,
-                    proneCell is not null
-                        ? new PixelRect(proneCell.X, proneCell.Y, proneCell.Width, proneCell.Height)
-                        : new PixelRect(0, 0, proneMasks.Atlas.PixelSize.Width, proneMasks.Atlas.PixelSize.Height),
-                    hiddenPartIds);
+                overlayFrames = pristine.Clips.ToDictionary(
+                    pair => pair.Key,
+                    pair => (IReadOnlyList<CroppedBitmap>)[.. pair.Value.Frames
+                        .Select(frame => new CroppedBitmap(atlasOverlay, frame.SourceRect))],
+                    StringComparer.OrdinalIgnoreCase);
             }
 
-            var clips = new Dictionary<string, UnitSpriteClip>(StringComparer.OrdinalIgnoreCase);
-            if (maskedAtlas is not null)
-            {
-                foreach (var (name, clip) in pristine.Clips)
-                {
-                    var frames = clip.Frames
-                        .Select(frame => new CroppedBitmap(maskedAtlas, frame.SourceRect))
-                        .ToList();
-                    clips[name] = clip with { Frames = frames };
-                }
-            }
-
-            if (maskedAtlas is null && maskedStatic is null && maskedProne is null)
+            if (atlasOverlay is null && staticOverlay is null)
             {
                 return null;
             }
 
             return new UnitSpriteSet(
                 model,
-                maskedAtlas ?? pristine.Atlas,
-                maskedStatic ?? pristine.StaticImage,
+                pristine.Atlas,
+                pristine.StaticImage,
                 pristine.CellWidth,
                 pristine.CellHeight,
-                maskedAtlas is not null ? clips : pristine.Clips,
+                pristine.Clips,
                 masks,
-                maskedProne ?? pristine.ProneImage,
+                pristine.ProneImage,
                 pristine.PronePartMasks,
-                pristine.MaskPalette);
+                pristine.MaskPalette,
+                atlasOverlay,
+                staticOverlay,
+                overlayFrames);
         }
         catch (Exception ex)
         {
-            maskedAtlas?.Dispose();
-            maskedStatic?.Dispose();
-            maskedProne?.Dispose();
+            atlasOverlay?.Dispose();
+            staticOverlay?.Dispose();
             _logger.LogError(ex, "Error composing the damaged sprite atlas of unit '{Model}'", model);
             return null;
         }

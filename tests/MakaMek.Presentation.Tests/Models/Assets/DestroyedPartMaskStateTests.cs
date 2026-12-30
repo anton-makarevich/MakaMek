@@ -15,7 +15,7 @@ public class DestroyedPartMaskStateTests
     }
 
     [Fact]
-    public void Equals_AndGetHashCode_CompareSignatureAndHiddenPartIdsStructurally()
+    public void Equals_AndGetHashCode_CompareSignatureAndBlackenedPartIdsStructurally()
     {
         var first = new DestroyedPartMaskState(5, [102, 170]);
         var second = new DestroyedPartMaskState(5, [102, 170]);
@@ -23,14 +23,14 @@ public class DestroyedPartMaskStateTests
         first.Equals(second).ShouldBeTrue();
         first.Equals((object)second).ShouldBeTrue();
         first.GetHashCode().ShouldBe(second.GetHashCode());
-        first.HasHiddenParts.ShouldBeTrue();
+        first.HasBlackenedParts.ShouldBeTrue();
     }
 
     [Theory]
     [InlineData(5, new[] { 102, 170 }, 6, new[] { 102, 170 })]
     [InlineData(5, new[] { 102, 170 }, 5, new[] { 102 })]
     [InlineData(5, new[] { 102, 170 }, 5, new[] { 102, 153 })]
-    public void Equals_ReturnsFalse_WhenSignatureOrHiddenPartIdsDiffer(
+    public void Equals_ReturnsFalse_WhenSignatureOrBlackenedPartIdsDiffer(
         int firstSignature, int[] firstIds, int otherSignature, int[] otherIds)
     {
         var first = new DestroyedPartMaskState(firstSignature, firstIds);

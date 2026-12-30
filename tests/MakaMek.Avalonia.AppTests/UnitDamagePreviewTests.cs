@@ -48,7 +48,7 @@ public class UnitDamagePreviewTests
     });
 
     [Fact]
-    public Task SquadTile_ErasesDestroyedLimb_AndPreservesNeighbouringLocation() => HarnessSession.Run(() =>
+    public Task SquadTile_BlackensDestroyedLimb_AndPreservesNeighbouringLocation() => HarnessSession.Run(() =>
     {
         var preview = CreateOpaqueBitmap(2, 1);
         var service = CreatePreviewService(preview);
@@ -58,11 +58,11 @@ public class UnitDamagePreviewTests
 
         var tile = new SquadUnitTile { DataContext = unit, ImageService = service };
 
-        var image = tile.FindControl<Image>("UnitImage")!.Source.ShouldBeAssignableTo<Bitmap>();
-        image.ShouldNotBeSameAs(preview);
-        PixelAlpha(image, 0).ShouldBe(0, "the destroyed arm is erased");
-        PixelAlpha(image, 1).ShouldBe(255, "the adjacent torso keeps its pixels");
-        tile.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+        tile.FindControl<Image>("UnitImage")!.Source.ShouldBeSameAs(preview);
+        var overlay = tile.FindControl<Image>("DamageOverlay")!.Source.ShouldBeAssignableTo<Bitmap>();
+        ReadPixel(overlay, 0).ShouldBe(unchecked((int)0xFF000000),
+            "the destroyed arm is completely black");
+        ReadPixel(overlay, 1).ShouldBe(0, "the adjacent torso keeps its pixels");
         return Task.CompletedTask;
     });
 
@@ -142,10 +142,9 @@ public class UnitDamagePreviewTests
             var destroyedArm = new Arm("LeftArm", PartLocation.LeftArm, 1, 1);
             destroyedArm.BlowOff();
             heavy.DamageSource = CreateUnit(Model, destroyedArm);
-            var erased = heavy.FindControl<Image>("UnitImage")!.Source.ShouldBeAssignableTo<Bitmap>();
-            erased.ShouldNotBeSameAs(preview);
-            PixelAlpha(erased, 0).ShouldBe(0);
-            heavy.FindControl<Image>("DamageOverlay")!.Source.ShouldBeNull();
+            heavy.FindControl<Image>("UnitImage")!.Source.ShouldBeSameAs(preview);
+            var blackened = heavy.FindControl<Image>("DamageOverlay")!.Source.ShouldBeAssignableTo<Bitmap>();
+            ReadPixel(blackened, 0).ShouldBe(unchecked((int)0xFF000000));
             return Task.CompletedTask;
         });
 
@@ -252,7 +251,9 @@ public class UnitDamagePreviewTests
         return bitmap;
     }
 
-    private static int PixelAlpha(Bitmap bitmap, int x)
+    private static int PixelAlpha(Bitmap bitmap, int x) => (ReadPixel(bitmap, x) >> 24) & 0xFF;
+
+    private static int ReadPixel(Bitmap bitmap, int x)
     {
         var pixels = new byte[bitmap.PixelSize.Width * bitmap.PixelSize.Height * 4];
         var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
@@ -269,7 +270,7 @@ public class UnitDamagePreviewTests
             handle.Free();
         }
 
-        return pixels[x * 4 + 3];
+        return BitConverter.ToInt32(pixels, x * 4);
     }
 
     private static void Pump() => Dispatcher.UIThread.RunJobs();

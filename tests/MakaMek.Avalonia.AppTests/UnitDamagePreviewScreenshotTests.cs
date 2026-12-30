@@ -64,6 +64,32 @@ public class UnitDamagePreviewScreenshotTests
     });
 
     [Fact]
+    public Task BattleMap_ShowsBlackenedLimbOnStandingTopDown() => HarnessSession.Run(async () =>
+    {
+        var (window, view, viewModel, _, _) = await ShowBattleMapWithSquad();
+        try
+        {
+            var unit = viewModel.LocalUnits.First();
+            if (unit.Parts.TryGetValue(PartLocation.LeftArm, out var leftArm))
+            {
+                leftArm.ApplyDamage(leftArm.MaxArmor + leftArm.MaxStructure, HitDirection.Front);
+            }
+
+            var control = view.GetVisualDescendants().OfType<UnitControl>()
+                .First(candidate => candidate.UnitId == unit.Id);
+            await WaitAsync(window, () => OverlaySourceOf(control) is not null);
+
+            OverlaySourceOf(control).ShouldNotBeNull();
+            await SaveEvidenceAsync(window, view, "05-battle-map-top-down-blackened-limb.png", "SquadBar");
+            await SaveControlEvidenceAsync(window, control, "06-top-down-unit-closeup.png");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
     public Task BattleMap_ShowsDamageOnProneRearRendering() => HarnessSession.Run(async () =>
     {
         var (window, view, viewModel, _, _) = await ShowBattleMapWithSquad();

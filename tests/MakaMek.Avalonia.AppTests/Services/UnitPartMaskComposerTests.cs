@@ -11,12 +11,12 @@ namespace MakaMek.Avalonia.AppTests.Services;
 public class UnitPartMaskComposerTests
 {
     [Fact]
-    public Task ComposeDamaged_DarkensLocationsProgressivelyUpToMaxOverlay() => HarnessSession.Run(async () =>
+    public Task ComposeOverlay_DarkensLocationsProgressivelyUpToMaxOverlay() => HarnessSession.Run(async () =>
     {
         using var source = CreateOpaqueSource(2, 1);
         using var mask = CreateMask([10, 20], width: 2, height: 1);
 
-        using var result = UnitPartMaskComposer.ComposeDamaged(
+        using var overlay = UnitPartMaskComposer.ComposeOverlay(
             source,
             FullRect(source),
             mask,
@@ -24,22 +24,20 @@ public class UnitPartMaskComposerTests
             [],
             new Dictionary<int, double> { [10] = 0.5, [20] = 1.0 });
 
-        result.ShouldNotBeNull();
-        result.Image.ShouldBeNull();
-        result.Overlay.ShouldNotBeNull();
-        var pixels = ReadPixels(result.Overlay);
+        overlay.ShouldNotBeNull();
+        var pixels = ReadPixels(overlay);
         pixels[0].ShouldBe(0x53000000, "half damage uses half of the 65% black overlay");
         pixels[1].ShouldBe(unchecked((int)0xA6000000), "full damage uses 65% black");
     });
 
     [Fact]
-    public Task ComposeDamaged_ClipsOverlayToTheSurvivingSourceSilhouette() => HarnessSession.Run(async () =>
+    public Task ComposeOverlay_ClipsOverlayToTheSourceSilhouette() => HarnessSession.Run(async () =>
     {
         using var source = CreateBitmap(2, 1,
             [0x00000000, unchecked((int)0x80808080)]);
         using var mask = CreateMask([10, 10], width: 2, height: 1);
 
-        using var result = UnitPartMaskComposer.ComposeDamaged(
+        using var overlay = UnitPartMaskComposer.ComposeOverlay(
             source,
             FullRect(source),
             mask,
@@ -47,111 +45,152 @@ public class UnitPartMaskComposerTests
             [],
             new Dictionary<int, double> { [10] = 1.0 });
 
-        result.ShouldNotBeNull();
-        var pixels = ReadPixels(result.Overlay.ShouldNotBeNull());
+        overlay.ShouldNotBeNull();
+        var pixels = ReadPixels(overlay);
         pixels[0].ShouldBe(0, "a transparent source pixel has nothing to darken");
         pixels[1].ShouldBe(unchecked((int)0x53000000),
             "a semi-transparent pixel scales the overlay alpha by its source alpha");
     });
 
     [Fact]
-    public Task ComposeDamaged_LeavesAdjacentLocationsUnchanged() => HarnessSession.Run(async () =>
-    {
-        using var source = CreateBitmap(2, 1,
-            [unchecked((int)0xFF808080), unchecked((int)0xFF404040)]);
-        using var mask = CreateMask([10, 20], width: 2, height: 1);
+    public Task ComposeOverlay_BlackensDestroyedLimb_AndPreservesNeighbouringLocation() =>
+        HarnessSession.Run(async () =>
+        {
+            using var source = CreateOpaqueSource(2, 1);
+            using var mask = CreateMask([10, 20], width: 2, height: 1);
 
-        using var result = UnitPartMaskComposer.ComposeDamaged(
-            source,
-            FullRect(source),
-            mask,
-            FullRect(mask),
-            hiddenPartIds: [10],
-            new Dictionary<int, double> { [20] = 1.0 });
+            using var overlay = UnitPartMaskComposer.ComposeOverlay(
+                source,
+                FullRect(source),
+                mask,
+                FullRect(mask),
+                blackenedPartIds: [10],
+                new Dictionary<int, double> { [20] = 1.0 });
 
-        result.ShouldNotBeNull();
-        var image = ReadPixels(result.Image.ShouldNotBeNull());
-        image[0].ShouldBe(0, "the destroyed location is erased");
-        image[1].ShouldBe(unchecked((int)0xFF404040), "the neighbouring location keeps its pixels");
-
-        var overlay = ReadPixels(result.Overlay.ShouldNotBeNull());
-        overlay[0].ShouldBe(0);
-        overlay[1].ShouldBe(unchecked((int)0xA6000000));
-    });
+            overlay.ShouldNotBeNull();
+            var pixels = ReadPixels(overlay);
+            pixels[0].ShouldBe(unchecked((int)0xFF000000),
+                "the destroyed limb is completely black");
+            pixels[1].ShouldBe(unchecked((int)0xA6000000),
+                "the neighbouring location keeps its partial damage darkening");
+        });
 
     [Fact]
-    public Task ComposeDamaged_DilatesErasureOnlyIntoBackground() => HarnessSession.Run(async () =>
+    public Task ComposeOverlay_BlackensLimb_ScaledBySourceAlpha() => HarnessSession.Run(async () =>
     {
-        using var source = CreateOpaqueSource(3, 1);
-        using var mask = CreateMask([10, 0, 20], width: 3, height: 1);
+        using var source = CreateBitmap(1, 1, [unchecked((int)0x80FFFFFF)]);
+        using var mask = CreateMask([10], width: 1, height: 1);
 
-        using var result = UnitPartMaskComposer.ComposeDamaged(
+        using var overlay = UnitPartMaskComposer.ComposeOverlay(
             source,
             FullRect(source),
             mask,
             FullRect(mask),
-            hiddenPartIds: [10],
+            blackenedPartIds: [10],
             new Dictionary<int, double>());
 
-        result.ShouldNotBeNull();
-        result.Overlay.ShouldBeNull();
-        var image = ReadPixels(result.Image.ShouldNotBeNull());
-        image[0].ShouldBe(0, "the destroyed location is erased");
-        image[1].ShouldBe(0, "background next to an erased pixel is cleaned up");
-        image[2].ShouldBe(unchecked((int)0xFFFFFFFF), "an adjacent surviving location is preserved");
+        overlay.ShouldNotBeNull();
+        ReadPixels(overlay)[0].ShouldBe(unchecked((int)0x80000000),
+            "a blackened silhouette edge keeps the source alpha");
     });
 
     [Fact]
-    public Task ComposeDamaged_DoesNotDarkenErasedPixels() => HarnessSession.Run(async () =>
+    public Task ComposeOverlay_DilatesBlackeningIntoBackground_OnlyInsideSilhouette() =>
+        HarnessSession.Run(async () =>
+        {
+            using var source = CreateOpaqueSource(3, 1);
+            using var mask = CreateMask([10, 0, 20], width: 3, height: 1);
+
+            using var overlay = UnitPartMaskComposer.ComposeOverlay(
+                source,
+                FullRect(source),
+                mask,
+                FullRect(mask),
+                blackenedPartIds: [10],
+                new Dictionary<int, double>());
+
+            overlay.ShouldNotBeNull();
+            var pixels = ReadPixels(overlay);
+            pixels[0].ShouldBe(unchecked((int)0xFF000000), "the destroyed location is black");
+            pixels[1].ShouldBe(unchecked((int)0xFF000000),
+                "background next to a blackened pixel is blacked out");
+            pixels[2].ShouldBe(0, "an adjacent surviving location is preserved");
+        });
+
+    [Fact]
+    public Task ComposeOverlay_DoesNotGrowBlackeningIntoTransparentBackground() =>
+        HarnessSession.Run(async () =>
+        {
+            using var source = CreateBitmap(3, 1,
+                [unchecked((int)0xFFFFFFFF), 0, unchecked((int)0xFFFFFFFF)]);
+            using var mask = CreateMask([10, 0, 20], width: 3, height: 1);
+
+            using var overlay = UnitPartMaskComposer.ComposeOverlay(
+                source,
+                FullRect(source),
+                mask,
+                FullRect(mask),
+                blackenedPartIds: [10],
+                new Dictionary<int, double>());
+
+            overlay.ShouldNotBeNull();
+            var pixels = ReadPixels(overlay);
+            pixels[0].ShouldBe(unchecked((int)0xFF000000));
+            pixels[1].ShouldBe(0, "transparent background keeps no halo");
+            pixels[2].ShouldBe(0);
+        });
+
+    [Fact]
+    public Task ComposeOverlay_BlackenedLimbWinsOverDamageEntry() => HarnessSession.Run(async () =>
     {
         using var source = CreateOpaqueSource(1, 1);
         using var mask = CreateMask([10], width: 1, height: 1);
 
-        using var result = UnitPartMaskComposer.ComposeDamaged(
+        using var overlay = UnitPartMaskComposer.ComposeOverlay(
             source,
             FullRect(source),
             mask,
             FullRect(mask),
-            hiddenPartIds: [10],
-            new Dictionary<int, double> { [10] = 1.0 });
+            blackenedPartIds: [10],
+            new Dictionary<int, double> { [10] = 0.5 });
 
-        result.ShouldNotBeNull();
-        result.Overlay.ShouldBeNull();
-        ReadPixels(result.Image.ShouldNotBeNull())[0].ShouldBe(0);
+        overlay.ShouldNotBeNull();
+        ReadPixels(overlay)[0].ShouldBe(unchecked((int)0xFF000000));
     });
 
     [Fact]
-    public Task ComposeDamaged_IgnoresUnmappedMaskIds() => HarnessSession.Run(async () =>
+    public Task ComposeOverlay_IgnoresUnmappedMaskIds() => HarnessSession.Run(async () =>
     {
         using var source = CreateOpaqueSource(1, 1);
         using var mask = CreateMask([99], width: 1, height: 1);
 
-        var result = UnitPartMaskComposer.ComposeDamaged(
+        var overlay = UnitPartMaskComposer.ComposeOverlay(
             source,
             FullRect(source),
             mask,
             FullRect(mask),
-            hiddenPartIds: [10],
+            blackenedPartIds: [10],
             new Dictionary<int, double> { [10] = 1.0 });
 
-        result.ShouldBeNull();
+        overlay.ShouldBeNull();
     });
 
     [Fact]
-    public Task ComposeDamaged_ReturnsNull_WhenRectsAreInvalidOrMismatched() => HarnessSession.Run(() =>
-    {
-        using var source = CreateOpaqueSource(2, 1);
-        using var mask = CreateMask([10, 10], width: 2, height: 1);
-        var damage = new Dictionary<int, double> { [10] = 1.0 };
+    public Task ComposeOverlay_ReturnsNull_WhenRectsAreInvalidOrMismatchedOrNoEffects() =>
+        HarnessSession.Run(() =>
+        {
+            using var source = CreateOpaqueSource(2, 1);
+            using var mask = CreateMask([10, 10], width: 2, height: 1);
+            var damage = new Dictionary<int, double> { [10] = 1.0 };
 
-        UnitPartMaskComposer.ComposeDamaged(
-            source, FullRect(source), mask, new PixelRect(0, 0, 1, 1), [], damage).ShouldBeNull();
-        UnitPartMaskComposer.ComposeDamaged(
-            source, new PixelRect(1, 0, 2, 1), mask, FullRect(mask), [], damage).ShouldBeNull();
-        UnitPartMaskComposer.ComposeDamaged(
-            source, FullRect(source), mask, FullRect(mask), [], new Dictionary<int, double>()).ShouldBeNull();
-        return Task.CompletedTask;
-    });
+            UnitPartMaskComposer.ComposeOverlay(
+                source, FullRect(source), mask, new PixelRect(0, 0, 1, 1), [], damage).ShouldBeNull();
+            UnitPartMaskComposer.ComposeOverlay(
+                source, new PixelRect(1, 0, 2, 1), mask, FullRect(mask), [], damage).ShouldBeNull();
+            UnitPartMaskComposer.ComposeOverlay(
+                source, FullRect(source), mask, FullRect(mask), [], new Dictionary<int, double>()).ShouldBeNull();
+            return Task.CompletedTask;
+        });
 
     private static PixelRect FullRect(Bitmap bitmap) =>
         new(0, 0, bitmap.PixelSize.Width, bitmap.PixelSize.Height);

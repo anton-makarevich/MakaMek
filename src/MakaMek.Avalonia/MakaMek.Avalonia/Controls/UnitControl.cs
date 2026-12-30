@@ -56,7 +56,7 @@ public class UnitControl : Grid, IDisposable
     private Bitmap? _proneUnitImage;
     private UnitSpriteSet? _spriteSet;
     private UnitSpriteSet? _maskedSpriteSet;
-    private UnitPartMaskComposition? _damagedProne;
+    private Bitmap? _damagedProne;
     private int _proneDamageArmor = -1;
     private int _proneDamageStructure = -1;
     private int _proneDamageSignature = -1;
@@ -673,9 +673,9 @@ public class UnitControl : Grid, IDisposable
     }
 
     /// <summary>
-    /// Rebuilds the sprite set when the set of destroyed limbs changes. The masked atlas is built
-    /// once per damage signature and cached by the sprite service, so this runs on destruction events,
-    /// never per frame.
+    /// Rebuilds the damaged sprite set when the set of destroyed limbs changes. The blackening
+    /// overlays are built once per damage signature and cached by the sprite service, so this runs on
+    /// destruction events, never per frame.
     /// </summary>
     private IReadOnlyDictionary<string, int>? MaskPalette => _spriteSet?.MaskPalette;
 
@@ -723,14 +723,14 @@ public class UnitControl : Grid, IDisposable
         {
             _maskedSpriteSet = null;
 
-            // Resolve once: the signature and the hidden ids must describe the same unit state.
+            // Resolve once: the signature and the blackened ids must describe the same unit state.
             var state = DestroyedPartMaskResolver.Resolve(_unit, palette);
             _damageSignature = state.Signature;
 
-            if (state.HasHiddenParts && _spriteService is not null)
+            if (state.HasBlackenedParts && _spriteService is not null)
             {
                 _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(
-                    _spriteSet!.Model, state.Signature, state.HiddenPartIds);
+                    _spriteSet!.Model, state.Signature, state.BlackenedPartIds);
             }
 
             changed = true;
@@ -742,7 +742,7 @@ public class UnitControl : Grid, IDisposable
         }
     }
 
-    private UnitPartMaskComposition? ComposeDamagedProne()
+    private Bitmap? ComposeDamagedProne()
     {
         var set = _spriteSet;
         var palette = MaskPalette;
@@ -767,12 +767,12 @@ public class UnitControl : Grid, IDisposable
                 : new PixelRect(0, 0, masks.Atlas.PixelSize.Width, masks.Atlas.PixelSize.Height);
             var imageRect = new PixelRect(
                 0, 0, set.ProneImage.PixelSize.Width, set.ProneImage.PixelSize.Height);
-            return UnitPartMaskComposer.ComposeDamaged(
+            return UnitPartMaskComposer.ComposeOverlay(
                 set.ProneImage,
                 imageRect,
                 masks.Atlas,
                 maskRect,
-                state.HiddenPartIds,
+                state.BlackenedPartIds,
                 state.DamageByPartId);
         }
         catch (Exception ex)
@@ -792,27 +792,16 @@ public class UnitControl : Grid, IDisposable
 
     private void DisposeDamagedProne()
     {
-        var composition = _damagedProne;
+        var overlay = _damagedProne;
         _damagedProne = null;
-        if (composition is not null)
+        if (overlay is not null)
         {
-            if (ReferenceEquals(_unitImage.Source, composition.Image))
-            {
-                _unitImage.Source = null;
-            }
-
-            if (ReferenceEquals(_damageOverlay.Source, composition.Overlay))
+            if (ReferenceEquals(_damageOverlay.Source, overlay))
             {
                 _damageOverlay.Source = null;
             }
 
-            if (ReferenceEquals(_tintMaskBrush.Source, composition.Image))
-            {
-                _tintMaskBrush.Source = null;
-                _tintBorder.OpacityMask = null;
-            }
-
-            composition.Dispose();
+            overlay.Dispose();
         }
 
         _proneDamageArmor = -1;
@@ -843,7 +832,7 @@ public class UnitControl : Grid, IDisposable
                 MarkProneDamageApplied();
             }
 
-            ShowImage(_damagedProne?.Image ?? proneImage, _damagedProne?.Overlay);
+            ShowImage(proneImage, _damagedProne);
             if (!ReferenceEquals(previous, _damagedProne))
             {
                 previous?.Dispose();
@@ -860,7 +849,7 @@ public class UnitControl : Grid, IDisposable
     /// Shows an image in the unit slot and uses the same bitmap as the owner-tint mask, so the tint
     /// follows the sprite frame instead of staying on the idle art.
     /// </summary>
-    private void ShowImage(IImage image, Bitmap? damageOverlay = null)
+    private void ShowImage(IImage image, IImage? damageOverlay = null)
     {
         _unitImage.Source = image;
         _damageOverlay.Source = damageOverlay;
@@ -908,12 +897,12 @@ public class UnitControl : Grid, IDisposable
 
     private void ShowStaticImage()
     {
-        // The masked static art is the same unit.png with hidden limbs erased; a package without a
-        // usable static mask cell keeps the pristine image.
+        // The damaged static art keeps unit.png pristine and adds the blackening overlay; a package
+        // without a usable static mask cell keeps the pristine image without an overlay.
         var image = _maskedSpriteSet?.StaticImage ?? _staticUnitImage;
         if (image != null)
         {
-            ShowImage(image);
+            ShowImage(image, _maskedSpriteSet?.StaticOverlay);
             return;
         }
 
@@ -1032,7 +1021,10 @@ public class UnitControl : Grid, IDisposable
 
         var frameIndex = MovementPlaybackTimeline.ResolveFrameIndex(
             sample.SignedDistance, clip.DistancePerCycle, clip.Frames.Count);
-        ShowImage(clip.Frames[frameIndex]);
+        IReadOnlyList<CroppedBitmap>? overlayFrames = null;
+        spriteSet.OverlayFrames?.TryGetValue(clipName, out overlayFrames);
+        var overlay = overlayFrames is { Count: > 0 } ? overlayFrames[frameIndex] : null;
+        ShowImage(clip.Frames[frameIndex], overlay);
     }
 
     private void CompletePlayback()

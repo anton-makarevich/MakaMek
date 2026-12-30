@@ -22,15 +22,16 @@ public interface IUnitSpriteService<TSpriteSet> : IUnitSpriteService
     Task<TSpriteSet?> GetSpriteSet(string model);
 
     /// <summary>
-    /// Gets the sprite set with the pixels of destroyed limbs erased. One masked atlas is cached per
-    /// damage <paramref name="signature"/>; a set without a mask atlas is returned unchanged and a
-    /// <c>0</c> signature returns the pristine set.
+    /// Gets the sprite set with the damage overlay for destroyed limbs. One overlay atlas is cached
+    /// per damage <paramref name="signature"/>; the returned set keeps the pristine art and adds the
+    /// blackening overlays. A set without a mask atlas is returned unchanged and a <c>0</c>
+    /// signature returns the pristine set.
     /// </summary>
     /// <param name="model">Unit model identifier.</param>
     /// <param name="signature">Stable damage signature from the presentation resolver.</param>
-    /// <param name="hiddenPartIds">Mask palette ids to erase.</param>
+    /// <param name="blackenedPartIds">Mask palette ids to darken to black.</param>
     TSpriteSet? GetMaskedSpriteSet(
         string model,
         int signature,
-        IReadOnlyCollection<int> hiddenPartIds);
+        IReadOnlyCollection<int> blackenedPartIds);
 }

@@ -10,9 +10,10 @@ namespace Sanet.MakaMek.Avalonia.Services;
 /// </summary>
 /// <remarks>
 /// The atlas bitmaps are kept alive because the cropped frames reference them. <see cref="StaticImage"/>,
-/// <see cref="ProneImage"/> and the mask sets come from the same package, so a damage variant can mask
-/// the static art, every animation frame and the prone still with one owner entry. The package-level
-/// <see cref="MaskPalette"/> is shared by every decoded mask view and retained in composed variants.
+/// <see cref="ProneImage"/> and the mask sets come from the same package, so a damage variant can
+/// build overlays for the static art and every animation frame from one owner entry while the prone
+/// still composes its own rear-view overlay. The package-level <see cref="MaskPalette"/> is shared by
+/// every decoded mask view and retained in composed variants.
 /// </remarks>
 public sealed class UnitSpriteSet
 {
@@ -26,7 +27,10 @@ public sealed class UnitSpriteSet
         UnitPartMaskSet? PartMasks,
         Bitmap? ProneImage = null,
         UnitPartMaskSet? PronePartMasks = null,
-        IReadOnlyDictionary<string, int>? MaskPalette = null)
+        IReadOnlyDictionary<string, int>? MaskPalette = null,
+        Bitmap? AtlasOverlay = null,
+        Bitmap? StaticOverlay = null,
+        IReadOnlyDictionary<string, IReadOnlyList<CroppedBitmap>>? OverlayFrames = null)
     {
         this.Model = Model;
         this.Atlas = Atlas;
@@ -38,6 +42,9 @@ public sealed class UnitSpriteSet
         this.ProneImage = ProneImage;
         this.PronePartMasks = PronePartMasks;
         this.MaskPalette = MaskPalette;
+        this.AtlasOverlay = AtlasOverlay;
+        this.StaticOverlay = StaticOverlay;
+        this.OverlayFrames = OverlayFrames;
     }
 
     /// <summary>Unit model identifier.</summary>
@@ -69,4 +76,13 @@ public sealed class UnitSpriteSet
 
     /// <summary>Shared package-level mask palette, or <c>null</c> when no mask view decoded.</summary>
     public IReadOnlyDictionary<string, int>? MaskPalette { get; }
+
+    /// <summary>Optional atlas-sized damage overlay for the top-down sprite frames.</summary>
+    public Bitmap? AtlasOverlay { get; }
+
+    /// <summary>Optional static-sized damage overlay for <see cref="StaticImage"/>.</summary>
+    public Bitmap? StaticOverlay { get; }
+
+    /// <summary>Optional per-clip frames cropped from <see cref="AtlasOverlay"/>.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<CroppedBitmap>>? OverlayFrames { get; }
 }
