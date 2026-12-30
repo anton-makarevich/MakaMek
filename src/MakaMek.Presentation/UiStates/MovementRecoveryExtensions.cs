@@ -160,6 +160,8 @@ internal static class MovementRecoveryExtensions
                 && mech.CanChangeFacingWhileProne();
             if (!mech.CanStandup() && !canRotate)
             {
+                // Finish in place: keeping a Jump path would be rejected for a prone mech.
+                host.SelectedPath = MovementPath.CreateSingleSegmentPath(mech.Position!);
                 host.Builder.SetUnit(host.SelectedUnit!);
                 host.Builder.SetMovementPath(host.SelectedPath);
                 host.CompleteMovement();

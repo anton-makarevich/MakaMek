@@ -2416,7 +2416,13 @@ public class MovementStateTests
 
         // Assert
         _sut.CurrentMovementStep.ShouldBe(MovementStep.Completed);
-        _game.Received().MoveUnit(Arg.Any<MoveUnitCommand>());
+        _game.Received().MoveUnit(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.MovementType == MovementType.StandingStill
+            && cmd.MovementPath.Count == 1
+            && cmd.MovementPath[0].From.Coordinates.Q == 1
+            && cmd.MovementPath[0].From.Coordinates.R == 1
+            && cmd.MovementPath[0].To.Coordinates.Q == 1
+            && cmd.MovementPath[0].To.Coordinates.R == 1));
     }
 
     [Fact]
@@ -2492,9 +2498,15 @@ public class MovementStateTests
         // Act
         _sut.ResumeMovementAfterFall(mech.Id);
 
-        // Assert - movement should complete without allowing standup
+        // Assert - movement should complete in place without allowing standup
         _sut.CurrentMovementStep.ShouldBe(MovementStep.Completed);
-        _game.Received().MoveUnit(Arg.Any<MoveUnitCommand>());
+        _game.Received().MoveUnit(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.MovementType == MovementType.StandingStill
+            && cmd.MovementPath.Count == 1
+            && cmd.MovementPath[0].From.Coordinates.Q == 1
+            && cmd.MovementPath[0].From.Coordinates.R == 1
+            && cmd.MovementPath[0].To.Coordinates.Q == 1
+            && cmd.MovementPath[0].To.Coordinates.R == 1));
     }
 
     [Theory]
