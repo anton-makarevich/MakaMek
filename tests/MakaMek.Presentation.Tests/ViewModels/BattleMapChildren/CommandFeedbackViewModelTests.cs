@@ -53,6 +53,18 @@ public class CommandFeedbackViewModelTests
     }
 
     [Fact]
+    public void ServerRejectionForPlayerMissingFromGame_ShowsLocalizedFeedback()
+    {
+        _localizationService.GetString("Command_Error_InvalidGameState").Returns("Invalid game state");
+        var sut = CreateSut();
+        sut.Attach(_game);
+
+        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, Guid.NewGuid());
+
+        sut.CommandFeedbackLabel.ShouldBe("Rejected: Invalid game state");
+    }
+
+    [Fact]
     public void ServerRejectionOfABotsCommand_ShowsNoFeedback()
     {
         // A local bot shares the client with the human; its rejections are the bot's business

@@ -129,6 +129,103 @@ public class BotTests : IDisposable
     }
 
     [Fact]
+    public async Task OnActivePlayerChanged_WhenPhaseStepAppearsDuringDecisionDelay_ShouldDiscardDecision()
+    {
+        // Arrange
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns((PhaseStepState?)null);
+        _sut.Dispose();
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 300);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        _phaseStepChanges.OnNext(activeStep);
+        await Task.Delay(50);
+
+        // Act - the step state becomes available without a phase-step notification
+        _clientGame.PhaseStepState.Returns(activeStep);
+        await Task.Delay(350);
+
+        // Assert
+        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
+    public async Task OnActivePlayerChanged_WhenCurrentStepDiffersFromEvent_ShouldDiscardDecision()
+    {
+        // Arrange
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.End, _player, 1));
+        _sut.Dispose();
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 0);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+
+        // Act
+        _phaseStepChanges.OnNext(activeStep);
+        await Task.Delay(100);
+
+        // Assert
+        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
+    public async Task Dispose_DuringDecisionDelay_ShouldDiscardDecision()
+    {
+        // Arrange
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        _sut.Dispose();
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 300);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        _phaseStepChanges.OnNext(activeStep);
+        await Task.Delay(50);
+
+        // Act
+        bot.Dispose();
+        await Task.Delay(350);
+
+        // Assert
+        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Theory]
+    [InlineData(PhaseNames.End, false, 1)]
+    [InlineData(PhaseNames.Movement, true, 1)]
+    [InlineData(PhaseNames.Movement, false, 2)]
+    public async Task OnActivePlayerChanged_WhenPhaseStepFieldsChangeDuringDecisionDelay_ShouldDiscardDecision(
+        PhaseNames currentPhase, bool useOtherPlayer, int unitsToPlay)
+    {
+        // Arrange
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var currentPlayer = _player;
+        if (useOtherPlayer)
+        {
+            currentPlayer = Substitute.For<IPlayer>();
+            currentPlayer.Id.Returns(Guid.NewGuid());
+        }
+        var currentStep = new PhaseStepState(currentPhase, currentPlayer, unitsToPlay);
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        _sut.Dispose();
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 300);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        _phaseStepChanges.OnNext(activeStep);
+        await Task.Delay(50);
+
+        // Act - the snapshot changes without a phase-step notification
+        _clientGame.PhaseStepState.Returns(currentStep);
+        await Task.Delay(350);
+
+        // Assert
+        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
     public async Task OnPhaseChanged_DuringDecisionDelay_ShouldDiscardTheOldPhaseDecision()
     {
         // Arrange
@@ -746,6 +843,48 @@ public class BotTests : IDisposable
         await WaitUntilAsync(() => standupCommand is not null);
         standupCommand!.Value.UnitId.ShouldBe(unit.Id);
         await _clientGame.Received(1).TryStandupUnit(Arg.Any<TryStandupCommand>());
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public async Task OnMovementDecision_WhenPinnedUnitStopsBeingEligibleDuringDelay_ShouldSkipDecision(
+        bool markUnitMoved, bool removeUnit, bool removePlayer)
+    {
+        // Arrange
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var unit = Substitute.For<IUnit>();
+        unit.Id.Returns(Guid.NewGuid());
+        unit.IsOutOfCommission.Returns(false);
+        unit.HasMoved.Returns(false);
+        var units = new List<IUnit> { unit };
+        var players = new List<IPlayer> { _player };
+        _player.Units.Returns(units);
+        _clientGame.Players.Returns(players);
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        _sut.Dispose();
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 300);
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        _commandSubject.OnNext(new MechStandUpCommand
+        {
+            GameOriginId = _clientGame.Id,
+            UnitId = unit.Id,
+            PilotingSkillRoll = null!,
+            NewFacing = HexDirection.Top
+        });
+        await Task.Delay(50);
+
+        // Act - invalidate the pinned unit without advancing the phase-step snapshot
+        if (markUnitMoved) unit.HasMoved.Returns(true);
+        if (removeUnit) units.Clear();
+        if (removePlayer) players.Clear();
+        await Task.Delay(350);
+
+        // Assert
+        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
     [Fact]
