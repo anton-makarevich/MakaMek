@@ -5881,6 +5881,32 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void RejectedCommand_RemainsVisibleAfterQueuedCommandsReplay()
+    {
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
+        _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
+        try
+        {
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            _game.HandleCommand(new TurnIncrementedCommand { GameOriginId = Guid.NewGuid(), TurnNumber = 1 });
+
+            RejectOwnJoinCommand(ErrorCode.ValidationFailed);
+            _sut.CommandFeedbackLabel.ShouldBe("Rejected: Validation failed");
+
+            // Act - replay the earlier accepted command and the rejection after the animation.
+            _sut.ExpirePhaseAnimationDeadline();
+
+            // Assert
+            _sut.CommandFeedbackLabel.ShouldBe("Rejected: Validation failed");
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
     public void RejectedCommand_ShowsFeedbackThatTheNextAcceptedCommandClears()
     {
         _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");

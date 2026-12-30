@@ -543,12 +543,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             _commandLog.Add(formattedCommand);
             NotifyPropertyChanged(nameof(CommandLog));
 
-            // Error commands are broadcast to every client; the feedback view model shows only this
-            // client's own rejections, which the game reports through its CommandRejected event.
-            if (command is not ErrorCommand)
-            {
+            if (ShouldClearCommandFeedback(command))
                 _commandFeedback.Clear();
-            }
         }
 
         PublishPlaybackEvents(command);
@@ -613,6 +609,9 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         RemoveVoidedMovementAttackIndicators();
         NotifyStateChanged();
     }
+
+    private bool ShouldClearCommandFeedback(IGameCommand command) =>
+        command is not ErrorCommand && !_presentation.IsCatchingUp;
 
     /// <summary>
     /// Applies a phase change to the command stream. Declarations outlive the phase they were made
