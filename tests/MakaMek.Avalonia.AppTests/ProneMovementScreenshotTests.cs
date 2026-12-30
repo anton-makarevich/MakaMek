@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
-using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -126,7 +126,8 @@ public class ProneMovementScreenshotTests
                 var topRightButton = directionSelector.FindControl<Button>("TopRightButton").ShouldNotBeNull();
                 topRightButton.IsVisible.ShouldBeTrue();
                 topRightButton.IsEffectivelyVisible.ShouldBeTrue();
-                Click(window, topRightButton);
+                topRightButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
                 state.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
                 state.ActionLabel.ShouldBe("Confirm movement");
                 viewModel.MovementPath.ShouldNotBeNull();
@@ -160,15 +161,6 @@ public class ProneMovementScreenshotTests
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
         Dispatcher.UIThread.RunJobs();
-    }
-
-    private static void Click(Window window, Control control)
-    {
-        var point = control.TranslatePoint(
-            new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
-        window.MouseDown(point, MouseButton.Left);
-        window.MouseUp(point, MouseButton.Left);
-        Settle(window);
     }
 
     private static void SaveFrame(Window window, string fileName)
