@@ -85,5 +85,5 @@ description = "Runs the ArchUnitNET architecture test suite"
 run = "dotnet test tests/MakaMek.Architecture.Tests/MakaMek.Architecture.Tests.csproj"
 
 [tasks.benchmarks]
-description = "Runs the BenchmarkDotNet board-refresh benchmarks (Release; pass BenchmarkDotNet args after --, or -- --scene / -- --render / -- --preview / -- --highlights / -- --indicators for the scene / per-layer render / map-preview / highlight / directional-indicator suites)"
+description = "Runs the BenchmarkDotNet benchmarks (Release; pass BenchmarkDotNet args after --, or -- --scene / -- --render / -- --preview / -- --highlights / -- --indicators / -- --unitstates for the scene / per-layer render / map-preview / highlight / directional-indicator / unit-state suites)"
 run = "dotnet run -c Release --project tests/MakaMek.Avalonia.Benchmarks --"

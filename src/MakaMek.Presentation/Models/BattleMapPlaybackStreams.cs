@@ -6,13 +6,16 @@ using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.Models.Settings;
+using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
+using Sanet.MakaMek.Services;
 
 namespace Sanet.MakaMek.Presentation.Models;
 
 /// <summary>
-/// The playback streams unit controls subscribe to: movement commands, placement interruptions and
-/// resolved weapon effects. Only publishing and disposal live here; the board decides when to reset.
+/// The presentation streams unit controls subscribe to: movement commands, placement interruptions,
+/// resolved weapon effects and immutable unit state snapshots. Only publishing and disposal live
+/// here; the board decides when to reset.
 /// </summary>
 public sealed class BattleMapPlaybackStreams : IDisposable
 {
@@ -20,11 +23,21 @@ public sealed class BattleMapPlaybackStreams : IDisposable
     private readonly Subject<MoveUnitCommand> _unitMoveCommands = new();
     private readonly Subject<UnitPlaybackInterruption> _playbackInterruptions = new();
     private readonly Subject<WeaponAttackVisualRequest> _weaponAttackVisuals = new();
+    private readonly BattleMapUnitStatePublisher? _unitStatePublisher;
     private bool _disposed;
 
-    public BattleMapPlaybackStreams(GamePresentationService? gamePresentation = null)
+    public BattleMapPlaybackStreams(
+        GamePresentationService? gamePresentation = null,
+        IDispatcherService? dispatcherService = null,
+        BattleMapViewModel? parent = null)
     {
         _gamePresentation = gamePresentation;
+        if (dispatcherService is not null && parent is not null)
+        {
+            _unitStatePublisher = new BattleMapUnitStatePublisher(
+                dispatcherService.Scheduler,
+                parent.BuildUnitStates);
+        }
     }
 
     /// <summary>
@@ -44,6 +57,17 @@ public sealed class BattleMapPlaybackStreams : IDisposable
     /// </summary>
     public IObservable<WeaponAttackVisualRequest> WeaponAttackVisuals =>
         _weaponAttackVisuals.AsObservable();
+
+    /// <summary>
+    /// Immutable unit snapshots emitted on the UI dispatcher whenever unit-visible state changes.
+    /// </summary>
+    public IObservable<UnitState> UnitStates =>
+        _unitStatePublisher?.States ?? Observable.Empty<UnitState>();
+
+    /// <summary>
+    /// Marks the unit snapshots stale and schedules one coalesced dispatcher flush.
+    /// </summary>
+    public void InvalidateUnitStates() => _unitStatePublisher?.Invalidate();
 
     /// <summary>
     /// Length of one movement playback, from the user's settings. Units move instantly while unit
@@ -99,5 +123,6 @@ public sealed class BattleMapPlaybackStreams : IDisposable
         _playbackInterruptions.Dispose();
         _weaponAttackVisuals.OnCompleted();
         _weaponAttackVisuals.Dispose();
+        _unitStatePublisher?.Dispose();
     }
 }

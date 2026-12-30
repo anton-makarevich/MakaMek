@@ -75,6 +75,7 @@ public class UnitDamagePreviewScreenshotTests
                 leftArm.ApplyDamage(leftArm.MaxArmor + leftArm.MaxStructure, HitDirection.Front);
             }
 
+            viewModel.NotifyStateChanged();
             var control = view.GetVisualDescendants().OfType<UnitControl>()
                 .First(candidate => candidate.UnitId == unit.Id);
             await WaitAsync(window, () => OverlaySourceOf(control) is not null);
@@ -107,6 +108,7 @@ public class UnitDamagePreviewScreenshotTests
                 mech.SetProne();
             }
 
+            viewModel.NotifyStateChanged();
             var control = view.GetVisualDescendants().OfType<UnitControl>()
                 .First(candidate => candidate.UnitId == unit.Id);
             await WaitAsync(window, () => OverlaySourceOf(control) is not null);
@@ -189,7 +191,10 @@ public class UnitDamagePreviewScreenshotTests
             services, new TestDispatcherService());
         var game = services.GetRequiredService<IGameFactory>()
             .CreateClientGame(services.GetRequiredService<ICommandPublisher>());
-        var unitData = (await LocalGameFixture.LoadBundledUnitsAsync(services)).Take(2).ToList();
+        var unitData = (await LocalGameFixture.LoadBundledUnitsAsync(services))
+            .Take(2)
+            .Select(unit => unit with { Id = Guid.NewGuid() })
+            .ToList();
         var player = new Player(Guid.NewGuid(), "Local", PlayerControlType.Human, "#4A90D9");
 
         viewModel.Game = game;
@@ -246,7 +251,10 @@ public class UnitDamagePreviewScreenshotTests
             services, new TestDispatcherService());
         var game = services.GetRequiredService<IGameFactory>()
             .CreateClientGame(services.GetRequiredService<ICommandPublisher>());
-        var unitData = (await LocalGameFixture.LoadBundledUnitsAsync(services)).Take(4).ToList();
+        var unitData = (await LocalGameFixture.LoadBundledUnitsAsync(services))
+            .Take(4)
+            .Select(unit => unit with { Id = Guid.NewGuid() })
+            .ToList();
         var player = new Player(Guid.NewGuid(), "Local", PlayerControlType.Human, "#4A90D9");
 
         viewModel.Game = game;

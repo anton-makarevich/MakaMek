@@ -52,7 +52,7 @@ public static class DestroyedPartMaskResolver
     }
 
     /// <summary>
-    /// The damage signature alone, allocation-free for the per-frame poll. It matches the signature
+    /// The damage signature alone, allocation-free for state application. It matches the signature
     /// <see cref="Resolve"/> returns, so a control can edge-detect a destruction before building ids.
     /// </summary>
     public static int GetSignature(IUnit unit, IReadOnlyDictionary<string, int> palette)
