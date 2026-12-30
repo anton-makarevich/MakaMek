@@ -47,3 +47,4 @@ Technical analyses, integration studies, design evaluations, and race condition 
 | [wasm-highlight-labels-performance.md](wasm-highlight-labels-performance.md) | Weapon-attack WASM performance investigation: highlight/label render cost, allocation hotspots and ranked optimization opportunities (#2080/#2085) |
 | [wasm-aot-evaluation.md](wasm-aot-evaluation.md) | .NET 11 Mono WASM AOT experiment: payload size and host-encoding tradeoffs, local runtime observation, and .NET 11 compile-time options (#2088) |
 | [presto-animation-capabilities.md](presto-animation-capabilities.md) | Evaluation of the MonacoLabs.Presto animation framework, a capability inventory mapped to MakaMek UI use cases, and the animated unit selection ring pilot design |
+| [unit-control-state-benchmark.md](unit-control-state-benchmark.md) | UnitControl idle polling benchmark before/after replacing the 32 ms timer with presentation-layer state snapshots (#2167) |

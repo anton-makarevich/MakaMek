@@ -69,6 +69,7 @@ public class UnitControlDamageTests
 
             // Rear-only torso damage is visible in the prone rear view.
             centerTorso.ApplyDamage(2, HitDirection.Rear);
+            control.RefreshState();
             await WaitForAsync(() => OverlayOf(control).Source is not null);
 
             var overlay = OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>();
@@ -79,6 +80,7 @@ public class UnitControlDamageTests
 
             // Destroying an arm blackens it in the prone image too.
             leftArm.BlowOff();
+            control.RefreshState();
             await WaitForAsync(() => OverlayOf(control).Source is Bitmap bitmap
                                     && !ReferenceEquals(bitmap, overlay));
             ImageOf(control).Source.ShouldBeSameAs(proneImage,
@@ -146,6 +148,7 @@ public class UnitControlDamageTests
             OverlayOf(control).Source.ShouldBeNull();
 
             leftArm.BlowOff();
+            control.RefreshState();
             await WaitForAsync(() => ReferenceEquals(OverlayOf(control).Source, overlay));
 
             ImageOf(control).Source.ShouldBeSameAs(staticImage,
@@ -213,6 +216,7 @@ public class UnitControlDamageTests
             Pump();
 
             centerTorso.ApplyDamage(2, HitDirection.Front);
+            control.RefreshState();
             await Task.Delay(100);
             Pump();
 
@@ -264,6 +268,7 @@ public class UnitControlDamageTests
                                     && ImageOf(control).Source is not null);
 
             mech.StandUp(HexDirection.Top);
+            control.RefreshState();
             await WaitForAsync(() => ImageOf(control).Source is null
                                     && OverlayOf(control).Source is null);
 
@@ -315,6 +320,7 @@ public class UnitControlDamageTests
 
             // BlowOff leaves armor and structure totals unchanged; destruction must still invalidate the cache.
             head.BlowOff();
+            control.RefreshState();
             await WaitForAsync(() => OverlayOf(control).Source is Bitmap bitmap
                                     && !ReferenceEquals(bitmap, firstOverlay));
             var updated = OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>();
@@ -387,12 +393,14 @@ public class UnitControlDamageTests
             Pump();
 
             centerTorso.ApplyDamage(2, HitDirection.Rear);
+            control.RefreshState();
             await Task.Delay(100);
             Pump();
             OverlayOf(control).Source.ShouldBeNull(
                 "standing damage must not compose the prone visual");
 
             mech.SetProne();
+            control.RefreshState();
             await WaitForAsync(() => OverlayOf(control).Source is not null);
             ((int)PixelAlpha(OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>(), 0))
                 .ShouldBeGreaterThan(0);

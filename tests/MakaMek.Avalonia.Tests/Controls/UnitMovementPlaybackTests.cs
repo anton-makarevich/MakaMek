@@ -411,6 +411,7 @@ public class UnitMovementPlaybackTests
             using var harness = new Harness();
             harness.Unit.MovementTaken.Returns(OverlayPath());
             harness.Unit.DeclaredPhysicalAttack.Returns(Declaration(PhysicalAttackType.Charge));
+            harness.ViewModel.NotifyStateChanged();
 
             await Settle();
 
@@ -427,12 +428,14 @@ public class UnitMovementPlaybackTests
         {
             using var harness = new Harness();
             harness.Unit.MovementTaken.Returns(OverlayPath());
+            harness.ViewModel.NotifyStateChanged();
 
             await Settle();
 
             PathSegmentsOf(harness).ShouldAllBe(segment => !segment.IsPendingAttackEntry);
 
             harness.Unit.DeclaredPhysicalAttack.Returns(Declaration(PhysicalAttackType.Charge));
+            harness.ViewModel.NotifyStateChanged();
 
             await Settle();
 
@@ -449,6 +452,7 @@ public class UnitMovementPlaybackTests
         {
             using var harness = new Harness();
             harness.Unit.MovementTaken.Returns(OverlayPath());
+            harness.ViewModel.NotifyStateChanged();
 
             await Settle();
 
@@ -461,6 +465,7 @@ public class UnitMovementPlaybackTests
         {
             using var harness = new Harness();
             harness.Unit.MovementTaken.Returns(OverlayPath());
+            harness.ViewModel.NotifyStateChanged();
             await Settle();
             var segment = PathSegmentsOf(harness).First();
             var originalCanvas = harness.Canvas;
@@ -485,6 +490,7 @@ public class UnitMovementPlaybackTests
             {
                 window.Show();
                 harness.Unit.MovementTaken.Returns(OverlayPath());
+                harness.ViewModel.NotifyStateChanged();
                 await Settle();
                 var originalSegments = PathSegmentsOf(harness);
                 originalSegments.Count.ShouldBe(3);
@@ -772,7 +778,7 @@ public class UnitMovementPlaybackTests
         }, CancellationToken.None);
     }
 
-    /// <summary>Lets the 32 ms unit-state poll run and update the overlay on the UI thread.</summary>
+    /// <summary>Pumps the UI dispatcher so pending state updates settle.</summary>
     private static async Task Settle()
     {
         for (var i = 0; i < 10; i++)

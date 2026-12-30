@@ -59,7 +59,7 @@ internal sealed class SelectionHex : Grid, IDisposable
     /// Shows the outline for the role the unit plays.
     /// </summary>
     /// <remarks>
-    /// Called from the poll, so it edge-detects the role and only starts animations when the role
+    /// Called from the state stream, so it edge-detects the role and only starts animations when the role
     /// actually changes - restarting them on every tick would restart them on every tick.
     /// </remarks>
     public void Update(UnitSelectionKind kind)
