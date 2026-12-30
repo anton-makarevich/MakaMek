@@ -1,6 +1,7 @@
 using System.Reactive.Concurrency;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -18,6 +19,8 @@ using Sanet.MakaMek.Core.Events;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.UiStates;
@@ -94,6 +97,74 @@ public class UnitControlStateTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public Task Control_RefreshesActionsAfterClick_InsteadOfHidingThemOnNoOp() => DispatchAsync(() =>
+    {
+        using var harness = new Harness();
+        var state = Substitute.For<IUiState>();
+        state.SelectedUnit.Returns(harness.Unit);
+        state.GetAvailableActions().Returns([
+            new StateAction("Turn torso", true, () => { }),
+            new StateAction("Select target", true, () => { })
+        ]);
+        SetCurrentState(harness.ViewModel, state);
+        harness.ViewModel.NotifySelectedUnitChanged();
+        Pump();
+
+        var turnTorso = harness.Control.ActionButtons.Children.OfType<Button>()
+            .Single(button => Equals(button.Content, "Turn torso"));
+        turnTorso.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        harness.Control.ActionButtons.IsVisible.ShouldBeTrue();
+        harness.Control.ActionButtons.Children.OfType<Button>()
+            .Select(button => button.Content)
+            .ShouldBe(["Turn torso", "Select target"]);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Control_ShowsMarkersForOutOfCommissionMech_AndHidesThemWhenDestroyed() => DispatchAsync(() =>
+    {
+        var mech = CreateMech();
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 2), HexDirection.Top), null);
+        mech.SetProne();
+        mech.AssignPilot(new MechWarrior("Dead", "Pilot"));
+        mech.Pilot!.Kill();
+        mech.Status.ShouldBe(UnitStatus.OutOfCommission);
+
+        using var harness = new Harness(mech);
+        harness.ViewModel.NotifyStateChanged();
+        Pump();
+
+        var statusPanel = harness.Control.Children.OfType<StackPanel>().Single();
+        statusPanel.IsVisible.ShouldBeTrue();
+        var indicators = statusPanel.Children.OfType<Border>().ToList();
+        indicators.Count.ShouldBe(2);
+        indicators.All(indicator => indicator.IsVisible).ShouldBeTrue();
+
+        mech.MarkDestroyed();
+        harness.ViewModel.NotifyStateChanged();
+        Pump();
+
+        statusPanel.IsVisible.ShouldBeFalse();
+        indicators.All(indicator => !indicator.IsVisible).ShouldBeTrue();
+        return Task.CompletedTask;
+    });
+
+    private static Mech CreateMech()
+    {
+        var head = new Head("Head", 1, 1);
+        var centerTorso = new CenterTorso("CenterTorso", 4, 2, 2);
+        var leftTorso = new SideTorso("LeftTorso", PartLocation.LeftTorso, 1, 0, 1);
+        var rightTorso = new SideTorso("RightTorso", PartLocation.RightTorso, 1, 0, 1);
+        var leftArm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        var rightArm = new Arm("RightArm", PartLocation.RightArm, 1, 1);
+        var leftLeg = new Leg("LeftLeg", PartLocation.LeftLeg, 1, 1);
+        var rightLeg = new Leg("RightLeg", PartLocation.RightLeg, 1, 1);
+        return new Mech("Atlas", "AS7-D", 100,
+            [head, centerTorso, leftTorso, rightTorso, leftArm, rightArm, leftLeg, rightLeg]);
+    }
+
     private static void SetCurrentState(BattleMapViewModel viewModel, IUiState state)
     {
         typeof(BattleMapViewModel)
@@ -133,25 +204,32 @@ public class UnitControlStateTests
         private int _armor = 10;
         private UnitStatus _status = UnitStatus.Active;
 
-        public Harness()
+        public Harness(IUnit? unit = null)
         {
             Position = new HexPosition(new HexCoordinates(1, 2), HexDirection.Top);
-            Unit = Substitute.For<IUnit>();
-            Unit.Id.Returns(Guid.NewGuid());
-            Unit.Model.Returns("AS7-D");
-            Unit.IsDeployed.Returns(true);
-            Unit.Position.Returns(_ => Position);
-            Unit.IsOutOfCommission.Returns(false);
-            Unit.Owner.Returns((IPlayer?)null);
-            Unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>());
-            Unit.Notifications.Returns(Array.Empty<UiEvent>());
-            Unit.Events.Returns(Array.Empty<UiEvent>());
-            Unit.DequeueNotification().Returns((UiEvent?)null);
-            Unit.TotalMaxArmor.Returns(12);
-            Unit.TotalCurrentArmor.Returns(_ => _armor);
-            Unit.TotalMaxStructure.Returns(8);
-            Unit.TotalCurrentStructure.Returns(8);
-            Unit.Status.Returns(_ => _status);
+            if (unit is null)
+            {
+                Unit = Substitute.For<IUnit>();
+                Unit.Id.Returns(Guid.NewGuid());
+                Unit.Model.Returns("AS7-D");
+                Unit.IsDeployed.Returns(true);
+                Unit.Position.Returns(_ => Position);
+                Unit.IsOutOfCommission.Returns(false);
+                Unit.Owner.Returns((IPlayer?)null);
+                Unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>());
+                Unit.Notifications.Returns(Array.Empty<UiEvent>());
+                Unit.Events.Returns(Array.Empty<UiEvent>());
+                Unit.DequeueNotification().Returns((UiEvent?)null);
+                Unit.TotalMaxArmor.Returns(12);
+                Unit.TotalCurrentArmor.Returns(_ => _armor);
+                Unit.TotalMaxStructure.Returns(8);
+                Unit.TotalCurrentStructure.Returns(8);
+                Unit.Status.Returns(_ => _status);
+            }
+            else
+            {
+                Unit = unit;
+            }
 
             var imageService = Substitute.For<IImageService<Bitmap>>();
             imageService.GetImage("units/mechs", "AS7-D")

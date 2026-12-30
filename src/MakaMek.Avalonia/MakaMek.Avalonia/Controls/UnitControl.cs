@@ -373,7 +373,7 @@ public class UnitControl : Grid, IDisposable
 
         if (state.Position == null) return; // unit is not deployed, no need to display
 
-        UpdateStatusIndicators(state.Status);
+        UpdateStatusIndicators(state);
         _selectionHex.Update(state.SelectionKind);
         UpdateRotation(state);
 
@@ -445,7 +445,7 @@ public class UnitControl : Grid, IDisposable
             button.Click += (_, _) =>
             {
                 action.OnExecute();
-                _actionButtons.IsVisible = false;
+                UpdateActionButtons(_viewModel.AvailableActions);
             };
 
             _actionButtons.Children.Add(button);
@@ -639,7 +639,7 @@ public class UnitControl : Grid, IDisposable
 
         // The sprite set decides whether the prone row replaces the PR marker; apply that as soon
         // as the decode finishes, not on the next unit-state change.
-        UpdateStatusIndicators(state.Status);
+        UpdateStatusIndicators(state);
 
         // Apply player's tint color if available
         if (_unit.Owner == null) return;
@@ -1248,12 +1248,13 @@ public class UnitControl : Grid, IDisposable
         _healthBars.IsVisible = !state.Status.HasFlag(UnitStatus.Destroyed);
     }
 
-    private void UpdateStatusIndicators(UnitStatus status)
+    private void UpdateStatusIndicators(UnitState state)
     {
         if (_unit is Mech)
         {
-            var isProne = status.HasFlag(UnitStatus.Prone);
-            var isImmobile = status.HasFlag(UnitStatus.Immobile);
+            var isDestroyed = state.Status.HasFlag(UnitStatus.Destroyed);
+            var isProne = state.IsProne && !isDestroyed;
+            var isImmobile = state.IsImmobile && !isDestroyed;
             // The standalone prone image carries the prone read; the marker is the fallback for a
             // package that has no such image (and stays visible for it).
             var hasProneArt = _proneUnitImage is not null || _spriteSet?.ProneImage is not null;

@@ -28,6 +28,8 @@ public sealed class UnitState : IEquatable<UnitState>
     public int TotalCurrentStructure { get; init; }
     public IReadOnlyCollection<UiEvent> Events { get; init; } = [];
     public UnitStatus Status { get; init; }
+    public bool IsProne { get; init; }
+    public bool IsImmobile { get; init; }
     public int CurrentHeat { get; init; }
     public MovementPath? MovementTaken { get; init; }
 
@@ -70,6 +72,8 @@ public sealed class UnitState : IEquatable<UnitState>
         TotalMaxStructure == other.TotalMaxStructure &&
         TotalCurrentStructure == other.TotalCurrentStructure &&
         Status == other.Status &&
+        IsProne == other.IsProne &&
+        IsImmobile == other.IsImmobile &&
         CurrentHeat == other.CurrentHeat;
 
     private bool EqualsPresentationState(UnitState other) =>
@@ -104,7 +108,7 @@ public sealed class UnitState : IEquatable<UnitState>
             HashCode.Combine(TotalCurrentArmor, TotalCurrentStructure),
             HashCode.Combine(CurrentHeat, MovementTaken?.GetHashCode() ?? 0, SelectionKind.GetHashCode(),
                 HasDeclaredMovementAttack.GetHashCode(), AnimateMovementDots.GetHashCode(),
-                DestroyedLocationSignature));
+                DestroyedLocationSignature, IsProne.GetHashCode(), IsImmobile.GetHashCode()));
     }
 
     private static bool ArePositionsEqual(HexPosition? pos1, HexPosition? pos2)
@@ -118,10 +122,21 @@ public sealed class UnitState : IEquatable<UnitState>
 
     private static bool AreActionsEqual(IReadOnlyList<StateAction> actions1, IReadOnlyList<StateAction> actions2)
     {
+        if (ReferenceEquals(actions1, actions2)) return true;
         if (actions1.Count != actions2.Count) return false;
         for (var i = 0; i < actions1.Count; i++)
         {
-            if (!actions1[i].Equals(actions2[i])) return false;
+            var left = actions1[i];
+            var right = actions2[i];
+            // OnExecute is a fresh closure per snapshot; compare the state the UI renders instead.
+            if (left.Label != right.Label ||
+                left.IsVisible != right.IsVisible ||
+                left.IsEnabled != right.IsEnabled ||
+                left.DisabledReason != right.DisabledReason ||
+                left.IsPrimaryAction != right.IsPrimaryAction)
+            {
+                return false;
+            }
         }
 
         return true;

@@ -142,6 +142,22 @@ public class BattleMapViewModelUnitStateTests
     }
 
     [Fact]
+    public void GetUnitState_CapturesProneAndImmobileFactsSeparatelyFromStatus()
+    {
+        var scheduler = new QueuedScheduler();
+        var (viewModel, unit, _) = CreateSubject(scheduler);
+        unit.Status.Returns(UnitStatus.OutOfCommission);
+        unit.IsProne.Returns(true);
+        unit.IsImmobile.Returns(true);
+
+        var state = viewModel.GetUnitState(unit);
+
+        state.Status.ShouldBe(UnitStatus.OutOfCommission);
+        state.IsProne.ShouldBeTrue();
+        state.IsImmobile.ShouldBeTrue();
+    }
+
+    [Fact]
     public void BuildUnitStates_IncludesTrackedUnitsAndGameUnits()
     {
         var scheduler = new QueuedScheduler();

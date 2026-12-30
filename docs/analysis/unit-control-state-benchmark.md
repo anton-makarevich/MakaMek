@@ -29,10 +29,14 @@ with a detached checkout of `e672c9d04` for the pre-refactor baseline.
 | Idle with unit controls | 24 | 1,471,542 B | 616 B | 99.96% | 113.84 ms | 91.52 ms |
 
 The process-wide allocation column is deterministic: with 24 idle units the old polling path
-allocated about 1.47 MB per second (roughly 2,000 allocations per unit per second across
-`UnitState`, `Notifications.ToArray()` and LINQ sums), while the event-driven controls allocate
-only the fixed dispatcher pump overhead. The incremental allocation above the 0-unit baseline
-drops from ~1.47 MB to ~0 B per idle second.
+allocated about 1.47 MB inside the observation window (roughly 2,000 allocations per unit per
+second across `UnitState`, `Notifications.ToArray()` and LINQ sums), while the event-driven
+controls add nothing measurable above the 0-unit baseline. The incremental allocation above that
+baseline drops from ~1.47 MB to ~0 B per idle second.
+
+This window blocks the UI thread, so queued dispatcher callbacks run after both counters stop and
+are not included in the figures. The results therefore measure reduced background polling
+allocation, not the complete idle-control cost including dispatcher execution.
 
 The process CPU column includes a noisy ~90 ms/s host background floor (the 0-unit baseline);
 the measured deltas above that floor are +31 ms (16 units) and +25 ms (24 units) before versus

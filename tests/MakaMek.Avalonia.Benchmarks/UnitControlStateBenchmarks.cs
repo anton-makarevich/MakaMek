@@ -77,13 +77,18 @@ public class UnitControlStateBenchmarks
             var services = ((App)Application.Current!).ServiceProvider!;
             var dispatcher = new BenchmarkDispatcherService();
             var unitsLoader = services.GetRequiredService<IUnitsLoader>();
-            var unitData = (await unitsLoader.LoadUnits())
-                .Take(Count)
+            var loadedUnits = (await unitsLoader.LoadUnits())
                 .Select(unit => unit with { Id = Guid.NewGuid() })
                 .ToList();
-            while (unitData.Count < Count)
+            if (Count > 0 && loadedUnits.Count == 0)
             {
-                unitData.Add(unitData[unitData.Count % Count] with { Id = Guid.NewGuid() });
+                throw new InvalidOperationException("No unit data was loaded for the unit-state benchmark.");
+            }
+
+            var unitData = new List<UnitData>(Count);
+            for (var unitIndex = 0; unitIndex < Count; unitIndex++)
+            {
+                unitData.Add(loadedUnits[unitIndex % loadedUnits.Count] with { Id = Guid.NewGuid() });
             }
 
             _viewModel = ActivatorUtilities.CreateInstance<BattleMapViewModel>(services, dispatcher);
@@ -93,7 +98,6 @@ public class UnitControlStateBenchmarks
             _viewModel.Game = _game;
             _game.SetBattleMap(services.GetRequiredService<IBattleMapFactory>()
                 .GenerateMap(MapSize, MapSize, new SingleTerrainGenerator(MapSize, MapSize, new ClearTerrain())));
-            _ = _game.JoinGameWithUnits(player, unitData, []);
             _game.HandleCommand(new JoinGameCommand
             {
                 GameOriginId = Guid.NewGuid(),
@@ -152,6 +156,12 @@ public class UnitControlStateBenchmarks
             }
 
             await SettleAsync();
+            if (_game.HasPendingCommands)
+            {
+                throw new InvalidOperationException(
+                    "The benchmark fixture must not have pending commands before timing idle work.");
+            }
+
             return true;
         }, CancellationToken.None).GetAwaiter().GetResult();
     }

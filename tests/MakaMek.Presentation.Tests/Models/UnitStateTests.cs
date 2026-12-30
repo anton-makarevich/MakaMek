@@ -90,6 +90,22 @@ public class UnitStateTests
     }
 
     [Fact]
+    public void Equals_WhenActionsHaveSameMetadataWithDifferentDelegates_ReturnsTrue()
+    {
+        var left = CreateState(actions: [new StateAction("Move", true, () => { }, false, "Reason")]);
+        var right = CreateState(actions: [new StateAction("Move", true, () => { }, false, "Reason")]);
+
+        left.Equals(right).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Equals_WhenProneOrImmobileDiffers_ReturnsFalse()
+    {
+        CreateState(isProne: true).Equals(CreateState()).ShouldBeFalse();
+        CreateState(isImmobile: true).Equals(CreateState()).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Equals_WhenEventsContainItems_ReturnsFalse()
     {
         var left = CreateState(events: [new UiEvent(UiEventType.ArmorDamage, "CT", 5)]);
@@ -172,7 +188,9 @@ public class UnitStateTests
         bool hasDeclaredMovementAttack = false,
         bool animateMovementDots = false,
         int destroyedLocationSignature = 0,
-        IReadOnlyCollection<UiEvent>? events = null)
+        IReadOnlyCollection<UiEvent>? events = null,
+        bool isProne = false,
+        bool isImmobile = false)
     {
         return new UnitState
         {
@@ -189,6 +207,8 @@ public class UnitStateTests
             TotalMaxStructure = totalMaxStructure,
             TotalCurrentStructure = totalCurrentStructure,
             Status = status,
+            IsProne = isProne,
+            IsImmobile = isImmobile,
             CurrentHeat = currentHeat,
             MovementTaken = movementTaken,
             HasDeclaredMovementAttack = hasDeclaredMovementAttack,

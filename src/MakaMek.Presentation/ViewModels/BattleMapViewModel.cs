@@ -961,6 +961,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         TotalMaxStructure = unit.TotalMaxStructure,
         TotalCurrentStructure = unit.TotalCurrentStructure,
         Status = unit.Status,
+        IsProne = unit.IsProne,
+        IsImmobile = unit.IsImmobile,
         Events = unit.Notifications,
         CurrentHeat = unit.CurrentHeat,
         MovementTaken = unit.MovementTaken,
