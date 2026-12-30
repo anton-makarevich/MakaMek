@@ -142,7 +142,9 @@ internal sealed class ServerCommandProcessor
     /// </summary>
     public void RejectPhaseCommand(IGameCommand command, ErrorCode errorCode)
     {
-        PublishRejection(ReleaseIdempotencyKey(command), errorCode);
+        var idempotencyKey = ReleaseIdempotencyKey(command);
+        LogRejection(command, idempotencyKey, errorCode);
+        PublishRejection(idempotencyKey, errorCode);
     }
 
     /// <summary>
@@ -152,11 +154,16 @@ internal sealed class ServerCommandProcessor
     private void Reject(IGameCommand command, ErrorCode errorCode)
     {
         var idempotencyKey = ReleaseIdempotencyKey(command);
+        LogRejection(command, idempotencyKey, errorCode);
+        PublishRejection(idempotencyKey, errorCode);
+    }
+
+    private void LogRejection(IGameCommand command, Guid? idempotencyKey, ErrorCode errorCode)
+    {
         _game.Logger.LogCommandRejectedByValidationFailure(
             command.GetType().Name,
             idempotencyKey?.ToString() ?? "none",
             errorCode);
-        PublishRejection(idempotencyKey, errorCode);
     }
 
     private Guid? ReleaseIdempotencyKey(IGameCommand command)

@@ -74,10 +74,10 @@ public class WeaponsAttackPhase(ServerGame game) : MainGamePhase(game)
     protected override void ProcessCommand(IGameCommand command)
     {
         var attackCommand = (WeaponAttackDeclarationCommand)command;
-        _declaredUnits.Add(attackCommand.UnitId);
         var broadcastAttack = attackCommand;
         broadcastAttack.GameOriginId = Game.Id;
         Game.OnWeaponsAttack(attackCommand);
+        _declaredUnits.Add(attackCommand.UnitId);
         Game.CommandPublisher.PublishCommand(broadcastAttack);
     }
 

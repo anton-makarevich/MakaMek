@@ -760,6 +760,36 @@ public class ServerGameTests
     }
 
     [Fact]
+    public void RejectPhaseCommand_ShouldLogWarning()
+    {
+        // Arrange
+        var idempotencyKey = Guid.NewGuid();
+        var command = new DeployUnitCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            UnitId = Guid.NewGuid(),
+            GameOriginId = _sut.Id,
+            Position = new HexCoordinateData(2, 3),
+            Direction = 0,
+            IdempotencyKey = idempotencyKey
+        };
+
+        // Act
+        _sut.CommandProcessor.RejectPhaseCommand(command, ErrorCode.InvalidGameState);
+
+        // Assert
+        _logger.Received(1).Log(
+            LogLevel.Warning,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(state =>
+                state.ToString()!.Contains(nameof(DeployUnitCommand)) &&
+                state.ToString()!.Contains(idempotencyKey.ToString()) &&
+                state.ToString()!.Contains("was rejected - validation failed: InvalidGameState")),
+            Arg.Any<Exception?>(),
+            Arg.Any<Func<object, Exception?, string>>()!);
+    }
+
+    [Fact]
     public void HandleCommand_ShouldLogWarning_WhenValidationFails()
     {
         // Arrange
