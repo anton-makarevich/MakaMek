@@ -476,11 +476,11 @@ Sprites carry **no hue**. They are a white-to-dark-grey ramp plus alpha, because
 - The preset pins `output.channels = "luminance"` and `viewTransform = "Standard"`: AgX/Filmic deliberately desaturates and tone-maps, which flattens the grey ramp we are trying to control.
 - **Lights are neutral white by contract.** A coloured light would fail the pre-conversion channel check, and converting it away anyway would turn per-channel energy into arbitrary greys. Modelling comes from light intensity and direction, not hue.
 
-#### Destroyed-part masks (limb erasure)
+#### Destroyed-part masks (limb blackening)
 
-A destroyed arm or leg must disappear from the sprite. Rects alone cannot do it — from a 90° camera the
-limb is partly *under* the torso silhouette — so the optional mask pair carries one **part id per pixel
-of the visible surface**:
+A destroyed arm or leg must darken to completely black in the sprite. Rects alone cannot do it — from a
+90° camera the limb is partly *under* the torso silhouette — so the optional mask pair carries one
+**part id per pixel of the visible surface**:
 
 ```bash
 blender … -P tools/blender/render.py -- --model … --clips Walk,Run --static-pose Idle --part-masks \
@@ -498,12 +498,12 @@ python tools/blender/sheet.py … --frames-parts artifacts/sprites/AS7/frames-pa
 - **Arms are restricted to the outside of the torso.** The `Clavicle_*` (shoulder) bone is mapped to the
   side torso in the palette; on top of that, an arm face whose projected vertices are mostly inside the
   torso footprint is reclassified as that torso id (the footprint is rasterised from the torso faces in the
-  same bind pose). Erasing an arm therefore leaves the shoulder with the body, and the arm rect stays
+  same bind pose). Blackening an arm therefore leaves the shoulder with the body, and the arm rect stays
   outside the torso.
 - The palette is **one package-level source of truth**, not per view. Palette names mirror
   `PartLocation`; ids are data. `LeftArm`, `RightArm`, `LeftLeg`, `RightLeg` are required; torsos are
-  optional tint ids and are never erased. `0` means no part. All three mask views (top-down, preview,
-  prone) use the same name-to-id mapping so runtime hidden ids need no translation.
+  optional tint ids and are never blackened as limbs. `0` means no part. All three mask views (top-down,
+  preview, prone) use the same name-to-id mapping so runtime blackened ids need no translation.
 - `unit-parts.png` uses the **same cell grid and coordinates** as `unit-sprites.png`, plus one extra row
   for the static `unit.png` cell; both atlases are padded to one power-of-two size so a mask coordinate is
   a sprite coordinate. A static-only package gets the feature before it animates.
@@ -565,27 +565,30 @@ prone, and `UnitControl.GetAttackGeometry` switches to the prone rects while the
 ```
 
 At runtime `DestroyedPartMaskResolver` (`MakaMek.Presentation`) maps `IUnit.Parts[loc].IsDestroyed` to
-the hidden ids and a stable damage signature. Side-torso loss already makes the arm report destroyed via
-`DamageTransferPart`, so no rules code is added. `UnitSpriteService` builds **one masked copy of the atlas
-per signature** (cached) and `UnitControl` swaps it on the existing 32 ms poll; playback speed and the
-owner tint are unchanged. A package without the pair, a broken pair, or a mask/sprite size mismatch keeps
-today's art and the whole-unit cross.
+the blackened ids and a stable damage signature. Side-torso loss already makes the arm report destroyed
+via `DamageTransferPart`, so no rules code is added. `UnitSpriteService` builds **one black overlay for
+the atlas and static art per signature** (cached) and `UnitControl` swaps the matching overlay frame on
+the existing 32 ms poll; the pristine art, playback speed and owner tint are unchanged because the
+overlay is drawn above the tint. A package without the pair, a broken pair, or a mask/sprite size
+mismatch keeps today's art and the whole-unit cross.
 
 `DestroyedPartMaskResolver.ResolveDamage` (`MakaMek.Presentation`) reads the live `IUnit` parts and maps
 them onto the shared palette for a view to drive the front previews (squad tiles and end-game cards) and
 the prone rear still: surviving locations darken progressively with lost visible-side armor and structure
-(up to a 65% black overlay after the owner tint), destroyed arms and legs are erased, and destroyed heads
-and torsos stay visible at maximum darkening. Front previews load and validate their `unit-preview-parts`
-mask against the preview image geometry; a missing or mismatched mask keeps the pristine preview.
-`UnitControl` composes the damaged prone image from `unit-prone-parts` and tracks rear-only armor changes
-through its existing unit-state poll; squad tiles resolve damage on their existing command/state refresh,
-and end-game cards receive the unit whose final state they show directly. No separate damage snapshot or
-squad timer is needed.
+(up to a 65% black overlay after the owner tint), destroyed arms and legs turn completely black, and
+destroyed heads and torsos stay visible at maximum darkening. All three views share
+`UnitPartMaskComposer.ComposeOverlay`, so lost limbs render identically on the board top-down (static and
+animated frames), the prone still and the front previews. Front previews load and validate their
+`unit-preview-parts` mask against the preview image geometry; a missing or mismatched mask keeps the
+pristine preview. `UnitControl` composes the damaged prone overlay from `unit-prone-parts` and tracks
+rear-only armor changes through its existing unit-state poll; squad tiles resolve damage on their existing
+command/state refresh, and end-game cards receive the unit whose final state they show directly. No
+separate damage snapshot or squad timer is needed.
 
-**Review gate (AS7-D, static pose + Walk/Run, left arm + right leg erased, 1× on a hex background):** the
-cut reads as "missing" without a status panel; the shoulder stays with the torso (arm restricted to the
-outside), 2 px dilation removes the outline remnant, and a stump/char decal is not needed. Artifacts:
-`artifacts/parts/AS7-D/review/erase-preview.png` (local, not committed).
+**Review gate (AS7-D, static pose + Walk/Run, left arm + right leg blackened, 1× on a hex background):**
+the blackened limbs read as lost without a status panel; the shoulder stays with the torso (arm restricted
+to the outside), 2 px dilation removes the outline remnant, and a stump/char decal is not needed.
+Artifacts: `artifacts/parts/AS7-D/review/blacken-preview.png` (local, not committed).
 
 ### 4.5 CLI
 

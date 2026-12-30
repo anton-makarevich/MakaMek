@@ -45,7 +45,7 @@ public class DestroyedPartMaskResolverTests
         var result = DestroyedPartMaskResolver.Resolve(mech, new Dictionary<string, int>());
 
         result.ShouldBe(DestroyedPartMaskState.None);
-        result.HasHiddenParts.ShouldBeFalse();
+        result.HasBlackenedParts.ShouldBeFalse();
         DestroyedPartMaskResolver.GetSignature(mech, new Dictionary<string, int>()).ShouldBe(0);
     }
 
@@ -57,24 +57,24 @@ public class DestroyedPartMaskResolverTests
         var result = DestroyedPartMaskResolver.Resolve(mech, Palette);
 
         result.Signature.ShouldBe(0);
-        result.HiddenPartIds.ShouldBeEmpty();
-        result.HasHiddenParts.ShouldBeFalse();
+        result.BlackenedPartIds.ShouldBeEmpty();
+        result.HasBlackenedParts.ShouldBeFalse();
     }
 
     [Fact]
-    public void Resolve_HidesABlownOffArm()
+    public void Resolve_BlackensABlownOffArm()
     {
         var (mech, leftArm, _, _, _, _) = CreateMech();
         leftArm.BlowOff().ShouldBeTrue();
 
         var result = DestroyedPartMaskResolver.Resolve(mech, Palette);
 
-        result.HiddenPartIds.ShouldBe([102]);
+        result.BlackenedPartIds.ShouldBe([102]);
         result.Signature.ShouldBe(1); // LeftArm is bit 0
     }
 
     [Fact]
-    public void Resolve_HidesBothLegs_WithStableBits()
+    public void Resolve_BlackensBothLegs_WithStableBits()
     {
         var (mech, _, _, leftLeg, rightLeg, _) = CreateMech();
         leftLeg.ApplyDamage(2, HitDirection.Front);
@@ -82,20 +82,20 @@ public class DestroyedPartMaskResolverTests
 
         var result = DestroyedPartMaskResolver.Resolve(mech, Palette);
 
-        result.HiddenPartIds.ShouldBe([153, 170]);
+        result.BlackenedPartIds.ShouldBe([153, 170]);
         result.Signature.ShouldBe((1 << 2) | (1 << 3));
     }
 
     [Fact]
-    public void Resolve_HidesTheArm_WhenTheSideTorsoIsDestroyed()
+    public void Resolve_BlackensTheArm_WhenTheSideTorsoIsDestroyed()
     {
         var (mech, _, _, _, _, leftTorso) = CreateMech();
         leftTorso.ApplyDamage(2, HitDirection.Front);
 
         var result = DestroyedPartMaskResolver.Resolve(mech, Palette);
 
-        // The arm reports IsDestroyed through its DamageTransferPart; the torso itself is never erased.
-        result.HiddenPartIds.ShouldBe([102]);
+        // The arm reports IsDestroyed through its DamageTransferPart; the torso itself is only darkened, never blackened.
+        result.BlackenedPartIds.ShouldBe([102]);
     }
 
     [Fact]
@@ -120,9 +120,9 @@ public class DestroyedPartMaskResolverTests
 
         var result = DestroyedPartMaskResolver.Resolve(mech, Palette);
 
-        result.HiddenPartIds.ShouldNotContain(17);
-        result.HiddenPartIds.ShouldNotContain(34);
-        result.HiddenPartIds.ShouldNotContain(51);
+        result.BlackenedPartIds.ShouldNotContain(17);
+        result.BlackenedPartIds.ShouldNotContain(34);
+        result.BlackenedPartIds.ShouldNotContain(51);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class DestroyedPartMaskResolverTests
 
         var result = DestroyedPartMaskResolver.Resolve(mech, palette);
 
-        result.HiddenPartIds.ShouldBe([7]);
+        result.BlackenedPartIds.ShouldBe([7]);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class DestroyedPartMaskResolverTests
 
         var result = DestroyedPartMaskResolver.ResolveDamage(mech, DamagePalette, UnitDamageView.Front);
 
-        result.HiddenPartIds.ShouldBeEmpty();
+        result.BlackenedPartIds.ShouldBeEmpty();
         result.DamageByPartId[102].ShouldBe(2.0 / 6.0, 0.0001);
     }
 
@@ -247,7 +247,7 @@ public class DestroyedPartMaskResolverTests
     }
 
     [Fact]
-    public void ResolveDamage_HidesDestroyedLimbs_AndDoesNotDarkenThem()
+    public void ResolveDamage_BlackensDestroyedLimbs_AndDoesNotTintThem()
     {
         var (mech, _, _, _, _, leftArm, rightArm, leftLeg, rightLeg) = CreateDamageMech();
         leftArm.BlowOff().ShouldBeTrue();
@@ -257,7 +257,7 @@ public class DestroyedPartMaskResolverTests
 
         var result = DestroyedPartMaskResolver.ResolveDamage(mech, DamagePalette, UnitDamageView.Front);
 
-        result.HiddenPartIds.ShouldBe([102, 119, 153, 170]);
+        result.BlackenedPartIds.ShouldBe([102, 119, 153, 170]);
         result.DamageByPartId.ShouldNotContainKey(102);
         result.DamageByPartId.ShouldNotContainKey(119);
         result.DamageByPartId.ShouldNotContainKey(153);
@@ -273,21 +273,21 @@ public class DestroyedPartMaskResolverTests
 
         var result = DestroyedPartMaskResolver.ResolveDamage(mech, DamagePalette, UnitDamageView.Front);
 
-        result.HiddenPartIds.ShouldNotContain(8);
-        result.HiddenPartIds.ShouldNotContain(34);
+        result.BlackenedPartIds.ShouldNotContain(8);
+        result.BlackenedPartIds.ShouldNotContain(34);
         result.DamageByPartId[8].ShouldBe(1.0);
         result.DamageByPartId[34].ShouldBe(1.0);
     }
 
     [Fact]
-    public void ResolveDamage_HidesTheArm_WhenItsSideTorsoIsDestroyed()
+    public void ResolveDamage_BlackensTheArm_WhenItsSideTorsoIsDestroyed()
     {
         var (mech, _, _, leftTorso, _, leftArm, _, _, _) = CreateDamageMech(armor: 1, structure: 1);
         leftTorso.ApplyDamage(2, HitDirection.Front);
 
         var result = DestroyedPartMaskResolver.ResolveDamage(mech, DamagePalette, UnitDamageView.Front);
 
-        result.HiddenPartIds.ShouldBe([102]);
+        result.BlackenedPartIds.ShouldBe([102]);
         result.DamageByPartId[17].ShouldBe(1.0);
         leftArm.IsDestroyed.ShouldBeTrue();
     }
