@@ -218,7 +218,14 @@ public class Bot : IBot
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _clientGame.Logger.LogBotDecisionFailed(PlayerId, _clientGame.TurnPhase, ex.Message, ex);
+            var phaseStepState = _clientGame.PhaseStepState;
+            _clientGame.Logger.LogBotDecisionFailed(
+                PlayerId,
+                _clientGame.TurnPhase,
+                phaseStepState?.ActivePlayer.Id,
+                phaseStepState?.UnitsToPlay,
+                ex.Message,
+                ex);
         }
     }
 

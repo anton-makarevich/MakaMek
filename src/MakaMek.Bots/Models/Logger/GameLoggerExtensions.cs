@@ -45,8 +45,15 @@ public static partial class GameLoggerExtensions
     [LoggerMessage(LogLevel.Warning, "Bot {PlayerName} could not declare the end of the physical attack phase for unit {UnitId}", SkipEnabledCheck = true)]
     public static partial void LogBotCouldNotDeclarePhysicalAttackPhaseEnd(this ILogger logger, string playerName, Guid unitId);
 
-    [LoggerMessage(LogLevel.Error, "Bot {PlayerId} decision failed in {Phase} phase: {Message}", SkipEnabledCheck = true)]
-    public static partial void LogBotDecisionFailed(this ILogger logger, Guid playerId, PhaseNames phase, string message, Exception exception);
+    [LoggerMessage(LogLevel.Error, "Bot {PlayerId} decision failed in {Phase} phase at the active step for player {ActivePlayerId} with {UnitsToPlay} units to play: {Message}", SkipEnabledCheck = true)]
+    public static partial void LogBotDecisionFailed(
+        this ILogger logger,
+        Guid playerId,
+        PhaseNames phase,
+        Guid? activePlayerId,
+        int? unitsToPlay,
+        string message,
+        Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Bot {PlayerId} is still the active player in {Phase} phase after its decision, retrying ({Retry}/{MaxRetries})", SkipEnabledCheck = true)]
     public static partial void LogBotRetryingStalledDecision(this ILogger logger, Guid playerId, PhaseNames phase, int retry, int maxRetries);

@@ -658,8 +658,10 @@ public class BotTests : IDisposable
         await movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
-    [Fact]
-    public async Task OnMechFallCommand_WhenUnitCompletesDuringDecisionDelay_ShouldNotSubmitAnotherMove()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnMechFallCommand_WhenWaterOrRubbleFallCompletesMovementDuringDecisionDelay_ShouldNotSubmitAnotherAction(bool isWaterFall)
     {
         // Arrange
         _sut.Dispose();
@@ -668,10 +670,8 @@ public class BotTests : IDisposable
         _clientGame.TurnPhase.Returns(PhaseNames.Movement);
         _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
 
-        var unit = Substitute.For<IUnit>();
-        unit.Id.Returns(Guid.NewGuid());
-        unit.Position.Returns(new HexPosition(1, 1, HexDirection.Top));
-        unit.HasMoved.Returns(false);
+        var unit = Sanet.MakaMek.Bots.Tests.Models.DecisionEngines.MovementEngineTests.CreateTestMech();
+        unit.SetProne();
         _player.Units.Returns([unit]);
         _player.AliveUnits.Returns([unit]);
         _clientGame.Players.Returns([_player]);
@@ -679,21 +679,73 @@ public class BotTests : IDisposable
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
             decisionDelayMilliseconds: 250);
 
-        // Act - movement completion arrives after the fall but before the delayed decision
+        // Act - movement completion arrives after a water or rubble fall but before the delayed decision
         _phaseSubject.OnNext(PhaseNames.Movement);
         _commandSubject.OnNext(new MechFallCommand
         {
             GameOriginId = _clientGame.Id,
             UnitId = unit.Id,
             Timestamp = DateTime.UtcNow,
-            DamageData = null
+            DamageData = null,
+            FallPilotingSkillRoll = new PilotingSkillRollData
+            {
+                RollContext = isWaterFall ? new EnteringDeepWaterRollContext(1) : new RubbleEntryRollContext(),
+                DiceResults = [2, 2],
+                IsSuccessful = false,
+                PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
+            }
         });
-        unit.HasMoved.Returns(true);
+        unit.Move(MovementPath.CreateSingleSegmentPath(unit.Position!), null);
         await Task.Delay(400);
 
-        // Assert - the now-completed unit no longer produces a movement command
+        // Assert - the now-completed unit no longer produces a movement or stand-up command
         await _clientGame.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
         await _clientGame.DidNotReceive().TryStandupUnit(Arg.Any<TryStandupCommand>());
+    }
+
+    [Fact]
+    public async Task OnMechFallCommand_WhenUnitRemainsEligibleToAct_ShouldAllowStandup()
+    {
+        // Arrange
+        _sut.Dispose();
+        var movementEngine = new MovementEngine(_clientGame, Substitute.For<ITacticalEvaluator>());
+        _decisionEngineProvider.GetEngineForPhase(PhaseNames.Movement).Returns(movementEngine);
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
+
+        var unit = Sanet.MakaMek.Bots.Tests.Models.DecisionEngines.MovementEngineTests.CreateTestMech();
+        unit.SetProne();
+        _player.Units.Returns([unit]);
+        _player.AliveUnits.Returns([unit]);
+        _clientGame.Players.Returns([_player]);
+        TryStandupCommand? standupCommand = null;
+        _clientGame.TryStandupUnit(Arg.Do<TryStandupCommand>(command => standupCommand = command))
+            .Returns(Task.FromResult(true));
+
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 0);
+
+        // Act
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        _commandSubject.OnNext(new MechFallCommand
+        {
+            GameOriginId = _clientGame.Id,
+            UnitId = unit.Id,
+            Timestamp = DateTime.UtcNow,
+            DamageData = null,
+            FallPilotingSkillRoll = new PilotingSkillRollData
+            {
+                RollContext = new RubbleEntryRollContext(),
+                DiceResults = [2, 2],
+                IsSuccessful = false,
+                PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
+            }
+        });
+
+        // Assert
+        await WaitUntilAsync(() => standupCommand is not null);
+        standupCommand!.Value.UnitId.ShouldBe(unit.Id);
+        await _clientGame.Received(1).TryStandupUnit(Arg.Any<TryStandupCommand>());
     }
 
     [Fact]
@@ -803,7 +855,7 @@ public class BotTests : IDisposable
         // Arrange
         var logger = Substitute.For<ILogger>();
         _clientGame.Logger.Returns(logger);
-        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 3);
         _clientGame.PhaseStepState.Returns(activeStep);
         var engine = Substitute.For<IBotDecisionEngine>();
         engine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
@@ -815,12 +867,12 @@ public class BotTests : IDisposable
 
         // Assert
         await WaitUntilAsync(() => engine.ReceivedCalls().Count() >= 2);
-        logger.Received().Log(
-            LogLevel.Error,
-            Arg.Any<EventId>(),
-            Arg.Is<object>(o => o.ToString()!.Contains("engine failure")),
-            Arg.Any<Exception>(),
-            Arg.Any<Func<object, Exception?, string>>());
+        var errorLog = logger.ReceivedCalls().Single(call => call.GetArguments()[0] is LogLevel.Error);
+        var errorState = (IReadOnlyList<KeyValuePair<string, object?>>)errorLog.GetArguments()[2]!;
+        errorState.ShouldContain(entry => entry.Key == "Message" && Equals(entry.Value, "engine failure"));
+        errorState.ShouldContain(entry => entry.Key == "Phase" && Equals(entry.Value, PhaseNames.Movement));
+        errorState.ShouldContain(entry => entry.Key == "ActivePlayerId" && Equals(entry.Value, _player.Id));
+        errorState.ShouldContain(entry => entry.Key == "UnitsToPlay" && Equals(entry.Value, 3));
     }
 
     [Fact]
