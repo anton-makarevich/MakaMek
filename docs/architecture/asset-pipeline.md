@@ -550,8 +550,9 @@ mapping). `run-variant.py` requires those
 artifacts for reuse and compares the full name-to-ID maps (order-insensitive) before staging; a mismatch
 fails the variant instead of choosing a winner. Only `unit-mask-palette.json` and the geometry/image pairs
 are staged. A mismatched render must be regenerated with the same authoring palette. The runtime uses
-`unit-prone-parts` to mask the prone still too, so a destroyed arm/leg does not reappear when a 'Mech goes
-prone, and `UnitControl.GetAttackGeometry` switches to the prone rects while the prone still is shown.
+`unit-prone-parts` to compose the prone still's damage overlay too, so a destroyed arm/leg does not
+reappear intact when a 'Mech goes prone; it stays visible as a black silhouette. `UnitControl.GetAttackGeometry`
+switches to the prone rects while the prone still is shown.
 
 ```jsonc
 // unit-preview-parts.json / unit-prone-parts.json (same geometry schema as unit-parts.json, one still cell)

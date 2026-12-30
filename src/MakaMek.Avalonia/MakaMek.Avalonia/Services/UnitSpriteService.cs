@@ -23,9 +23,9 @@ namespace Sanet.MakaMek.Avalonia.Services;
 /// which makes the atlas's <c>distancePerCycle</c> values (in sprite pixels) directly comparable with
 /// the board's pixel distances.
 /// <para>
-/// The mask atlas is a third optional product of the same package. A damage variant is one masked
-/// copy of the atlas per damage signature, built lazily on the first request and cached, so playback
-/// speed and per-frame cost never change.
+/// The mask atlas is a third optional product of the same package. The pristine atlas is retained;
+/// per damage signature one black overlay atlas (plus cropped overlay frames and a static overlay) is
+/// built lazily on the first request and cached, so playback speed and per-frame cost never change.
 /// </para>
 /// </remarks>
 public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>

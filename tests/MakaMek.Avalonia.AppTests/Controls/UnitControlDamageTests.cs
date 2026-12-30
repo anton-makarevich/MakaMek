@@ -16,6 +16,7 @@ using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia;
 using Microsoft.Extensions.DependencyInjection;
 using Sanet.MakaMek.Avalonia.Services;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
@@ -99,6 +100,9 @@ public class UnitControlDamageTests
     {
         var (mech, _, leftArm) = CreateProneMech();
         mech.StandUp(HexDirection.Top);
+        mech.Deploy(new HexPosition(new HexCoordinates(0, 0), HexDirection.Top), null);
+        var owner = new Player(Guid.NewGuid(), "Owner", PlayerControlType.Human, "#00FF00");
+        owner.AddUnit(mech);
         var staticImage = CreateBitmap(2, 1,
             [unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
         var overlay = CreateBitmap(2, 1, [unchecked((int)0xFF000000), 0]);
@@ -134,7 +138,7 @@ public class UnitControlDamageTests
             MaskPalette: palette,
             StaticOverlay: overlay);
         var control = CreateControl(mech, spriteSet, maskedSpriteSet: maskedSpriteSet);
-        var window = new Window { Content = control };
+        var window = new Window { Width = 200, Height = 200, Content = control };
         try
         {
             window.Show();
@@ -147,10 +151,27 @@ public class UnitControlDamageTests
             ImageOf(control).Source.ShouldBeSameAs(staticImage,
                 "the blackening overlay leaves the pristine art untouched");
             ReadPixel(overlay, 0).ShouldBe(unchecked((int)0xFF000000),
-                "the destroyed arm is completely black above the tint");
+                "the destroyed arm is completely black in the overlay");
             ReadPixel(overlay, 1).ShouldBe(0);
             control.Children.OfType<Border>().Single().OpacityMask
                 .ShouldBeOfType<ImageBrush>().Source.ShouldBeSameAs(staticImage);
+
+            await SettleAsync(window);
+            using var frame = window.CaptureRenderedFrame().ShouldNotBeNull();
+            var origin = ImageOf(control).TranslatePoint(new Point(0, 0), window)!.Value;
+            var scale = frame.PixelSize.Width / window.Bounds.Width;
+            var pixels = CopyPixels(frame);
+            var frameWidth = frame.PixelSize.Width;
+            var armX = (int)Math.Floor((origin.X + 0.5) * scale);
+            var torsoX = (int)Math.Floor((origin.X + 1.5) * scale);
+            var y = (int)Math.Floor((origin.Y + 0.5) * scale);
+            var black = PixelBytes(pixels, frameWidth, armX, y).Select(component => (int)component).ToArray();
+            black.Max().ShouldBeLessThanOrEqualTo(8,
+                "the destroyed arm renders black above the owner tint");
+            var tinted = PixelBytes(pixels, frameWidth, torsoX, y).Select(component => (int)component).ToArray();
+            tinted.Max().ShouldBeGreaterThan(150);
+            (tinted.Max() - tinted.Min()).ShouldBeGreaterThan(80,
+                "the neighbouring pixel keeps the contrasting owner tint");
         }
         finally
         {
@@ -491,6 +512,46 @@ public class UnitControlDamageTests
     }
 
     private static void Pump() => Dispatcher.UIThread.RunJobs();
+
+    private static async Task SettleAsync(Window window)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(20);
+        }
+    }
+
+    private static byte[] CopyPixels(Bitmap bitmap)
+    {
+        var size = bitmap.PixelSize;
+        var stride = size.Width * 4;
+        var pixels = new byte[stride * size.Height];
+        var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+        try
+        {
+            bitmap.CopyPixels(
+                new PixelRect(0, 0, size.Width, size.Height),
+                handle.AddrOfPinnedObject(),
+                pixels.Length,
+                stride);
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        return pixels;
+    }
+
+    private static byte[] PixelBytes(byte[] pixels, int width, int x, int y)
+    {
+        var offset = (y * width + x) * 4;
+        return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
+    }
 
     private static async Task WaitForAsync(Func<bool> condition)
     {
