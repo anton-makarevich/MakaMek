@@ -7,6 +7,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Bots.Models.DecisionEngines;
@@ -131,6 +132,13 @@ public class MovementEngine : IBotDecisionEngine
         // Handle prone mechs - try to stand up
         if (await _commands.TryStandUp(player, unit))
             return;
+
+        // A prone mech that cannot stand may only rotate in place, so finish its movement
+        if (unit is Mech { IsProne: true })
+        {
+            await _commands.SkipTurn(player, unit);
+            return;
+        }
 
         if (_clientGame.BattleMap == null || unit.Position == null)
         {

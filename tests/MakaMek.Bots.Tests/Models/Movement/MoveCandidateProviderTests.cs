@@ -1,5 +1,6 @@
 using NSubstitute;
 using Sanet.MakaMek.Bots.Models.Movement;
+using Sanet.MakaMek.Bots.Tests.Models.DecisionEngines;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
@@ -100,6 +101,26 @@ public class MoveCandidateProviderTests
         result.ShouldBeEmpty();
         prohibitedHexes.ShouldNotBeNull();
         prohibitedHexes!.ShouldBe(new[] { otherUnitPosition.Coordinates });
+    }
+
+    [Fact]
+    public void GetCandidatePaths_WhenTheUnitIsAProneMech_ShouldReturnEmpty()
+    {
+        // Arrange
+        var mech = MovementEngineTests.CreateTestMech();
+        mech.SetProne();
+
+        // Act
+        var result = _sut.GetCandidatePaths(mech, new HashSet<HexCoordinates>());
+
+        // Assert
+        result.ShouldBeEmpty();
+        _battleMap.DidNotReceive().GetReachableHexes(
+            Arg.Any<HexPosition>(),
+            Arg.Any<int>(),
+            Arg.Any<int>(),
+            Arg.Any<IReadOnlySet<HexCoordinates>?>(),
+            Arg.Any<int?>());
     }
 
     private static IUnit CreateUnit(Guid id, HexPosition? position, bool isDeployed = true)

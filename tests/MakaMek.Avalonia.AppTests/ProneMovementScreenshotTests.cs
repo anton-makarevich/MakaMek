@@ -1,9 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using Sanet.MakaMek.Avalonia.Controls;
 using NSubstitute;
 using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Views;
@@ -115,10 +118,15 @@ public class ProneMovementScreenshotTests
                 viewModel.DirectionSelectorPosition.ShouldBe(origin);
                 var directions = viewModel.AvailableDirections.ShouldNotBeNull();
                 directions.ShouldNotBeEmpty();
+                var directionSelector = view.GetVisualDescendants().OfType<DirectionSelector>().Single();
+                directionSelector.IsVisible.ShouldBeTrue();
+                directionSelector.IsEffectivelyVisible.ShouldBeTrue();
                 SaveFrame(window, "02-change-facing-directions.png");
 
-                state.HandleFacingSelection(directions.First());
-                Settle(window);
+                var topRightButton = directionSelector.FindControl<Button>("TopRightButton").ShouldNotBeNull();
+                topRightButton.IsVisible.ShouldBeTrue();
+                topRightButton.IsEffectivelyVisible.ShouldBeTrue();
+                Click(window, topRightButton);
                 state.CurrentMovementStep.ShouldBe(MovementStep.ConfirmMovement);
                 state.ActionLabel.ShouldBe("Confirm movement");
                 viewModel.MovementPath.ShouldNotBeNull();
@@ -152,6 +160,15 @@ public class ProneMovementScreenshotTests
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
         Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Click(Window window, Control control)
+    {
+        var point = control.TranslatePoint(
+            new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Settle(window);
     }
 
     private static void SaveFrame(Window window, string fileName)
