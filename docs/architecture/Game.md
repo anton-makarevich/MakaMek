@@ -24,6 +24,7 @@ The Game module orchestrates the core game loop, state, and player interactions 
   - Supports formatting for UI/logs and is designed for serialization and transport.
 - **Command Handling:**
   - Commands are published, transmitted, and handled by both client and server using infrastructure in `Services/Transport`.
+  - The server tracks client idempotency keys through phase dispatch. Validation and phase-level rejections release the key because no action took effect, so a later valid retry can be processed. Accepted commands retain their key until the phase changes; duplicate responses do not release it.
 
 ### 4. Game Phases
 - **Phases:**

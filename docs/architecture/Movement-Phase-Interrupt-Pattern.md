@@ -179,7 +179,7 @@ When a mech falls mid-move it may be able to stand up and continue, so its turn 
 
 While a unit is deferred, `HandleCommand` rejects `MoveUnitCommand`/`TryStandupCommand` for *other* units with an `ErrorCommand` (`InvalidGameState`, carrying the command's idempotency key), ensuring the interrupted unit resolves first while the sender stops waiting for an acknowledgement instead of timing out. Both flags are reset on `Enter`/`Exit` via `ClearMovementDeferralState`.
 
-The same rule holds outside the deferral: a phase never drops a client command silently. `MainGamePhase.HandleUnitAction` rejects a command from a player who is not active, or for a unit the active player does not own, with an `ErrorCommand` and without consuming a step; an out-of-turn `TryStandupCommand` is rejected the same way.
+For commands routed through `MainGamePhase.HandleUnitAction`, a command from an inactive player or targeting a unit not owned by the active player is rejected with an `ErrorCommand` without consuming a step. `MovementPhase` also rejects an out-of-turn `TryStandupCommand`. Commands unhandled by the current phase retain their existing behavior.
 
 On the client, a deferred unit is resumed by whoever controls it. The movement UI state resumes a fall or stand-up only when the active player is a human on that client; a local bot resumes its own unit through its decision engine, and only while that unit still has to move. Both share one client game in a local match, so letting both react sends two commands for the same unit.
 

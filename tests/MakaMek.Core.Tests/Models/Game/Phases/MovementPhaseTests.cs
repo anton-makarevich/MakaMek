@@ -127,6 +127,58 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_ShouldAcceptRetryWithSameKey_AfterOutOfTurnRejection()
+    {
+        // Arrange
+        var firstPlayer = Game.Players[0];
+        var waitingPlayer = Game.Players[1];
+        var waitingUnit = waitingPlayer.Units[0];
+        var firstUnit = firstPlayer.Units[0];
+        firstUnit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        waitingUnit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        Game.SetInitiativeOrder([waitingPlayer, firstPlayer]);
+        MockPhaseManager.GetNextPhase(PhaseNames.Start, Game).Returns(_sut);
+        SetMap();
+        Game.TryStartGame();
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(firstPlayer);
+
+        var retryCommand = CreateMoveCommand(waitingPlayer.Id, waitingUnit.Id) with
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = Guid.NewGuid()
+        };
+
+        // Act - this command is rejected while its sender is waiting
+        Game.HandleCommand(retryCommand);
+
+        // Assert rejection is explicit and the unit has not moved
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == retryCommand.IdempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        waitingUnit.HasMoved.ShouldBeFalse();
+
+        // Advance to the waiting player's step and retry the identical command
+        Game.HandleCommand(CreateMoveCommand(firstPlayer.Id, firstUnit.Id) with
+        {
+            GameOriginId = Guid.NewGuid()
+        });
+        foreach (var unit in firstPlayer.Units.Where(unit => unit.Id != firstUnit.Id))
+        {
+            unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+            Game.HandleCommand(CreateMoveCommand(firstPlayer.Id, unit.Id) with
+            {
+                GameOriginId = Guid.NewGuid()
+            });
+        }
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(waitingPlayer);
+        Game.HandleCommand(retryCommand);
+
+        // The retry is accepted rather than being mistaken for a duplicate
+        waitingUnit.HasMoved.ShouldBeTrue();
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == waitingUnit.Id && cmd.IsCompleted));
+    }
+
+    [Fact]
     public void HandleCommand_WhenStandupIsOutOfTurn_ShouldRejectCommand()
     {
         // Arrange - the player that is not active tries to stand its own unit up
@@ -141,6 +193,28 @@ public class MovementPhaseTests : GamePhaseTestsBase
             GameOriginId = Game.Id,
             PlayerId = waitingPlayer.Id,
             UnitId = waitingPlayer.Units[0].Id,
+            IdempotencyKey = idempotencyKey,
+            NewFacing = HexDirection.Top
+        });
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<TryStandupCommand>());
+    }
+
+    [Fact]
+    public void HandleCommand_WhenStandupArrivesBeforePhaseEntry_ShouldRejectCommand()
+    {
+        // Arrange
+        var idempotencyKey = Guid.NewGuid();
+
+        // Act
+        _sut.HandleCommand(new TryStandupCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = _player1Id,
+            UnitId = _unit1Id,
             IdempotencyKey = idempotencyKey,
             NewFacing = HexDirection.Top
         });

@@ -186,6 +186,40 @@ public class WeaponsAttackPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleCommand_WhenNullTargetsFailProcessing_ShouldAllowCorrectedDeclaration()
+    {
+        // Arrange
+        _sut.Enter();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var malformedDeclaration = new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = player.Id,
+            UnitId = _unit1Id,
+            IdempotencyKey = Guid.NewGuid(),
+            WeaponTargets = null!
+        };
+
+        // Act
+        Should.Throw<NullReferenceException>(() => _sut.HandleCommand(malformedDeclaration));
+        var correctedDeclaration = new WeaponAttackDeclarationCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = player.Id,
+            UnitId = _unit1Id,
+            IdempotencyKey = Guid.NewGuid(),
+            WeaponTargets = []
+        };
+        _sut.HandleCommand(correctedDeclaration);
+
+        // Assert
+        player.Units.Single(unit => unit.Id == _unit1Id).DeclaredWeaponTargets.ShouldNotBeNull();
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<WeaponAttackDeclarationCommand>(command =>
+            command.UnitId == _unit1Id && command.IdempotencyKey == correctedDeclaration.IdempotencyKey));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<ErrorCommand>());
+    }
+
+    [Fact]
     public void HandleCommand_WhenUnitDeclaresWeaponsTwice_ShouldRejectTheSecondDeclarationWithoutOverwritingTheFirst()
     {
         _sut.Enter();
