@@ -133,6 +133,67 @@ public class MovementEngineTests
         capturedCommand.MovementPath[0].From.Coordinates.ShouldBe(proneMech.Position!.Coordinates.ToData());
         capturedCommand.MovementPath[0].To.Coordinates.ShouldBe(proneMech.Position!.Coordinates.ToData());
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MakeDecision_WhenProneMechCannotStandUp_ShouldSkipTurnWithoutMoving(bool gyroDestroyed)
+    {
+        // Arrange - a prone mech that is otherwise mobile, but cannot stand up either by the
+        // rules (destroyed gyro) or because the game rejects its stand-up command.
+        var proneMech = CreateProneMech(canStandup: true);
+        if (gyroDestroyed)
+        {
+            var gyro = proneMech.GetAvailableComponents<Gyro>().First();
+            gyro.Hit();
+            gyro.Hit();
+        }
+        proneMech.IsImmobile.ShouldBeFalse();
+        _clientGame.TryStandupUnit(Arg.Any<TryStandupCommand>()).Returns(false);
+        _player.AliveUnits.Returns([proneMech]);
+        _clientGame.Players.Returns([_player]);
+
+        // A translating path is available regardless; a prone mech that cannot stand must not take it.
+        var targetPosition = new HexPosition(new HexCoordinates(2, 2), HexDirection.Top);
+        var translatingPath = new MovementPath(
+            [new PathSegment(proneMech.Position!, targetPosition, [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])],
+            MovementType.Walk);
+        var pathPlanner = Substitute.For<IMovementPathPlanner>();
+        pathPlanner.SelectBestPath(
+                Arg.Any<IUnit>(),
+                Arg.Any<IReadOnlyList<IUnit>>(),
+                Arg.Any<IReadOnlySet<HexCoordinates>>(),
+                Arg.Any<ITurnState?>(),
+                Arg.Any<BotSettings>())
+            .Returns(translatingPath);
+
+        var sut = new MovementEngine(_clientGame, new MovementEvaluationComponents(
+            Substitute.For<IMoveCandidateProvider>(),
+            new UnitPriorityCalculator(),
+            pathPlanner,
+            new MovementCommandSender(_clientGame)));
+
+        var commands = new List<MoveUnitCommand>();
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => commands.Add(cmd))).Returns(true);
+
+        // Act
+        await sut.MakeDecision(_player, _turnState);
+
+        // Assert
+        var capturedCommand = commands.ShouldHaveSingleItem();
+        capturedCommand.PlayerId.ShouldBe(_player.Id);
+        capturedCommand.UnitId.ShouldBe(proneMech.Id);
+        capturedCommand.MovementType.ShouldBe(MovementType.StandingStill);
+        capturedCommand.MovementPath.Count.ShouldBe(1);
+        capturedCommand.MovementPath[0].From.Coordinates.ShouldBe(proneMech.Position!.Coordinates.ToData());
+        capturedCommand.MovementPath[0].To.Coordinates.ShouldBe(proneMech.Position!.Coordinates.ToData());
+        pathPlanner.DidNotReceive().SelectBestPath(
+            Arg.Any<IUnit>(),
+            Arg.Any<IReadOnlyList<IUnit>>(),
+            Arg.Any<IReadOnlySet<HexCoordinates>>(),
+            Arg.Any<ITurnState?>(),
+            Arg.Any<BotSettings>());
+    }
     
     [Fact]
     public async Task MakeDecision_WhenNoBattleMap_ShouldSkipTurn() // Should we throw instead? 
