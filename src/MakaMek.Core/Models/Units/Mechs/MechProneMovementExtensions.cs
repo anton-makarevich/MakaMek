@@ -1,3 +1,4 @@
+using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 
@@ -14,7 +15,9 @@ public static class MechProneMovementExtensions
         /// <summary>
         /// Faces a prone mech can rotate to for the given number of steps, each with its rotation cost.
         /// </summary>
-        public Dictionary<HexDirection, MovementPath> GetProneRotationPaths(int maxRotateSteps)
+        public Dictionary<HexDirection, MovementPath> GetProneRotationPaths(
+            int maxRotateSteps,
+            MovementType movementType = MovementType.Walk)
         {
             var paths = new Dictionary<HexDirection, MovementPath>();
             if (mech.Position is not { } position || mech.Facing is not { } currentFacing) return paths;
@@ -44,8 +47,26 @@ public static class MechProneMovementExtensions
                                 Value = cost
                             }
                         ])
-                ], MovementType.Walk);
+                ], movementType);
             }
+        }
+
+        /// <summary>
+        /// A prone mech may only rotate in its own hex: a move path is legal only when it is not a
+        /// jump and every segment stays in the mech's current hex (Total Warfare, p. 49).
+        /// </summary>
+        public bool IsMovementPathLegalWhileProne(
+            MovementType movementType,
+            IReadOnlyList<PathSegmentData> segments)
+        {
+            if (!mech.IsProne) return true;
+            if (movementType == MovementType.Jump) return false;
+            if (mech.Position is not { } position) return false;
+
+            var currentCoordinates = position.Coordinates.ToData();
+            return segments.All(segment =>
+                segment.From.Coordinates == currentCoordinates
+                && segment.To.Coordinates == currentCoordinates);
         }
     }
 }

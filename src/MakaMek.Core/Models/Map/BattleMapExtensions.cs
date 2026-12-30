@@ -1,5 +1,6 @@
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Core.Models.Map;
@@ -174,6 +175,9 @@ public static class BattleMapExtensions
         {
             var movementType = path.MovementType;
             var remaining = path.RemainingMovementPoints(unit);
+            if (unit is Mech { IsProne: true })
+                return new ReachableMovement(remaining, new ReachableArea([], []));
+
             var area = map.GetReachableHexesForPosition(
                 path.Destination,
                 remaining,

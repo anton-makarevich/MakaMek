@@ -10,7 +10,7 @@ namespace Sanet.MakaMek.Bots.Models.Movement;
 public interface IMovementCommandSender
 {
     /// <summary>
-    /// Attempts to stand a prone mech up. Returns <c>true</c> when a stand-up command was issued.
+    /// Attempts to stand a prone mech up. Returns <c>true</c> when the stand-up command was accepted.
     /// </summary>
     Task<bool> TryStandUp(IPlayer player, IUnit unit);
 

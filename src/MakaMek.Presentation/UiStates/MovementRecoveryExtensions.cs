@@ -83,11 +83,12 @@ internal static class MovementRecoveryExtensions
 
             if (mech.Facing == null) return;
 
+            var movementType = mech.MovementTaken?.MovementType ?? MovementType.Walk;
             host.SelectedPath = new MovementPath([
                     new PathSegment(mech.Position, mech.Position, [])],
-                MovementType.Walk);
+                movementType);
             host.Builder.SetMovementPath(host.SelectedPath);
-            host.PossibleDirections = mech.GetProneRotationPaths(maxRotateSteps);
+            host.PossibleDirections = mech.GetProneRotationPaths(maxRotateSteps, movementType);
 
             MovementPathController.RouteDirections(host, mech.Position.Coordinates);
         }
@@ -154,8 +155,13 @@ internal static class MovementRecoveryExtensions
 
             host.SelectedPath = RebuildPathAtCurrentPosition(host, mech, unitId);
 
-            if (!mech.CanStandup())
+            var canRotate = !mech.IsImmobile
+                && mech.MovementTaken?.MovementType != MovementType.Jump
+                && mech.CanChangeFacingWhileProne();
+            if (!mech.CanStandup() && !canRotate)
             {
+                // Finish in place: keeping a Jump path would be rejected for a prone mech.
+                host.SelectedPath = MovementPath.CreateSingleSegmentPath(mech.Position!);
                 host.Builder.SetUnit(host.SelectedUnit!);
                 host.Builder.SetMovementPath(host.SelectedPath);
                 host.CompleteMovement();
