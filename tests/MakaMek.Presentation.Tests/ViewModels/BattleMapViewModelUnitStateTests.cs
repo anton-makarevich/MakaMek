@@ -109,6 +109,90 @@ public class BattleMapViewModelUnitStateTests
         states.Count.ShouldBe(1);
     }
 
+    [Fact]
+    public void UnitStates_Property_ExposesPublisherStream()
+    {
+        var scheduler = new QueuedScheduler();
+        var (viewModel, _, _) = CreateSubject(scheduler);
+
+        viewModel.UnitStates.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void GetUnitState_ReturnsSnapshotWithCurrentUnitValues()
+    {
+        var scheduler = new QueuedScheduler();
+        var (viewModel, unit, _) = CreateSubject(scheduler);
+        var destroyedPart = Substitute.For<UnitPart>("LA", PartLocation.LeftArm, 5, 5, 1);
+        destroyedPart.IsDestroyed.Returns(true);
+        var intactPart = Substitute.For<UnitPart>("RA", PartLocation.RightArm, 5, 5, 1);
+        intactPart.IsDestroyed.Returns(false);
+        unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>
+        {
+            { PartLocation.LeftArm, destroyedPart },
+            { PartLocation.RightArm, intactPart }
+        });
+
+        var state = viewModel.GetUnitState(unit);
+
+        state.UnitId.ShouldBe(unit.Id);
+        state.IsDeployed.ShouldBeTrue();
+        state.TotalCurrentArmor.ShouldBe(10);
+        state.DestroyedLocationSignature.ShouldBe(1 << (int)PartLocation.LeftArm);
+    }
+
+    [Fact]
+    public void BuildUnitStates_IncludesTrackedUnitsAndGameUnits()
+    {
+        var scheduler = new QueuedScheduler();
+        var (viewModel, trackedUnit, _) = CreateSubject(scheduler);
+        using var subscription = viewModel.ObserveUnit(trackedUnit).Subscribe(_ => { });
+
+        var gameUnit = Substitute.For<IUnit>();
+        gameUnit.Id.Returns(Guid.NewGuid());
+        gameUnit.Model.Returns("TST-1");
+        gameUnit.IsDeployed.Returns(true);
+        gameUnit.Position.Returns(new HexPosition(new HexCoordinates(2, 2), HexDirection.Top));
+        gameUnit.Parts.Returns((IReadOnlyDictionary<PartLocation, UnitPart>?)null);
+        gameUnit.Notifications.Returns(Array.Empty<UiEvent>());
+        gameUnit.Events.Returns(Array.Empty<UiEvent>());
+        gameUnit.DequeueNotification().Returns((UiEvent?)null);
+        gameUnit.TotalMaxArmor.Returns(1);
+        gameUnit.TotalCurrentArmor.Returns(1);
+        gameUnit.TotalMaxStructure.Returns(1);
+        gameUnit.TotalCurrentStructure.Returns(1);
+        gameUnit.Status.Returns(UnitStatus.Active);
+        var game = Substitute.For<Sanet.MakaMek.Core.Models.Game.IClientGame>();
+        var player = Substitute.For<Sanet.MakaMek.Core.Models.Game.Players.IPlayer>();
+        player.Units.Returns(new List<IUnit> { gameUnit });
+        game.Players.Returns(new List<Sanet.MakaMek.Core.Models.Game.Players.IPlayer> { player });
+        viewModel.Game = game;
+
+        var states = viewModel.BuildUnitStates();
+
+        states.Select(s => s.UnitId).ShouldContain(trackedUnit.Id);
+        states.Select(s => s.UnitId).ShouldContain(gameUnit.Id);
+    }
+
+    [Fact]
+    public void ObserveUnit_DisposingOneOfMultipleSubscriptions_KeepsTrackingUntilLastDisposed()
+    {
+        var scheduler = new QueuedScheduler();
+        var (viewModel, unit, setArmor) = CreateSubject(scheduler);
+        var states = new List<UnitState>();
+        var sub1 = viewModel.ObserveUnit(unit).Subscribe(_ => { });
+        var sub2 = viewModel.ObserveUnit(unit).Subscribe(states.Add);
+
+        sub1.Dispose();
+        setArmor(7);
+        viewModel.NotifyStateChanged();
+        scheduler.Run();
+
+        states.Last().TotalCurrentArmor.ShouldBe(7);
+
+        sub2.Dispose();
+    }
+
     private static (BattleMapViewModel ViewModel, IUnit Unit, Action<int> SetArmor) CreateSubject(
         QueuedScheduler scheduler)
     {
