@@ -5,6 +5,7 @@ using NSubstitute;
 using Sanet.MakaMek.Bots.Data;
 using Sanet.MakaMek.Bots.Models;
 using Sanet.MakaMek.Bots.Models.DecisionEngines;
+using Sanet.MakaMek.Bots.Models.Evaluation;
 using Sanet.MakaMek.Bots.Services;
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
@@ -577,6 +578,44 @@ public class BotTests : IDisposable
         // Assert
         await Task.Delay(100);
         await movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+    }
+
+    [Fact]
+    public async Task OnMechFallCommand_WhenUnitCompletesDuringDecisionDelay_ShouldNotSubmitAnotherMove()
+    {
+        // Arrange
+        _sut.Dispose();
+        var movementEngine = new MovementEngine(_clientGame, Substitute.For<ITacticalEvaluator>());
+        _decisionEngineProvider.GetEngineForPhase(PhaseNames.Movement).Returns(movementEngine);
+        _clientGame.TurnPhase.Returns(PhaseNames.Movement);
+        _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
+
+        var unit = Substitute.For<IUnit>();
+        unit.Id.Returns(Guid.NewGuid());
+        unit.Position.Returns(new HexPosition(1, 1, HexDirection.Top));
+        unit.HasMoved.Returns(false);
+        _player.Units.Returns([unit]);
+        _player.AliveUnits.Returns([unit]);
+        _clientGame.Players.Returns([_player]);
+
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 250);
+
+        // Act - movement completion arrives after the fall but before the delayed decision
+        _phaseSubject.OnNext(PhaseNames.Movement);
+        _commandSubject.OnNext(new MechFallCommand
+        {
+            GameOriginId = _clientGame.Id,
+            UnitId = unit.Id,
+            Timestamp = DateTime.UtcNow,
+            DamageData = null
+        });
+        unit.HasMoved.Returns(true);
+        await Task.Delay(400);
+
+        // Assert - the now-completed unit no longer produces a movement command
+        await _clientGame.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
+        await _clientGame.DidNotReceive().TryStandupUnit(Arg.Any<TryStandupCommand>());
     }
 
     [Fact]

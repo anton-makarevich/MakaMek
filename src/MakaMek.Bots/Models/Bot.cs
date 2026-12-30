@@ -7,6 +7,7 @@ using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
+using Sanet.MakaMek.Core.Models.Units;
 
 namespace Sanet.MakaMek.Bots.Models;
 
@@ -255,7 +256,15 @@ public class Bot : IBot
             return;
         }
 
+        var phaseActiveUnitId = _currentTurnState?.PhaseActiveUnitId;
         await Task.Delay(_decisionDelayMilliseconds); // Make more human-like
+
+        if (_clientGame.TurnPhase == PhaseNames.Movement && phaseActiveUnitId is { } unitId)
+        {
+            var activeUnit = player.Units.FirstOrDefault(unit => unit.Id == unitId);
+            if (activeUnit is null || !activeUnit.IsStillToActIn(PhaseNames.Movement)) return;
+        }
+
         await DecisionEngine.MakeDecision(player, _currentTurnState, Settings);
     }
 
