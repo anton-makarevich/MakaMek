@@ -21,6 +21,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
@@ -117,6 +118,48 @@ public class UnitMovementPlaybackTests
         // Half the path is half the stride (75 px of 100 px per cycle) -> frame 7 of 10.
         engine.Advance(2500);
         image.Source.ShouldBeSameAs(frames[7]);
+    });
+
+    [Fact]
+    public Task MovementFrames_SwapTheMatchingDamageOverlayFrame() => DispatchAsync(async () =>
+    {
+        using var engine = StartEngine();
+        var arm = new Arm("LeftArm", PartLocation.LeftArm, 1, 1);
+        arm.BlowOff();
+        var palette = new Dictionary<string, int> { ["LeftArm"] = 1 };
+        IReadOnlyList<CroppedBitmap>? maskedOverlayFrames = null;
+        using var harness = new Harness(
+            parts: new Dictionary<PartLocation, UnitPart> { [PartLocation.LeftArm] = arm },
+            configureSpriteSet: set => new UnitSpriteSet(
+                set.Model, set.Atlas, set.StaticImage, set.CellWidth, set.CellHeight,
+                set.Clips, PartMasks: null, MaskPalette: palette),
+            maskedSetFactory: set =>
+            {
+                var overlayAtlas = new Bitmap(new MemoryStream(
+                    Convert.FromBase64String(AtlasPngBase64)));
+                var overlays = set.Clips.ToDictionary(
+                    pair => pair.Key,
+                    pair =>
+                    {
+                        var overlayFrames = pair.Value.Frames
+                            .Select(frame => new CroppedBitmap(overlayAtlas, frame.SourceRect))
+                            .ToList();
+                        maskedOverlayFrames = overlayFrames;
+                        return (IReadOnlyList<CroppedBitmap>)overlayFrames;
+                    });
+                return new UnitSpriteSet(
+                    set.Model, set.Atlas, set.StaticImage, set.CellWidth, set.CellHeight,
+                    set.Clips, PartMasks: null, MaskPalette: palette, OverlayFrames: overlays);
+            });
+
+        await Settle();
+        harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
+        var overlay = OverlayImageOf(harness.Control);
+        maskedOverlayFrames.ShouldNotBeNull();
+        overlay.Source.ShouldBeSameAs(maskedOverlayFrames[0]);
+
+        engine.Advance(2500);
+        overlay.Source.ShouldBeSameAs(maskedOverlayFrames[7]);
     });
 
     [Fact]
@@ -584,6 +627,9 @@ public class UnitMovementPlaybackTests
 
     private static Image ImageOf(UnitControl control) => control.Children.OfType<Image>().First();
 
+    private static Image OverlayImageOf(UnitControl control) =>
+        control.Children.OfType<Image>().Skip(1).First();
+
     private static IImage? ImageSourceOf(Harness harness) => ImageOf(harness.Control).Source;
 
     private static ImageBrush TintMaskBrushOf(UnitControl control) =>
@@ -593,7 +639,10 @@ public class UnitMovementPlaybackTests
     {
         private HexPosition _position;
 
-        public Harness()
+        public Harness(
+            Func<UnitSpriteSet, UnitSpriteSet>? configureSpriteSet = null,
+            Func<UnitSpriteSet, UnitSpriteSet>? maskedSetFactory = null,
+            IReadOnlyDictionary<PartLocation, UnitPart>? parts = null)
         {
             var atlas = new Bitmap(new MemoryStream(Convert.FromBase64String(AtlasPngBase64)));
             var walkFrames = Enumerable.Range(0, 10)
@@ -603,10 +652,11 @@ public class UnitMovementPlaybackTests
 
             StaticImage = new Bitmap(new MemoryStream(Convert.FromBase64String(AtlasPngBase64)));
 
-            SpriteSet = new UnitSpriteSet(Model, atlas, StaticImage, 16, 16, new Dictionary<string, UnitSpriteClip>
+            var spriteSet = new UnitSpriteSet(Model, atlas, StaticImage, 16, 16, new Dictionary<string, UnitSpriteClip>
             {
                 ["Walk"] = new("Walk", walkFrames, DistancePerCycle: 100, Loop: true, Fps: 12)
             }, PartMasks: null);
+            SpriteSet = configureSpriteSet is null ? spriteSet : configureSpriteSet(spriteSet);
 
             _position = new HexPosition(new HexCoordinates(2, 0), HexDirection.Top);
             var unit = Substitute.For<IUnit>();
@@ -615,6 +665,7 @@ public class UnitMovementPlaybackTests
             unit.Model.Returns(Model);
             unit.IsDeployed.Returns(true);
             unit.Position.Returns(_ => _position);
+            unit.Parts.Returns(parts ?? new Dictionary<PartLocation, UnitPart>());
             unit.Notifications.Returns(Array.Empty<UiEvent>());
             unit.Owner.Returns((IPlayer?)null);
             unit.DequeueNotification().Returns((UiEvent?)null);
@@ -624,6 +675,15 @@ public class UnitMovementPlaybackTests
 
             var spriteService = Substitute.For<IUnitSpriteService<UnitSpriteSet>>();
             spriteService.GetSpriteSet(Model).Returns(Task.FromResult<UnitSpriteSet?>(SpriteSet));
+            if (maskedSetFactory is not null)
+            {
+                var maskedSet = maskedSetFactory(SpriteSet);
+                spriteService.GetMaskedSpriteSet(
+                        Model,
+                        Arg.Any<int>(),
+                        Arg.Any<IReadOnlyCollection<int>>())
+                    .Returns(maskedSet);
+            }
 
             var dispatcher = Substitute.For<IDispatcherService>();
             dispatcher.RunOnUIThread(Arg.InvokeDelegate<Action>());

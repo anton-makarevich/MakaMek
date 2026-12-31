@@ -1,5 +1,7 @@
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 
@@ -177,7 +179,10 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
         MovementStep.SelectingDirection => GetString("Action_SelectFacingDirection"),
         MovementStep.SelectingStandingUpDirection => GetString("Action_SelectFacingDirection"),
         MovementStep.ConfirmMovement => MovementActionBuilder.ConfirmLabel(
-            _session.SelectedPath, _session.SelectedUnit, _session.ViewModel.LocalizationService),
+            _session.SelectedPath,
+            _session.SelectedUnit,
+            _session.ViewModel.LocalizationService,
+            HasReachableContinuation()),
         MovementStep.ConfirmMovementAttack => GetString("Action_ConfirmMovementAttack"),
         _ => string.Empty
     };
@@ -328,6 +333,18 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
     }
 
     #endregion
+
+    private bool HasReachableContinuation()
+    {
+        var path = _session.SelectedPath;
+        var unit = _session.SelectedUnit;
+        if (path is null || unit is null || unit is Mech { IsProne: true }) return false;
+        if (path.MovementType is not (MovementType.Walk or MovementType.Run)) return false;
+        if (path.RemainingMovementPoints(unit) <= 0) return false;
+
+        return _session.Reachability.TryGetValue(path.MovementType, out var area)
+            && area.AllReachableCoordinates.Any(coordinates => coordinates != path.Destination.Coordinates);
+    }
 
     private string GetString(string key) => _session.ViewModel.LocalizationService.GetString(key);
 

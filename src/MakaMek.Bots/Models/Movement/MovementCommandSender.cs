@@ -34,8 +34,7 @@ public sealed class MovementCommandSender(IClientGame game, Random? random = nul
             MovementTypeAfterStandup = MovementType.Walk
         };
 
-        await game.TryStandupUnit(command);
-        return true;
+        return await game.TryStandupUnit(command);
     }
 
     public async Task Move(IPlayer player, IUnit unit, MovementPath path)
@@ -50,7 +49,12 @@ public sealed class MovementCommandSender(IClientGame game, Random? random = nul
             IsCompleted = true
         };
 
-        await game.MoveUnit(command);
+        if (await game.MoveUnit(command))
+            return;
+
+        // A rejected move leaves the unit's movement unfinished, so fall back to standing still
+        if (path.MovementType != MovementType.StandingStill && unit.Position != null)
+            await Move(player, unit, MovementPath.CreateSingleSegmentPath(unit.Position));
     }
 
     public async Task SkipTurn(IPlayer player, IUnit? unit)

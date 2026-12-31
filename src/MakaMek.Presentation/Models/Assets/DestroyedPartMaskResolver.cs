@@ -5,17 +5,18 @@ namespace Sanet.MakaMek.Presentation.Models.Assets;
 
 /// <summary>
 /// Maps the unit's live part state onto a package's mask palette. Pure presentation logic: it reads
-/// the core part state and returns data the platform layer can use to erase or darken pixels.
+/// the core part state and returns data the platform layer can use to darken pixels.
 /// </summary>
 /// <remarks>
-/// Only arms and legs are erasable. Torsos are optional tint/smoke ids (erasing a torso would remove the
-/// body), and a head loss destroys the unit, which keeps the whole-unit cross and the intact art.
-/// Side-torso destruction already makes the arm report <see cref="UnitPart.IsDestroyed"/> through
-/// <see cref="UnitPart.DamageTransferPart"/>, so it needs no special case here.
+/// Only destroyed arms and legs are darkened to black; they stay visible as black silhouettes.
+/// Torsos are optional tint ids, and a head loss destroys the unit, which keeps the whole-unit cross
+/// and the intact art. Side-torso destruction already makes the arm report
+/// <see cref="UnitPart.IsDestroyed"/> through <see cref="UnitPart.DamageTransferPart"/>, so it needs
+/// no special case here.
 /// </remarks>
 public static class DestroyedPartMaskResolver
 {
-    private static readonly PartLocation[] ErasableParts =
+    private static readonly PartLocation[] DestroyedLimbParts =
     [
         PartLocation.LeftArm,
         PartLocation.RightArm,
@@ -26,7 +27,7 @@ public static class DestroyedPartMaskResolver
     private static readonly PartLocation[] MappedLocations = Enum.GetValues<PartLocation>();
 
     /// <summary>
-    /// Resolves the hidden part ids and cache signature for a unit against a mask palette.
+    /// Resolves the blackened part ids and cache signature for a unit against a mask palette.
     /// </summary>
     /// <param name="unit">Unit whose part state is authoritative.</param>
     /// <param name="palette">Mask palette from <c>unit-parts.json</c> (part name → id).</param>
@@ -39,26 +40,15 @@ public static class DestroyedPartMaskResolver
             return DestroyedPartMaskState.None;
         }
 
-        var signature = 0;
-        var hidden = new List<int>(ErasableParts.Length);
-        for (var index = 0; index < ErasableParts.Length; index++)
+        var damage = ResolveDamage(unit, palette, UnitDamageView.Front);
+        if (!damage.HasBlackenedParts)
         {
-            var location = ErasableParts[index];
-            if (!palette.TryGetPartId(location, out var id))
-            {
-                continue;
-            }
-
-            if (IsDestroyed(unit, location))
-            {
-                hidden.Add(id);
-                signature |= 1 << index;
-            }
+            return DestroyedPartMaskState.None;
         }
 
-        return hidden.Count == 0
-            ? DestroyedPartMaskState.None
-            : new DestroyedPartMaskState(signature, hidden);
+        return new DestroyedPartMaskState(
+            GetSignature(unit, palette),
+            damage.BlackenedPartIds);
     }
 
     /// <summary>
@@ -73,9 +63,9 @@ public static class DestroyedPartMaskResolver
         }
 
         var signature = 0;
-        for (var index = 0; index < ErasableParts.Length; index++)
+        for (var index = 0; index < DestroyedLimbParts.Length; index++)
         {
-            var location = ErasableParts[index];
+            var location = DestroyedLimbParts[index];
             if (palette.TryGetPartId(location, out _) && IsDestroyed(unit, location))
             {
                 signature |= 1 << index;
@@ -110,8 +100,8 @@ public static class DestroyedPartMaskResolver
 
     /// <summary>
     /// Resolves the visual damage effects for one view directly from the live unit state.
-    /// Surviving locations are darkened by lost visible-side armor and structure; destroyed limbs are
-    /// hidden; destroyed heads and torsos stay visible at maximum darkening.
+    /// Surviving locations are darkened by lost visible-side armor and structure; destroyed limbs
+    /// become fully black; destroyed heads and torsos stay visible at maximum darkening.
     /// </summary>
     /// <param name="unit">Unit whose part state is authoritative.</param>
     /// <param name="palette">Mask palette from <c>unit-parts.json</c> (part name → id).</param>
@@ -127,7 +117,7 @@ public static class DestroyedPartMaskResolver
             return UnitDamageMaskState.None;
         }
 
-        var hidden = new List<int>();
+        var blackened = new List<int>();
         var damage = new Dictionary<int, double>();
 
         foreach (var location in MappedLocations)
@@ -138,30 +128,30 @@ public static class DestroyedPartMaskResolver
                 continue;
             }
 
-            AddPartEffects(part, id, view, hidden, damage);
+            AddPartEffects(part, id, view, blackened, damage);
         }
 
-        if (hidden.Count == 0 && damage.Count == 0)
+        if (blackened.Count == 0 && damage.Count == 0)
         {
             return UnitDamageMaskState.None;
         }
 
-        hidden.Sort();
-        return new UnitDamageMaskState(hidden, damage);
+        blackened.Sort();
+        return new UnitDamageMaskState(blackened, damage);
     }
 
     private static void AddPartEffects(
         UnitPart part,
         int id,
         UnitDamageView view,
-        List<int> hidden,
+        List<int> blackened,
         Dictionary<int, double> damage)
     {
         if (part.IsDestroyed)
         {
             if (part.Location.IsArm() || part.Location.IsLeg())
             {
-                hidden.Add(id);
+                blackened.Add(id);
             }
             else
             {

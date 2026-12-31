@@ -1,6 +1,7 @@
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Map;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Bots.Models.Movement;
@@ -17,6 +18,8 @@ public sealed class MoveCandidateProvider(IClientGame game) : IMoveCandidateProv
         var candidatePaths = new List<MovementPath>();
         var battleMap = game.BattleMap;
         if (battleMap == null || unit.Position == null)
+            return candidatePaths;
+        if (unit is Mech { IsProne: true })
             return candidatePaths;
 
         // Get occupied hexes (exclude the moving unit itself)
