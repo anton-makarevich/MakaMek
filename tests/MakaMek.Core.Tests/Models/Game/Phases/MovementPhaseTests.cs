@@ -95,12 +95,13 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
-    public void HandleCommand_WhenWrongPlayer_ShouldIgnoreCommand()
+    public void HandleCommand_WhenWrongPlayer_ShouldRejectCommand()
     {
         // Arrange
         _sut.Enter();
         var wrongPlayerId = Guid.NewGuid();
-    
+        var idempotencyKey = Guid.NewGuid();
+
         // Act
         _sut.HandleCommand(new MoveUnitCommand
         {
@@ -108,18 +109,155 @@ public class MovementPhaseTests : GamePhaseTestsBase
             GameOriginId = Game.Id,
             PlayerId = wrongPlayerId,
             UnitId = _unit1Id,
+            IdempotencyKey = idempotencyKey,
             MovementPath =
             [
                 new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(1, 1, HexDirection.Bottom), [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])
                     .ToData()
             ]
         });
-    
-        // Assert
+
+        // Assert - the sender is told, so it does not wait for the acknowledgement timeout
         foreach (var unit in Game.PhaseStepState!.Value.ActivePlayer.Units)
         {
             unit.Position.ShouldBeNull();
         }
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldAcceptRetryWithSameKey_AfterOutOfTurnRejection()
+    {
+        // Arrange
+        var firstPlayer = Game.Players[0];
+        var waitingPlayer = Game.Players[1];
+        var waitingUnit = waitingPlayer.Units[0];
+        var firstUnit = firstPlayer.Units[0];
+        firstUnit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        waitingUnit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        Game.SetInitiativeOrder([waitingPlayer, firstPlayer]);
+        MockPhaseManager.GetNextPhase(PhaseNames.Start, Game).Returns(_sut);
+        SetMap();
+        Game.TryStartGame();
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(firstPlayer);
+
+        var retryCommand = CreateMoveCommand(waitingPlayer.Id, waitingUnit.Id) with
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = Guid.NewGuid()
+        };
+
+        // Act - this command is rejected while its sender is waiting
+        Game.HandleCommand(retryCommand);
+
+        // Assert rejection is explicit and the unit has not moved
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == retryCommand.IdempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        waitingUnit.HasMoved.ShouldBeFalse();
+
+        // Advance to the waiting player's step and retry the identical command
+        Game.HandleCommand(CreateMoveCommand(firstPlayer.Id, firstUnit.Id) with
+        {
+            GameOriginId = Guid.NewGuid()
+        });
+        foreach (var unit in firstPlayer.Units.Where(unit => unit.Id != firstUnit.Id))
+        {
+            unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+            Game.HandleCommand(CreateMoveCommand(firstPlayer.Id, unit.Id) with
+            {
+                GameOriginId = Guid.NewGuid()
+            });
+        }
+        Game.PhaseStepState!.Value.ActivePlayer.ShouldBe(waitingPlayer);
+        Game.HandleCommand(retryCommand);
+
+        // The retry is accepted rather than being mistaken for a duplicate
+        waitingUnit.HasMoved.ShouldBeTrue();
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == waitingUnit.Id && cmd.IsCompleted));
+    }
+
+    [Fact]
+    public void HandleCommand_WhenStandupIsOutOfTurn_ShouldRejectCommand()
+    {
+        // Arrange - the player that is not active tries to stand its own unit up
+        _sut.Enter();
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        var waitingPlayer = Game.Players.Single(p => p.Id != activePlayer.Id);
+        var idempotencyKey = Guid.NewGuid();
+
+        // Act
+        _sut.HandleCommand(new TryStandupCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = waitingPlayer.Id,
+            UnitId = waitingPlayer.Units[0].Id,
+            IdempotencyKey = idempotencyKey,
+            NewFacing = HexDirection.Top
+        });
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<TryStandupCommand>());
+    }
+
+    [Fact]
+    public void HandleCommand_WhenStandupArrivesBeforePhaseEntry_ShouldRejectCommand()
+    {
+        // Arrange
+        var idempotencyKey = Guid.NewGuid();
+
+        // Act
+        _sut.HandleCommand(new TryStandupCommand
+        {
+            GameOriginId = Game.Id,
+            PlayerId = _player1Id,
+            UnitId = _unit1Id,
+            IdempotencyKey = idempotencyKey,
+            NewFacing = HexDirection.Top
+        });
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<TryStandupCommand>());
+    }
+
+    [Fact]
+    public void HandleCommand_WhenUnitBelongsToAnotherPlayer_ShouldRejectCommandWithoutConsumingTheStep()
+    {
+        // Arrange - the active player sends a move for a unit it does not own
+        _sut.Enter();
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        var unitsToPlay = Game.PhaseStepState!.Value.UnitsToPlay;
+        var foreignUnit = Game.Players.Single(p => p.Id != activePlayer.Id).Units[0];
+        foreignUnit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        var idempotencyKey = Guid.NewGuid();
+
+        // Act
+        _sut.HandleCommand(new MoveUnitCommand
+        {
+            MovementType = MovementType.Walk,
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = foreignUnit.Id,
+            IdempotencyKey = idempotencyKey,
+            MovementPath =
+            [
+                new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(3, 1, HexDirection.Bottom), [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])
+                    .ToData()
+            ]
+        });
+
+        // Assert
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MoveUnitCommand>());
+        foreignUnit.Position!.Coordinates.ShouldBe(new HexCoordinates(1, 2));
+        Game.PhaseStepState!.Value.ActivePlayer.Id.ShouldBe(activePlayer.Id);
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(unitsToPlay);
     }
     
     [Fact]
@@ -1150,7 +1288,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
-    public void HandleCommand_WhenDeferredWaterFall_ShouldIgnoreMoveForOtherUnit()
+    public void HandleCommand_WhenDeferredWaterFall_ShouldRejectMoveForOtherUnit()
     {
         SetMap();
         _sut.Enter();
@@ -1199,6 +1337,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
         });
 
         var unit2PositionBefore = unit2.Position;
+        var idempotencyKey = Guid.NewGuid();
 
         _sut.HandleCommand(new MoveUnitCommand
         {
@@ -1206,6 +1345,7 @@ public class MovementPhaseTests : GamePhaseTestsBase
             GameOriginId = Game.Id,
             PlayerId = activePlayer.Id,
             UnitId = unit2.Id,
+            IdempotencyKey = idempotencyKey,
             MovementPath =
             [
                 new PathSegment(new HexPosition(5, 2, HexDirection.Top), new HexPosition(5, 1, HexDirection.Bottom), [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }]).ToData()
@@ -1213,6 +1353,8 @@ public class MovementPhaseTests : GamePhaseTestsBase
         });
 
         unit2.Position.ShouldBe(unit2PositionBefore);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
     }
 
     [Fact]

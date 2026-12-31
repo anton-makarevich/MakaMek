@@ -1,6 +1,5 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
-using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Game.Mechanics;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PilotingSkillRollContexts;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement.Actions;
@@ -22,13 +21,7 @@ internal sealed class MovementStandupResolver(ServerGame game)
 
         if (player?.Units.FirstOrDefault(u => u.Id == tryStandUpCommand.UnitId) is not Mech unit)
         {
-            game.CommandPublisher.PublishCommand(new ErrorCommand
-            {
-                GameOriginId = game.Id,
-                IdempotencyKey = tryStandUpCommand.IdempotencyKey,
-                ErrorCode = ErrorCode.InvalidGameState,
-                Timestamp = DateTime.UtcNow
-            });
+            game.CommandProcessor.RejectPhaseCommand(tryStandUpCommand, ErrorCode.InvalidGameState);
             game.Logger.LogUnitNotFound();
             return;
         }

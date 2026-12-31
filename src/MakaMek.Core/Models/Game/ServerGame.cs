@@ -129,6 +129,7 @@ public sealed class ServerGame : BaseGame
 
     // Bridge used by the extracted collaborators, which are not derived from BaseGame.
     internal void DispatchToPhase(IGameCommand command) => _phaseCoordinator.Dispatch(command);
+    internal ServerCommandProcessor CommandProcessor => _commandProcessor;
     internal void HandlePlayerLeft(PlayerLeftCommand command) => OnPlayerLeft(command);
 
     /// <summary>
