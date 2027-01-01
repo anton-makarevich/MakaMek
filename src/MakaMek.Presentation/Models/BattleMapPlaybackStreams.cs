@@ -6,7 +6,6 @@ using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Movement;
 using Sanet.MakaMek.Presentation.Models.Settings;
-using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Presentation.ViewModels.Settings;
 using Sanet.MakaMek.Services;
 
@@ -29,14 +28,19 @@ public sealed class BattleMapPlaybackStreams : IDisposable
     public BattleMapPlaybackStreams(
         GamePresentationService? gamePresentation = null,
         IDispatcherService? dispatcherService = null,
-        BattleMapViewModel? parent = null)
+        Func<IReadOnlyList<UnitState>>? createUnitStates = null)
     {
         _gamePresentation = gamePresentation;
-        if (dispatcherService is not null && parent is not null)
+        if (dispatcherService is not null && createUnitStates is not null)
         {
             _unitStatePublisher = new BattleMapUnitStatePublisher(
                 dispatcherService.Scheduler,
-                parent.BuildUnitStates);
+                createUnitStates);
+        }
+        else if (dispatcherService is not null || createUnitStates is not null)
+        {
+            throw new ArgumentException(
+                "Unit state snapshots require both a dispatcher service and a state provider.");
         }
     }
 
@@ -62,7 +66,8 @@ public sealed class BattleMapPlaybackStreams : IDisposable
     /// Immutable unit snapshots emitted on the UI dispatcher whenever unit-visible state changes.
     /// </summary>
     public IObservable<UnitState> UnitStates =>
-        _unitStatePublisher?.States ?? Observable.Empty<UnitState>();
+        _unitStatePublisher?.States
+        ?? throw new InvalidOperationException("Unit state snapshots are not configured.");
 
     /// <summary>
     /// Marks the unit snapshots stale and schedules one coalesced dispatcher flush.

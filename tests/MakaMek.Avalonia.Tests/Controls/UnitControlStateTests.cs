@@ -56,6 +56,22 @@ public class UnitControlStateTests
     });
 
     [Fact]
+    public Task Control_HidesItself_WhenStateHasNoPosition() => DispatchAsync(() =>
+    {
+        using var harness = new Harness();
+        harness.ViewModel.NotifyStateChanged();
+        Pump();
+        harness.Control.IsVisible.ShouldBeTrue();
+
+        harness.SetUndeployed();
+        harness.ViewModel.NotifyStateChanged();
+        Pump();
+
+        harness.Control.IsVisible.ShouldBeFalse();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task Control_RefreshesStatusAndVisibility_WhenStateIsInvalidated() => DispatchAsync(async () =>
     {
         using var harness = new Harness();
@@ -203,6 +219,7 @@ public class UnitControlStateTests
     {
         private int _armor = 10;
         private UnitStatus _status = UnitStatus.Active;
+        private bool _hasPosition = true;
 
         public Harness(IUnit? unit = null)
         {
@@ -212,8 +229,8 @@ public class UnitControlStateTests
                 Unit = Substitute.For<IUnit>();
                 Unit.Id.Returns(Guid.NewGuid());
                 Unit.Model.Returns("AS7-D");
-                Unit.IsDeployed.Returns(true);
-                Unit.Position.Returns(_ => Position);
+                Unit.IsDeployed.Returns(_ => _hasPosition);
+                Unit.Position.Returns(_ => _hasPosition ? Position : null);
                 Unit.IsOutOfCommission.Returns(false);
                 Unit.Owner.Returns((IPlayer?)null);
                 Unit.Parts.Returns(new Dictionary<PartLocation, UnitPart>());
@@ -275,6 +292,7 @@ public class UnitControlStateTests
         public HexPosition Position { get; private set; }
 
         public void SetPosition(HexPosition position) => Position = position;
+        public void SetUndeployed() => _hasPosition = false;
         public void SetArmor(int armor) => _armor = armor;
         public void SetStatus(UnitStatus status) => _status = status;
 

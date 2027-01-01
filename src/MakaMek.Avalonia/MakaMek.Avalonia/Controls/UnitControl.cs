@@ -371,7 +371,12 @@ public class UnitControl : Grid, IDisposable
             ShowAuthoritativeVisual();
         }
 
-        if (state.Position == null) return; // unit is not deployed, no need to display
+        if (state.Position == null)
+        {
+            IsVisible = state.IsDeployed;
+            ProcessEvents(state.Events);
+            return;
+        }
 
         UpdateStatusIndicators(state);
         _selectionHex.Update(state.SelectionKind);
