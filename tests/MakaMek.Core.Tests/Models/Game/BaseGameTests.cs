@@ -1879,6 +1879,26 @@ public sealed class BaseGameTests : BaseGame
     }
     
     [Fact]
+    public void ValidateCommand_ShouldAutoValidateMascActivationResolvedCommand()
+    {
+        var command = new MascActivationResolvedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            Timestamp = DateTime.UtcNow,
+            UnitId = Guid.NewGuid(),
+            Roll = 8,
+            Threshold = 2,
+            ConsecutiveUseTier = 0,
+            IsSuccessful = true,
+            WasAutomaticFailure = false
+        };
+
+        var result = ValidateCommand(command);
+
+        result.IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
     public void ValidateCommand_ShouldAutoValidateCriticalHitsResolutionCommand()
     {
         // Arrange
