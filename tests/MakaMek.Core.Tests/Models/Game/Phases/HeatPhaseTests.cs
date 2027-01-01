@@ -1,5 +1,6 @@
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game;
+using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Game.Phases;
@@ -405,6 +406,52 @@ public class HeatPhaseTests : GamePhaseTestsBase
         MockHeatEffectsCalculator.Received(1).CheckForHeatAmmoExplosion(mech!);
         CommandPublisher.Received(1).PublishCommand(
             Arg.Is<AmmoExplosionCommand>(cmd => cmd.UnitId == _unit1Id));
+    }
+
+    [Fact]
+    public void Enter_WithHeatAmmoExplosion_ShouldResolveConsciousnessRollsAfterExplosionCommand()
+    {
+        var mech = _unit1 as Mech;
+        SetupUnitWithHeat(mech!, 25);
+        var pilot = _unit1.Pilot!;
+        var explosionCommand = new AmmoExplosionCommand
+        {
+            UnitId = _unit1Id,
+            AvoidExplosionRoll = new AvoidAmmoExplosionRollData
+            {
+                HeatLevel = 25,
+                DiceResults = [3, 4],
+                AvoidNumber = 6,
+                IsSuccessful = false
+            },
+            CriticalHits = [],
+            GameOriginId = Guid.Empty
+        };
+        MockHeatEffectsCalculator.CheckForHeatAmmoExplosion(mech!).Returns(explosionCommand);
+        var consciousnessCommand = new PilotConsciousnessRollCommand
+        {
+            GameOriginId = Guid.Empty,
+            UnitId = _unit1Id,
+            PilotId = pilot.Id,
+            ConsciousnessNumber = 5,
+            DiceResults = [3, 3],
+            IsRecoveryAttempt = false,
+            IsSuccessful = true
+        };
+        MockConsciousnessCalculator.MakeConsciousnessRolls(pilot).Returns([consciousnessCommand]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.Enter();
+
+        var published = CommandPublisher.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name == "PublishCommand")
+            .Select(call => (IGameCommand)call.GetArguments()[0]!)
+            .ToList();
+        var explosionIndex = published.FindIndex(cmd => cmd is AmmoExplosionCommand);
+        var consciousnessIndex = published.FindIndex(cmd => cmd is PilotConsciousnessRollCommand);
+        explosionIndex.ShouldBeGreaterThanOrEqualTo(0);
+        consciousnessIndex.ShouldBeGreaterThan(explosionIndex);
+        MockConsciousnessCalculator.Received(1).MakeConsciousnessRolls(pilot);
     }
 
     [Fact]

@@ -46,23 +46,21 @@ internal sealed class PhysicalAttackConsequenceApplier
             }
         }
 
-        List<ComponentHitData> componentHits = [];
-        List<PartLocation> blownOffParts = [];
-        if (damage.Any(d => d.StructureDamage > 0))
-        {
-            var criticalHitsCommand = _game.CriticalHitsCalculator.CalculateCriticalHits(unit, damage);
-            if (criticalHitsCommand != null)
-            {
-                _game.ApplyAndPublishCriticalHitsResolution(criticalHitsCommand);
+        var criticalHitsCommand = damage.Any(d => d.StructureDamage > 0)
+            ? _game.CriticalHitsCalculator.CalculateCriticalHits(unit, damage)
+            : null;
 
-                componentHits = [.. criticalHitsCommand.CriticalHits.SelectMany(ch => ch.HitComponents ?? [])];
-                blownOffParts = [.. criticalHitsCommand.CriticalHits
-                    .Where(ch => ch.IsBlownOff).Select(ch => ch.Location)];
-            }
-        }
+        _game.ResolveCriticalHitsAndPilotConsequences(
+            unit,
+            criticalHitsCommand,
+            _game.CommandPublisher.PublishCommand);
 
-        // After the resolution and critical hits commands, to keep the game log in order
-        _game.ProcessConsciousnessRolls(unit);
+        List<ComponentHitData> componentHits = criticalHitsCommand == null
+            ? []
+            : [.. criticalHitsCommand.CriticalHits.SelectMany(ch => ch.HitComponents ?? [])];
+        List<PartLocation> blownOffParts = criticalHitsCommand == null
+            ? []
+            : [.. criticalHitsCommand.CriticalHits.Where(ch => ch.IsBlownOff).Select(ch => ch.Location)];
 
         var accumulatedDamage = _state.GetAccumulatedDamage(unit);
         accumulatedDamage.ComponentHits.AddRange(componentHits);

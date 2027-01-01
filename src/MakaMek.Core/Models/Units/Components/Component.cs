@@ -217,7 +217,7 @@ public abstract class Component : IManufacturedItem
     public virtual void Hit()
     {
         Hits++;
-        if (!CanExplode || HasExploded) return;
+        if (!CanExplode || HasExploded || GetExplosionDamage() <= 0) return;
         HasExploded = true;
         FirstMountPart?.Unit?.Pilot?.ExplosionHit();
     }

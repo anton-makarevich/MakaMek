@@ -8,6 +8,7 @@ using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement.Actions;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Tests.Models.Game.Phases;
 using Sanet.MakaMek.Core.Tests.Utils;
 using Sanet.MakaMek.Core.Utils;
@@ -285,6 +286,60 @@ public class ApplySkidActionTests : GamePhaseTestsBase
         result[0].ShouldBe(command);
         result[1].ShouldBe(hullBreachCommand);
         hullBreachCommand.GameOriginId.ShouldBe(Game.Id);
+    }
+
+    [Fact]
+    public void Process_WhenCriticalHitsResolve_ShouldAppendConsciousnessCommandsAfterCriticalHits()
+    {
+        _mech.AssignPilot(new MechWarrior("John", "Doe"));
+        var damageData = new FallingDamageData(
+            HexDirection.Top,
+            new HitLocationsData(
+                [new LocationHitData(
+                    [new LocationDamageData(PartLocation.CenterTorso, 0, 3, false)],
+                    [],
+                    [],
+                    PartLocation.CenterTorso)],
+                3),
+            new DiceResult(4),
+            HitDirection.Front);
+        var command = new MechSkidCommand
+        {
+            UnitId = _unitId,
+            SkidDistance = 1,
+            DamageData = damageData,
+            GameOriginId = Guid.NewGuid(),
+            Timestamp = DateTime.UtcNow
+        };
+        var critCommand = new CriticalHitsResolutionCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            TargetId = _unitId,
+            CriticalHits = []
+        };
+        MockCriticalHitsCalculator.CalculateCriticalHits(_mech, Arg.Any<List<LocationDamageData>>())
+            .Returns(critCommand);
+        var consciousnessCommand = new PilotConsciousnessRollCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            UnitId = _unitId,
+            PilotId = _mech.Pilot!.Id,
+            ConsciousnessNumber = 5,
+            DiceResults = [3, 3],
+            IsRecoveryAttempt = false,
+            IsSuccessful = true
+        };
+        MockConsciousnessCalculator.MakeConsciousnessRolls(_mech.Pilot!).Returns([consciousnessCommand]);
+        var sut = new ApplySkidAction(_mech, command);
+
+        var result = sut.Process(Game);
+
+        result.Count.ShouldBe(3);
+        result[0].ShouldBe(command);
+        result[1].ShouldBe(critCommand);
+        var publishedConsciousness = result[2].ShouldBeOfType<PilotConsciousnessRollCommand>();
+        publishedConsciousness.PilotId.ShouldBe(_mech.Pilot.Id);
+        publishedConsciousness.GameOriginId.ShouldBe(Game.Id);
     }
 
     [Fact]

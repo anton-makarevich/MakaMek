@@ -1,6 +1,7 @@
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement.Actions;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
@@ -23,8 +24,11 @@ internal sealed class MascFailureResolver(ServerGame game)
 
         var criticalHitsCommand = game.CriticalHitsCalculator
             .CalculateForcedCriticalHits(mech, legLocations);
-        if (criticalHitsCommand is { } criticalHits)
-            game.ApplyAndPublishCriticalHitsResolution(criticalHits);
+        // Consciousness rolls must resolve before any fall PSR caused by the same critical hits.
+        game.ResolveCriticalHitsAndPilotConsequences(
+            mech,
+            criticalHitsCommand,
+            game.CommandPublisher.PublishCommand);
 
         var hitComponents = criticalHitsCommand?.CriticalHits
             .SelectMany(hit => hit.HitComponents ?? [])
@@ -33,7 +37,7 @@ internal sealed class MascFailureResolver(ServerGame game)
         var hasFallen = ApplyFallConsequences(mech, hitComponents, destroyedParts);
         var anyLegDestroyed = legLocations.Any(location => mech.Parts[location].IsDestroyed);
 
-        if (!hasFallen && !anyLegDestroyed && !mech.IsOutOfCommission) return false;
+        if (!hasFallen && !anyLegDestroyed && !mech.IsOutOfCommission && !mech.IsImmobile) return false;
 
         CompleteUnitMovement(mech, playerId);
         return true;

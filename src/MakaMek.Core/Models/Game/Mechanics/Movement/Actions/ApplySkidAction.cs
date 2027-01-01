@@ -1,5 +1,6 @@
 ﻿using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 
 namespace Sanet.MakaMek.Core.Models.Game.Mechanics.Movement.Actions;
@@ -32,16 +33,11 @@ public class ApplySkidAction(Mech mech, MechSkidCommand command) : IGameAction
         var locationsWithDamagedStructure = allDamagedLocations
             .Where(d => d.StructureDamage > 0)
             .ToList();
-        if (locationsWithDamagedStructure.Count != 0)
-        {
-            var critCommand = game.CriticalHitsCalculator
-                .CalculateCriticalHits(mech, locationsWithDamagedStructure);
-            if (critCommand != null)
-            {
-                game.ApplyCriticalHitsResolution(critCommand);
-                commands.Add(critCommand);
-            }
-        }
+        var critCommand = locationsWithDamagedStructure.Count != 0
+            ? game.CriticalHitsCalculator.CalculateCriticalHits(mech, locationsWithDamagedStructure)
+            : null;
+
+        game.ResolveCriticalHitsAndPilotConsequences(mech, critCommand, commands.Add);
 
         return commands;
     }

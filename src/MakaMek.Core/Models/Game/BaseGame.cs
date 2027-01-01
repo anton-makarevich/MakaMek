@@ -582,21 +582,8 @@ public abstract class BaseGame : IGame, IDisposable
             attackerUnit.SkipPhysicalAttack();
     }
 
-    internal void OnAmmoExplosion(AmmoExplosionCommand explosionCommand)
-    {
-        // Find the unit with the given ID across all players
-        var unit = _players
-            .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == explosionCommand.UnitId);
-
-        if (unit == null) return;
-
-        // Apply critical hits data
-        if (explosionCommand.CriticalHits is { Count: > 0 })
-        {
-            unit.ApplyCriticalHits(explosionCommand.CriticalHits);
-        }
-    }
+    internal IUnit? OnAmmoExplosion(AmmoExplosionCommand explosionCommand) =>
+        ApplyCriticalHits(explosionCommand.UnitId, explosionCommand.CriticalHits);
 
     internal void OnHullBreach(HullBreachCommand hullBreachCommand)
     {
@@ -612,32 +599,29 @@ public abstract class BaseGame : IGame, IDisposable
         }
     }
 
-    internal void OnCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand)
-    {
-        // Find the target unit with the given ID across all players
-        var unit = _players
-            .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == criticalHitsCommand.TargetId);
+    internal IUnit? OnCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand) =>
+        ApplyCriticalHits(criticalHitsCommand.TargetId, criticalHitsCommand.CriticalHits);
 
-        if (unit == null) return;
-
-        // Apply the pre-calculated critical hits data
-        if (criticalHitsCommand.CriticalHits is { Count: > 0 })
-        {
-            unit.ApplyCriticalHits(criticalHitsCommand.CriticalHits);
-        }
-    }
-
-    internal void ApplyCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand)
+    internal IUnit? ApplyCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand)
     {
         criticalHitsCommand.GameOriginId = Id;
-        OnCriticalHitsResolution(criticalHitsCommand);
+        return OnCriticalHitsResolution(criticalHitsCommand);
     }
 
-    internal void ApplyAndPublishCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand)
+    private IUnit? ApplyCriticalHits(Guid unitId, List<LocationCriticalHitsData>? criticalHits)
     {
-        ApplyCriticalHitsResolution(criticalHitsCommand);
-        CommandPublisher.PublishCommand(criticalHitsCommand);
+        var unit = _players
+            .SelectMany(p => p.Units)
+            .FirstOrDefault(u => u.Id == unitId);
+
+        if (unit == null) return null;
+
+        if (criticalHits is { Count: > 0 })
+        {
+            unit.ApplyCriticalHits(criticalHits);
+        }
+
+        return unit;
     }
 
     internal void OnBridgeCollapsed(BridgeCollapsedCommand command)

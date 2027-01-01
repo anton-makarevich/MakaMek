@@ -128,7 +128,7 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
     {
         var explosionDamage = explodingComponent.GetExplosionDamage();
         if (explosionDamage <= 0) return HeatExplosionResolution.None; //no possible damage, no explosion
-        
+
         var location = explodingComponent.FirstMountPartLocation;
         if (!location.HasValue) return HeatExplosionResolution.None;
 
@@ -136,47 +136,14 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
         var slots = explodingComponent.MountedAtFirstLocationSlots;
         if (slots.Length == 0)
             return HeatExplosionResolution.None;
-        
-        var explosionDamageData = _damageTransferCalculator
-            .CalculateExplosionDamage(unit, location.Value, explosionDamage);
 
-        // Create the initial forced critical hit for the exploding component
-        var componentHitData = new ComponentHitData
-        {
-            Type = explodingComponent.ComponentType,
-            Slot = slots[0],
-            ExplosionDamage = explosionDamage,
-            ExplosionDamageDistribution = [.. explosionDamageData]
-        };
+        var command = CalculateCriticalHits(
+            unit,
+            [CriticalHitRequest.ForForcedComponent(location.Value, slots[0])]);
 
-        var forcedCriticalHit = new LocationCriticalHitsData(
-            location.Value,
-            [], // No roll for forced critical hit
-            1, // One forced critical hit
-            [componentHitData],
-            false // Not blown off
-        );
-        
-        var destroyedPartsBefore = GetDestroyedParts(unit);
-        var wasDestroyedBefore = unit.IsDestroyed;
-
-        var simulationUnit = CreateSimulationUnit(unit);
-        simulationUnit.ApplyCriticalHits([forcedCriticalHit]);
-        var explosionConsequences = ProcessAndApplyCriticalHitsDamage(
-            simulationUnit,
-            CreateDamageRequests(explosionDamageData));
-
-        var criticalHits = new List<LocationCriticalHitsData> { forcedCriticalHit }
-            .Concat(explosionConsequences).ToList();
-
-        // Read the destruction off the simulation copy: the authoritative unit is only damaged later,
-        // when the resulting command is handled.
-        var newlyDestroyedParts = GetNewlyDestroyedParts(simulationUnit, destroyedPartsBefore);
-
-        return new HeatExplosionResolution(
-            criticalHits,
-            newlyDestroyedParts.Count > 0 ? newlyDestroyedParts : null,
-            !wasDestroyedBefore && simulationUnit.IsDestroyed);
+        return command is null
+            ? HeatExplosionResolution.None
+            : new HeatExplosionResolution(command.CriticalHits, command.DestroyedParts, command.UnitDestroyed);
     }
     
     private Unit CreateSimulationUnit(IUnit unit)
@@ -223,16 +190,40 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
         return allCriticalHitsData;
     }
 
-    private LocationCriticalHitsData? ResolveCriticalHitRequest(Unit unit, CriticalHitRequest request) =>
-        request.ForcedCriticalHitCount is { } forcedCriticalHitCount
-            ? unit is Mech mech
+    private LocationCriticalHitsData? ResolveCriticalHitRequest(Unit unit, CriticalHitRequest request)
+    {
+        if (request.ForcedSlot is { } forcedSlot)
+            return ResolveForcedComponentCriticalHit(unit, request.Location, forcedSlot);
+
+        if (request.ForcedCriticalHitCount is { } forcedCriticalHitCount)
+        {
+            return unit is Mech mech
                 ? mech.ResolveCriticalHitSlots(
                     request.Location,
                     forcedCriticalHitCount,
                     _diceRoller,
                     _damageTransferCalculator)
-                : null
-            : CalculateCriticalHitsForLocation(unit, request.Location, request.StructureDamage);
+                : null;
+        }
+
+        return CalculateCriticalHitsForLocation(unit, request.Location, request.StructureDamage);
+    }
+
+    private LocationCriticalHitsData? ResolveForcedComponentCriticalHit(
+        Unit unit,
+        PartLocation location,
+        int slot)
+    {
+        if (!unit.Parts.TryGetValue(location, out var part)
+            || part.GetComponentAtSlot(slot) == null)
+            return null;
+
+        var componentHit = ComponentHitData.CreateComponentHitData(part, slot, _damageTransferCalculator);
+        if (componentHit.ExplosionDamage <= 0)
+            return null;
+
+        return new LocationCriticalHitsData(location, [], 1, [componentHit], false);
+    }
 
     /// <summary>
     /// Calculates critical hits for a specific location that received structure damage
@@ -257,12 +248,16 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
     private readonly record struct CriticalHitRequest(
         PartLocation Location,
         int StructureDamage,
-        int? ForcedCriticalHitCount)
+        int? ForcedCriticalHitCount,
+        int? ForcedSlot)
     {
         public static CriticalHitRequest ForDamage(PartLocation location, int structureDamage) =>
-            new(location, structureDamage, null);
+            new(location, structureDamage, null, null);
 
         public static CriticalHitRequest ForForcedCriticalHit(PartLocation location, int count) =>
-            new(location, 0, count);
+            new(location, 0, count, null);
+
+        public static CriticalHitRequest ForForcedComponent(PartLocation location, int slot) =>
+            new(location, 0, null, slot);
     }
 }

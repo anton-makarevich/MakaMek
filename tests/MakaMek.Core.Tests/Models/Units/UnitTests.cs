@@ -2064,6 +2064,41 @@ public class UnitTests
     }
 
     [Fact]
+    public void ApplyCriticalHits_WithEmptyAmmo_ShouldNotInjurePilotOrExplode()
+    {
+        // Arrange
+        var unit = CreateTestUnit();
+        var pilot = new MechWarrior("John", "Doe");
+        unit.AssignPilot(pilot);
+        var targetPart = unit.Parts[PartLocation.LeftArm];
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 0);
+        targetPart.TryAddComponent(ammo, [1]).ShouldBeTrue();
+        var initialStructure = targetPart.CurrentStructure;
+        var hitLocations = new List<LocationCriticalHitsData>
+        {
+            new(PartLocation.LeftArm, [4, 4], 1,
+                [
+                    new ComponentHitData
+                    {
+                        Slot = ammo.MountedAtFirstLocationSlots[0],
+                        Type = ammo.ComponentType
+                    }
+                ],
+                false)
+        };
+
+        // Act
+        unit.ApplyCriticalHits(hitLocations);
+
+        // Assert
+        ammo.IsDestroyed.ShouldBeTrue();
+        ammo.HasExploded.ShouldBeFalse();
+        pilot.Injuries.ShouldBe(0);
+        pilot.PendingConsciousnessNumbers.ShouldBeEmpty();
+        targetPart.CurrentStructure.ShouldBe(initialStructure);
+    }
+
+    [Fact]
     public void ApplyCriticalHits_WithExplodableComponent_ShouldAddExplosionDamage_AndHitPilot()
     {
         // Arrange

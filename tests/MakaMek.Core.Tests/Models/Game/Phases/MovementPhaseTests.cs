@@ -15,8 +15,11 @@ using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Internal;
+using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
+using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
+using Sanet.MakaMek.Core.Tests.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
@@ -5251,8 +5254,127 @@ public class MovementPhaseTests : GamePhaseTestsBase
             cmd.UnitId == unit.Id && cmd.DamageData == null));
         CommandPublisher.DidNotReceive().PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
             cmd.UnitId == unit.Id && cmd.IsCompleted));
-        MockConsciousnessCalculator.DidNotReceive().MakeConsciousnessRolls(Arg.Any<IPilot>());
+        MockConsciousnessCalculator.Received(1).MakeConsciousnessRolls(unit.Pilot!);
     }
+
+    [Fact]
+    public void HandleMascActivation_WhenFailureExplosionInjuresPilotWithoutFall_ShouldKeepMovingWhenConscious()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var pilot = unit.Pilot!;
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 1);
+        unit.Parts[PartLocation.LeftLeg].TryAddComponent(ammo, [4]).ShouldBeTrue();
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(CreateLegAmmoCriticalHits(unit, ammo));
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns([]);
+        var consciousnessCommand = new PilotConsciousnessRollCommand
+        {
+            GameOriginId = Guid.Empty,
+            UnitId = unit.Id,
+            PilotId = pilot.Id,
+            ConsciousnessNumber = 5,
+            DiceResults = [3, 3],
+            IsRecoveryAttempt = false,
+            IsSuccessful = true
+        };
+        MockConsciousnessCalculator.MakeConsciousnessRolls(pilot).Returns([consciousnessCommand]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        pilot.Injuries.ShouldBe(2);
+        pilot.IsConscious.ShouldBeTrue();
+        unit.IsImmobile.ShouldBeFalse();
+        unit.HasMoved.ShouldBeFalse();
+        unit.Parts[PartLocation.LeftLeg].IsDestroyed.ShouldBeFalse();
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<PilotConsciousnessRollCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.GameOriginId == Game.Id && cmd.IsSuccessful));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.IsCompleted));
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenFailureExplosionKnocksPilotUnconscious_ShouldEndMovement()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var unitsToPlay = Game.PhaseStepState.Value.UnitsToPlay;
+        var pilot = unit.Pilot!;
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 1);
+        unit.Parts[PartLocation.LeftLeg].TryAddComponent(ammo, [4]).ShouldBeTrue();
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(CreateLegAmmoCriticalHits(unit, ammo));
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns(_ =>
+            {
+                pilot.IsConscious.ShouldBeFalse("consciousness rolls must resolve before fall PSRs");
+                return new List<MechFallCommand>();
+            });
+        var consciousnessCommand = new PilotConsciousnessRollCommand
+        {
+            GameOriginId = Guid.Empty,
+            UnitId = unit.Id,
+            PilotId = pilot.Id,
+            ConsciousnessNumber = 5,
+            DiceResults = [1, 1],
+            IsRecoveryAttempt = false,
+            IsSuccessful = false
+        };
+        MockConsciousnessCalculator.MakeConsciousnessRolls(pilot).Returns([consciousnessCommand]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        pilot.Injuries.ShouldBe(2);
+        pilot.IsConscious.ShouldBeFalse();
+        unit.IsImmobile.ShouldBeTrue();
+        unit.HasMoved.ShouldBeTrue();
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(unitsToPlay - 1);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == unit.Id &&
+            cmd.MovementType == MovementType.StandingStill &&
+            cmd.IsCompleted));
+    }
+
+    private static CriticalHitsResolutionCommand CreateLegAmmoCriticalHits(Mech unit, Ammo ammo) => new()
+    {
+        GameOriginId = Guid.Empty,
+        TargetId = unit.Id,
+        CriticalHits =
+        [
+            new LocationCriticalHitsData(
+                PartLocation.LeftLeg,
+                [],
+                1,
+                [
+                    new ComponentHitData
+                    {
+                        Slot = ammo.MountedAtFirstLocationSlots[0],
+                        Type = ammo.ComponentType,
+                        ExplosionDamage = 5,
+                        ExplosionDamageDistribution =
+                        [
+                            new LocationDamageData(PartLocation.LeftLeg, 0, 1, false)
+                        ]
+                    }
+                ],
+                false)
+        ]
+    };
 
     private (Mech Unit, Masc Masc) EnterWithMascUnit()
     {
