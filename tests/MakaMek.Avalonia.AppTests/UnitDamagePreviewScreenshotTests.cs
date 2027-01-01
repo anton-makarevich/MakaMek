@@ -10,7 +10,6 @@ using Sanet.MakaMek.Avalonia;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Views;
 using Sanet.MakaMek.Avalonia.Views.EndGame;
-using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Data.Units;
@@ -22,8 +21,10 @@ using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Factories;
+using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MVVM.Core.Views;
@@ -83,6 +84,91 @@ public class UnitDamagePreviewScreenshotTests
             OverlaySourceOf(control).ShouldNotBeNull();
             await SaveEvidenceAsync(window, view, "05-battle-map-top-down-blackened-limb.png", "SquadBar");
             await SaveControlEvidenceAsync(window, control, "06-top-down-unit-closeup.png");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task BattleMap_ShowsProgressiveDamageOnStandingTopDown() => HarnessSession.Run(async () =>
+    {
+        var (window, view, viewModel, _, _) = await ShowBattleMapWithSquad();
+        try
+        {
+            var unit = viewModel.LocalUnits.First();
+            var centerTorso = unit.Parts[PartLocation.CenterTorso];
+            centerTorso.ApplyDamage(1, HitDirection.Front);
+
+            viewModel.NotifyStateChanged();
+            var control = view.GetVisualDescendants().OfType<UnitControl>()
+                .First(candidate => candidate.UnitId == unit.Id);
+            await WaitAsync(window, () => OverlaySourceOf(control) is not null);
+
+            OverlaySourceOf(control).ShouldNotBeNull();
+            await SaveEvidenceAsync(window, view,
+                "07-battle-map-top-down-progressive-damage.png", "SquadBar");
+            await SaveControlEvidenceAsync(window, control, "08-top-down-progressive-damage-closeup.png");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task BattleMap_ShowsProgressiveDamageOnAnimatedWalkFrames() => HarnessSession.Run(async () =>
+    {
+        var (window, view, viewModel, _, _) = await ShowBattleMapWithSquad();
+        try
+        {
+            var unit = viewModel.LocalUnits.First();
+            unit.Parts[PartLocation.CenterTorso].ApplyDamage(1, HitDirection.Front);
+            viewModel.NotifyStateChanged();
+            var control = view.GetVisualDescendants().OfType<UnitControl>()
+                .First(candidate => candidate.UnitId == unit.Id);
+            await WaitAsync(window, () => OverlaySourceOf(control) is Bitmap);
+            OverlaySourceOf(control).ShouldNotBeNull();
+
+            var origin = unit.Position
+                ?? throw new InvalidOperationException("The deployed unit has no position.");
+            var destination = new HexPosition(
+                new HexCoordinates((int)origin.Coordinates.H + 1, (int)origin.Coordinates.V),
+                origin.Facing);
+            control.OnMoveCommand(new MoveUnitCommand
+            {
+                GameOriginId = Guid.NewGuid(),
+                UnitId = unit.Id,
+                PlayerId = Guid.Empty,
+                MovementType = MovementType.Walk,
+                IsCompleted = true,
+                MovementPath =
+                [
+                    new PathSegmentData
+                    {
+                        From = origin.ToData(),
+                        To = destination.ToData(),
+                        Costs =
+                        [
+                            new TerrainMovementCost
+                            {
+                                TerrainId = MakaMekTerrains.Clear,
+                                Value = 1
+                            }
+                        ]
+                    }
+                ]
+            });
+
+            await WaitAsync(window, () =>
+                UnitImageSourceOf(control) is CroppedBitmap &&
+                OverlaySourceOf(control) is CroppedBitmap);
+
+            UnitImageSourceOf(control).ShouldBeAssignableTo<CroppedBitmap>();
+            OverlaySourceOf(control).ShouldBeAssignableTo<CroppedBitmap>();
+            await SaveEvidenceAsync(window, view,
+                "09-battle-map-top-down-animated-progressive-damage.png", "SquadBar");
         }
         finally
         {
@@ -178,6 +264,9 @@ public class UnitDamagePreviewScreenshotTests
             centerTorso.ApplyDamage(2, HitDirection.Front);
         }
     }
+
+    private static IImage? UnitImageSourceOf(UnitControl control) =>
+        control.Children.OfType<Image>().First().Source;
 
     private static IImage? OverlaySourceOf(UnitControl control) =>
         control.Children.OfType<Image>().Skip(1).First().Source;

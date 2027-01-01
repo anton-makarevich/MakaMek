@@ -58,9 +58,8 @@ public class UnitControl : Grid, IDisposable
     private Bitmap? _damagedProne;
     private int _proneDamageArmor = -1;
     private int _proneDamageStructure = -1;
-    private int _proneDamageSignature = -1;
     private int _proneDamageDestroyedLocations = -1;
-    private int _damageSignature = -1;
+    private UnitDamageMaskKey _topDownDamageKey;
     private int _damageArmor = -1;
     private int _damageStructure = -1;
     private int _damageDestroyedLocations = -1;
@@ -616,8 +615,8 @@ public class UnitControl : Grid, IDisposable
             if (_disposed) return;
             // A unit can be damaged before its visuals finish loading; force the next state application to apply
             // the current damage state against the freshly decoded mask atlas.
-            _maskedSpriteSet = null;
-            _damageSignature = -1;
+            ReleaseMaskedSpriteSet();
+            _topDownDamageKey = default;
             _damageArmor = -1;
             _damageStructure = -1;
             _damageDestroyedLocations = -1;
@@ -664,56 +663,72 @@ public class UnitControl : Grid, IDisposable
     }
 
     /// <summary>
-    /// Rebuilds the damaged sprite set when the set of destroyed limbs changes. The blackening
-    /// overlays are built once per damage signature and cached by the sprite service, so this runs on
-    /// destruction events, never per frame.
+    /// The package mask palette, or <c>null</c> when the unit has no top-down mask art.
     /// </summary>
     private IReadOnlyDictionary<string, int>? MaskPalette => _spriteSet?.MaskPalette;
-
-    private int GetDestroyedPartSignature()
-    {
-        var palette = MaskPalette;
-        return palette is null ? 0 : DestroyedPartMaskResolver.GetSignature(_unit, palette);
-    }
 
     private void ApplyDamageVisuals(
         int totalArmor,
         int totalStructure,
         int destroyedLocations)
     {
-        var destroyedPartSignature = GetDestroyedPartSignature();
-        var changed = false;
-        if (totalArmor != _damageArmor ||
-            totalStructure != _damageStructure ||
-            destroyedLocations != _damageDestroyedLocations)
+        if (totalArmor == _damageArmor &&
+            totalStructure == _damageStructure &&
+            destroyedLocations == _damageDestroyedLocations)
         {
-            _damageArmor = totalArmor;
-            _damageStructure = totalStructure;
-            _damageDestroyedLocations = destroyedLocations;
-            changed = true;
+            return;
         }
 
-        var palette = MaskPalette;
-        if (palette is not null && destroyedPartSignature != _damageSignature)
-        {
-            _maskedSpriteSet = null;
+        _damageArmor = totalArmor;
+        _damageStructure = totalStructure;
+        _damageDestroyedLocations = destroyedLocations;
 
-            // Resolve once: the signature and the blackened ids must describe the same unit state.
-            var state = DestroyedPartMaskResolver.Resolve(_unit, palette);
-            _damageSignature = state.Signature;
+        ResolveTopDownDamage();
 
-            if (state.HasBlackenedParts && _spriteService is not null)
-            {
-                _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(
-                    _spriteSet!.Model, state.Signature, state.BlackenedPartIds);
-            }
-
-            changed = true;
-        }
-
-        if (changed && !_isPlaying)
+        if (!_isPlaying)
         {
             ShowAuthoritativeVisual();
+        }
+    }
+
+    /// <summary>
+    /// Resolves the front-view visible damage once per state boundary. The sprite service composes
+    /// and caches one overlay set per exact damage key, so rear-only torso armor changes (which keep
+    /// the front key) do not recompose the top-down art.
+    /// </summary>
+    private void ResolveTopDownDamage()
+    {
+        var palette = MaskPalette;
+        if (palette is null)
+        {
+            _topDownDamageKey = default;
+            ReleaseMaskedSpriteSet();
+            return;
+        }
+
+        var state = DestroyedPartMaskResolver.ResolveDamage(_unit, palette, UnitDamageView.Front);
+        if (state.Key == _topDownDamageKey)
+        {
+            return;
+        }
+
+        _topDownDamageKey = state.Key;
+        ReleaseMaskedSpriteSet();
+
+        if (state.HasEffects && _spriteService is not null)
+        {
+            _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(
+                _spriteSet!.Model, state.Key, state.BlackenedPartIds, state.DamageByPartId);
+        }
+    }
+
+    private void ReleaseMaskedSpriteSet()
+    {
+        var maskedSet = _maskedSpriteSet;
+        _maskedSpriteSet = null;
+        if (maskedSet is not null)
+        {
+            _spriteService?.ReleaseMaskedSpriteSet(maskedSet);
         }
     }
 
@@ -761,7 +776,6 @@ public class UnitControl : Grid, IDisposable
     {
         _proneDamageArmor = _damageArmor;
         _proneDamageStructure = _damageStructure;
-        _proneDamageSignature = _damageSignature;
         _proneDamageDestroyedLocations = _damageDestroyedLocations;
     }
 
@@ -781,7 +795,6 @@ public class UnitControl : Grid, IDisposable
 
         _proneDamageArmor = -1;
         _proneDamageStructure = -1;
-        _proneDamageSignature = -1;
         _proneDamageDestroyedLocations = -1;
     }
 
@@ -800,7 +813,6 @@ public class UnitControl : Grid, IDisposable
             var previous = _damagedProne;
             if (_proneDamageArmor != _damageArmor ||
                 _proneDamageStructure != _damageStructure ||
-                _proneDamageSignature != _damageSignature ||
                 _proneDamageDestroyedLocations != _damageDestroyedLocations)
             {
                 _damagedProne = ComposeDamagedProne();
@@ -1157,6 +1169,7 @@ public class UnitControl : Grid, IDisposable
         _damageOverlay.Source = null;
         _tintMaskBrush.Source = null;
         _tintBorder.OpacityMask = null;
+        ReleaseMaskedSpriteSet();
         _subscription.Dispose();
         _moveSubscription?.Dispose();
         _interruptionSubscription?.Dispose();

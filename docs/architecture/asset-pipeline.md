@@ -565,26 +565,30 @@ switches to the prone rects while the prone still is shown.
 }
 ```
 
-At runtime `DestroyedPartMaskResolver` (`MakaMek.Presentation`) maps `IUnit.Parts[loc].IsDestroyed` to
-the blackened ids and a stable damage signature. Side-torso loss already makes the arm report destroyed
-via `DamageTransferPart`, so no rules code is added. `UnitSpriteService` builds **one black overlay for
-the atlas and static art per signature** (cached) and `UnitControl` swaps the matching overlay frame on
-the existing 32 ms poll; the pristine art, playback speed and owner tint are unchanged because the
-overlay is drawn above the tint. A package without the pair, a broken pair, or a mask/sprite size
-mismatch keeps today's art and the whole-unit cross.
+At runtime `DestroyedPartMaskResolver` (`MakaMek.Presentation`) maps `IUnit.Parts` to both blackened
+limb ids and per-location darkening intensities for one view. Side-torso loss already makes the arm
+report destroyed via `DamageTransferPart`, so no rules code is added. `UnitSpriteService` builds **one
+damage overlay per exact value-type damage key for the atlas and static art** (cached across controls of
+the same model); the overlays include destroyed limbs and progressive surviving-location damage. The
+pristine art, playback speed and owner tint are unchanged because the overlay is drawn above the tint.
+`UnitControl` resolves the front view once per unit-state snapshot boundary, skips recomposition when the
+front key is unchanged (rear-only torso armor changes do not affect the top-down sprite), and swaps the
+matching cached static or `Walk`/`Run` overlay frame; no per-frame or per-tick composition happens. A
+package without the pair, a broken pair, or a mask/sprite size mismatch keeps today's art and the
+whole-unit cross.
 
-`DestroyedPartMaskResolver.ResolveDamage` (`MakaMek.Presentation`) reads the live `IUnit` parts and maps
-them onto the shared palette for a view to drive the front previews (squad tiles and end-game cards) and
-the prone rear still: surviving locations darken progressively with lost visible-side armor and structure
-(up to a 65% black overlay after the owner tint), destroyed arms and legs turn completely black, and
-destroyed heads and torsos stay visible at maximum darkening. All three views share
-`UnitPartMaskComposer.ComposeOverlay`, so lost limbs render identically on the board top-down (static and
-animated frames), the prone still and the front previews. Front previews load and validate their
-`unit-preview-parts` mask against the preview image geometry; a missing or mismatched mask keeps the
-pristine preview. `UnitControl` composes the damaged prone overlay from `unit-prone-parts` and tracks
-rear-only armor changes through its existing unit-state poll; squad tiles resolve damage on their existing
-command/state refresh, and end-game cards receive the unit whose final state they show directly. No
-separate damage snapshot or squad timer is needed.
+`DestroyedPartMaskResolver.ResolveDamage` reads the live `IUnit` parts and maps them onto the shared
+palette for a view to drive the board top-down static and animated sprites, the prone rear still, and the
+front previews (squad tiles and end-game cards): surviving locations darken progressively with lost
+visible-side armor and structure (up to a 65% black overlay after the owner tint), destroyed arms and
+legs turn completely black, and destroyed heads and torsos stay visible at maximum darkening. All views
+share `UnitPartMaskComposer.ComposeOverlay`, so lost limbs and progressive damage render identically on
+the board top-down (static and animated frames), the prone still and the front previews. Front previews
+load and validate their `unit-preview-parts` mask against the preview image geometry; a missing or
+mismatched mask keeps the pristine preview. `UnitControl` composes the damaged prone overlay from
+`unit-prone-parts`; squad tiles resolve damage on their existing command/state refresh, and end-game
+cards receive the unit whose final state they show directly. No separate damage snapshot or squad
+timer is needed.
 
 **Review gate (AS7-D, static pose + Walk/Run, left arm + right leg blackened, 1× on a hex background):**
 the blackened limbs read as lost without a status panel; the shoulder stays with the torso (arm restricted

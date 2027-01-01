@@ -4,6 +4,7 @@ using NSubstitute;
 using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Services;
+using Sanet.MakaMek.Services;
 using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Services;
@@ -91,7 +92,8 @@ public class UnitSpriteServiceTests
         _unitCachingService.GetUnitProneImage(model).Returns(Task.FromResult<byte[]?>(png));
 
         var pristine = await _sut.GetSpriteSet(model);
-        var masked = _sut.GetMaskedSpriteSet(model, 1, [1]);
+        var key = new UnitDamageMaskKey([1], new Dictionary<int, double>());
+        var masked = _sut.GetMaskedSpriteSet(model, key, [1], new Dictionary<int, double>());
 
         pristine.ShouldNotBeNull();
         pristine.MaskPalette.ShouldBeSameAs(palette);

@@ -163,6 +163,48 @@ public class UnitMovementPlaybackTests
     });
 
     [Fact]
+    public Task MovementFrames_SwapProgressiveDamageOverlayFrame_WithoutDestroyedLimbs() => DispatchAsync(async () =>
+    {
+        using var engine = StartEngine();
+        var arm = new Arm("LeftArm", PartLocation.LeftArm, 2, 1);
+        arm.ApplyDamage(1, HitDirection.Front);
+        var palette = new Dictionary<string, int> { ["LeftArm"] = 1 };
+        IReadOnlyList<CroppedBitmap>? maskedOverlayFrames = null;
+        using var harness = new Harness(
+            parts: new Dictionary<PartLocation, UnitPart> { [PartLocation.LeftArm] = arm },
+            configureSpriteSet: set => new UnitSpriteSet(
+                set.Model, set.Atlas, set.StaticImage, set.CellWidth, set.CellHeight,
+                set.Clips, PartMasks: null, MaskPalette: palette),
+            maskedSetFactory: set =>
+            {
+                var overlayAtlas = new Bitmap(new MemoryStream(
+                    Convert.FromBase64String(AtlasPngBase64)));
+                var overlays = set.Clips.ToDictionary(
+                    pair => pair.Key,
+                    pair =>
+                    {
+                        var overlayFrames = pair.Value.Frames
+                            .Select(frame => new CroppedBitmap(overlayAtlas, frame.SourceRect))
+                            .ToList();
+                        maskedOverlayFrames = overlayFrames;
+                        return (IReadOnlyList<CroppedBitmap>)overlayFrames;
+                    });
+                return new UnitSpriteSet(
+                    set.Model, set.Atlas, set.StaticImage, set.CellWidth, set.CellHeight,
+                    set.Clips, PartMasks: null, MaskPalette: palette, OverlayFrames: overlays);
+            });
+
+        await Settle();
+        harness.Control.OnMoveCommand(Move(0, 0, 2, 0));
+        var overlay = OverlayImageOf(harness.Control);
+        maskedOverlayFrames.ShouldNotBeNull();
+        overlay.Source.ShouldBeSameAs(maskedOverlayFrames[0]);
+
+        engine.Advance(2500);
+        overlay.Source.ShouldBeSameAs(maskedOverlayFrames[7]);
+    });
+
+    [Fact]
     public Task MovementFrames_KeepTintMaskAlignedWithDisplayedFrame() => Dispatch(() =>
     {
         using var engine = StartEngine();
@@ -686,8 +728,9 @@ public class UnitMovementPlaybackTests
                 var maskedSet = maskedSetFactory(SpriteSet);
                 spriteService.GetMaskedSpriteSet(
                         Model,
-                        Arg.Any<int>(),
-                        Arg.Any<IReadOnlyCollection<int>>())
+                        Arg.Any<UnitDamageMaskKey>(),
+                        Arg.Any<IReadOnlyCollection<int>>(),
+                        Arg.Any<IReadOnlyDictionary<int, double>>())
                     .Returns(maskedSet);
             }
 
