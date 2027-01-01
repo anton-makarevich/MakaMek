@@ -37,4 +37,12 @@ public interface IUnitSpriteService<TSpriteSet> : IUnitSpriteService
         UnitDamageMaskKey damageKey,
         IReadOnlyCollection<int> blackenedPartIds,
         IReadOnlyDictionary<int, double> damageByPartId);
+
+    /// <summary>
+    /// Releases a masked sprite set previously returned by <see cref="GetMaskedSpriteSet"/>. Owners
+    /// hold a lease until they replace the set or are disposed; cached overlays are disposed only
+    /// once no owner references them.
+    /// </summary>
+    /// <param name="spriteSet">Set returned by <see cref="GetMaskedSpriteSet"/>; pristine or null values are ignored.</param>
+    void ReleaseMaskedSpriteSet(TSpriteSet? spriteSet);
 }

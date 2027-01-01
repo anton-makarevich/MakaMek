@@ -615,7 +615,7 @@ public class UnitControl : Grid, IDisposable
             if (_disposed) return;
             // A unit can be damaged before its visuals finish loading; force the next state application to apply
             // the current damage state against the freshly decoded mask atlas.
-            _maskedSpriteSet = null;
+            ReleaseMaskedSpriteSet();
             _topDownDamageKey = default;
             _damageArmor = -1;
             _damageStructure = -1;
@@ -702,7 +702,7 @@ public class UnitControl : Grid, IDisposable
         if (palette is null)
         {
             _topDownDamageKey = default;
-            _maskedSpriteSet = null;
+            ReleaseMaskedSpriteSet();
             return;
         }
 
@@ -713,12 +713,22 @@ public class UnitControl : Grid, IDisposable
         }
 
         _topDownDamageKey = state.Key;
-        _maskedSpriteSet = null;
+        ReleaseMaskedSpriteSet();
 
         if (state.HasEffects && _spriteService is not null)
         {
             _maskedSpriteSet = _spriteService.GetMaskedSpriteSet(
                 _spriteSet!.Model, state.Key, state.BlackenedPartIds, state.DamageByPartId);
+        }
+    }
+
+    private void ReleaseMaskedSpriteSet()
+    {
+        var maskedSet = _maskedSpriteSet;
+        _maskedSpriteSet = null;
+        if (maskedSet is not null)
+        {
+            _spriteService?.ReleaseMaskedSpriteSet(maskedSet);
         }
     }
 
@@ -1159,6 +1169,7 @@ public class UnitControl : Grid, IDisposable
         _damageOverlay.Source = null;
         _tintMaskBrush.Source = null;
         _tintBorder.OpacityMask = null;
+        ReleaseMaskedSpriteSet();
         _subscription.Dispose();
         _moveSubscription?.Dispose();
         _interruptionSubscription?.Dispose();

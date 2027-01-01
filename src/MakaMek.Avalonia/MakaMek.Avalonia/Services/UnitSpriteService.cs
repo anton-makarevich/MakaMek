@@ -36,7 +36,10 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     private readonly ILogger<UnitSpriteService> _logger;
     private readonly ConcurrentDictionary<string, UnitSpriteSet?> _cache =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<(string Model, UnitDamageMaskKey Key), UnitSpriteSet> _maskedCache = new();
+    private readonly object _maskedCacheLock = new();
+    private readonly Dictionary<(string Model, UnitDamageMaskKey Key), MaskedSpriteEntry> _maskedCache = [];
+    private readonly Dictionary<UnitSpriteSet, MaskedSpriteEntry> _maskedEntriesBySet = [];
+    private long _maskedUseSequence;
 
     public UnitSpriteService(IUnitCachingService unitCachingService, ILogger<UnitSpriteService> logger)
     {
@@ -97,9 +100,14 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
             return pristine;
         }
 
-        if (_maskedCache.TryGetValue((model, damageKey), out var cached))
+        var cacheKey = (model, damageKey);
+        lock (_maskedCacheLock)
         {
-            return cached;
+            if (_maskedCache.TryGetValue(cacheKey, out var cached))
+            {
+                AcquireLocked(cached);
+                return cached.Set;
+            }
         }
 
         var masked = ComposeMasked(model, pristine, blackenedPartIds, damageByPartId);
@@ -108,37 +116,78 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
             return pristine;
         }
 
-        var cacheKey = (model, damageKey);
-        var stored = _maskedCache.GetOrAdd(cacheKey, masked);
-        if (!ReferenceEquals(stored, masked))
+        lock (_maskedCacheLock)
         {
-            DisposeOverlays(masked);
-            return stored;
-        }
+            if (_maskedCache.TryGetValue(cacheKey, out var raced))
+            {
+                AcquireLocked(raced);
+                DisposeOverlays(masked);
+                return raced.Set;
+            }
 
-        TrimMaskedCache(cacheKey);
-        return stored;
+            var entry = new MaskedSpriteEntry(masked)
+            {
+                LeaseCount = 1,
+                LastUsed = ++_maskedUseSequence
+            };
+            _maskedCache.Add(cacheKey, entry);
+            _maskedEntriesBySet.Add(masked, entry);
+            TrimMaskedCacheLocked();
+            return masked;
+        }
     }
 
-    private void TrimMaskedCache((string Model, UnitDamageMaskKey Key) keep)
+    /// <inheritdoc />
+    public void ReleaseMaskedSpriteSet(UnitSpriteSet? spriteSet)
+    {
+        if (spriteSet is null) return;
+
+        lock (_maskedCacheLock)
+        {
+            if (!_maskedEntriesBySet.TryGetValue(spriteSet, out var entry) ||
+                entry.LeaseCount <= 0)
+            {
+                return;
+            }
+
+            entry.LeaseCount--;
+            if (entry.LeaseCount == 0)
+            {
+                TrimMaskedCacheLocked();
+            }
+        }
+    }
+
+    private void AcquireLocked(MaskedSpriteEntry entry)
+    {
+        entry.LeaseCount++;
+        entry.LastUsed = ++_maskedUseSequence;
+    }
+
+    private void TrimMaskedCacheLocked()
     {
         while (_maskedCache.Count > MaxMaskedCacheEntries)
         {
-            (string Model, UnitDamageMaskKey Key)? victim = null;
-            foreach (var key in _maskedCache.Keys)
+            (string Model, UnitDamageMaskKey Key) victimKey = default;
+            MaskedSpriteEntry? victim = null;
+            foreach (var pair in _maskedCache)
             {
-                if (key == keep) continue;
-                victim = key;
+                if (pair.Value.LeaseCount > 0) continue;
+                if (victim is null || pair.Value.LastUsed < victim.LastUsed)
+                {
+                    victim = pair.Value;
+                    victimKey = pair.Key;
+                }
+            }
+
+            if (victim is null)
+            {
                 break;
             }
 
-            if (victim is not { } keyToEvict ||
-                !_maskedCache.TryRemove(keyToEvict, out var removed))
-            {
-                break;
-            }
-
-            DisposeOverlays(removed);
+            _maskedCache.Remove(victimKey);
+            _maskedEntriesBySet.Remove(victim.Set);
+            DisposeOverlays(victim.Set);
         }
     }
 
@@ -146,6 +195,13 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     {
         set.AtlasOverlay?.Dispose();
         set.StaticOverlay?.Dispose();
+    }
+
+    private sealed class MaskedSpriteEntry(UnitSpriteSet set)
+    {
+        public UnitSpriteSet Set { get; } = set;
+        public int LeaseCount { get; set; }
+        public long LastUsed { get; set; }
     }
 
     /// <summary>
@@ -160,13 +216,18 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
             DisposeSet(set, disposed);
         }
 
-        foreach (var set in _maskedCache.Values)
+        lock (_maskedCacheLock)
         {
-            DisposeSet(set, disposed);
+            foreach (var entry in _maskedCache.Values)
+            {
+                DisposeSet(entry.Set, disposed);
+            }
+
+            _maskedCache.Clear();
+            _maskedEntriesBySet.Clear();
         }
 
         _cache.Clear();
-        _maskedCache.Clear();
     }
 
     private static bool HasMaskableArt(UnitSpriteSet set) =>

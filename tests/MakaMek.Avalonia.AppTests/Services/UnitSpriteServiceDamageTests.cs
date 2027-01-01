@@ -127,6 +127,77 @@ public class UnitSpriteServiceDamageTests
         });
 
     [Fact]
+    public Task GetMaskedSpriteSet_KeepsLeasedOverlayAlive_AndEvictsItAfterRelease() =>
+        HarnessSession.Run(async () =>
+        {
+            var sourcePng = CreatePng([unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
+            var maskPng = CreatePng([unchecked((int)0xFF0A0000), unchecked((int)0xFF220000)]);
+            var spriteService = CreateService(sourcePng, maskPng, hasMasks: true);
+            try
+            {
+                await spriteService.GetSpriteSet(Model);
+                var kept = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey((34, 0.95)),
+                    [],
+                    new Dictionary<int, double> { [34] = 0.95 });
+                kept.ShouldNotBeNull();
+                var keptOverlay = kept.StaticOverlay.ShouldNotBeNull();
+
+                var transientSets = new List<UnitSpriteSet?>();
+                for (var index = 0; index < 70; index++)
+                {
+                    var damage = 0.01 + index * 0.01;
+                    transientSets.Add(spriteService.GetMaskedSpriteSet(
+                        Model,
+                        CreateKey((34, damage)),
+                        [],
+                        new Dictionary<int, double> { [34] = damage }));
+                }
+
+                ReadPixels(keptOverlay)[1].ShouldNotBe(0,
+                    "a leased overlay must stay intact while the cache exceeds its cap");
+                foreach (var set in transientSets)
+                {
+                    spriteService.ReleaseMaskedSpriteSet(set);
+                }
+
+                var keptAgain = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey((34, 0.95)),
+                    [],
+                    new Dictionary<int, double> { [34] = 0.95 });
+                keptAgain.ShouldBeSameAs(kept, "a leased entry is not evicted while its owner holds it");
+                spriteService.ReleaseMaskedSpriteSet(keptAgain);
+                spriteService.ReleaseMaskedSpriteSet(kept);
+
+                for (var index = 0; index < 70; index++)
+                {
+                    var replacement = spriteService.GetMaskedSpriteSet(
+                        Model,
+                        CreateKey((34, 2.0 + index * 0.01)),
+                        [],
+                        new Dictionary<int, double> { [34] = 2.0 + index * 0.01 });
+                    spriteService.ReleaseMaskedSpriteSet(replacement);
+                }
+
+                var recomposed = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey((34, 0.95)),
+                    [],
+                    new Dictionary<int, double> { [34] = 0.95 });
+                recomposed.ShouldNotBeNull();
+                recomposed.ShouldNotBeSameAs(kept,
+                    "the released least-recently-used entry is evicted and recomposed on the next request");
+                spriteService.ReleaseMaskedSpriteSet(recomposed);
+            }
+            finally
+            {
+                spriteService.ClearCache();
+            }
+        });
+
+    [Fact]
     public Task GetMaskedSpriteSet_ReturnsPristine_WhenThePackageHasNoTopDownMask() =>
         HarnessSession.Run(async () =>
         {
