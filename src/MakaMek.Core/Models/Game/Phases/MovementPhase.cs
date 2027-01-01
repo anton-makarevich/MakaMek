@@ -16,6 +16,7 @@ public class MovementPhase(
     private readonly IMovementAttackValidator _validator = game.MovementAttackValidator;
     private readonly MovementInterruptRunner _interruptRunner = new(game, dominoEffectResolver);
     private readonly MovementStandupResolver _standupResolver = new(game);
+    private readonly MascActivationResolver _mascResolver = new(game);
     private Guid? _deferredMovementUnitId;
     private bool _requestDeferStepConsumption;
 
@@ -68,6 +69,9 @@ public class MovementPhase(
                 break;
             case TryStandupCommand standupCommand:
                 HandleStandupCommand(standupCommand);
+                break;
+            case MascActivationCommand mascCommand:
+                HandleMascActivationCommand(mascCommand);
                 break;
         }
     }
@@ -161,6 +165,25 @@ public class MovementPhase(
             if (landingInterrupt is { } landingOutcome)
                 _requestDeferStepConsumption = landingOutcome.DeferStepConsumption;
         }
+    }
+
+    private void HandleMascActivationCommand(MascActivationCommand mascCommand)
+    {
+        if (_deferredMovementUnitId != null)
+        {
+            RejectCommand(mascCommand);
+            return;
+        }
+
+        var outcome = _mascResolver.Process(mascCommand);
+        if (outcome == MascActivationOutcome.Rejected) return;
+
+        if (outcome == MascActivationOutcome.MovementEnded)
+            CompleteUnitAction(mascCommand.PlayerId);
+
+        var broadcastCommand = mascCommand;
+        broadcastCommand.GameOriginId = Game.Id;
+        Game.CommandPublisher.PublishCommand(broadcastCommand);
     }
 
     private void HandleStandupCommand(TryStandupCommand standupCommand)

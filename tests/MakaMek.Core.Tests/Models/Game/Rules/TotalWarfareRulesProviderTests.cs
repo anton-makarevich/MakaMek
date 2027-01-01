@@ -51,6 +51,17 @@ public class TotalWarfareRulesProviderTests
         result[PartLocation.RightLeg].ShouldBe(rightLeg);
     }
 
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(1, 4)]
+    [InlineData(2, 6)]
+    [InlineData(3, 10)]
+    [InlineData(4, 12)]
+    public void GetMascFailureThreshold_ShouldReturnExpectedThreshold(int tier, int expectedThreshold)
+    {
+        _sut.GetMascFailureThreshold(tier).ShouldBe(expectedThreshold);
+    }
+
     [Fact]
     public void GetStructureValues_ShouldThrowException_WhenInvalidTonnage()
     {

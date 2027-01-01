@@ -19,6 +19,7 @@ using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Logger;
 using Sanet.MakaMek.Core.Models.Map;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Services.Transport;
@@ -329,6 +330,22 @@ public abstract class BaseGame : IGame, IDisposable
         var unit = player?.Units.FirstOrDefault(u => u.Id == configCommand.UnitId);
 
         unit?.ApplyWeaponConfiguration(configCommand.Configuration);
+    }
+
+    /// <summary>
+    /// Applies a MASC activation result to the unit. MASC stays active for the turn on both success
+    /// and failure; the result command carries the resulting risk tier for future activations.
+    /// </summary>
+    internal void OnMascActivationResolved(MascActivationResolvedCommand command)
+    {
+        var unit = _players
+            .SelectMany(p => p.Units)
+            .FirstOrDefault(u => u.Id == command.UnitId);
+        if (unit is not Mech mech) return;
+
+        var masc = mech.GetAllComponents<Masc>()
+            .FirstOrDefault(m => m.IsFunctional);
+        masc?.ApplyActivation(command.ConsecutiveUseTier);
     }
     
     internal void OnWeaponsAttack(WeaponAttackDeclarationCommand attackCommand)
@@ -681,6 +698,8 @@ public abstract class BaseGame : IGame, IDisposable
             TurnIncrementedCommand turnIncrementedCommand => ValidateTurnIncrementedCommand(turnIncrementedCommand),
             SetBattleMapCommand => CommandValidationResult.Valid(),
             MoveUnitCommand moveUnitCommand => ValidateMoveUnitCommand(moveUnitCommand),
+            MascActivationCommand => CommandValidationResult.Valid(),
+            MascActivationResolvedCommand => CommandValidationResult.Valid(),
             WeaponConfigurationCommand => CommandValidationResult.Valid(),
             WeaponAttackDeclarationCommand attackCommand => ValidateWeaponAttackDeclarationCommand(attackCommand),
             WeaponAttackResolutionCommand => CommandValidationResult.Valid(),

@@ -56,6 +56,24 @@ internal static class MechCriticalHitExtensions
 
             return new LocationCriticalHitsData(location, critRoll, numCrits, hitComponents, isBlownOff);
         }
+
+        /// <summary>
+        /// Resolves one forced critical hit in a location without rolling on the Determining
+        /// Critical Hits table. Slot selection still uses the normal critical-hit slot rolls.
+        /// </summary>
+        public LocationCriticalHitsData? ResolveForcedCriticalHit(
+            PartLocation location,
+            IDiceRoller diceRoller,
+            IDamageTransferCalculator damageTransferCalculator)
+        {
+            if (!mech.Parts.TryGetValue(location, out var part) || part.IsDestroyed)
+                return null;
+
+            var hitComponents = DetermineCriticalHitSlots(part, 1, diceRoller, damageTransferCalculator);
+            if (hitComponents is not { Length: > 0 }) return null;
+
+            return new LocationCriticalHitsData(location, [], 1, hitComponents, false);
+        }
     }
 
     /// <summary>

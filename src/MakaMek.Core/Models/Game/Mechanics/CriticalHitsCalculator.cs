@@ -3,6 +3,7 @@ using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Utils;
 
@@ -70,6 +71,60 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
             GameOriginId = Guid.Empty,
             TargetId = unit.Id,
             CriticalHits = allCriticalHitsData,
+            DestroyedParts = newlyDestroyedParts.Count > 0 ? newlyDestroyedParts : null,
+            UnitDestroyed = !wasDestroyedBefore && simulationUnit.IsDestroyed
+        };
+    }
+
+    public CriticalHitsResolutionCommand? CalculateForcedCriticalHits(
+        IUnit unit,
+        IReadOnlyList<PartLocation> locations)
+    {
+        var forcedLocations = locations.Distinct().ToList();
+        if (forcedLocations.Count == 0) return null;
+
+        var destroyedPartsBefore = unit.Parts.Values
+            .Where(part => part.IsDestroyed)
+            .Select(part => part.Location)
+            .ToHashSet();
+        var wasDestroyedBefore = unit.IsDestroyed;
+
+        var simulationUnit = CreateSimulationUnit(unit);
+        if (simulationUnit is not Mech simulationMech) return null;
+
+        var forcedCriticalHits = new List<LocationCriticalHitsData>();
+        foreach (var location in forcedLocations)
+        {
+            var criticalHit = simulationMech.ResolveForcedCriticalHit(
+                location, _diceRoller, _damageTransferCalculator);
+            if (criticalHit == null) continue;
+
+            forcedCriticalHits.Add(criticalHit);
+            simulationMech.ApplyCriticalHits([criticalHit]);
+        }
+
+        if (forcedCriticalHits.Count == 0) return null;
+
+        var explosionDamage = forcedCriticalHits
+            .SelectMany(hit => hit.HitComponents?.SelectMany(c => c.ExplosionDamageDistribution) ?? [])
+            .Where(damage => damage.StructureDamage > 0)
+            .ToList();
+        var allCriticalHits = new List<LocationCriticalHitsData>(forcedCriticalHits);
+        if (explosionDamage.Count > 0)
+        {
+            allCriticalHits.AddRange(ProcessAndApplyCriticalHitsDamage(simulationUnit, explosionDamage));
+        }
+
+        var newlyDestroyedParts = simulationUnit.Parts.Values
+            .Where(part => part.IsDestroyed && !destroyedPartsBefore.Contains(part.Location))
+            .Select(part => part.Location)
+            .ToList();
+
+        return new CriticalHitsResolutionCommand
+        {
+            GameOriginId = Guid.Empty,
+            TargetId = unit.Id,
+            CriticalHits = allCriticalHits,
             DestroyedParts = newlyDestroyedParts.Count > 0 ? newlyDestroyedParts : null,
             UnitDestroyed = !wasDestroyedBefore && simulationUnit.IsDestroyed
         };

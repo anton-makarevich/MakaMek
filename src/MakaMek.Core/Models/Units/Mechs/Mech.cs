@@ -9,6 +9,7 @@ using Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers.Penalties.HeatPenalties
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Modifiers.Penalties.MovementPenalties;
 using Sanet.MakaMek.Core.Models.Game.Mechanics.Movement;
 using Sanet.MakaMek.Core.Models.Game.Rules;
+using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Map.Models;
 
 namespace Sanet.MakaMek.Core.Models.Units.Mechs;
@@ -132,6 +133,26 @@ public class Mech : Unit
     public bool CanJump => this.IsJumpPossible;
     
     public bool CanRun => this.IsRunPossible;
+
+    /// <summary>
+    /// Whether this mech has a functional MASC, whether or not it is active this turn.
+    /// </summary>
+    public bool HasFunctionalMasc => this.IsMascFunctional();
+
+    /// <summary>
+    /// Whether a functional MASC is active for the current turn.
+    /// </summary>
+    public bool HasActiveMasc => this.IsMascActive();
+
+    /// <summary>
+    /// Whether this mech may declare MASC activation before choosing its movement.
+    /// </summary>
+    public bool CanActivateMasc => this.IsMascActivationPossible();
+
+    /// <summary>
+    /// The running MP multiplier in effect for this turn.
+    /// </summary>
+    public decimal RunModifier => this.CalculateRunModifier();
     
     public bool CanStandup() => this.IsStandUpPossible();
 
@@ -253,6 +274,9 @@ public class Mech : Unit
 
         // Reset torso rotation
         this.ResetTorsos();
+
+        foreach (var masc in GetAllComponents<Masc>())
+            masc.CompleteTurn();
     }
 
     /// <summary>

@@ -66,6 +66,10 @@
   <data name="Command_MoveUnit_Incomplete" xml:space="preserve"><value>Movement was interrupted</value></data>
   <data name="Command_DeployUnit" xml:space="preserve"><value>{0} deployed {1} to {2} facing {3}</value></data>
   <data name="Command_TryStandup" xml:space="preserve"><value>{0} attempts to stand up {1}</value></data>
+  <data name="Command_MascActivation" xml:space="preserve"><value>{0} activates MASC on {1}</value></data>
+  <data name="Command_MascActivationResolved_Success" xml:space="preserve"><value>{0} MASC activation succeeded: rolled {1} (failure on {2} or less, tier {3})</value></data>
+  <data name="Command_MascActivationResolved_Failure" xml:space="preserve"><value>{0} MASC activation failed: rolled {1} (failure on {2} or less, tier {3})</value></data>
+  <data name="Command_MascActivationResolved_AutomaticFailure" xml:space="preserve"><value>{0} MASC automatically failed at tier {1}</value></data>
   <data name="Command_MechStandup" xml:space="preserve"><value>{0} Mech stood up successfully. {1}</value></data>
   <data name="Command_RollDice" xml:space="preserve"><value>{0} rolls</value></data>
   <data name="Command_DiceRolled" xml:space="preserve"><value>{0} rolled {1}</value></data>
@@ -346,6 +350,7 @@
   <data name="Action_ConfirmMovement" xml:space="preserve"><value>Confirm movement</value></data>
   <data name="Action_ConfirmOrSelectNextHex" xml:space="preserve"><value>Confirm or select next hex</value></data>
   <data name="Action_StandStill" xml:space="preserve"><value>Stand Still</value></data>
+  <data name="Action_ActivateMasc" xml:space="preserve"><value>Activate MASC</value></data>
   <data name="Action_StayProne" xml:space="preserve"><value>Stay Prone</value></data>
   <data name="Action_AttemptStandup" xml:space="preserve"><value>Attempt Standup</value></data>
   <data name="Action_ChangeFacing" xml:space="preserve"><value>Change Facing | MP: {0}</value></data>

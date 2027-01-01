@@ -37,6 +37,20 @@ public sealed class MovementCommandSender(IClientGame game, Random? random = nul
         return await game.TryStandupUnit(command);
     }
 
+    public async Task<bool> TryActivateMasc(IPlayer player, IUnit unit)
+    {
+        if (unit is not Mech mech || !mech.CanActivateMasc) return false;
+
+        var command = new MascActivationCommand
+        {
+            GameOriginId = game.Id,
+            PlayerId = player.Id,
+            UnitId = mech.Id
+        };
+
+        return await game.ActivateMasc(command);
+    }
+
     public async Task Move(IPlayer player, IUnit unit, MovementPath path)
     {
         var command = new MoveUnitCommand

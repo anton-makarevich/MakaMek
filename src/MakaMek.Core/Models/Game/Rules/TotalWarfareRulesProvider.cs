@@ -2,6 +2,7 @@ using Sanet.MakaMek.Core.Data.Game.Mechanics;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -505,6 +506,20 @@ public class TotalWarfareRulesProvider : IRulesProvider
             5 => HitDirection.Left, // Left side
             6 => HitDirection.Left, // Left side
             _ => throw new ArgumentOutOfRangeException(nameof(roll), "Roll must be between 1 and 6")
+        };
+    }
+
+    /// <inheritdoc />
+    public int GetMascFailureThreshold(int consecutiveUseTier)
+    {
+        return consecutiveUseTier switch
+        {
+            0 => 2,
+            1 => 4,
+            2 => 6,
+            3 => 10,
+            >= Masc.MaxConsecutiveUseTier => 12,
+            _ => throw new ArgumentOutOfRangeException(nameof(consecutiveUseTier), "Invalid MASC tier")
         };
     }
 
