@@ -26,6 +26,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Factories;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
+using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Factories;
@@ -59,6 +60,9 @@ public class UnitControlStateBenchmarks
     [Params(0, 16, 24)]
     public int Count { get; set; }
 
+    [Params(false, true)]
+    public bool Damaged { get; set; }
+
     private HeadlessUnitTestSession _session = null!;
     private Canvas _canvas = null!;
     private BattleMapViewModel _viewModel = null!;
@@ -68,7 +72,7 @@ public class UnitControlStateBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        UnitControlIdleMetrics.Reset(Count);
+        UnitControlIdleMetrics.Reset(Count, Damaged);
         _session = HeadlessUnitTestSession.GetOrStartForAssembly(
             typeof(UnitControlStateBenchmarks).Assembly);
 
@@ -121,6 +125,17 @@ public class UnitControlStateBenchmarks
                     Direction = index % 6
                 });
                 index++;
+            }
+
+            if (Damaged)
+            {
+                foreach (var unit in _game.Players.SelectMany(p => p.Units))
+                {
+                    if (unit.Parts.TryGetValue(PartLocation.CenterTorso, out var centerTorso))
+                    {
+                        centerTorso.ApplyDamage(2, HitDirection.Front);
+                    }
+                }
             }
 
             _game.HandleCommand(new ChangePhaseCommand
@@ -199,6 +214,7 @@ public class UnitControlStateBenchmarks
 
         UnitControlIdleMetrics.Record(
             Count,
+            Damaged,
             allocatedAfter - allocatedBefore,
             cpuAfter - cpuBefore,
             elapsed);
@@ -255,18 +271,19 @@ internal static class UnitControlIdleMetrics
 {
     private readonly record struct Sample(long AllocatedBytes, TimeSpan CpuTime, TimeSpan Elapsed);
 
-    private static readonly ConcurrentDictionary<int, ConcurrentQueue<Sample>> Samples = new();
+    private static readonly ConcurrentDictionary<(int Count, bool Damaged), ConcurrentQueue<Sample>> Samples = new();
 
-    public static void Reset(int count) => Samples[count] = new ConcurrentQueue<Sample>();
+    public static void Reset(int count, bool damaged) =>
+        Samples[(count, damaged)] = new ConcurrentQueue<Sample>();
 
-    public static void Record(int count, long allocatedBytes, TimeSpan cpuTime, TimeSpan elapsed) =>
-        Samples.GetOrAdd(count, _ => new ConcurrentQueue<Sample>())
+    public static void Record(int count, bool damaged, long allocatedBytes, TimeSpan cpuTime, TimeSpan elapsed) =>
+        Samples.GetOrAdd((count, damaged), _ => new ConcurrentQueue<Sample>())
             .Enqueue(new Sample(allocatedBytes, cpuTime, elapsed));
 
     public static (long AllocatedBytes, double CpuMilliseconds, double ElapsedMilliseconds)?
-        Snapshot(int count)
+        Snapshot(int count, bool damaged)
     {
-        if (!Samples.TryGetValue(count, out var queue)) return null;
+        if (!Samples.TryGetValue((count, damaged), out var queue)) return null;
         var samples = queue.ToArray();
         if (samples.Length == 0) return null;
 
@@ -329,7 +346,8 @@ public sealed class IdleWindowColumn(IdleWindowColumn.Kind kind) : IColumn
     public string GetValue(Summary summary, BenchmarkCase benchmarkCase, SummaryStyle style)
     {
         if (benchmarkCase.Parameters["Count"] is not int count) return "-";
-        var snapshot = UnitControlIdleMetrics.Snapshot(count);
+        var damaged = benchmarkCase.Parameters["Damaged"] is true;
+        var snapshot = UnitControlIdleMetrics.Snapshot(count, damaged);
         if (snapshot is not { } value) return "-";
 
         return kind == Kind.AllocatedBytes

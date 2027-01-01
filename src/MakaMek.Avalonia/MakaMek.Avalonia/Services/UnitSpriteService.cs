@@ -24,18 +24,19 @@ namespace Sanet.MakaMek.Avalonia.Services;
 /// the board's pixel distances.
 /// <para>
 /// The mask atlas is a third optional product of the same package. The pristine atlas is retained;
-/// per damage signature one black overlay atlas (plus cropped overlay frames and a static overlay) is
+/// per exact damage key one damage overlay atlas (plus cropped overlay frames and a static overlay) is
 /// built lazily on the first request and cached, so playback speed and per-frame cost never change.
 /// </para>
 /// </remarks>
 public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
 {
-    private static readonly IReadOnlyDictionary<int, double> EmptyDamage = new Dictionary<int, double>();
+    private const int MaxMaskedCacheEntries = 64;
+
     private readonly IUnitCachingService _unitCachingService;
     private readonly ILogger<UnitSpriteService> _logger;
     private readonly ConcurrentDictionary<string, UnitSpriteSet?> _cache =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<(string Model, int Signature), UnitSpriteSet> _maskedCache = new();
+    private readonly ConcurrentDictionary<(string Model, UnitDamageMaskKey Key), UnitSpriteSet> _maskedCache = new();
 
     public UnitSpriteService(IUnitCachingService unitCachingService, ILogger<UnitSpriteService> logger)
     {
@@ -80,31 +81,71 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     /// <inheritdoc />
     public UnitSpriteSet? GetMaskedSpriteSet(
         string model,
-        int signature,
-        IReadOnlyCollection<int> blackenedPartIds)
+        UnitDamageMaskKey damageKey,
+        IReadOnlyCollection<int> blackenedPartIds,
+        IReadOnlyDictionary<int, double> damageByPartId)
     {
         if (!_cache.TryGetValue(model, out var pristine) || pristine is null)
         {
             return null;
         }
 
-        if (signature == 0 || blackenedPartIds.Count == 0 || !HasMaskableArt(pristine))
+        if (damageKey.IsEmpty
+            || (blackenedPartIds.Count == 0 && damageByPartId.Count == 0)
+            || !HasMaskableArt(pristine))
         {
             return pristine;
         }
 
-        if (_maskedCache.TryGetValue((model, signature), out var cached))
+        if (_maskedCache.TryGetValue((model, damageKey), out var cached))
         {
             return cached;
         }
 
-        var masked = ComposeMasked(model, pristine, blackenedPartIds);
+        var masked = ComposeMasked(model, pristine, blackenedPartIds, damageByPartId);
         if (masked is null)
         {
             return pristine;
         }
 
-        return _maskedCache.GetOrAdd((model, signature), masked);
+        var cacheKey = (model, damageKey);
+        var stored = _maskedCache.GetOrAdd(cacheKey, masked);
+        if (!ReferenceEquals(stored, masked))
+        {
+            DisposeOverlays(masked);
+            return stored;
+        }
+
+        TrimMaskedCache(cacheKey);
+        return stored;
+    }
+
+    private void TrimMaskedCache((string Model, UnitDamageMaskKey Key) keep)
+    {
+        while (_maskedCache.Count > MaxMaskedCacheEntries)
+        {
+            (string Model, UnitDamageMaskKey Key)? victim = null;
+            foreach (var key in _maskedCache.Keys)
+            {
+                if (key == keep) continue;
+                victim = key;
+                break;
+            }
+
+            if (victim is not { } keyToEvict ||
+                !_maskedCache.TryRemove(keyToEvict, out var removed))
+            {
+                break;
+            }
+
+            DisposeOverlays(removed);
+        }
+    }
+
+    private static void DisposeOverlays(UnitSpriteSet set)
+    {
+        set.AtlasOverlay?.Dispose();
+        set.StaticOverlay?.Dispose();
     }
 
     /// <summary>
@@ -317,7 +358,8 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
     private UnitSpriteSet? ComposeMasked(
         string model,
         UnitSpriteSet pristine,
-        IReadOnlyCollection<int> blackenedPartIds)
+        IReadOnlyCollection<int> blackenedPartIds,
+        IReadOnlyDictionary<int, double> damageByPartId)
     {
         var masks = pristine.PartMasks;
         Bitmap? atlasOverlay = null;
@@ -332,7 +374,7 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                     masks.Atlas,
                     new PixelRect(0, 0, masks.Atlas.PixelSize.Width, masks.Atlas.PixelSize.Height),
                     blackenedPartIds,
-                    EmptyDamage);
+                    damageByPartId);
             }
 
             if (pristine.StaticImage is not null && masks?.Sheet.Static is { } staticCell)
@@ -343,7 +385,7 @@ public class UnitSpriteService : IUnitSpriteService<UnitSpriteSet>
                     masks.Atlas,
                     new PixelRect(staticCell.X, staticCell.Y, staticCell.Width, staticCell.Height),
                     blackenedPartIds,
-                    EmptyDamage);
+                    damageByPartId);
             }
 
             Dictionary<string, IReadOnlyList<CroppedBitmap>>? overlayFrames = null;

@@ -1,21 +1,28 @@
+using Sanet.MakaMek.Services;
+
 namespace Sanet.MakaMek.Presentation.Models.Assets;
 
 /// <summary>
-/// The damage effects of one unit resolved against a package's mask palette: mask ids to darken to
-/// black and mask ids to tint with a damage overlay and their clamped intensity.
+/// Resolved visual damage for one mask view: destroyed limbs to blacken, surviving locations with
+/// their darkening intensities, and an exact value-type key for caching composed overlays.
 /// </summary>
 public sealed class UnitDamageMaskState
 {
     /// <summary>Nothing to render: the unit is pristine or the palette has no mapped locations.</summary>
-    public static UnitDamageMaskState None { get; } = new([], new Dictionary<int, double>());
+    public static UnitDamageMaskState None { get; } = new(default, [], new Dictionary<int, double>());
 
     public UnitDamageMaskState(
+        UnitDamageMaskKey key,
         IReadOnlyList<int> blackenedPartIds,
         IReadOnlyDictionary<int, double> damageByPartId)
     {
+        Key = key;
         BlackenedPartIds = blackenedPartIds;
         DamageByPartId = damageByPartId;
     }
+
+    /// <summary>Exact visible damage state for overlay caching.</summary>
+    public UnitDamageMaskKey Key { get; }
 
     /// <summary>Mask ids of destroyed arms and legs, ascending.</summary>
     public IReadOnlyList<int> BlackenedPartIds { get; }

@@ -8,6 +8,8 @@ using NSubstitute;
 using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Services;
+using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Services;
 using Shouldly;
 
 namespace MakaMek.Avalonia.AppTests.Services;
@@ -22,51 +24,15 @@ public class UnitSpriteServiceDamageTests
         {
             var sourcePng = CreatePng([unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
             var maskPng = CreatePng([unchecked((int)0xFF0A0000), unchecked((int)0xFF220000)]);
-            var palette = new Dictionary<string, int>
-            {
-                ["LeftArm"] = 10,
-                ["CenterTorso"] = 34
-            };
-            var caching = Substitute.For<IUnitCachingService>();
-            caching.GetUnitAnimation(Model).Returns(Task.FromResult<UnitAnimationData?>(
-                new UnitAnimationData(sourcePng, new UnitSpriteSheet
-                {
-                    CellWidth = 2,
-                    CellHeight = 1,
-                    Padding = 0,
-                    Animations = new Dictionary<string, UnitSpriteAnimation>
-                    {
-                        ["Walk"] = new()
-                        {
-                            Row = 0,
-                            Frames = 1,
-                            Loop = true,
-                            Fps = 1,
-                            DistancePerCycle = 1
-                        }
-                    }
-                })));
-            caching.GetUnitPartMasks(Model).Returns(Task.FromResult<UnitPartMaskData?>(
-                new UnitPartMaskData(maskPng, new UnitPartMaskSheet
-                {
-                    CellWidth = 2,
-                    CellHeight = 1,
-                    Padding = 0,
-                    Animations = new Dictionary<string, UnitPartMaskAnimation>
-                    {
-                        ["Walk"] = new() { Row = 0, Frames = 1 }
-                    },
-                    Static = new UnitPartMaskCell { Width = 2, Height = 1 }
-                }, palette)));
-            caching.GetUnitPronePartMasks(Model).Returns(Task.FromResult<UnitPartMaskData?>(null));
-            caching.GetUnitImage(Model).Returns(Task.FromResult<byte[]?>(sourcePng));
-            caching.GetUnitProneImage(Model).Returns(Task.FromResult<byte[]?>(null));
-
-            var spriteService = new UnitSpriteService(caching, NullLogger<UnitSpriteService>.Instance);
+            var spriteService = CreateService(sourcePng, maskPng, hasMasks: true);
             try
             {
                 var pristine = await spriteService.GetSpriteSet(Model);
-                var masked = spriteService.GetMaskedSpriteSet(Model, signature: 1, blackenedPartIds: [10]);
+                var masked = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey(1 << (int)PartLocation.LeftArm),
+                    [10],
+                    new Dictionary<int, double>());
 
                 pristine.ShouldNotBeNull();
                 masked.ShouldNotBeNull();
@@ -87,6 +53,189 @@ public class UnitSpriteServiceDamageTests
                 spriteService.ClearCache();
             }
         });
+
+    [Fact]
+    public Task GetMaskedSpriteSet_DamagesSurvivingLocation_WithPartialAlpha_InStaticAndAnimatedFrames() =>
+        HarnessSession.Run(async () =>
+        {
+            var sourcePng = CreatePng([unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
+            var maskPng = CreatePng([unchecked((int)0xFF0A0000), unchecked((int)0xFF220000)]);
+            var spriteService = CreateService(sourcePng, maskPng, hasMasks: true);
+            try
+            {
+                await spriteService.GetSpriteSet(Model);
+                var masked = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey(0, (PartLocation.CenterTorso, 0.5)),
+                    [],
+                    new Dictionary<int, double> { [34] = 0.5 });
+
+                masked.ShouldNotBeNull();
+                masked.StaticOverlay.ShouldNotBeNull();
+                masked.AtlasOverlay.ShouldNotBeNull();
+                var expectedAlpha = (int)Math.Round(255 * 0.65 * 0.5);
+                ReadPixels(masked.StaticOverlay!)[0].ShouldBe(0);
+                ((ReadPixels(masked.StaticOverlay!)[1] >> 24) & 0xFF).ShouldBe(expectedAlpha);
+                ReadPixels(masked.AtlasOverlay!)[0].ShouldBe(0);
+                ((ReadPixels(masked.AtlasOverlay!)[1] >> 24) & 0xFF).ShouldBe(expectedAlpha);
+                masked.OverlayFrames.ShouldNotBeNull()["Walk"].ShouldHaveSingleItem()
+                    .SourceRect.ShouldBe(UnitSpriteService.GetFrameRect(0, 2, 1, 0, 0));
+            }
+            finally
+            {
+                spriteService.ClearCache();
+            }
+        });
+
+    [Fact]
+    public Task GetMaskedSpriteSet_CacheSeparatesDifferentDamageStates() =>
+        HarnessSession.Run(async () =>
+        {
+            var sourcePng = CreatePng([unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
+            var maskPng = CreatePng([unchecked((int)0xFF0A0000), unchecked((int)0xFF220000)]);
+            var spriteService = CreateService(sourcePng, maskPng, hasMasks: true);
+            try
+            {
+                await spriteService.GetSpriteSet(Model);
+                var light = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey(0, (PartLocation.CenterTorso, 0.25)),
+                    [],
+                    new Dictionary<int, double> { [34] = 0.25 });
+                var heavy = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey(0, (PartLocation.CenterTorso, 0.75)),
+                    [],
+                    new Dictionary<int, double> { [34] = 0.75 });
+                var lightAgain = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey(0, (PartLocation.CenterTorso, 0.25)),
+                    [],
+                    new Dictionary<int, double> { [34] = 0.25 });
+
+                light.ShouldNotBeNull();
+                heavy.ShouldNotBeNull();
+                light.ShouldNotBeSameAs(heavy);
+                lightAgain.ShouldBeSameAs(light);
+                var lightAlpha = (ReadPixels(light.StaticOverlay!)[1] >> 24) & 0xFF;
+                var heavyAlpha = (ReadPixels(heavy.StaticOverlay!)[1] >> 24) & 0xFF;
+                lightAlpha.ShouldBeGreaterThan(0);
+                heavyAlpha.ShouldBeGreaterThan(lightAlpha);
+            }
+            finally
+            {
+                spriteService.ClearCache();
+            }
+        });
+
+    [Fact]
+    public Task GetMaskedSpriteSet_ReturnsPristine_WhenThePackageHasNoTopDownMask() =>
+        HarnessSession.Run(async () =>
+        {
+            var sourcePng = CreatePng([unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
+            var spriteService = CreateService(sourcePng, sourcePng, hasMasks: false);
+            try
+            {
+                var pristine = await spriteService.GetSpriteSet(Model);
+                var masked = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    CreateKey(0, (PartLocation.CenterTorso, 0.5)),
+                    [],
+                    new Dictionary<int, double> { [34] = 0.5 });
+
+                pristine.ShouldNotBeNull();
+                masked.ShouldBeSameAs(pristine);
+                masked.StaticOverlay.ShouldBeNull();
+                masked.AtlasOverlay.ShouldBeNull();
+            }
+            finally
+            {
+                spriteService.ClearCache();
+            }
+        });
+
+    [Fact]
+    public Task GetMaskedSpriteSet_ReturnsPristine_ForAnEmptyDamageKey() =>
+        HarnessSession.Run(async () =>
+        {
+            var sourcePng = CreatePng([unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
+            var maskPng = CreatePng([unchecked((int)0xFF0A0000), unchecked((int)0xFF220000)]);
+            var spriteService = CreateService(sourcePng, maskPng, hasMasks: true);
+            try
+            {
+                var pristine = await spriteService.GetSpriteSet(Model);
+                var masked = spriteService.GetMaskedSpriteSet(
+                    Model,
+                    default,
+                    [],
+                    new Dictionary<int, double>());
+
+                pristine.ShouldNotBeNull();
+                masked.ShouldBeSameAs(pristine);
+            }
+            finally
+            {
+                spriteService.ClearCache();
+            }
+        });
+
+    private static UnitSpriteService CreateService(byte[] sourcePng, byte[] maskPng, bool hasMasks)
+    {
+        var caching = Substitute.For<IUnitCachingService>();
+        caching.GetUnitAnimation(Model).Returns(Task.FromResult<UnitAnimationData?>(
+            new UnitAnimationData(sourcePng, new UnitSpriteSheet
+            {
+                CellWidth = 2,
+                CellHeight = 1,
+                Padding = 0,
+                Animations = new Dictionary<string, UnitSpriteAnimation>
+                {
+                    ["Walk"] = new()
+                    {
+                        Row = 0,
+                        Frames = 1,
+                        Loop = true,
+                        Fps = 1,
+                        DistancePerCycle = 1
+                    }
+                }
+            })));
+        caching.GetUnitPartMasks(Model).Returns(Task.FromResult<UnitPartMaskData?>(
+            hasMasks
+                ? new UnitPartMaskData(maskPng, new UnitPartMaskSheet
+                {
+                    CellWidth = 2,
+                    CellHeight = 1,
+                    Padding = 0,
+                    Animations = new Dictionary<string, UnitPartMaskAnimation>
+                    {
+                        ["Walk"] = new() { Row = 0, Frames = 1 }
+                    },
+                    Static = new UnitPartMaskCell { Width = 2, Height = 1 }
+                }, new Dictionary<string, int>
+                {
+                    ["LeftArm"] = 10,
+                    ["CenterTorso"] = 34
+                })
+                : null));
+        caching.GetUnitPronePartMasks(Model).Returns(Task.FromResult<UnitPartMaskData?>(null));
+        caching.GetUnitImage(Model).Returns(Task.FromResult<byte[]?>(sourcePng));
+        caching.GetUnitProneImage(Model).Returns(Task.FromResult<byte[]?>(null));
+        return new UnitSpriteService(caching, NullLogger<UnitSpriteService>.Instance);
+    }
+
+    private static UnitDamageMaskKey CreateKey(
+        int blackenedLocations,
+        params (PartLocation Location, double Damage)[] damage)
+    {
+        Span<double> damageByLocation = stackalloc double[UnitDamageMaskKey.LocationSlotCount];
+        foreach (var (location, value) in damage)
+        {
+            damageByLocation[(int)location] = value;
+        }
+
+        return new UnitDamageMaskKey(blackenedLocations, damageByLocation);
+    }
 
     private static byte[] CreatePng(int[] pixels)
     {

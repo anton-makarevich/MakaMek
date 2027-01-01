@@ -184,44 +184,129 @@ public class UnitControlDamageTests
     });
 
     [Fact]
-    public Task StandingVisual_IsNotDarkenedByLocationDamage() => HarnessSession.Run(async () =>
+    public Task StandingVisual_DarkensLocationDamage_Progressively() => HarnessSession.Run(async () =>
     {
         var (mech, centerTorso, _) = CreateProneMech();
         mech.StandUp(HexDirection.Top);
-        var proneImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
+        var staticImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
         var mask = CreateMaskBitmap([34]);
         var palette = new Dictionary<string, int> { ["CenterTorso"] = 34 };
+        var maskSet = new UnitPartMaskSet(mask, new UnitPartMaskSheet
+        {
+            CellWidth = 1,
+            CellHeight = 1,
+            Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+        });
         var spriteSet = new UnitSpriteSet(
             Model,
             Atlas: null,
-            StaticImage: CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]),
+            StaticImage: staticImage,
             CellWidth: 1,
             CellHeight: 1,
             Clips: new Dictionary<string, UnitSpriteClip>(),
-            PartMasks: null,
-            ProneImage: proneImage,
-            PronePartMasks: new UnitPartMaskSet(mask, new UnitPartMaskSheet
-            {
-                CellWidth = 1,
-                CellHeight = 1,
-                Static = new UnitPartMaskCell { Width = 1, Height = 1 }
-            }),
+            PartMasks: maskSet,
             MaskPalette: palette);
-        var control = CreateControl(mech, spriteSet);
+        var partialOverlay = CreateBitmap(1, 1, [unchecked((int)0x37000000)]);
+        var maskedSpriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: staticImage,
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: maskSet,
+            MaskPalette: palette,
+            StaticOverlay: partialOverlay);
+        var control = CreateControl(mech, spriteSet, maskedSpriteSet: maskedSpriteSet);
         var window = new Window { Content = control };
         try
         {
             window.Show();
-            await Task.Delay(60);
-            Pump();
+            await WaitForAsync(() => ReferenceEquals(ImageOf(control).Source, staticImage));
+            OverlayOf(control).Source.ShouldBeNull();
 
             centerTorso.ApplyDamage(2, HitDirection.Front);
             control.RefreshState();
-            await Task.Delay(100);
+            await WaitForAsync(() => ReferenceEquals(OverlayOf(control).Source, partialOverlay));
+
+            ImageOf(control).Source.ShouldBeSameAs(staticImage,
+                "the damage overlay leaves the pristine art untouched");
+            var alpha = (int)PixelAlpha(partialOverlay, 0);
+            alpha.ShouldBeGreaterThan(0);
+            alpha.ShouldBeLessThan(166, "surviving location damage uses proportional alpha, not maximum black");
+        }
+        finally
+        {
+            window.Close();
+            control.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task StandingVisual_RearOnlyTorsoDamage_DoesNotRecomposeTopDownOverlay() => HarnessSession.Run(async () =>
+    {
+        var (mech, centerTorso, _) = CreateProneMech();
+        mech.StandUp(HexDirection.Top);
+        var staticImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
+        var mask = CreateMaskBitmap([34]);
+        var palette = new Dictionary<string, int> { ["CenterTorso"] = 34 };
+        var maskSet = new UnitPartMaskSet(mask, new UnitPartMaskSheet
+        {
+            CellWidth = 1,
+            CellHeight = 1,
+            Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+        });
+        var spriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: staticImage,
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: maskSet,
+            MaskPalette: palette);
+        var partialOverlay = CreateBitmap(1, 1, [unchecked((int)0x37000000)]);
+        var maskedSpriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: staticImage,
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: maskSet,
+            MaskPalette: palette,
+            StaticOverlay: partialOverlay);
+        IUnitSpriteService<UnitSpriteSet>? capturedService = null;
+        var control = CreateControl(mech, spriteSet, maskedSpriteSet: maskedSpriteSet,
+            configureSpriteService: service => capturedService = service);
+        var window = new Window { Content = control };
+        try
+        {
+            window.Show();
+            await WaitForAsync(() => ReferenceEquals(ImageOf(control).Source, staticImage));
+
+            centerTorso.ApplyDamage(1, HitDirection.Front);
+            control.RefreshState();
+            await WaitForAsync(() => ReferenceEquals(OverlayOf(control).Source, partialOverlay));
+            capturedService.ShouldNotBeNull();
+            capturedService.Received(1).GetMaskedSpriteSet(
+                Model,
+                Arg.Any<UnitDamageMaskKey>(),
+                Arg.Any<IReadOnlyCollection<int>>(),
+                Arg.Any<IReadOnlyDictionary<int, double>>());
+
+            centerTorso.ApplyDamage(1, HitDirection.Rear);
+            control.RefreshState();
+            await Task.Delay(60);
             Pump();
 
-            OverlayOf(control).Source.ShouldBeNull(
-                "standing board sprites keep the existing destruction contract");
+            capturedService.Received(1).GetMaskedSpriteSet(
+                Model,
+                Arg.Any<UnitDamageMaskKey>(),
+                Arg.Any<IReadOnlyCollection<int>>(),
+                Arg.Any<IReadOnlyDictionary<int, double>>());
+            OverlayOf(control).Source.ShouldBeSameAs(partialOverlay,
+                "rear-only torso armor does not change the front-view top-down overlay");
         }
         finally
         {
@@ -337,7 +422,8 @@ public class UnitControlDamageTests
         IUnit unit,
         UnitSpriteSet spriteSet,
         Task<Bitmap?>? imageTask = null,
-        UnitSpriteSet? maskedSpriteSet = null)
+        UnitSpriteSet? maskedSpriteSet = null,
+        Action<IUnitSpriteService<UnitSpriteSet>>? configureSpriteService = null)
     {
         var imageService = Substitute.For<IImageService<Bitmap>>();
         imageService.GetImage("units/mechs", Model)
@@ -349,10 +435,13 @@ public class UnitControlDamageTests
         {
             spriteService.GetMaskedSpriteSet(
                     Model,
-                    Arg.Any<int>(),
-                    Arg.Any<IReadOnlyCollection<int>>())
+                    Arg.Any<UnitDamageMaskKey>(),
+                    Arg.Any<IReadOnlyCollection<int>>(),
+                    Arg.Any<IReadOnlyDictionary<int, double>>())
                 .Returns(maskedSpriteSet);
         }
+
+        configureSpriteService?.Invoke(spriteService);
         var services = ((App)Application.Current!).ServiceProvider!;
         var viewModel = ActivatorUtilities.CreateInstance<BattleMapViewModel>(
             services, new TestDispatcherService());

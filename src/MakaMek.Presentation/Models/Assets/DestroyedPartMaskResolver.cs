@@ -1,79 +1,19 @@
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
+using Sanet.MakaMek.Services;
 
 namespace Sanet.MakaMek.Presentation.Models.Assets;
 
 /// <summary>
 /// Maps the unit's live part state onto a package's mask palette. Pure presentation logic: it reads
-/// the core part state and returns data the platform layer can use to darken pixels.
+/// the core part state and returns the blackened ids, progressive darkening intensities and cache key
+/// the platform layer uses to compose overlays.
 /// </summary>
-/// <remarks>
-/// Only destroyed arms and legs are darkened to black; they stay visible as black silhouettes.
-/// Torsos are optional tint ids, and a head loss destroys the unit, which keeps the whole-unit cross
-/// and the intact art. Side-torso destruction already makes the arm report
-/// <see cref="UnitPart.IsDestroyed"/> through <see cref="UnitPart.DamageTransferPart"/>, so it needs
-/// no special case here.
-/// </remarks>
 public static class DestroyedPartMaskResolver
 {
-    private static readonly PartLocation[] DestroyedLimbParts =
-    [
-        PartLocation.LeftArm,
-        PartLocation.RightArm,
-        PartLocation.LeftLeg,
-        PartLocation.RightLeg
-    ];
+    private const int LocationSlotCount = UnitDamageMaskKey.LocationSlotCount;
 
     private static readonly PartLocation[] MappedLocations = Enum.GetValues<PartLocation>();
-
-    /// <summary>
-    /// Resolves the blackened part ids and cache signature for a unit against a mask palette.
-    /// </summary>
-    /// <param name="unit">Unit whose part state is authoritative.</param>
-    /// <param name="palette">Mask palette from <c>unit-parts.json</c> (part name → id).</param>
-    public static DestroyedPartMaskState Resolve(
-        IUnit unit,
-        IReadOnlyDictionary<string, int> palette)
-    {
-        if (palette.Count == 0)
-        {
-            return DestroyedPartMaskState.None;
-        }
-
-        var damage = ResolveDamage(unit, palette, UnitDamageView.Front);
-        if (!damage.HasBlackenedParts)
-        {
-            return DestroyedPartMaskState.None;
-        }
-
-        return new DestroyedPartMaskState(
-            GetSignature(unit, palette),
-            damage.BlackenedPartIds);
-    }
-
-    /// <summary>
-    /// The damage signature alone, allocation-free for state application. It matches the signature
-    /// <see cref="Resolve"/> returns, so a control can edge-detect a destruction before building ids.
-    /// </summary>
-    public static int GetSignature(IUnit unit, IReadOnlyDictionary<string, int> palette)
-    {
-        if (palette.Count == 0)
-        {
-            return 0;
-        }
-
-        var signature = 0;
-        for (var index = 0; index < DestroyedLimbParts.Length; index++)
-        {
-            var location = DestroyedLimbParts[index];
-            if (palette.TryGetPartId(location, out _) && IsDestroyed(unit, location))
-            {
-                signature |= 1 << index;
-            }
-        }
-
-        return signature;
-    }
 
     /// <summary>
     /// True when any part of the unit is damaged, destroyed or not pristine, so callers can skip
@@ -119,16 +59,17 @@ public static class DestroyedPartMaskResolver
 
         var blackened = new List<int>();
         var damage = new Dictionary<int, double>();
+        Span<double> damageByLocation = stackalloc double[LocationSlotCount];
+        var blackenedLocations = 0;
 
         foreach (var location in MappedLocations)
         {
-            if (!parts.TryGetValue(location, out var part) ||
-                !palette.TryGetPartId(location, out var id))
+            if (parts.TryGetValue(location, out var part) &&
+                palette.TryGetPartId(location, out var id))
             {
-                continue;
+                AddPartEffects(location, part, id, view, blackened, damage, damageByLocation,
+                    ref blackenedLocations);
             }
-
-            AddPartEffects(part, id, view, blackened, damage);
         }
 
         if (blackened.Count == 0 && damage.Count == 0)
@@ -137,25 +78,33 @@ public static class DestroyedPartMaskResolver
         }
 
         blackened.Sort();
-        return new UnitDamageMaskState(blackened, damage);
+        return new UnitDamageMaskState(
+            new UnitDamageMaskKey(blackenedLocations, damageByLocation),
+            blackened,
+            damage);
     }
 
     private static void AddPartEffects(
+        PartLocation location,
         UnitPart part,
         int id,
         UnitDamageView view,
         List<int> blackened,
-        Dictionary<int, double> damage)
+        Dictionary<int, double> damage,
+        Span<double> damageByLocation,
+        ref int blackenedLocations)
     {
         if (part.IsDestroyed)
         {
             if (part.Location.IsArm() || part.Location.IsLeg())
             {
                 blackened.Add(id);
+                blackenedLocations |= 1 << (int)location;
             }
             else
             {
                 damage[id] = 1.0;
+                damageByLocation[(int)location] = 1.0;
             }
 
             return;
@@ -165,6 +114,7 @@ public static class DestroyedPartMaskResolver
         if (intensity > 0)
         {
             damage[id] = intensity;
+            damageByLocation[(int)location] = intensity;
         }
     }
 
@@ -188,7 +138,4 @@ public static class DestroyedPartMaskResolver
         var lostStructure = Math.Max(0, part.MaxStructure - part.CurrentStructure);
         return Math.Clamp((lostArmor + lostStructure) / (double)maxTotal, 0d, 1d);
     }
-
-    private static bool IsDestroyed(IUnit unit, PartLocation location) =>
-        unit.Parts.TryGetValue(location, out var part) && part.IsDestroyed;
 }
