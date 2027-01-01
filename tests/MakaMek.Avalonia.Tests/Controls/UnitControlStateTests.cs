@@ -68,6 +68,15 @@ public class UnitControlStateTests
         Pump();
 
         harness.Control.IsVisible.ShouldBeFalse();
+        harness.Control.ActionButtons.IsVisible.ShouldBeFalse();
+        HealthBarsOf(harness.Canvas).IsVisible.ShouldBeFalse();
+
+        harness.SetDeployed();
+        harness.ViewModel.NotifyStateChanged();
+        Pump();
+
+        harness.Control.IsVisible.ShouldBeTrue();
+        HealthBarsOf(harness.Canvas).IsVisible.ShouldBeTrue();
         return Task.CompletedTask;
     });
 
@@ -293,6 +302,7 @@ public class UnitControlStateTests
 
         public void SetPosition(HexPosition position) => Position = position;
         public void SetUndeployed() => _hasPosition = false;
+        public void SetDeployed() => _hasPosition = true;
         public void SetArmor(int armor) => _armor = armor;
         public void SetStatus(UnitStatus status) => _status = status;
 

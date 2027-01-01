@@ -88,8 +88,10 @@ public class UnitControlVisibilityScreenshotTests
             await SettleAsync(window);
             var control = view.GetVisualDescendants().OfType<UnitControl>()
                 .Single(candidate => candidate.UnitId == unit.Id);
-            await WaitAsync(window, () => control.IsVisible);
+            var unitImage = UnitImageOf(control);
+            await WaitAsync(window, () => control.IsVisible && unitImage.Source is not null);
             control.IsVisible.ShouldBeTrue();
+            unitImage.Source.ShouldNotBeNull();
             await SaveEvidenceAsync(window, "01-unit-on-board.png");
 
             unit.RemoveFromBoard();
@@ -97,6 +99,11 @@ public class UnitControlVisibilityScreenshotTests
             await WaitAsync(window, () => !control.IsVisible);
 
             control.IsVisible.ShouldBeFalse();
+            var parent = control.Parent.ShouldNotBeNull();
+            parent.ShouldBeAssignableTo<Canvas>();
+            var healthBars = ((Canvas)parent).Children.OfType<StackPanel>()
+                .Single(panel => panel.Children.OfType<ProgressBar>().Any());
+            healthBars.IsVisible.ShouldBeFalse("the whole unit control, including its sibling panels, must hide");
             await SaveEvidenceAsync(window, "02-unit-removed-from-board.png");
         }
         finally
@@ -105,6 +112,9 @@ public class UnitControlVisibilityScreenshotTests
             viewModel.Dispose();
         }
     });
+
+    private static Image UnitImageOf(UnitControl control) =>
+        control.Children.OfType<Image>().First();
 
     private static async Task WaitAsync(Window window, Func<bool> condition)
     {

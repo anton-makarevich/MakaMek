@@ -374,6 +374,7 @@ public class UnitControl : Grid, IDisposable
         if (state.Position == null)
         {
             IsVisible = state.IsDeployed;
+            HideAttachedPanels();
             ProcessEvents(state.Events);
             return;
         }
@@ -381,6 +382,7 @@ public class UnitControl : Grid, IDisposable
         UpdateStatusIndicators(state);
         _selectionHex.Update(state.SelectionKind);
         UpdateRotation(state);
+        _eventsPanel.IsVisible = true;
 
         // Phase 2: Process events (modifies _eventsPanel.Children before positioning)
         ProcessEvents(state.Events);
@@ -473,6 +475,15 @@ public class UnitControl : Grid, IDisposable
         if (_unit.Position == null) return;
         var hexPosition = _unit.Position;
         PositionAttachedElements(hexPosition.Coordinates.H, hexPosition.Coordinates.V);
+    }
+
+    private void HideAttachedPanels()
+    {
+        _actionButtons.IsVisible = false;
+        _healthBars.IsVisible = false;
+        _heatBar.IsVisible = false;
+        _eventsPanel.IsVisible = false;
+        HideMovementPath();
     }
 
     private void PositionAttachedElements(double leftPos, double topPos)
