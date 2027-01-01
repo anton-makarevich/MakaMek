@@ -53,9 +53,7 @@ internal sealed class PhysicalAttackConsequenceApplier
             var criticalHitsCommand = _game.CriticalHitsCalculator.CalculateCriticalHits(unit, damage);
             if (criticalHitsCommand != null)
             {
-                criticalHitsCommand.GameOriginId = _game.Id;
-                _game.OnCriticalHitsResolution(criticalHitsCommand);
-                _game.CommandPublisher.PublishCommand(criticalHitsCommand);
+                _game.ApplyAndPublishCriticalHitsResolution(criticalHitsCommand);
 
                 componentHits = [.. criticalHitsCommand.CriticalHits.SelectMany(ch => ch.HitComponents ?? [])];
                 blownOffParts = [.. criticalHitsCommand.CriticalHits

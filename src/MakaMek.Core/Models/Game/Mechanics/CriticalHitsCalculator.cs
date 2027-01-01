@@ -43,88 +43,80 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
     /// <returns>A command containing the calculated results and destruction metadata, or <see langword="null"/> when no critical hits occurred.</returns>
     public CriticalHitsResolutionCommand? CalculateCriticalHits(IUnit unit, List<LocationDamageData> hitLocationsData)
     {
-        if (!hitLocationsData.Any(damage => damage.StructureDamage > 0))
-            return null;
-        
-        var destroyedPartsBefore = unit.Parts.Values
-            .Where(part => part.IsDestroyed)
-            .Select(part => part.Location)
-            .ToHashSet();
-        var wasDestroyedBefore = unit.IsDestroyed;
-        
-        var simulationUnit = CreateSimulationUnit(unit);
-        var allCriticalHitsData = ProcessAndApplyCriticalHitsDamage(simulationUnit, hitLocationsData);
-
-        // If no critical hits occurred, no need to send a command
-        if (allCriticalHitsData.Count == 0)
-            return null;
-
-        // The authoritative unit is deliberately left untouched, so the destruction metadata must be
-        // read from the simulation copy the critical hits were actually applied to.
-        var newlyDestroyedParts = simulationUnit.Parts.Values
-            .Where(part => part.IsDestroyed && !destroyedPartsBefore.Contains(part.Location))
-            .Select(part => part.Location)
-            .ToList();
-
-        return new CriticalHitsResolutionCommand
-        {
-            GameOriginId = Guid.Empty,
-            TargetId = unit.Id,
-            CriticalHits = allCriticalHitsData,
-            DestroyedParts = newlyDestroyedParts.Count > 0 ? newlyDestroyedParts : null,
-            UnitDestroyed = !wasDestroyedBefore && simulationUnit.IsDestroyed
-        };
+        var requests = CreateDamageRequests(hitLocationsData);
+        return CalculateCriticalHits(unit, requests);
     }
 
     public CriticalHitsResolutionCommand? CalculateForcedCriticalHits(
         IUnit unit,
         IReadOnlyList<PartLocation> locations)
     {
-        var forcedLocations = locations.Distinct().ToList();
-        if (forcedLocations.Count == 0) return null;
+        var requests = locations
+            .Distinct()
+            .Select(location => CriticalHitRequest.ForForcedCriticalHit(location, 1))
+            .ToList();
 
-        var destroyedPartsBefore = unit.Parts.Values
-            .Where(part => part.IsDestroyed)
-            .Select(part => part.Location)
-            .ToHashSet();
+        return CalculateCriticalHits(unit, requests);
+    }
+
+    private CriticalHitsResolutionCommand? CalculateCriticalHits(
+        IUnit unit,
+        List<CriticalHitRequest> requests)
+    {
+        if (requests.Count == 0)
+            return null;
+
+        var destroyedPartsBefore = GetDestroyedParts(unit);
         var wasDestroyedBefore = unit.IsDestroyed;
 
         var simulationUnit = CreateSimulationUnit(unit);
-        if (simulationUnit is not Mech simulationMech) return null;
+        var allCriticalHitsData = ProcessAndApplyCriticalHitsDamage(simulationUnit, requests);
 
-        var forcedCriticalHits = new List<LocationCriticalHitsData>();
-        foreach (var location in forcedLocations)
-        {
-            var criticalHit = simulationMech.ResolveForcedCriticalHit(
-                location, _diceRoller, _damageTransferCalculator);
-            if (criticalHit == null) continue;
+        // If no critical hits occurred, no need to send a command
+        if (allCriticalHitsData.Count == 0)
+            return null;
 
-            forcedCriticalHits.Add(criticalHit);
-            simulationMech.ApplyCriticalHits([criticalHit]);
-        }
+        return CreateResolutionCommand(
+            unit,
+            simulationUnit,
+            allCriticalHitsData,
+            destroyedPartsBefore,
+            wasDestroyedBefore);
+    }
 
-        if (forcedCriticalHits.Count == 0) return null;
-
-        var explosionDamage = forcedCriticalHits
-            .SelectMany(hit => hit.HitComponents?.SelectMany(c => c.ExplosionDamageDistribution) ?? [])
+    private static List<CriticalHitRequest> CreateDamageRequests(IEnumerable<LocationDamageData> hitLocationsData) =>
+        [.. hitLocationsData
             .Where(damage => damage.StructureDamage > 0)
-            .ToList();
-        var allCriticalHits = new List<LocationCriticalHitsData>(forcedCriticalHits);
-        if (explosionDamage.Count > 0)
-        {
-            allCriticalHits.AddRange(ProcessAndApplyCriticalHitsDamage(simulationUnit, explosionDamage));
-        }
+            .Select(damage => CriticalHitRequest.ForDamage(damage.Location, damage.StructureDamage))];
 
-        var newlyDestroyedParts = simulationUnit.Parts.Values
+    private static HashSet<PartLocation> GetDestroyedParts(IUnit unit) =>
+        [.. unit.Parts.Values
+            .Where(part => part.IsDestroyed)
+            .Select(part => part.Location)];
+
+    private static List<PartLocation> GetNewlyDestroyedParts(
+        Unit simulationUnit,
+        HashSet<PartLocation> destroyedPartsBefore) =>
+        [.. simulationUnit.Parts.Values
             .Where(part => part.IsDestroyed && !destroyedPartsBefore.Contains(part.Location))
-            .Select(part => part.Location)
-            .ToList();
+            .Select(part => part.Location)];
+
+    private static CriticalHitsResolutionCommand CreateResolutionCommand(
+        IUnit unit,
+        Unit simulationUnit,
+        List<LocationCriticalHitsData> criticalHits,
+        HashSet<PartLocation> destroyedPartsBefore,
+        bool wasDestroyedBefore)
+    {
+        // The authoritative unit is deliberately left untouched, so the destruction metadata must be
+        // read from the simulation copy the critical hits were actually applied to.
+        var newlyDestroyedParts = GetNewlyDestroyedParts(simulationUnit, destroyedPartsBefore);
 
         return new CriticalHitsResolutionCommand
         {
             GameOriginId = Guid.Empty,
             TargetId = unit.Id,
-            CriticalHits = allCriticalHits,
+            CriticalHits = criticalHits,
             DestroyedParts = newlyDestroyedParts.Count > 0 ? newlyDestroyedParts : null,
             UnitDestroyed = !wasDestroyedBefore && simulationUnit.IsDestroyed
         };
@@ -165,26 +157,21 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
             false // Not blown off
         );
         
-        var destroyedPartsBefore = unit.Parts.Values
-            .Where(part => part.IsDestroyed)
-            .Select(part => part.Location)
-            .ToHashSet();
+        var destroyedPartsBefore = GetDestroyedParts(unit);
         var wasDestroyedBefore = unit.IsDestroyed;
 
         var simulationUnit = CreateSimulationUnit(unit);
         simulationUnit.ApplyCriticalHits([forcedCriticalHit]);
-        var explosionConsequences =
-            ProcessAndApplyCriticalHitsDamage(simulationUnit, [.. explosionDamageData]);
+        var explosionConsequences = ProcessAndApplyCriticalHitsDamage(
+            simulationUnit,
+            CreateDamageRequests(explosionDamageData));
 
         var criticalHits = new List<LocationCriticalHitsData> { forcedCriticalHit }
             .Concat(explosionConsequences).ToList();
 
         // Read the destruction off the simulation copy: the authoritative unit is only damaged later,
         // when the resulting command is handled.
-        var newlyDestroyedParts = simulationUnit.Parts.Values
-            .Where(part => part.IsDestroyed && !destroyedPartsBefore.Contains(part.Location))
-            .Select(part => part.Location)
-            .ToList();
+        var newlyDestroyedParts = GetNewlyDestroyedParts(simulationUnit, destroyedPartsBefore);
 
         return new HeatExplosionResolution(
             criticalHits,
@@ -202,18 +189,17 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
         return simulationUnit;
     }
 
-    private List<LocationCriticalHitsData> ProcessAndApplyCriticalHitsDamage(Unit unit, List<LocationDamageData> hitLocationsData)
+    private List<LocationCriticalHitsData> ProcessAndApplyCriticalHitsDamage(
+        Unit unit,
+        List<CriticalHitRequest> requests)
     {
         var allCriticalHitsData = new List<LocationCriticalHitsData>();
+        var requestsToProcess = new Queue<CriticalHitRequest>(requests);
 
-        // Process each location that received damage
-        var locationsWithStructureDamage = new Queue<LocationDamageData>( hitLocationsData
-            .Where(d => d.StructureDamage > 0));
-        
-        while (locationsWithStructureDamage.Count > 0)
+        while (requestsToProcess.Count > 0)
         {
-            var locationHitDamage = locationsWithStructureDamage.Dequeue();
-            var criticalHitsData = CalculateCriticalHitsForLocation(unit, locationHitDamage.Location, locationHitDamage.StructureDamage);
+            var request = requestsToProcess.Dequeue();
+            var criticalHitsData = ResolveCriticalHitRequest(unit, request);
             if (criticalHitsData != null)
             {
                 // Apply intermediate results only to the simulation unit so chained explosions
@@ -221,17 +207,32 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
                 unit.ApplyCriticalHits([criticalHitsData]);
                 allCriticalHitsData.Add(criticalHitsData);
             }
+
             var explosions = criticalHitsData?
                 .HitComponents?.SelectMany(c => c.ExplosionDamageDistribution) ?? [];
             foreach (var explosion in explosions)
             {
                 if (explosion.StructureDamage > 0)
-                    locationsWithStructureDamage.Enqueue(explosion); // Add any explosion damage to the queue
+                {
+                    requestsToProcess.Enqueue(
+                        CriticalHitRequest.ForDamage(explosion.Location, explosion.StructureDamage));
+                }
             }
         }
 
         return allCriticalHitsData;
     }
+
+    private LocationCriticalHitsData? ResolveCriticalHitRequest(Unit unit, CriticalHitRequest request) =>
+        request.ForcedCriticalHitCount is { } forcedCriticalHitCount
+            ? unit is Mech mech
+                ? mech.ResolveCriticalHitSlots(
+                    request.Location,
+                    forcedCriticalHitCount,
+                    _diceRoller,
+                    _damageTransferCalculator)
+                : null
+            : CalculateCriticalHitsForLocation(unit, request.Location, request.StructureDamage);
 
     /// <summary>
     /// Calculates critical hits for a specific location that received structure damage
@@ -251,5 +252,17 @@ public class CriticalHitsCalculator : ICriticalHitsCalculator
             return null;
         
         return criticalHitsData with { Location = location };
+    }
+
+    private readonly record struct CriticalHitRequest(
+        PartLocation Location,
+        int StructureDamage,
+        int? ForcedCriticalHitCount)
+    {
+        public static CriticalHitRequest ForDamage(PartLocation location, int structureDamage) =>
+            new(location, structureDamage, null);
+
+        public static CriticalHitRequest ForForcedCriticalHit(PartLocation location, int count) =>
+            new(location, 0, count);
     }
 }

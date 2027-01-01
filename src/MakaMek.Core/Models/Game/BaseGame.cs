@@ -628,6 +628,18 @@ public abstract class BaseGame : IGame, IDisposable
         }
     }
 
+    internal void ApplyCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand)
+    {
+        criticalHitsCommand.GameOriginId = Id;
+        OnCriticalHitsResolution(criticalHitsCommand);
+    }
+
+    internal void ApplyAndPublishCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand)
+    {
+        ApplyCriticalHitsResolution(criticalHitsCommand);
+        CommandPublisher.PublishCommand(criticalHitsCommand);
+    }
+
     internal void OnBridgeCollapsed(BridgeCollapsedCommand command)
     {
         var hex = BattleMap?.GetHex(new HexCoordinates(command.Coordinates));

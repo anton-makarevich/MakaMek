@@ -24,11 +24,7 @@ internal sealed class MascFailureResolver(ServerGame game)
         var criticalHitsCommand = game.CriticalHitsCalculator
             .CalculateForcedCriticalHits(mech, legLocations);
         if (criticalHitsCommand is { } criticalHits)
-        {
-            criticalHits.GameOriginId = game.Id;
-            game.OnCriticalHitsResolution(criticalHits);
-            game.CommandPublisher.PublishCommand(criticalHits);
-        }
+            game.ApplyAndPublishCriticalHitsResolution(criticalHits);
 
         var hitComponents = criticalHitsCommand?.CriticalHits
             .SelectMany(hit => hit.HitComponents ?? [])
@@ -82,7 +78,7 @@ internal sealed class MascFailureResolver(ServerGame game)
             MovementPath = MovementPath.CreateSingleSegmentPath(position).ToData(),
             IsCompleted = true
         };
-        game.OnMoveUnit(completion);
-        game.CommandPublisher.PublishCommand(completion);
+        foreach (var command in new MoveUnitAction(completion, publish: true).Process(game))
+            game.CommandPublisher.PublishCommand(command);
     }
 }

@@ -63,8 +63,6 @@ internal sealed class WeaponAttackEndOfPhasePsrCalculator(
             .CalculateCriticalHits(mech, locationsWithDamagedStructure);
         if (fallCriticalHitsCommand == null) return;
 
-        fallCriticalHitsCommand.GameOriginId = game.Id;
-        game.OnCriticalHitsResolution(fallCriticalHitsCommand);
-        game.CommandPublisher.PublishCommand(fallCriticalHitsCommand);
+        game.ApplyAndPublishCriticalHitsResolution(fallCriticalHitsCommand);
     }
 }

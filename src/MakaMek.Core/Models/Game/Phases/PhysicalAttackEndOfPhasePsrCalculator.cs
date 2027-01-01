@@ -69,9 +69,7 @@ internal sealed class PhysicalAttackEndOfPhasePsrCalculator
                 .CalculateCriticalHits(mech, fallStructureDamage);
             if (criticalHitsCommand != null)
             {
-                criticalHitsCommand.GameOriginId = _game.Id;
-                _game.OnCriticalHitsResolution(criticalHitsCommand);
-                _game.CommandPublisher.PublishCommand(criticalHitsCommand);
+                _game.ApplyAndPublishCriticalHitsResolution(criticalHitsCommand);
             }
         }
 

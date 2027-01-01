@@ -13,9 +13,13 @@ namespace Sanet.MakaMek.Core.Models.Game.Phases;
 /// </summary>
 internal sealed class WeaponAttackApplier(ServerGame game, WeaponAttackResolutionState state)
 {
-    private readonly record struct CriticalHitsOutcome(
-        IReadOnlyList<ComponentHitData> ComponentHits,
-        IReadOnlyList<PartLocation> BlownOffParts);
+    private sealed class CriticalHitsOutcome(
+        IReadOnlyList<ComponentHitData> componentHits,
+        IReadOnlyList<PartLocation> blownOffParts)
+    {
+        public IReadOnlyList<ComponentHitData> ComponentHits { get; } = componentHits;
+        public IReadOnlyList<PartLocation> BlownOffParts { get; } = blownOffParts;
+    }
 
     public void Apply(
         IPlayer player,
@@ -126,11 +130,9 @@ internal sealed class WeaponAttackApplier(ServerGame game, WeaponAttackResolutio
 
         if (criticalHitsCommand == null) return new CriticalHitsOutcome([], []);
 
-        criticalHitsCommand.GameOriginId = game.Id;
         // The server transport does not loop commands back to the server game.
         // Apply the authoritative result before publishing it to clients.
-        game.OnCriticalHitsResolution(criticalHitsCommand);
-        game.CommandPublisher.PublishCommand(criticalHitsCommand);
+        game.ApplyAndPublishCriticalHitsResolution(criticalHitsCommand);
 
         // Component hits can cause a fall; blown-off parts (leg/arm/head) are PSR candidates too.
         return new CriticalHitsOutcome(

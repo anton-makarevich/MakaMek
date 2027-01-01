@@ -39,8 +39,7 @@ public class ApplyFallAction(Mech mech, MechFallCommand command) : IGameAction
                 .CalculateCriticalHits(mech, locationsWithDamagedStructure);
             if (critCommand != null)
             {
-                critCommand.GameOriginId = game.Id;
-                game.OnCriticalHitsResolution(critCommand);
+                game.ApplyCriticalHitsResolution(critCommand);
                 commands.Add(critCommand);
             }
         }

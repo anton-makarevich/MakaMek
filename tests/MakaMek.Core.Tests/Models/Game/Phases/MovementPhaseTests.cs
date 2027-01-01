@@ -5246,6 +5246,48 @@ public class MovementPhaseTests : GamePhaseTestsBase
     }
 
     [Fact]
+    public void HandleMascActivation_WhenFailureHitDestroysMasc_ShouldDisableMascAndUseNormalRunMp()
+    {
+        _sut.Enter();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var unit = (Mech)player.Units.Single(u => u.Id == _unit1Id);
+        unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        var masc = new Masc();
+        unit.Parts[PartLocation.LeftLeg].TryAddComponent(masc, [4]).ShouldBeTrue();
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(new CriticalHitsResolutionCommand
+            {
+                GameOriginId = Guid.Empty,
+                TargetId = unit.Id,
+                CriticalHits =
+                [
+                    new LocationCriticalHitsData(
+                        PartLocation.LeftLeg,
+                        [],
+                        1,
+                        [new ComponentHitData { Slot = 4, Type = MakaMekComponent.Masc }],
+                        false)
+                ]
+            });
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns([]);
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        masc.IsDestroyed.ShouldBeTrue();
+        masc.IsActive.ShouldBeFalse();
+        var walkMp = unit.GetMovementPoints(MovementType.Walk);
+        unit.GetMovementPoints(MovementType.Run)
+            .ShouldBe((int)Math.Ceiling(walkMp * 1.5));
+    }
+
+    [Fact]
     public void HandleMascActivation_WhenFailureCausesFall_ShouldCompleteTheUnitMovement()
     {
         var (unit, masc) = EnterWithMascUnit();

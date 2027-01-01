@@ -1402,6 +1402,47 @@ public class MechTests
     }
 
     [Fact]
+    public void DetermineCriticalHits_ShouldReturnCountAndRollWithoutSelectingSlots()
+    {
+        // Arrange
+        var part = new Leg("TestLeg", PartLocation.RightLeg, 0, 10);
+        var mech = new Mech("TestChassis", "TestModel", 50, [part]);
+        _diceRoller.Roll2D6().Returns([new DiceResult(4), new DiceResult(4)]);
+
+        // Act
+        var result = mech.DetermineCriticalHits(PartLocation.RightLeg, _diceRoller);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.Roll.ShouldBe([4, 4]);
+        result.NumCriticalHits.ShouldBe(1);
+        result.HitComponents.ShouldBeNull();
+        result.IsBlownOff.ShouldBeFalse();
+        _diceRoller.DidNotReceive().RollD6();
+    }
+
+    [Fact]
+    public void ResolveCriticalHitSlots_ShouldSelectSlotsForKnownCountWithoutDeterminingRoll()
+    {
+        // Arrange
+        var part = new Leg("TestLeg", PartLocation.RightLeg, 0, 10);
+        var mech = new Mech("TestChassis", "TestModel", 50, [part]);
+        _diceRoller.RollD6().Returns(new DiceResult(1), new DiceResult(2));
+
+        // Act
+        var result = mech.ResolveCriticalHitSlots(
+            PartLocation.RightLeg, 2, _diceRoller, _damageTransferCalculator);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.Roll.ShouldBeEmpty();
+        result.NumCriticalHits.ShouldBe(2);
+        result.HitComponents.ShouldNotBeNull();
+        result.HitComponents.Select(hit => hit.Slot).ShouldBe([0, 1]);
+        _diceRoller.DidNotReceive().Roll2D6();
+    }
+
+    [Fact]
     public void CalculateCriticalHitsData_ShouldSetCriticalHits_WhenDamageExceedsArmorAndCritsRolled()
     {
         // Arrange
