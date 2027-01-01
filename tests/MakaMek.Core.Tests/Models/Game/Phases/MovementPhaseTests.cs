@@ -5139,6 +5139,121 @@ public class MovementPhaseTests : GamePhaseTestsBase
         unit.Position!.Coordinates.ShouldBe(middle, "the attacker fell before entering the target hex");
     }
 
+    [Fact]
+    public void HandleMascActivation_WhenMovementIsDeferred_ShouldReject()
+    {
+        SetMap();
+        _sut.Enter();
+        MockConsciousnessCalculator.MakeConsciousnessRolls(Arg.Any<IPilot>()).Returns([]);
+
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        var unit1 = activePlayer.Units.Single(u => u.Id == _unit1Id) as Mech;
+        var unit2 = activePlayer.Units.First(u => u.Id != _unit1Id) as Mech;
+        unit1!.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        unit2!.Deploy(new HexPosition(5, 2, HexDirection.Top), null);
+        var masc = new Masc();
+        unit2.Parts[PartLocation.LeftTorso].TryAddComponent(masc, [0]).ShouldBeTrue();
+
+        var waterHex = Game.BattleMap!.GetHex(new HexCoordinates(2, 2));
+        waterHex!.AddTerrain(new WaterTerrain(-1));
+        MockFallProcessor.ProcessMovementAttempt(
+                unit1,
+                Arg.Is<EnteringDeepWaterRollContext>(c => c.WaterDepth == 1),
+                Game,
+                MovementType.Walk,
+                Arg.Any<HexPosition?>())
+            .Returns(new FallContextData
+            {
+                UnitId = unit1.Id,
+                GameId = Game.Id,
+                IsFalling = true,
+                PilotingSkillRoll = new PilotingSkillRollData
+                {
+                    RollContext = new EnteringDeepWaterRollContext(1),
+                    DiceResults = [2, 2],
+                    IsSuccessful = false,
+                    PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
+                },
+                FallingDamageData = new FallingDamageData(
+                    HexDirection.Top,
+                    new HitLocationsData([], 5),
+                    new DiceResult(3),
+                    HitDirection.Front)
+            });
+
+        _sut.HandleCommand(new MoveUnitCommand
+        {
+            MovementType = MovementType.Walk,
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = unit1.Id,
+            MovementPath =
+            [
+                new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(2, 2, HexDirection.Top), [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 2 }]).ToData()
+            ]
+        });
+
+        var idempotencyKey = Guid.NewGuid();
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(activePlayer.Id, unit2.Id, idempotencyKey));
+
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        masc.IsActive.ShouldBeFalse();
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MascActivationResolvedCommand>());
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MascActivationCommand>());
+        DiceRoller.DidNotReceive().Roll2D6();
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenFailureFallHasNoDamageData_ShouldPublishFallWithoutFallDamageProcessing()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(new CriticalHitsResolutionCommand
+            {
+                GameOriginId = Guid.Empty,
+                TargetId = unit.Id,
+                CriticalHits =
+                [
+                    new LocationCriticalHitsData(
+                        PartLocation.LeftLeg,
+                        [],
+                        1,
+                        [new ComponentHitData { Slot = 0, Type = MakaMekComponent.Hip }],
+                        false)
+                ]
+            });
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns([
+                new MechFallCommand
+                {
+                    GameOriginId = Game.Id,
+                    UnitId = unit.Id,
+                    LevelsFallen = 0,
+                    DamageData = null
+                }
+            ]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        masc.IsActive.ShouldBeTrue();
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MechFallCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.DamageData == null));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.IsCompleted));
+        MockConsciousnessCalculator.DidNotReceive().MakeConsciousnessRolls(Arg.Any<IPilot>());
+    }
+
     private (Mech Unit, Masc Masc) EnterWithMascUnit()
     {
         _sut.Enter();

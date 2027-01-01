@@ -300,6 +300,41 @@ public class CriticalHitsCalculatorTests
         masc.IsDestroyed.ShouldBeFalse();
     }
 
+    [Fact]
+    public void CalculateForcedCriticalHits_ShouldResolveExplosionDamageAndReportNewlyDestroyedParts()
+    {
+        var testUnit = CreateTestMech();
+        var leftLeg = testUnit.Parts[PartLocation.LeftLeg];
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 24);
+        leftLeg.TryAddComponent(ammo, [4]).ShouldBeTrue();
+        _mockDiceRoller.RollD6().Returns(
+            new DiceResult(5), // slot 4 on LeftLeg: ammo
+            new DiceResult(1)); // slot 0 on RightLeg during chained critical hit
+        _mockDiceRoller.Roll2D6().Returns([new DiceResult(4), new DiceResult(4)]);
+        _mockDamageTransferCalculator.CalculateExplosionDamage(
+                Arg.Any<Unit>(),
+                Arg.Is<PartLocation>(location => location == PartLocation.LeftLeg),
+                Arg.Any<int>())
+            .Returns([
+                new LocationDamageData(PartLocation.RightLeg, 0, 2, false),
+                new LocationDamageData(PartLocation.LeftArm, 0, 1000, false)
+            ]);
+
+        var result = _sut.CalculateForcedCriticalHits(testUnit, [PartLocation.LeftLeg]);
+
+        result.ShouldNotBeNull();
+        result.CriticalHits.Count.ShouldBe(2);
+        result.CriticalHits[0].Location.ShouldBe(PartLocation.LeftLeg);
+        var ammoHit = result.CriticalHits[0].HitComponents!.Single();
+        ammoHit.Type.ShouldBe(ammo.ComponentType);
+        ammoHit.ExplosionDamageDistribution.Length.ShouldBe(2);
+        result.CriticalHits[1].Location.ShouldBe(PartLocation.RightLeg);
+        result.CriticalHits[1].HitComponents!.Single().Type.ShouldBe(MakaMekComponent.Hip);
+        result.DestroyedParts.ShouldBe([PartLocation.LeftArm]);
+        result.UnitDestroyed.ShouldBeFalse();
+        testUnit.Parts[PartLocation.LeftArm].IsDestroyed.ShouldBeFalse();
+    }
+
     // Tests moved from WeaponAttackResolutionPhaseTests - testing critical hits logic directly
 
     [Fact]
