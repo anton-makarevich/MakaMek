@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Avalonia;
-using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,7 +7,6 @@ using NSubstitute;
 using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Services;
-using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Services;
 using Shouldly;
 
@@ -30,7 +28,7 @@ public class UnitSpriteServiceDamageTests
                 var pristine = await spriteService.GetSpriteSet(Model);
                 var masked = spriteService.GetMaskedSpriteSet(
                     Model,
-                    CreateKey(1 << (int)PartLocation.LeftArm),
+                    new UnitDamageMaskKey([10], new Dictionary<int, double>()),
                     [10],
                     new Dictionary<int, double>());
 
@@ -66,7 +64,7 @@ public class UnitSpriteServiceDamageTests
                 await spriteService.GetSpriteSet(Model);
                 var masked = spriteService.GetMaskedSpriteSet(
                     Model,
-                    CreateKey(0, (PartLocation.CenterTorso, 0.5)),
+                    CreateKey((34, 0.5)),
                     [],
                     new Dictionary<int, double> { [34] = 0.5 });
 
@@ -99,17 +97,17 @@ public class UnitSpriteServiceDamageTests
                 await spriteService.GetSpriteSet(Model);
                 var light = spriteService.GetMaskedSpriteSet(
                     Model,
-                    CreateKey(0, (PartLocation.CenterTorso, 0.25)),
+                    CreateKey((34, 0.25)),
                     [],
                     new Dictionary<int, double> { [34] = 0.25 });
                 var heavy = spriteService.GetMaskedSpriteSet(
                     Model,
-                    CreateKey(0, (PartLocation.CenterTorso, 0.75)),
+                    CreateKey((34, 0.75)),
                     [],
                     new Dictionary<int, double> { [34] = 0.75 });
                 var lightAgain = spriteService.GetMaskedSpriteSet(
                     Model,
-                    CreateKey(0, (PartLocation.CenterTorso, 0.25)),
+                    CreateKey((34, 0.25)),
                     [],
                     new Dictionary<int, double> { [34] = 0.25 });
 
@@ -139,7 +137,7 @@ public class UnitSpriteServiceDamageTests
                 var pristine = await spriteService.GetSpriteSet(Model);
                 var masked = spriteService.GetMaskedSpriteSet(
                     Model,
-                    CreateKey(0, (PartLocation.CenterTorso, 0.5)),
+                    CreateKey((34, 0.5)),
                     [],
                     new Dictionary<int, double> { [34] = 0.5 });
 
@@ -224,18 +222,8 @@ public class UnitSpriteServiceDamageTests
         return new UnitSpriteService(caching, NullLogger<UnitSpriteService>.Instance);
     }
 
-    private static UnitDamageMaskKey CreateKey(
-        int blackenedLocations,
-        params (PartLocation Location, double Damage)[] damage)
-    {
-        Span<double> damageByLocation = stackalloc double[UnitDamageMaskKey.LocationSlotCount];
-        foreach (var (location, value) in damage)
-        {
-            damageByLocation[(int)location] = value;
-        }
-
-        return new UnitDamageMaskKey(blackenedLocations, damageByLocation);
-    }
+    private static UnitDamageMaskKey CreateKey(params (int PartId, double Damage)[] damage) =>
+        new([], damage.ToDictionary(pair => pair.PartId, pair => pair.Damage));
 
     private static byte[] CreatePng(int[] pixels)
     {

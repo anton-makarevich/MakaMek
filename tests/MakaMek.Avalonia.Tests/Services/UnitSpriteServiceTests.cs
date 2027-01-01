@@ -92,8 +92,7 @@ public class UnitSpriteServiceTests
         _unitCachingService.GetUnitProneImage(model).Returns(Task.FromResult<byte[]?>(png));
 
         var pristine = await _sut.GetSpriteSet(model);
-        var key = new UnitDamageMaskKey(1 << (int)Sanet.MakaMek.Core.Models.Units.PartLocation.LeftArm,
-            [0, 0, 0, 0, 0, 0, 0, 0]);
+        var key = new UnitDamageMaskKey([1], new Dictionary<int, double>());
         var masked = _sut.GetMaskedSpriteSet(model, key, [1], new Dictionary<int, double>());
 
         pristine.ShouldNotBeNull();

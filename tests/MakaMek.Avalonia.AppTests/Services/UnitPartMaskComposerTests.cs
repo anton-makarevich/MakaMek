@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
-using MakaMek.Avalonia.AppTests;
 using Sanet.MakaMek.Avalonia.Services;
 using Shouldly;
 

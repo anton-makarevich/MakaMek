@@ -1,7 +1,6 @@
 using NSubstitute;
 using Sanet.MakaMek.Core.Events;
 using Sanet.MakaMek.Core.Models.Units;
-using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.Models;

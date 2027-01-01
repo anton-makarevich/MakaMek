@@ -11,8 +11,6 @@ namespace Sanet.MakaMek.Presentation.Models.Assets;
 /// </summary>
 public static class DestroyedPartMaskResolver
 {
-    private const int LocationSlotCount = UnitDamageMaskKey.LocationSlotCount;
-
     private static readonly PartLocation[] MappedLocations = Enum.GetValues<PartLocation>();
 
     /// <summary>
@@ -59,16 +57,13 @@ public static class DestroyedPartMaskResolver
 
         var blackened = new List<int>();
         var damage = new Dictionary<int, double>();
-        Span<double> damageByLocation = stackalloc double[LocationSlotCount];
-        var blackenedLocations = 0;
 
         foreach (var location in MappedLocations)
         {
             if (parts.TryGetValue(location, out var part) &&
                 palette.TryGetPartId(location, out var id))
             {
-                AddPartEffects(location, part, id, view, blackened, damage, damageByLocation,
-                    ref blackenedLocations);
+                AddPartEffects(part, id, view, blackened, damage);
             }
         }
 
@@ -79,32 +74,27 @@ public static class DestroyedPartMaskResolver
 
         blackened.Sort();
         return new UnitDamageMaskState(
-            new UnitDamageMaskKey(blackenedLocations, damageByLocation),
+            new UnitDamageMaskKey(blackened, damage),
             blackened,
             damage);
     }
 
     private static void AddPartEffects(
-        PartLocation location,
         UnitPart part,
         int id,
         UnitDamageView view,
         List<int> blackened,
-        Dictionary<int, double> damage,
-        Span<double> damageByLocation,
-        ref int blackenedLocations)
+        Dictionary<int, double> damage)
     {
         if (part.IsDestroyed)
         {
             if (part.Location.IsArm() || part.Location.IsLeg())
             {
                 blackened.Add(id);
-                blackenedLocations |= 1 << (int)location;
             }
             else
             {
                 damage[id] = 1.0;
-                damageByLocation[(int)location] = 1.0;
             }
 
             return;
@@ -114,7 +104,6 @@ public static class DestroyedPartMaskResolver
         if (intensity > 0)
         {
             damage[id] = intensity;
-            damageByLocation[(int)location] = intensity;
         }
     }
 

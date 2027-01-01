@@ -1,83 +1,74 @@
 namespace Sanet.MakaMek.Services;
 
 /// <summary>
-/// Exact value-type key for a resolved unit damage mask overlay. Damage slots are indexed by
-/// presentation <c>PartLocation</c> order (head, center torso, left torso, right torso, left arm,
-/// right arm, left leg, right leg) so two different visible damage states never share a cached
-/// overlay while orderings with identical intensities do.
+/// Exact value-type key for a resolved unit damage mask overlay. It stores sorted part entries
+/// (destroyed limbs and damaged locations) rather than a fixed set of location slots, so it supports
+/// any number of unit parts while remaining structural for dictionary equality and hashing.
 /// </summary>
 public readonly struct UnitDamageMaskKey : IEquatable<UnitDamageMaskKey>
 {
-    public const int LocationSlotCount = 8;
+    private readonly (int PartId, bool Blackened, double Damage)[]? _effects;
+    private readonly int _hashCode;
 
-    private readonly int _blackenedLocations;
-    private readonly double _damage0;
-    private readonly double _damage1;
-    private readonly double _damage2;
-    private readonly double _damage3;
-    private readonly double _damage4;
-    private readonly double _damage5;
-    private readonly double _damage6;
-    private readonly double _damage7;
-
-    public UnitDamageMaskKey(int blackenedLocations, ReadOnlySpan<double> damageByLocation)
+    public UnitDamageMaskKey(
+        IReadOnlyCollection<int> blackenedPartIds,
+        IReadOnlyDictionary<int, double> damageByPartId)
     {
-        if (damageByLocation.Length != LocationSlotCount)
+        var count = blackenedPartIds.Count + damageByPartId.Count;
+        if (count == 0)
         {
-            throw new ArgumentException(
-                $"A damage mask key needs {LocationSlotCount} location slots.",
-                nameof(damageByLocation));
+            _effects = null;
+            _hashCode = 0;
+            return;
         }
 
-        _blackenedLocations = blackenedLocations;
-        _damage0 = damageByLocation[0];
-        _damage1 = damageByLocation[1];
-        _damage2 = damageByLocation[2];
-        _damage3 = damageByLocation[3];
-        _damage4 = damageByLocation[4];
-        _damage5 = damageByLocation[5];
-        _damage6 = damageByLocation[6];
-        _damage7 = damageByLocation[7];
+        var effects = new (int PartId, bool Blackened, double Damage)[count];
+        var index = 0;
+        foreach (var partId in blackenedPartIds)
+        {
+            effects[index++] = (partId, true, 0d);
+        }
+
+        foreach (var pair in damageByPartId)
+        {
+            effects[index++] = (pair.Key, false, pair.Value);
+        }
+
+        Array.Sort(effects);
+        _effects = effects;
+
+        var hash = new HashCode();
+        foreach (var effect in effects)
+        {
+            hash.Add(effect.PartId);
+            hash.Add(effect.Blackened);
+            hash.Add(effect.Damage);
+        }
+
+        _hashCode = hash.ToHashCode();
     }
 
-    public bool IsEmpty =>
-        _blackenedLocations == 0 &&
-        _damage0 == 0 &&
-        _damage1 == 0 &&
-        _damage2 == 0 &&
-        _damage3 == 0 &&
-        _damage4 == 0 &&
-        _damage5 == 0 &&
-        _damage6 == 0 &&
-        _damage7 == 0;
+    public bool IsEmpty => _effects is null || _effects.Length == 0;
 
-    public bool Equals(UnitDamageMaskKey other) =>
-        _blackenedLocations == other._blackenedLocations &&
-        _damage0.Equals(other._damage0) &&
-        _damage1.Equals(other._damage1) &&
-        _damage2.Equals(other._damage2) &&
-        _damage3.Equals(other._damage3) &&
-        _damage4.Equals(other._damage4) &&
-        _damage5.Equals(other._damage5) &&
-        _damage6.Equals(other._damage6) &&
-        _damage7.Equals(other._damage7);
+    public bool Equals(UnitDamageMaskKey other)
+    {
+        if (ReferenceEquals(_effects, other._effects)) return true;
+        if (_effects is null || other._effects is null || _effects.Length != other._effects.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < _effects.Length; index++)
+        {
+            if (_effects[index] != other._effects[index]) return false;
+        }
+
+        return true;
+    }
 
     public override bool Equals(object? obj) => obj is UnitDamageMaskKey other && Equals(other);
 
-    public override int GetHashCode()
-    {
-        var hash = new HashCode();
-        hash.Add(_blackenedLocations);
-        hash.Add(_damage0);
-        hash.Add(_damage1);
-        hash.Add(_damage2);
-        hash.Add(_damage3);
-        hash.Add(_damage4);
-        hash.Add(_damage5);
-        hash.Add(_damage6);
-        hash.Add(_damage7);
-        return hash.ToHashCode();
-    }
+    public override int GetHashCode() => _hashCode;
 
     public static bool operator ==(UnitDamageMaskKey left, UnitDamageMaskKey right) => left.Equals(right);
 
