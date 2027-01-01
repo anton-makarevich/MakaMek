@@ -7,6 +7,7 @@ var runRenderBenchmarks = benchmarkArgs.Remove("--render");
 var runPreviewBenchmarks = benchmarkArgs.Remove("--preview");
 var runHighlightBenchmarks = benchmarkArgs.Remove("--highlights");
 var runIndicatorBenchmarks = benchmarkArgs.Remove("--indicators");
+var runUnitStateBenchmarks = benchmarkArgs.Remove("--unitstates");
 
 if (benchmarkArgs.Count == 0)
 {
@@ -18,6 +19,8 @@ if (benchmarkArgs.Count == 0)
         BenchmarkRunner.Run<HighlightRenderBenchmarks>();
     else if (runIndicatorBenchmarks)
         BenchmarkRunner.Run<DirectionalIndicatorBenchmarks>();
+    else if (runUnitStateBenchmarks)
+        BenchmarkRunner.Run<UnitControlStateBenchmarks>();
     else if (runSceneBenchmarks)
         BenchmarkRunner.Run<BoardRefreshBenchmarks>();
     else
@@ -33,7 +36,9 @@ else
                 ? typeof(HighlightRenderBenchmarks)
                 : runIndicatorBenchmarks
                     ? typeof(DirectionalIndicatorBenchmarks)
-                    : runSceneBenchmarks
+                    : runUnitStateBenchmarks
+                        ? typeof(UnitControlStateBenchmarks)
+                        : runSceneBenchmarks
                         ? typeof(BoardRefreshBenchmarks)
                         : typeof(AppHexMapRefreshBenchmarks);
     BenchmarkSwitcher.FromTypes([benchmarkType]).Run(benchmarkArgs.ToArray());

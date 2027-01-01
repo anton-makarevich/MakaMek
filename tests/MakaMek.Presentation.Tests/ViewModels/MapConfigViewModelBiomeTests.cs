@@ -29,7 +29,6 @@ public class MapConfigViewModelBiomeTests
 
     private readonly IBattleMapFactory _mapFactory = Substitute.For<IBattleMapFactory>();
     private readonly MutableBiomeSupportLookup _biomeLookup = new();
-    private readonly BattleMapFactory _realMapFactory;
     private readonly IMapPreviewRenderer _previewRenderer = Substitute.For<IMapPreviewRenderer>();
     private readonly ITerrainAssetService _terrainAssetService = Substitute.For<ITerrainAssetService>();
     private readonly IMapResourceProvider _mapResourceProvider = Substitute.For<IMapResourceProvider>();
@@ -40,14 +39,14 @@ public class MapConfigViewModelBiomeTests
 
     public MapConfigViewModelBiomeTests()
     {
-        _realMapFactory = new BattleMapFactory(
+        var realMapFactory = new BattleMapFactory(
             compatibilityPolicy: new BiomeTerrainCompatibilityPolicy(_biomeLookup));
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(ci => (BattleMap)new BattleMapFactory().CreateEmpty(ci.ArgAt<int>(0), ci.ArgAt<int>(1)));
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>())
-            .Returns(ci => _realMapFactory.CreateFromData(ci.Arg<BattleMapData>()));
+            .Returns(ci => realMapFactory.CreateFromData(ci.Arg<BattleMapData>()));
         _mapFactory.CreateWithBiome(Arg.Any<IBattleMap>(), Arg.Any<string>())
-            .Returns(ci => _realMapFactory.CreateWithBiome(ci.ArgAt<IBattleMap>(0), ci.ArgAt<string>(1)));
+            .Returns(ci => realMapFactory.CreateWithBiome(ci.ArgAt<IBattleMap>(0), ci.ArgAt<string>(1)));
         _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<object?>(new object()));
         _dispatcherService.RunOnUIThread(Arg.InvokeDelegate<Action>());
@@ -68,13 +67,13 @@ public class MapConfigViewModelBiomeTests
     {
         _biomeLookup.Clear();
         _terrainAssetService.GetLoadedBiomes()
-            .Returns(Task.FromResult<IEnumerable<string>>(biomes.Select(biome => biome.Id)));
+            .Returns(Task.FromResult(biomes.Select(biome => biome.Id)));
         foreach (var (id, name) in biomes)
         {
             _biomeLookup.Set(id, null);
             var manifest = name == null ? null : new BiomeManifest { Id = id, Name = name };
             _terrainAssetService.GetBiomeManifest(id)
-                .Returns(Task.FromResult<BiomeManifest?>(manifest));
+                .Returns(Task.FromResult(manifest));
         }
     }
 
@@ -83,7 +82,7 @@ public class MapConfigViewModelBiomeTests
     {
         _biomeLookup.Clear();
         _terrainAssetService.GetLoadedBiomes()
-            .Returns(Task.FromResult<IEnumerable<string>>(biomes.Select(biome => biome.Id)));
+            .Returns(Task.FromResult(biomes.Select(biome => biome.Id)));
         foreach (var (id, name, supported) in biomes)
         {
             _biomeLookup.Set(id, supported);
@@ -91,7 +90,7 @@ public class MapConfigViewModelBiomeTests
                 ? null
                 : new BiomeManifest { Id = id, Name = name, SupportedTerrains = supported };
             _terrainAssetService.GetBiomeManifest(id)
-                .Returns(Task.FromResult<BiomeManifest?>(manifest));
+                .Returns(Task.FromResult(manifest));
         }
     }
 
@@ -231,7 +230,7 @@ public class MapConfigViewModelBiomeTests
     public async Task SelectingLoadedAlternative_CreatesEffectiveMap_WithoutMutatingSource()
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
-        var source = (BattleMap)new BattleMapFactory().CreateEmpty(8, 7, Grasslands);
+        var source = (BattleMap)new BattleMapFactory().CreateEmpty(8, 7);
         var sourceHex = new Hex(new HexCoordinates(2, 3), 2);
         sourceHex.AddTerrain(new LightWoodsTerrain());
         source.AddHex(sourceHex);
@@ -276,7 +275,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var dispatcher = new QueuedDispatcher();
+        var dispatcher = new ManualDispatcher(defer: true);
         var sut = CreateSut(dispatcher);
         var initialLoad = sut.LoadBiomesAsync();
         dispatcher.Drain();
@@ -292,7 +291,7 @@ public class MapConfigViewModelBiomeTests
 
         dispatcher.Clear();
         sut.MapHeight = 20;
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
 
         sut.IsGenerating.ShouldBeTrue();
         sut.Map.ShouldNotBeNull().Height.ShouldNotBe(20);
@@ -326,17 +325,18 @@ public class MapConfigViewModelBiomeTests
         await sut.LoadBiomesAsync();
         sut.SelectedTabIndex = 1;
         await WaitForGeneratingToFinish(sut);
+        await sut.LastGeneratedPreviewTask;
 
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
-        await WaitUntilAsync(() => previewedMap?.Biome == Snow);
+        await sut.LastGeneratedPreviewTask;
 
         previewedMap.ShouldNotBeNull();
         previewedMap.Biome.ShouldBe(Snow);
         sut.Map.ShouldNotBeNull().Biome.ShouldBe(Snow);
 
         sut.IsBiomeOverrideEnabled = false;
-        await WaitUntilAsync(() => previewedMap?.Biome == Grasslands);
+        await sut.LastGeneratedPreviewTask;
         previewedMap!.Biome.ShouldBe(Grasslands);
     }
 
@@ -357,17 +357,18 @@ public class MapConfigViewModelBiomeTests
         await sut.LoadBiomesAsync();
         sut.SelectedTabIndex = 1;
         await WaitForGeneratingToFinish(sut);
+        await sut.LastGeneratedPreviewTask;
 
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
-        await WaitUntilAsync(() => previewedMap?.Biome == Snow);
+        await sut.LastGeneratedPreviewTask;
 
         previewedMap.ShouldNotBeNull();
         previewedMap.Biome.ShouldBe(Snow);
         sut.Map.ShouldNotBeNull().Biome.ShouldBe(Snow);
 
         sut.IsBiomeOverrideEnabled = false;
-        await WaitUntilAsync(() => previewedMap?.Biome == Grasslands);
+        await sut.LastGeneratedPreviewTask;
         previewedMap!.Biome.ShouldBe(Grasslands);
     }
 
@@ -386,7 +387,6 @@ public class MapConfigViewModelBiomeTests
         firstEffective.Biome.ShouldBe(Snow);
 
         sut.MapHeight = 20;
-        await Task.Delay(450);
         await WaitForGeneratingToFinish(sut);
 
         sut.IsBiomeOverrideEnabled.ShouldBeTrue();
@@ -525,7 +525,6 @@ public class MapConfigViewModelBiomeTests
         sut.BiomeOptions.CollectionChanged += (_, _) => collectionChanges++;
 
         sut.MapHeight = 20;
-        await Task.Delay(450);
         await WaitForGeneratingToFinish(sut);
 
         collectionChanges.ShouldBe(0);
@@ -537,7 +536,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands), ("Map2", Grasslands));
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         sut.SelectedTabIndex = 1;
@@ -547,7 +546,7 @@ public class MapConfigViewModelBiomeTests
 
         dispatcher.Defer = true;
         sut.MapHeight = 20;
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
         dispatcher.ActionCount.ShouldBeGreaterThan(0);
 
         dispatcher.Defer = false;
@@ -568,7 +567,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands), ("Map2", Grasslands));
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
@@ -592,7 +591,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes();
         SetupAvailableMaps(("Map1", Grasslands));
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await WaitForGeneratingToFinish(sut);
 
@@ -653,7 +652,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         sut.SelectedTabIndex = 1;
@@ -661,7 +660,7 @@ public class MapConfigViewModelBiomeTests
         dispatcher.Defer = true;
 
         sut.MapHeight = 20;
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
 
         sut.Map.ShouldBeSameAs(previousMap);
         sut.IsGenerating.ShouldBeTrue();
@@ -684,7 +683,7 @@ public class MapConfigViewModelBiomeTests
 
         _previewRenderer.ClearReceivedCalls();
         sut.IsBiomeOverrideEnabled = true;
-        await Task.Delay(50);
+        await sut.LastSelectedPreviewTask;
 
         await _previewRenderer.DidNotReceive().GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
         sut.SelectedMap.ShouldBeNull();
@@ -700,6 +699,7 @@ public class MapConfigViewModelBiomeTests
         var newestPreview = new object();
         var useNewestForGenerated = false;
         var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var staleRenderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var overriddenCallCount = 0;
         _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
@@ -707,35 +707,40 @@ public class MapConfigViewModelBiomeTests
                 var map = callInfo.ArgAt<IBattleMap>(0);
                 if (map.Biome == Snow)
                 {
-                    return Interlocked.Increment(ref overriddenCallCount) == 1
-                        ? staleRender.Task
-                        : Task.FromResult<object?>(newestPreview);
+                    if (Interlocked.Increment(ref overriddenCallCount) == 1)
+                    {
+                        staleRenderStarted.TrySetResult();
+                        return staleRender.Task;
+                    }
+
+                    return Task.FromResult<object?>(newestPreview);
                 }
 
                 return Task.FromResult<object?>(useNewestForGenerated ? newestPreview : generatedPreview);
             });
 
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         await WaitForGeneratingToFinish(sut);
         sut.SelectedTabIndex = 1;
+        await sut.LastGeneratedPreviewTask;
         sut.PreviewImage.ShouldBeSameAs(generatedPreview);
         sut.IsBiomeOverrideEnabled = true;
 
         dispatcher.Defer = true;
         sut.SelectedBiome = sut.BiomeOptions.First(option => option.Id == Snow);
         dispatcher.Drain();
-        await WaitUntilAsync(() => overriddenCallCount == 1);
+        await staleRenderStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         staleRender.TrySetResult(stalePreview);
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
 
         // Act - a newer request supersedes the render before its queued UI callback runs
         dispatcher.Defer = false;
         useNewestForGenerated = true;
         sut.IsBiomeOverrideEnabled = false;
-        await WaitUntilAsync(() => ReferenceEquals(sut.PreviewImage, newestPreview));
+        await sut.LastGeneratedPreviewTask;
 
         // Assert - the stale callback discards its preview instead of overwriting the newer one
         dispatcher.Drain();
@@ -751,6 +756,7 @@ public class MapConfigViewModelBiomeTests
         var initialPreview = new object();
         var stalePreview = Substitute.For<IDisposable>();
         var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var renderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var overrideRenderCount = 0;
         _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
@@ -758,33 +764,36 @@ public class MapConfigViewModelBiomeTests
                 var map = callInfo.ArgAt<IBattleMap>(0);
                 if (map.Biome == Snow)
                 {
-                    return Interlocked.Increment(ref overrideRenderCount) == 1
-                        ? staleRender.Task
-                        : Task.FromResult<object?>(new object());
+                    if (Interlocked.Increment(ref overrideRenderCount) == 1)
+                    {
+                        renderStarted.TrySetResult();
+                        return staleRender.Task;
+                    }
+
+                    return Task.FromResult<object?>(new object());
                 }
 
                 return Task.FromResult<object?>(initialPreview);
             });
 
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         await WaitUntilAsync(() => !sut.IsLoadingMaps);
-        await WaitUntilAsync(() => ReferenceEquals(sut.SelectedMap?.PreviewImage, initialPreview));
+        await sut.LastSelectedPreviewTask;
+        sut.SelectedMap!.PreviewImage.ShouldBeSameAs(initialPreview);
         sut.IsBiomeOverrideEnabled = true;
 
         dispatcher.Defer = true;
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
         dispatcher.Drain();
-        await WaitUntilAsync(() => overrideRenderCount == 1);
+        await renderStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         staleRender.TrySetResult(stalePreview);
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
 
         dispatcher.Defer = false;
         sut.IsBiomeOverrideEnabled = false;
-        await WaitUntilAsync(() => ReferenceEquals(sut.SelectedMap?.PreviewImage, initialPreview));
-
         dispatcher.Drain();
 
         stalePreview.Received(1).Dispose();
@@ -797,7 +806,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"), (Desert, "Desert"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Grasslands);
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         var snowMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Snow);
         var desertMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Desert);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
@@ -819,16 +828,16 @@ public class MapConfigViewModelBiomeTests
         var sut = CreateSut();
         await sut.LoadBiomesAsync();
         await WaitUntilAsync(() => !sut.IsLoadingMaps);
-        var selected = sut.SelectedMap.ShouldNotBeNull();
-        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, originalPreview));
+        sut.SelectedMap.ShouldNotBeNull();
+        await sut.LastSelectedPreviewTask;
 
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
-        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, snowPreview));
+        await sut.LastSelectedPreviewTask;
 
         // Act - switch to another alternative biome without disabling the override
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Desert);
-        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, desertPreview));
+        await sut.LastSelectedPreviewTask;
 
         // Assert
         snowPreview.Received(1).Dispose();
@@ -836,7 +845,7 @@ public class MapConfigViewModelBiomeTests
         sut.Map.ShouldBeSameAs(desertMap);
 
         sut.IsBiomeOverrideEnabled = false;
-        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, originalPreview));
+        await sut.LastSelectedPreviewTask;
         desertPreview.Received(1).Dispose();
         originalPreview.DidNotReceive().Dispose();
         sut.Map.ShouldBeSameAs(selectedOriginal);
@@ -847,7 +856,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Grasslands);
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         var snowMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Snow);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(snowMap);
@@ -867,20 +876,20 @@ public class MapConfigViewModelBiomeTests
                 return renderGate.Task;
             });
 
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         await WaitUntilAsync(() => !sut.IsLoadingMaps);
         var selected = sut.SelectedMap.ShouldNotBeNull();
-        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, originalPreview));
+        await sut.LastSelectedPreviewTask;
 
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
-        await WaitUntilAsync(() => renderStarted.Task.IsCompleted);
+        await renderStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         dispatcher.Defer = true;
         renderGate.TrySetResult(overridePreview);
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
 
         // Act - clear the selected biome while the preview UI callback is queued
         sut.SelectedBiome = null;
@@ -897,7 +906,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Grasslands);
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         var snowMap = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Snow);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(snowMap);
@@ -917,20 +926,20 @@ public class MapConfigViewModelBiomeTests
                 return renderGate.Task;
             });
 
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         await WaitUntilAsync(() => !sut.IsLoadingMaps);
         var selected = sut.SelectedMap.ShouldNotBeNull();
-        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, originalPreview));
+        await sut.LastSelectedPreviewTask;
 
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
-        await WaitUntilAsync(() => renderStarted.Task.IsCompleted);
+        await renderStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         dispatcher.Defer = true;
         renderGate.TrySetResult(stalePreview);
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
 
         // Act - disable the override while the preview UI callback is still queued
         sut.IsBiomeOverrideEnabled = false;
@@ -947,7 +956,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Grasslands);
+        var selectedOriginal = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5);
         var overridden = (BattleMap)new BattleMapFactory().CreateEmpty(5, 5, Snow);
         _mapFactory.CreateFromData(Arg.Any<BattleMapData>()).Returns(selectedOriginal);
         _mapFactory.CreateWithBiome(selectedOriginal, Snow).Returns(overridden);
@@ -959,7 +968,8 @@ public class MapConfigViewModelBiomeTests
         await sut.LoadBiomesAsync();
         await WaitUntilAsync(() => !sut.IsLoadingMaps);
         var selected = sut.SelectedMap.ShouldNotBeNull();
-        await WaitUntilAsync(() => ReferenceEquals(selected.PreviewImage, sharedPreview));
+        await sut.LastSelectedPreviewTask;
+        selected.PreviewImage.ShouldBeSameAs(sharedPreview);
 
         sut.IsBiomeOverrideEnabled = true;
         sut.SelectedBiome = sut.BiomeOptions.Single(option => option.Id == Snow);
@@ -968,7 +978,7 @@ public class MapConfigViewModelBiomeTests
         sut.Map.ShouldBeSameAs(overridden);
 
         sut.IsBiomeOverrideEnabled = false;
-        await WaitUntilAsync(() => ReferenceEquals(sut.Map, selectedOriginal));
+        sut.Map.ShouldBeSameAs(selectedOriginal);
 
         selected.PreviewImage.ShouldBeSameAs(sharedPreview);
         sharedPreview.DidNotReceive().Dispose();
@@ -1012,6 +1022,7 @@ public class MapConfigViewModelBiomeTests
         var newestPreview = new object();
         var useNewestForGenerated = false;
         var staleRender = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var staleRenderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var overrideRenderCount = 0;
         _previewRenderer.GeneratePreview(Arg.Any<IBattleMap>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
@@ -1019,34 +1030,39 @@ public class MapConfigViewModelBiomeTests
                 var map = callInfo.ArgAt<IBattleMap>(0);
                 if (map.Biome == Snow)
                 {
-                    return Interlocked.Increment(ref overrideRenderCount) == 1
-                        ? staleRender.Task
-                        : Task.FromResult<object?>(newestPreview);
+                    if (Interlocked.Increment(ref overrideRenderCount) == 1)
+                    {
+                        staleRenderStarted.TrySetResult();
+                        return staleRender.Task;
+                    }
+
+                    return Task.FromResult<object?>(newestPreview);
                 }
 
                 return Task.FromResult<object?>(useNewestForGenerated ? newestPreview : generatedPreview);
             });
 
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         await WaitForGeneratingToFinish(sut);
         sut.SelectedTabIndex = 1;
+        await sut.LastGeneratedPreviewTask;
         sut.PreviewImage.ShouldBeSameAs(generatedPreview);
         sut.IsBiomeOverrideEnabled = true;
 
         dispatcher.Defer = true;
         sut.SelectedBiome = sut.BiomeOptions.First(option => option.Id == Snow);
         dispatcher.Drain();
-        await WaitUntilAsync(() => overrideRenderCount == 1);
+        await staleRenderStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         staleRender.TrySetResult(stalePreview);
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
 
         dispatcher.Defer = false;
         useNewestForGenerated = true;
         sut.IsBiomeOverrideEnabled = false;
-        await WaitUntilAsync(() => ReferenceEquals(sut.PreviewImage, newestPreview));
+        await sut.LastGeneratedPreviewTask;
 
         dispatcher.Drain();
 
@@ -1058,7 +1074,7 @@ public class MapConfigViewModelBiomeTests
     {
         SetupBiomes((Grasslands, "Grasslands"), (Snow, "Snow"));
         SetupAvailableMaps(("Map1", Grasslands));
-        var dispatcher = new ToggleDispatcher();
+        var dispatcher = new ManualDispatcher();
         var sut = CreateSut(dispatcher);
         await sut.LoadBiomesAsync();
         await WaitUntilAsync(() => !sut.IsLoadingMaps);
@@ -1067,11 +1083,10 @@ public class MapConfigViewModelBiomeTests
         _previewRenderer.ClearReceivedCalls();
 
         sut.MapHeight = 20;
-        await WaitUntilAsync(() => dispatcher.ActionCount > 0);
+        await dispatcher.WaitForActionAsync();
 
         sut.Dispose();
         dispatcher.Drain();
-        await Task.Delay(100);
 
         await _previewRenderer.DidNotReceive().GeneratePreview(
             Arg.Any<IBattleMap>(),
@@ -1141,10 +1156,10 @@ public class MapConfigViewModelBiomeTests
             (Desert, "Desert", ClearAndRough()),
             (Moon, "Moon", ClearAndRough()));
 
-        var compatibleMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, Grasslands);
-        compatibleMap.AddHex(CreateHex(new MakaMekTerrains[] { MakaMekTerrains.Clear, MakaMekTerrains.Rough }));
-        var woodedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17, Grasslands);
-        woodedMap.AddHex(CreateHex(new MakaMekTerrains[] { MakaMekTerrains.Clear, MakaMekTerrains.LightWoods }));
+        var compatibleMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17);
+        compatibleMap.AddHex(CreateHex([MakaMekTerrains.Clear, MakaMekTerrains.Rough]));
+        var woodedMap = (BattleMap)new BattleMapFactory().CreateEmpty(15, 17);
+        woodedMap.AddHex(CreateHex([MakaMekTerrains.Clear, MakaMekTerrains.LightWoods]));
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(compatibleMap);
         IBattleMap? previewedMap = null;
@@ -1165,7 +1180,6 @@ public class MapConfigViewModelBiomeTests
         sut.Map.ShouldNotBeNull().Biome.ShouldBe(Desert);
 
         sut.MapHeight = 20;
-        await Task.Delay(450);
         await WaitForGeneratingToFinish(sut);
         sut.IsBiomeOverrideEnabled.ShouldBeTrue();
         sut.SelectedBiome!.Id.ShouldBe(Desert);
@@ -1174,7 +1188,6 @@ public class MapConfigViewModelBiomeTests
         _mapFactory.GenerateMap(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ITerrainGenerator>())
             .Returns(woodedMap);
         sut.MapHeight = 21;
-        await Task.Delay(450);
         await WaitForGeneratingToFinish(sut);
 
         sut.IsBiomeOverrideEnabled.ShouldBeFalse();
@@ -1182,7 +1195,7 @@ public class MapConfigViewModelBiomeTests
         sut.Map.ShouldBeSameAs(woodedMap);
         sut.Map!.Biome.ShouldBe(Grasslands);
         sut.BiomeOptions.Select(option => option.Id).ShouldBe([Grasslands, Snow], ignoreOrder: true);
-        await WaitUntilAsync(() => ReferenceEquals(previewedMap, woodedMap));
+        previewedMap.ShouldBeSameAs(woodedMap);
     }
 
     [Fact]
@@ -1220,7 +1233,7 @@ public class MapConfigViewModelBiomeTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        for (var attempt = 0; attempt < 200; attempt++)
+        for (var attempt = 0; attempt < 1000; attempt++)
         {
             if (condition()) return;
             await Task.Delay(10);
@@ -1234,23 +1247,46 @@ public class MapConfigViewModelBiomeTests
         await WaitUntilAsync(() => !sut.IsGenerating);
     }
 
-    private sealed class ToggleDispatcher : IDispatcherService
+    private sealed class ManualDispatcher : IDispatcherService
     {
+        private readonly object _sync = new();
         private readonly Queue<Action> _actions = new();
+        private TaskCompletionSource _actionQueued = CreateSignal();
+        private bool _defer;
 
-        public bool Defer { get; set; }
-        public int ActionCount => _actions.Count;
+        public ManualDispatcher(bool defer = false)
+        {
+            _defer = defer;
+        }
+
+        public bool Defer
+        {
+            get => Volatile.Read(ref _defer);
+            set => Volatile.Write(ref _defer, value);
+        }
+
+        public int ActionCount
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _actions.Count;
+                }
+            }
+        }
+
         public IScheduler Scheduler => System.Reactive.Concurrency.Scheduler.CurrentThread;
 
         public void RunOnUIThread(Action action)
         {
-            if (Defer)
+            if (!Defer)
             {
-                _actions.Enqueue(action);
+                action();
                 return;
             }
 
-            action();
+            Enqueue(action);
         }
 
         public Task InvokeOnUIThread(Action action)
@@ -1262,7 +1298,7 @@ public class MapConfigViewModelBiomeTests
             }
 
             var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _actions.Enqueue(() =>
+            Enqueue(() =>
             {
                 try
                 {
@@ -1279,48 +1315,74 @@ public class MapConfigViewModelBiomeTests
 
         public void RunOnUIThread<TResult>(Func<TResult> callback) => callback();
 
-        public void Drain()
+        public async Task WaitForActionAsync(TimeSpan? timeout = null)
         {
-            while (_actions.Count > 0)
-                _actions.Dequeue()();
-        }
-    }
-
-    private sealed class QueuedDispatcher : IDispatcherService
-    {
-        private readonly Queue<Action> _actions = new();
-
-        public int ActionCount => _actions.Count;
-        public IScheduler Scheduler => System.Reactive.Concurrency.Scheduler.CurrentThread;
-
-        public void RunOnUIThread(Action action) => _actions.Enqueue(action);
-
-        public Task InvokeOnUIThread(Action action)
-        {
-            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _actions.Enqueue(() =>
+            var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
+            while (true)
             {
-                try
+                Task wait;
+                lock (_sync)
                 {
-                    action();
-                    tcs.TrySetResult();
+                    if (_actions.Count > 0) return;
+                    wait = _actionQueued.Task;
                 }
-                catch (Exception ex)
-                {
-                    tcs.TrySetException(ex);
-                }
-            });
-            return tcs.Task;
-        }
 
-        public void RunOnUIThread<TResult>(Func<TResult> callback) => callback();
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    throw new TimeoutException("Expected a UI action to be queued.");
+                }
+
+                await wait.WaitAsync(remaining);
+                lock (_sync)
+                {
+                    if (_actionQueued.Task.IsCompleted)
+                    {
+                        _actionQueued = CreateSignal();
+                    }
+                }
+            }
+        }
 
         public void Drain()
         {
-            while (_actions.Count > 0)
-                _actions.Dequeue()();
+            while (true)
+            {
+                Action action;
+                lock (_sync)
+                {
+                    if (_actions.Count == 0)
+                    {
+                        _actionQueued = CreateSignal();
+                        return;
+                    }
+
+                    action = _actions.Dequeue();
+                }
+
+                action();
+            }
         }
 
-        public void Clear() => _actions.Clear();
+        public void Clear()
+        {
+            lock (_sync)
+            {
+                _actions.Clear();
+                _actionQueued = CreateSignal();
+            }
+        }
+
+        private void Enqueue(Action action)
+        {
+            lock (_sync)
+            {
+                _actions.Enqueue(action);
+                _actionQueued.TrySetResult();
+            }
+        }
+
+        private static TaskCompletionSource CreateSignal() =>
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

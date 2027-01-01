@@ -16,9 +16,8 @@ namespace Sanet.MakaMek.Presentation.UiStates;
 /// after the target is known.
 /// </summary>
 /// <remarks>
-/// The presentation layer writes this state on the UI thread, but <see cref="UnitControl"/> reads
-/// <see cref="GetAvailableActions"/> from its 30 fps polling observable before hopping to the UI
-/// thread. Every read and write of the mutable state therefore happens under
+/// Snapshot building reads <see cref="GetAvailableActions"/> while the state can also be mutated
+/// while the UI state changes. Every read and write of the mutable state therefore happens under
 /// <see cref="_stateLock"/>: the public properties lock in their accessors and the private helpers
 /// that need a coherent view of several fields lock for the duration of that view.
 /// </remarks>

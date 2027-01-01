@@ -128,7 +128,7 @@ public partial class BattleMapView : BaseView<BattleMapViewModel>
     /// <summary>
     /// Adds controls for new units and removes controls for units that left the game.
     /// Controls of units that are still present - including destroyed ones, whose wreck must
-    /// stay visible - are left untouched, so their poll and playback subscriptions survive.
+    /// stay visible - are left untouched, so their state and playback subscriptions survive.
     /// </summary>
     private void ReconcileUnitControls(IGame game, BattleMapViewModel viewModel)
     {

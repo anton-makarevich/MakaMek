@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using AsyncAwaitBestPractices;
 using Avalonia;
@@ -19,13 +18,13 @@ using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia.Converters;
 using Sanet.MakaMek.Avalonia.Services;
-using Sanet.MakaMek.Avalonia.Utils;
 using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Data.Game.Mechanics.PhysicalAttacks;
 using Sanet.MakaMek.Core.Events;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
+using Sanet.MakaMek.Presentation.Models;
 using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.Models.Combat;
 using Sanet.MakaMek.Presentation.Models.Movement;
@@ -88,6 +87,8 @@ public class UnitControl : Grid, IDisposable
 
     // The hexagonal outline that marks the selected unit, and the motion that plays it.
     private readonly SelectionHex _selectionHex;
+    private readonly Path _torsoArrow;
+    private readonly Path _destroyedCross;
 
     private readonly IAvaloniaResourcesLocator _resourcesLocator;
 
@@ -248,7 +249,7 @@ public class UnitControl : Grid, IDisposable
             ?? new SolidColorBrush(Colors.IndianRed));
 
         // Create torso direction indicator
-        var torsoArrow = new Path
+        _torsoArrow = new Path
         {
             Data = new StreamGeometry(),
             Stroke = new SolidColorBrush(Colors.Black),
@@ -263,8 +264,8 @@ public class UnitControl : Grid, IDisposable
         };
 
         // Create arrow geometry using the same style as PathSegmentControl
-        var arrowSize = torsoArrow.Width;
-        using (var context = ((StreamGeometry)torsoArrow.Data).Open())
+        var arrowSize = _torsoArrow.Width;
+        using (var context = ((StreamGeometry)_torsoArrow.Data).Open())
         {
             var arrowEndPoint = new Point(arrowSize * 0.5, -arrowSize);
             var leftPoint = new Point(0, 0);
@@ -279,7 +280,7 @@ public class UnitControl : Grid, IDisposable
         }
 
         // Create a destroyed indicator (cross)
-        var destroyedCross = new Path
+        _destroyedCross = new Path
         {
             Data = new StreamGeometry(),
             Stroke = new SolidColorBrush(color),
@@ -293,8 +294,8 @@ public class UnitControl : Grid, IDisposable
         };
 
         // Draw cross-geometry
-        var crossSize = destroyedCross.Width;
-        using (var context = ((StreamGeometry)destroyedCross.Data).Open())
+        var crossSize = _destroyedCross.Width;
+        using (var context = ((StreamGeometry)_destroyedCross.Data).Open())
         {
             // Diagonal line 1
             context.BeginFigure(new Point(0, 0));
@@ -329,75 +330,16 @@ public class UnitControl : Grid, IDisposable
         Children.Add(_unitImage);
         Children.Add(_tintBorder);
         Children.Add(_damageOverlay);
-        Children.Add(torsoArrow);
-        Children.Add(destroyedCross);
+        Children.Add(_torsoArrow);
+        Children.Add(_destroyedCross);
         Children.Add(_statusPanel);
 
-        // Create an observable that polls the unit's position and selection state
-        _subscription = Observable
-            .Interval(TimeSpan.FromMilliseconds(32)) // ~60fps
-            .Select(_ => new UnitState
-            {
-                Position = _unit.Position,
-                IsDeployed = _unit.IsDeployed,
-                SelectedUnit = viewModel.SelectedUnit,
-                SelectionKind = UnitSelectionKindResolver.Resolve(_unit, viewModel.SelectedUnit, viewModel.CurrentState),
-                Actions = viewModel.AvailableActions,
-                IsWeaponsPhase = viewModel.CurrentState is WeaponsAttackState,
-                TorsoDirection = (_unit as Mech)?.TorsoDirection,
-                TotalMaxArmor = _unit.TotalMaxArmor,
-                TotalCurrentArmor = _unit.TotalCurrentArmor,
-                TotalMaxStructure = _unit.TotalMaxStructure,
-                TotalCurrentStructure = _unit.TotalCurrentStructure,
-                Status = _unit.Status,
-                Events = _unit.Notifications,
-                CurrentHeat = _unit.CurrentHeat,
-                MovementTaken = _unit.MovementTaken,
-                HasDeclaredMovementAttack = _unit.DeclaredPhysicalAttack.IsMovementAttack(),
-                AnimateMovementDots = viewModel.ShouldAnimateMovementDots(_unit),
-                DestroyedPartSignature = GetDestroyedPartSignature(),
-                DestroyedLocationSignature = GetDestroyedLocationSignature()
-            })
+        // State snapshots are emitted by the presentation layer at command and selection
+        // boundaries; the first snapshot renders the control immediately and the stream refreshes it
+        // afterwards without a polling timer.
+        _subscription = viewModel.ObserveUnit(_unit)
             .DistinctUntilChanged()
-            .ObserveOn(SynchronizationContext.Current) // Ensure events are processed on the UI thread
-            .Subscribe(state =>
-            {
-                // Phase 1: Update state-based visuals (independent of positioning)
-                UpdateDestroyedState(destroyedCross);
-                ApplyDamageVisuals(
-                    state.DestroyedPartSignature,
-                    state.TotalCurrentArmor,
-                    state.TotalCurrentStructure,
-                    state.DestroyedLocationSignature);
-                if (!_isPlaying || _unit.ShouldKeepAuthoritativeStill())
-                {
-                    // A prone or destroyed unit swaps the static image for the shipped standalone
-                    // prone image. Destruction also overrides a running playback so no Walk/Run
-                    // frame survives it. The poll only fires on state changes, so this is not a
-                    // per-frame assignment.
-                    ShowAuthoritativeVisual();
-                }
-
-                if (state.Position == null) return; // unit is not deployed, no need to display
-
-                UpdateStatusIndicators();
-                _selectionHex.Update(state.SelectionKind);
-                UpdateRotation(state);
-
-                // Phase 2: Process events (modifies _eventsPanel.Children before positioning)
-                ProcessEvents(state.Events);
-
-                // Phase 3: Position all UI elements (depends on final _eventsPanel.Children.Count)
-                Render();
-
-                // Phase 4: Update values and content (depends on elements being positioned)
-                UpdateActionButtons(state.Actions);
-                UpdateHealthBars(state.TotalCurrentArmor, state.TotalMaxArmor, state.TotalCurrentStructure,
-                    state.TotalMaxStructure);
-                UpdateHeatBar(state.CurrentHeat);
-                UpdateMovementPathDisplay(state);
-                UpdateTorsoArrow(state, torsoArrow);
-            });
+            .Subscribe(ApplyState);
 
         // Movement commands arrive on the UI dispatcher from the view model. They never write unit
         // state: the model already holds the destination, and this control only replays the path.
@@ -409,12 +351,52 @@ public class UnitControl : Grid, IDisposable
             .Where(interruption => interruption.IsResetAll || interruption.UnitId == _unit.Id)
             .Subscribe(_ => CancelPlayback());
 
-        // Initial update
-        Render();
         UpdateImage().SafeFireAndForget();
-        UpdateHealthBars(_unit.TotalCurrentArmor, _unit.TotalMaxArmor, _unit.TotalCurrentStructure,
-            _unit.TotalMaxStructure);
-        UpdateHeatBar(_unit.CurrentHeat);
+    }
+
+    private void ApplyState(UnitState state)
+    {
+        // Phase 1: Update state-based visuals (independent of positioning)
+        UpdateDestroyedState(state);
+        ApplyDamageVisuals(
+            state.TotalCurrentArmor,
+            state.TotalCurrentStructure,
+            state.DestroyedLocationSignature);
+        if (!_isPlaying || _unit.ShouldKeepAuthoritativeStill())
+        {
+            // A prone or destroyed unit swaps the static image for the shipped standalone
+            // prone image. Destruction also overrides a running playback so no Walk/Run
+            // frame survives it. State snapshots only arrive on changes, so this is not a
+            // per-frame assignment.
+            ShowAuthoritativeVisual();
+        }
+
+        if (state.Position == null)
+        {
+            IsVisible = state.IsDeployed;
+            HideAttachedPanels();
+            ProcessEvents(state.Events);
+            return;
+        }
+
+        UpdateStatusIndicators(state);
+        _selectionHex.Update(state.SelectionKind);
+        UpdateRotation(state);
+        _eventsPanel.IsVisible = true;
+
+        // Phase 2: Process events (modifies _eventsPanel.Children before positioning)
+        ProcessEvents(state.Events);
+
+        // Phase 3: Position all UI elements (depends on final _eventsPanel.Children.Count)
+        Render();
+
+        // Phase 4: Update values and content (depends on elements being positioned)
+        UpdateActionButtons(state.Actions);
+        UpdateHealthBars(state.TotalCurrentArmor, state.TotalMaxArmor, state.TotalCurrentStructure,
+            state.TotalMaxStructure);
+        UpdateHeatBar(state.CurrentHeat, state.Status);
+        UpdateMovementPathDisplay(state);
+        UpdateTorsoArrow(state);
     }
 
     private static readonly IReadOnlyDictionary<string, UnitPartMaskCell> EmptyPartRects =
@@ -433,10 +415,10 @@ public class UnitControl : Grid, IDisposable
         _structureBar.Value = currentStructure;
     }
 
-    private void UpdateHeatBar(int currentHeat)
+    private void UpdateHeatBar(int currentHeat, UnitStatus status)
     {
         _heatBar.Value = currentHeat;
-        _heatBar.IsVisible = currentHeat > 0 && !_unit.IsDestroyed;
+        _heatBar.IsVisible = currentHeat > 0 && !status.HasFlag(UnitStatus.Destroyed);
     }
 
     private void UpdateActionButtons(IEnumerable<StateAction> actions)
@@ -470,7 +452,7 @@ public class UnitControl : Grid, IDisposable
             button.Click += (_, _) =>
             {
                 action.OnExecute();
-                _actionButtons.IsVisible = false;
+                UpdateActionButtons(_viewModel.AvailableActions);
             };
 
             _actionButtons.Children.Add(button);
@@ -483,7 +465,7 @@ public class UnitControl : Grid, IDisposable
         IsVisible = _unit.IsDeployed;
 
         // While a command is playing back, the display position wins. The model already holds the
-        // destination, and the poll must not snap the control there before the animation finishes.
+        // destination, and a state update must not snap the control there before the animation finishes.
         if (_displayPosition is { } display)
         {
             PositionAttachedElements(display.X, display.Y);
@@ -493,6 +475,15 @@ public class UnitControl : Grid, IDisposable
         if (_unit.Position == null) return;
         var hexPosition = _unit.Position;
         PositionAttachedElements(hexPosition.Coordinates.H, hexPosition.Coordinates.V);
+    }
+
+    private void HideAttachedPanels()
+    {
+        _actionButtons.IsVisible = false;
+        _healthBars.IsVisible = false;
+        _heatBar.IsVisible = false;
+        _eventsPanel.IsVisible = false;
+        HideMovementPath();
     }
 
     private void PositionAttachedElements(double leftPos, double topPos)
@@ -623,7 +614,7 @@ public class UnitControl : Grid, IDisposable
         {
             _spriteSet = await _spriteService.GetSpriteSet(model);
             if (_disposed) return;
-            // A unit can be damaged before its visuals finish loading; force the next poll to apply
+            // A unit can be damaged before its visuals finish loading; force the next state application to apply
             // the current damage state against the freshly decoded mask atlas.
             _maskedSpriteSet = null;
             _damageSignature = -1;
@@ -649,11 +640,11 @@ public class UnitControl : Grid, IDisposable
             _damageOverlay.Height = _unitImage.Height;
         }
 
+        var state = _viewModel.GetUnitState(_unit);
         ApplyDamageVisuals(
-            GetDestroyedPartSignature(),
-            _unit.TotalCurrentArmor,
-            _unit.TotalCurrentStructure,
-            GetDestroyedLocationSignature());
+            state.TotalCurrentArmor,
+            state.TotalCurrentStructure,
+            state.DestroyedLocationSignature);
 
         // The prone still is independent of unit.png: a failed static decode must not suppress it.
         // ShowStaticImage() clears the slot on a null static bitmap, so the call is safe either way.
@@ -664,7 +655,7 @@ public class UnitControl : Grid, IDisposable
 
         // The sprite set decides whether the prone row replaces the PR marker; apply that as soon
         // as the decode finishes, not on the next unit-state change.
-        UpdateStatusIndicators();
+        UpdateStatusIndicators(state);
 
         // Apply player's tint color if available
         if (_unit.Owner == null) return;
@@ -685,28 +676,12 @@ public class UnitControl : Grid, IDisposable
         return palette is null ? 0 : DestroyedPartMaskResolver.GetSignature(_unit, palette);
     }
 
-    private int GetDestroyedLocationSignature()
-    {
-        if (_unit.Parts is not { } parts) return 0;
-
-        var signature = 0;
-        foreach (var (location, part) in parts)
-        {
-            if (part.IsDestroyed)
-            {
-                signature |= 1 << (int)location;
-            }
-        }
-
-        return signature;
-    }
-
     private void ApplyDamageVisuals(
-        int destroyedPartSignature,
         int totalArmor,
         int totalStructure,
         int destroyedLocations)
     {
+        var destroyedPartSignature = GetDestroyedPartSignature();
         var changed = false;
         if (totalArmor != _damageArmor ||
             totalStructure != _damageStructure ||
@@ -1077,7 +1052,7 @@ public class UnitControl : Grid, IDisposable
 
     public bool HandleInteraction(Point position)
     {
-        // The action buttons lag the game by up to one poll; never execute one while the
+        // The action buttons can lag the game by up to one state flush; never execute one while the
         // presentation is catching up with a phase the player cannot see yet.
         if (_viewModel.IsPresentationCatchingUp) return false;
         if (!_actionButtons.IsVisible)
@@ -1096,6 +1071,11 @@ public class UnitControl : Grid, IDisposable
 
     /// <summary>The unit this control follows. Used to reconcile controls by id across renders.</summary>
     public Guid UnitId => _unit.Id;
+
+    /// <summary>
+    /// Explicit invalidation hook for local mutations made outside the command/state stream.
+    /// </summary>
+    internal void RefreshState() => ApplyState(_viewModel.GetUnitState(_unit));
 
     /// <summary>
     /// The sprite geometry an attack effect needs, or <c>null</c> when the unit is not deployed.
@@ -1127,6 +1107,9 @@ public class UnitControl : Grid, IDisposable
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        // The constructor renders before the control has a parent; attach the sibling panels now
+        // that the canvas exists, without waiting for another state change.
+        Render();
         if (_unit.MovementTaken is { TotalCost: > 0 } path)
         {
             ShowMovementPath(
@@ -1274,18 +1257,20 @@ public class UnitControl : Grid, IDisposable
         _unitMovementPathHasDeclaredAttack = false;
     }
 
-    private void UpdateDestroyedState(Path destroyedCross)
+    private void UpdateDestroyedState(UnitState state)
     {
-        destroyedCross.IsVisible = _unit.IsOutOfCommission;
-        _healthBars.IsVisible = !_unit.IsDestroyed;
+        _destroyedCross.IsVisible =
+            (state.Status & (UnitStatus.Destroyed | UnitStatus.OutOfCommission)) != 0;
+        _healthBars.IsVisible = !state.Status.HasFlag(UnitStatus.Destroyed);
     }
 
-    private void UpdateStatusIndicators()
+    private void UpdateStatusIndicators(UnitState state)
     {
-        if (_unit is Mech mech)
+        if (_unit is Mech)
         {
-            var isProne = mech is { IsProne: true, IsDestroyed: false };
-            var isImmobile = mech is { IsImmobile: true, IsDestroyed: false };
+            var isDestroyed = state.Status.HasFlag(UnitStatus.Destroyed);
+            var isProne = state.IsProne && !isDestroyed;
+            var isImmobile = state.IsImmobile && !isDestroyed;
             // The standalone prone image carries the prone read; the marker is the fallback for a
             // package that has no such image (and stays visible for it).
             var hasProneArt = _proneUnitImage is not null || _spriteSet?.ProneImage is not null;
@@ -1334,19 +1319,19 @@ public class UnitControl : Grid, IDisposable
         }
     }
 
-    private void UpdateTorsoArrow(UnitState state, Path torsoArrow)
+    private void UpdateTorsoArrow(UnitState state)
     {
         if (_unit is not Mech mech)
         {
-            torsoArrow.IsVisible = false;
+            _torsoArrow.IsVisible = false;
             return;
         }
 
-        torsoArrow.IsVisible = state.IsWeaponsPhase
-                               && !_unit.IsDestroyed
-                               && state is { TorsoDirection: not null, Position: not null };
+        _torsoArrow.IsVisible = state.IsWeaponsPhase
+                                && !state.Status.HasFlag(UnitStatus.Destroyed)
+                                && state is { TorsoDirection: not null, Position: not null };
 
-        if (!torsoArrow.IsVisible)
+        if (!_torsoArrow.IsVisible)
             return;
 
         // Calculate torso arrow rotation
@@ -1357,7 +1342,7 @@ public class UnitControl : Grid, IDisposable
 
         // Since control is rotated to a torso direction, we need the opposite delta
         var deltaAngle = (unitFacing - torsoFacing + 6) % 6 * 60;
-        torsoArrow.RenderTransform = new RotateTransform(deltaAngle);
+        _torsoArrow.RenderTransform = new RotateTransform(deltaAngle);
 
         // Handle torso twist if it has been used
         if (state.IsWeaponsPhase && mech.HasUsedTorsoTwist && state.TorsoDirection.HasValue)
