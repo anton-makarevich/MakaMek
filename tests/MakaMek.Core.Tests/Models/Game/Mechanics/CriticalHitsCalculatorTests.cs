@@ -214,6 +214,55 @@ public class CriticalHitsCalculatorTests
     }
 
     [Fact]
+    public void CalculateCriticalHitsForHeatExplosion_ShouldReturnNone_WhenForcedSlotHasNoComponentOnTarget()
+    {
+        // Arrange — the ammo belongs to another unit, so its mount location and slot do not
+        // resolve to any component on the target's simulation copy.
+        var target = CreateTestMech();
+        var otherUnit = CreateTestMech();
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 24);
+        otherUnit.Parts[PartLocation.CenterTorso].TryAddComponent(ammo, [10]).ShouldBeTrue();
+
+        // Act
+        var result = _sut.CalculateCriticalHitsForHeatExplosion(target, ammo);
+
+        // Assert
+        result.CriticalHits.ShouldBeEmpty();
+        result.DestroyedParts.ShouldBeNull();
+        result.UnitDestroyed.ShouldBeFalse();
+        _mockDamageTransferCalculator.DidNotReceive()
+            .CalculateExplosionDamage(Arg.Any<Unit>(), Arg.Any<PartLocation>(), Arg.Any<int>());
+        _mockDiceRoller.DidNotReceive().Roll2D6();
+        _mockDiceRoller.DidNotReceive().RollD6();
+        target.Parts[PartLocation.CenterTorso].HitSlots.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void CalculateCriticalHitsForHeatExplosion_ShouldReturnNone_WhenComponentAtForcedSlotCannotExplode()
+    {
+        // Arrange — the forced slot on the target holds a non-explosive component instead of
+        // the ammo whose mount metadata was passed in.
+        var target = CreateTestMech();
+        target.Parts[PartLocation.CenterTorso].TryAddComponent(new Masc(), [10]).ShouldBeTrue();
+        var otherUnit = CreateTestMech();
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 24);
+        otherUnit.Parts[PartLocation.CenterTorso].TryAddComponent(ammo, [10]).ShouldBeTrue();
+
+        // Act
+        var result = _sut.CalculateCriticalHitsForHeatExplosion(target, ammo);
+
+        // Assert
+        result.CriticalHits.ShouldBeEmpty();
+        result.DestroyedParts.ShouldBeNull();
+        result.UnitDestroyed.ShouldBeFalse();
+        _mockDamageTransferCalculator.DidNotReceive()
+            .CalculateExplosionDamage(Arg.Any<Unit>(), Arg.Any<PartLocation>(), Arg.Any<int>());
+        _mockDiceRoller.DidNotReceive().Roll2D6();
+        _mockDiceRoller.DidNotReceive().RollD6();
+        target.Parts[PartLocation.CenterTorso].HitSlots.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void CalculateCriticalHitsForHeatExplosion_ShouldNotReportPreexistingDestroyedParts()
     {
         var testUnit = CreateTestMech();
