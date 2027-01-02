@@ -13,9 +13,13 @@ namespace Sanet.MakaMek.Core.Models.Game.Phases;
 /// </summary>
 internal sealed class WeaponAttackApplier(ServerGame game, WeaponAttackResolutionState state)
 {
-    private readonly record struct CriticalHitsOutcome(
-        IReadOnlyList<ComponentHitData> ComponentHits,
-        IReadOnlyList<PartLocation> BlownOffParts);
+    private sealed class CriticalHitsOutcome(
+        IReadOnlyList<ComponentHitData> componentHits,
+        IReadOnlyList<PartLocation> blownOffParts)
+    {
+        public IReadOnlyList<ComponentHitData> ComponentHits { get; } = componentHits;
+        public IReadOnlyList<PartLocation> BlownOffParts { get; } = blownOffParts;
+    }
 
     public void Apply(
         IPlayer player,
@@ -43,11 +47,18 @@ internal sealed class WeaponAttackApplier(ServerGame game, WeaponAttackResolutio
         PublishResolution(player, attacker, weapon, target, resolution);
 
         ApplyHullBreach(target, resolution);
-        var criticalHits = ApplyCriticalHits(target, resolution);
+        var criticalHitsCommand = CalculateCriticalHitsCommand(target, resolution);
 
-        // Process consciousness rolls for pilot damage from the attack and critical hits. This must
-        // happen after both resolution commands are published to keep the game log in order.
-        game.ProcessConsciousnessRolls(target);
+        // Apply and publish critical hits, then resolve pilot consequences (including ammo
+        // explosion consciousness rolls) after the resolution and critical-hit commands.
+        game.ResolveCriticalHitsAndPilotConsequences(
+            target,
+            criticalHitsCommand,
+            game.CommandPublisher.PublishCommand);
+
+        var criticalHits = new CriticalHitsOutcome(
+            criticalHitsCommand?.CriticalHits.SelectMany(ch => ch.HitComponents ?? []).ToList() ?? [],
+            criticalHitsCommand?.CriticalHits.Where(ch => ch.IsBlownOff).Select(ch => ch.Location).ToList() ?? []);
 
         var allDestroyedParts = (resolution.DestroyedParts ?? []).Concat(criticalHits.BlownOffParts).Distinct();
         state.Accumulate(target.Id, criticalHits.ComponentHits, allDestroyedParts);
@@ -112,30 +123,17 @@ internal sealed class WeaponAttackApplier(ServerGame game, WeaponAttackResolutio
     }
 
     /// <summary>
-    /// Calculates and sends the critical hits if any location received structure damage, and
-    /// reports the component hits and blown-off parts for the end-of-phase PSRs.
+    /// Calculates the critical hits if any location received structure damage, or returns null
+    /// when there are no structure-damage locations or no critical hits occurred.
     /// </summary>
-    private CriticalHitsOutcome ApplyCriticalHits(IUnit target, AttackResolutionData resolution)
+    private CriticalHitsResolutionCommand? CalculateCriticalHitsCommand(IUnit target, AttackResolutionData resolution)
     {
         var hitLocations = resolution.HitLocationsData?.HitLocations;
         if (hitLocations == null || !hitLocations.Any(h => h.Damage.Any(d => d.StructureDamage > 0)))
-            return new CriticalHitsOutcome([], []);
+            return null;
 
-        var criticalHitsCommand = game.CriticalHitsCalculator
+        return game.CriticalHitsCalculator
             .CalculateCriticalHits(target, [.. hitLocations.SelectMany(h => h.Damage)]);
-
-        if (criticalHitsCommand == null) return new CriticalHitsOutcome([], []);
-
-        criticalHitsCommand.GameOriginId = game.Id;
-        // The server transport does not loop commands back to the server game.
-        // Apply the authoritative result before publishing it to clients.
-        game.OnCriticalHitsResolution(criticalHitsCommand);
-        game.CommandPublisher.PublishCommand(criticalHitsCommand);
-
-        // Component hits can cause a fall; blown-off parts (leg/arm/head) are PSR candidates too.
-        return new CriticalHitsOutcome(
-            criticalHitsCommand.CriticalHits.SelectMany(ch => ch.HitComponents ?? []).ToList(),
-            criticalHitsCommand.CriticalHits.Where(ch => ch.IsBlownOff).Select(ch => ch.Location).ToList());
     }
 
     private static bool HasAnyDamage(LocationDamageData damage) =>

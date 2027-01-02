@@ -19,6 +19,7 @@ using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Logger;
 using Sanet.MakaMek.Core.Models.Map;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
 using Sanet.MakaMek.Core.Services.Transport;
@@ -330,6 +331,22 @@ public abstract class BaseGame : IGame, IDisposable
 
         unit?.ApplyWeaponConfiguration(configCommand.Configuration);
     }
+
+    /// <summary>
+    /// Applies a MASC activation result to the unit. MASC stays active for the turn on both success
+    /// and failure; the result command carries the resulting risk tier for future activations.
+    /// </summary>
+    internal void OnMascActivationResolved(MascActivationResolvedCommand command)
+    {
+        var unit = _players
+            .SelectMany(p => p.Units)
+            .FirstOrDefault(u => u.Id == command.UnitId);
+        if (unit is not Mech mech) return;
+
+        var masc = mech.GetAllComponents<Masc>()
+            .FirstOrDefault(m => m.IsFunctional);
+        masc?.ApplyActivation(command.ConsecutiveUseTier);
+    }
     
     internal void OnWeaponsAttack(WeaponAttackDeclarationCommand attackCommand)
     {
@@ -565,21 +582,8 @@ public abstract class BaseGame : IGame, IDisposable
             attackerUnit.SkipPhysicalAttack();
     }
 
-    internal void OnAmmoExplosion(AmmoExplosionCommand explosionCommand)
-    {
-        // Find the unit with the given ID across all players
-        var unit = _players
-            .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == explosionCommand.UnitId);
-
-        if (unit == null) return;
-
-        // Apply critical hits data
-        if (explosionCommand.CriticalHits is { Count: > 0 })
-        {
-            unit.ApplyCriticalHits(explosionCommand.CriticalHits);
-        }
-    }
+    internal IUnit? OnAmmoExplosion(AmmoExplosionCommand explosionCommand) =>
+        ApplyCriticalHits(explosionCommand.UnitId, explosionCommand.CriticalHits);
 
     internal void OnHullBreach(HullBreachCommand hullBreachCommand)
     {
@@ -595,20 +599,29 @@ public abstract class BaseGame : IGame, IDisposable
         }
     }
 
-    internal void OnCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand)
+    internal IUnit? OnCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand) =>
+        ApplyCriticalHits(criticalHitsCommand.TargetId, criticalHitsCommand.CriticalHits);
+
+    internal IUnit? ApplyCriticalHitsResolution(CriticalHitsResolutionCommand criticalHitsCommand)
     {
-        // Find the target unit with the given ID across all players
+        criticalHitsCommand.GameOriginId = Id;
+        return OnCriticalHitsResolution(criticalHitsCommand);
+    }
+
+    private IUnit? ApplyCriticalHits(Guid unitId, List<LocationCriticalHitsData>? criticalHits)
+    {
         var unit = _players
             .SelectMany(p => p.Units)
-            .FirstOrDefault(u => u.Id == criticalHitsCommand.TargetId);
+            .FirstOrDefault(u => u.Id == unitId);
 
-        if (unit == null) return;
+        if (unit == null) return null;
 
-        // Apply the pre-calculated critical hits data
-        if (criticalHitsCommand.CriticalHits is { Count: > 0 })
+        if (criticalHits is { Count: > 0 })
         {
-            unit.ApplyCriticalHits(criticalHitsCommand.CriticalHits);
+            unit.ApplyCriticalHits(criticalHits);
         }
+
+        return unit;
     }
 
     internal void OnBridgeCollapsed(BridgeCollapsedCommand command)
@@ -681,6 +694,8 @@ public abstract class BaseGame : IGame, IDisposable
             TurnIncrementedCommand turnIncrementedCommand => ValidateTurnIncrementedCommand(turnIncrementedCommand),
             SetBattleMapCommand => CommandValidationResult.Valid(),
             MoveUnitCommand moveUnitCommand => ValidateMoveUnitCommand(moveUnitCommand),
+            MascActivationCommand => CommandValidationResult.Valid(),
+            MascActivationResolvedCommand => CommandValidationResult.Valid(),
             WeaponConfigurationCommand => CommandValidationResult.Valid(),
             WeaponAttackDeclarationCommand attackCommand => ValidateWeaponAttackDeclarationCommand(attackCommand),
             WeaponAttackResolutionCommand => CommandValidationResult.Valid(),

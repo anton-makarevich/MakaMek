@@ -21,6 +21,7 @@ using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Internal;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
@@ -4083,6 +4084,87 @@ public class ClientGameTests
             cmd.UnitId == unitData.Id!.Value &&
             cmd.NewFacing == HexDirection.Bottom &&
             cmd.MovementTypeAfterStandup == MovementType.Walk));
+    }
+
+    [Fact]
+    public void ActivateMasc_ShouldSendMascActivationCommand_WhenCalled()
+    {
+        var player = new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human);
+        var unitData = MechFactoryTests.CreateDummyMechData();
+        unitData.Id = Guid.NewGuid();
+        _sut.JoinGameWithUnits(player, [unitData], []).SafeFireAndForget();
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = player.Id,
+            PlayerName = player.Name,
+            GameOriginId = Guid.NewGuid(),
+            Tint = player.Tint,
+            Units = [unitData],
+            PilotAssignments = [],
+            IdempotencyKey = _idempotencyKey
+        });
+        _sut.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitsToPlay = 1
+        });
+        var command = new MascActivationCommand
+        {
+            GameOriginId = _sut.Id,
+            PlayerId = player.Id,
+            UnitId = unitData.Id.Value
+        };
+        _commandPublisher.ClearReceivedCalls();
+
+        _sut.ActivateMasc(command);
+
+        _commandPublisher.Received(1).PublishCommand(Arg.Is<MascActivationCommand>(sent =>
+            sent.PlayerId == player.Id &&
+            sent.UnitId == unitData.Id.Value));
+    }
+
+    [Fact]
+    public void HandleCommand_MascActivationResolved_ShouldActivateMascAndUpdateRunMp()
+    {
+        var player = new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human);
+        var unitData = MechFactoryTests.CreateDummyMechData(
+        [
+            new ComponentData
+            {
+                Type = MakaMekComponent.Masc,
+                Assignments = [new LocationSlotAssignment(PartLocation.LeftTorso, 0, 1)]
+            }
+        ]);
+        unitData.Id = Guid.NewGuid();
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = player.Id,
+            PlayerName = player.Name,
+            GameOriginId = Guid.NewGuid(),
+            Tint = player.Tint,
+            Units = [unitData],
+            PilotAssignments = []
+        });
+        var unit = _sut.Players.Single().Units.Single();
+        var masc = unit.GetAllComponents<Masc>().Single();
+        var walkMp = unit.GetMovementPoints(MovementType.Walk);
+        masc.IsActive.ShouldBeFalse();
+
+        _sut.HandleCommand(new MascActivationResolvedCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            UnitId = unit.Id,
+            Roll = 8,
+            ConsecutiveUseTier = 2,
+            Threshold = 6,
+            IsSuccessful = true,
+            WasAutomaticFailure = false
+        });
+
+        masc.IsActive.ShouldBeTrue();
+        masc.ConsecutiveUseTier.ShouldBe(2);
+        unit.GetMovementPoints(MovementType.Run).ShouldBe(walkMp * 2);
     }
     [Theory]
     [InlineData(PlayerControlType.Human)]

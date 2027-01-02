@@ -63,18 +63,13 @@ internal sealed class PhysicalAttackEndOfPhasePsrCalculator
             .Where(h => h.Damage.Any(d => d.StructureDamage > 0))
             .SelectMany(h => h.Damage)
             .ToList();
-        if (fallStructureDamage.Count != 0)
-        {
-            var criticalHitsCommand = _game.CriticalHitsCalculator
-                .CalculateCriticalHits(mech, fallStructureDamage);
-            if (criticalHitsCommand != null)
-            {
-                criticalHitsCommand.GameOriginId = _game.Id;
-                _game.OnCriticalHitsResolution(criticalHitsCommand);
-                _game.CommandPublisher.PublishCommand(criticalHitsCommand);
-            }
-        }
+        var criticalHitsCommand = fallStructureDamage.Count != 0
+            ? _game.CriticalHitsCalculator.CalculateCriticalHits(mech, fallStructureDamage)
+            : null;
 
-        _game.ProcessConsciousnessRolls(mech);
+        _game.ResolveCriticalHitsAndPilotConsequences(
+            mech,
+            criticalHitsCommand,
+            _game.CommandPublisher.PublishCommand);
     }
 }

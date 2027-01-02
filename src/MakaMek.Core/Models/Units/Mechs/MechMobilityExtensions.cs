@@ -22,12 +22,29 @@ internal static class MechMobilityExtensions
             var baseMp = type switch
             {
                 MovementType.Walk => modifiedMovement,
-                MovementType.Run => (int)Math.Ceiling(modifiedMovement * 1.5),
+                MovementType.Run => (int)Math.Ceiling(modifiedMovement * mech.CalculateRunModifier()),
                 MovementType.Jump => mech.GetAvailableComponents<JumpJets>().Sum(j => j.JumpMp),
                 _ => 0
             };
             return Math.Max(0, baseMp - mech.MovementPointsSpent);
         }
+
+        /// <summary>
+        /// The running MP multiplier: 2 while a functional, active MASC is in use, otherwise 1.5.
+        /// </summary>
+        public decimal CalculateRunModifier() =>
+            mech.IsMascActive() ? 2m : 1.5m;
+
+        public bool IsMascFunctional() =>
+            mech.GetAllComponents<Masc>().Any(masc => masc.IsFunctional);
+
+        public bool IsMascActive() =>
+            mech.GetAllComponents<Masc>().Any(masc => masc is { IsFunctional: true, IsActive: true });
+
+        public bool IsMascActivationPossible() =>
+            mech is { HasMoved: false, IsProne: false, IsImmobile: false, CanRun: true }
+            && mech.IsMascFunctional()
+            && !mech.IsMascActive();
 
         public bool IsJumpPossible
         {

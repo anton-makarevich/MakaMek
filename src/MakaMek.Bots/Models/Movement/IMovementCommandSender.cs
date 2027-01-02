@@ -15,6 +15,12 @@ public interface IMovementCommandSender
     Task<bool> TryStandUp(IPlayer player, IUnit unit);
 
     /// <summary>
+    /// Attempts to activate a mech's MASC before movement. Returns <c>true</c> when the activation
+    /// command was accepted by the server.
+    /// </summary>
+    Task<bool> TryActivateMasc(IPlayer player, IUnit unit);
+
+    /// <summary>
     /// Moves the unit along the given path.
     /// </summary>
     Task Move(IPlayer player, IUnit unit, MovementPath path);

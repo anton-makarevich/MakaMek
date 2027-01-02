@@ -47,7 +47,7 @@ public class MovementEngine : IBotDecisionEngine
             // 1. Get all friendly units that haven't moved
             var myUnitsToMove = turnState?.PhaseActiveUnitId != null
                 ? player.AliveUnits
-                    .Where(u => u.Id == turnState.PhaseActiveUnitId)
+                    .Where(u => u.Id == turnState.PhaseActiveUnitId && !u.HasMoved)
                     .ToList()
                 : [.. player.AliveUnits.Where(u => u.IsStillToActIn(PhaseNames.Movement))];
 
@@ -144,6 +144,14 @@ public class MovementEngine : IBotDecisionEngine
         {
             await _commands.SkipTurn(player, unit);
             return;
+        }
+
+        if (unit is Mech mascMech && mascMech.CanActivateMasc)
+        {
+            await _commands.TryActivateMasc(player, mascMech);
+
+            // A failed activation can end the unit's movement with a fall.
+            if (mascMech.HasMoved || mascMech.IsProne || mascMech.IsOutOfCommission) return;
         }
 
         var bestPath = _pathPlanner.SelectBestPath(unit, enemyUnits, friendlyPositions, turnState, settings);

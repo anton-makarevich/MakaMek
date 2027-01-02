@@ -43,28 +43,24 @@ internal sealed class WeaponAttackEndOfPhasePsrCalculator(
             game.CommandPublisher.PublishCommand(fallingCommand);
             if (fallingCommand.DamageData is null) break;
 
-            ApplyFallStructuralDamage(mech, fallingCommand);
-
-            // Process consciousness rolls for pilot damage accumulated during this phase
-            game.ProcessConsciousnessRolls(mech);
+            var fallCriticalHitsCommand = CalculateFallStructuralDamage(mech, fallingCommand);
+            game.ResolveCriticalHitsAndPilotConsequences(
+                mech,
+                fallCriticalHitsCommand,
+                game.CommandPublisher.PublishCommand);
             break;
         }
     }
 
-    private void ApplyFallStructuralDamage(Mech mech, MechFallCommand fallCommand)
+    private CriticalHitsResolutionCommand? CalculateFallStructuralDamage(Mech mech, MechFallCommand fallCommand)
     {
         var locationsWithDamagedStructure = fallCommand.DamageData!.HitLocations.HitLocations
             .Where(h => h.Damage.Any(d => d.StructureDamage > 0))
             .SelectMany(h => h.Damage)
             .ToList();
-        if (locationsWithDamagedStructure.Count == 0) return;
+        if (locationsWithDamagedStructure.Count == 0) return null;
 
-        var fallCriticalHitsCommand = game.CriticalHitsCalculator
+        return game.CriticalHitsCalculator
             .CalculateCriticalHits(mech, locationsWithDamagedStructure);
-        if (fallCriticalHitsCommand == null) return;
-
-        fallCriticalHitsCommand.GameOriginId = game.Id;
-        game.OnCriticalHitsResolution(fallCriticalHitsCommand);
-        game.CommandPublisher.PublishCommand(fallCriticalHitsCommand);
     }
 }

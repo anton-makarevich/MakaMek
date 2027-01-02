@@ -25,36 +25,74 @@ internal static class MechCriticalHitExtensions
     extension(Mech mech)
     {
         /// <summary>
-        /// Calculates critical hit data for a specific location and damage.
+        /// Rolls on the Determining Critical Hits table for a location, returning the roll, the
+        /// number of critical hits and whether the location is blown off. Slot selection is done
+        /// separately by <see cref="ResolveCriticalHitSlots"/>.
         /// </summary>
-        public LocationCriticalHitsData? ResolveCriticalHits(
+        public LocationCriticalHitsData? DetermineCriticalHits(
             PartLocation location,
-            IDiceRoller diceRoller,
-            IDamageTransferCalculator damageTransferCalculator)
+            IDiceRoller diceRoller)
         {
-            mech.Parts.TryGetValue(location, out var part);
-            if (part is not { CurrentStructure: > 0 })
+            if (!mech.Parts.TryGetValue(location, out var part) || part is not { CurrentStructure: > 0 })
                 return null;
 
             var critRoll = diceRoller.Roll2D6()
                 .Select(d => d.Result)
                 .ToArray();
             var numCrits = GetNumCriticalHits(critRoll.Sum());
-            ComponentHitData[]? hitComponents = null;
 
             // Check if the location can be blown off (head or limbs on a roll of 12)
             var isBlownOff = part.CanBeBlownOff && numCrits == 3;
-            if (isBlownOff)
-            {
-                return new LocationCriticalHitsData(location, critRoll, 0, null, isBlownOff);
-            }
+            return isBlownOff
+                ? new LocationCriticalHitsData(location, critRoll, 0, null, true)
+                : new LocationCriticalHitsData(location, critRoll, numCrits, null, false);
+        }
 
-            if (numCrits > 0)
-            {
-                hitComponents = DetermineCriticalHitSlots(part, numCrits, diceRoller, damageTransferCalculator);
-            }
+        /// <summary>
+        /// Resolves the critical-hit slots for a location when the number of hits is already known.
+        /// Used by the normal flow after <see cref="DetermineCriticalHits"/> and by forced hits such
+        /// as MASC failure, which already know the location and number of critical hits.
+        /// </summary>
+        public LocationCriticalHitsData? ResolveCriticalHitSlots(
+            PartLocation location,
+            int numCriticalHits,
+            IDiceRoller diceRoller,
+            IDamageTransferCalculator damageTransferCalculator)
+        {
+            if (!mech.Parts.TryGetValue(location, out var part) || part.IsDestroyed)
+                return null;
 
-            return new LocationCriticalHitsData(location, critRoll, numCrits, hitComponents, isBlownOff);
+            var hitComponents = DetermineCriticalHitSlots(
+                part,
+                numCriticalHits,
+                diceRoller,
+                damageTransferCalculator);
+            if (hitComponents is not { Length: > 0 }) return null;
+
+            return new LocationCriticalHitsData(location, [], numCriticalHits, hitComponents, false);
+        }
+
+        /// <summary>
+        /// Calculates critical hit data for a damage location: determines the number of critical
+        /// hits and then resolves their slots.
+        /// </summary>
+        public LocationCriticalHitsData? ResolveCriticalHits(
+            PartLocation location,
+            IDiceRoller diceRoller,
+            IDamageTransferCalculator damageTransferCalculator)
+        {
+            var determination = mech.DetermineCriticalHits(location, diceRoller);
+            if (determination is null || determination.IsBlownOff || determination.NumCriticalHits <= 0)
+                return determination;
+
+            var slots = mech.ResolveCriticalHitSlots(
+                location,
+                determination.NumCriticalHits,
+                diceRoller,
+                damageTransferCalculator);
+            return slots is null
+                ? determination
+                : determination with { HitComponents = slots.HitComponents };
         }
     }
 

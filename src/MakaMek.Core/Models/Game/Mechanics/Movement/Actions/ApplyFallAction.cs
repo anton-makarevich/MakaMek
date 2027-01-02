@@ -1,5 +1,6 @@
 using Sanet.MakaMek.Core.Data.Game.Commands;
 using Sanet.MakaMek.Core.Data.Game.Commands.Server;
+using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 
 namespace Sanet.MakaMek.Core.Models.Game.Mechanics.Movement.Actions;
@@ -33,28 +34,11 @@ public class ApplyFallAction(Mech mech, MechFallCommand command) : IGameAction
         var locationsWithDamagedStructure = allDamagedLocations
             .Where(d => d.StructureDamage > 0)
             .ToList();
-        if (locationsWithDamagedStructure.Count != 0)
-        {
-            var critCommand = game.CriticalHitsCalculator
-                .CalculateCriticalHits(mech, locationsWithDamagedStructure);
-            if (critCommand != null)
-            {
-                critCommand.GameOriginId = game.Id;
-                game.OnCriticalHitsResolution(critCommand);
-                commands.Add(critCommand);
-            }
-        }
+        var critCommand = locationsWithDamagedStructure.Count != 0
+            ? game.CriticalHitsCalculator.CalculateCriticalHits(mech, locationsWithDamagedStructure)
+            : null;
 
-        if (mech.Pilot == null) return commands;
-        var consciousnessCommands = game.ConsciousnessCalculator
-            .MakeConsciousnessRolls(mech.Pilot);
-        foreach (var cmd in consciousnessCommands)
-        {
-            var broadcastCommand = cmd;
-            broadcastCommand.GameOriginId = game.Id;
-            game.OnPilotConsciousnessRoll(broadcastCommand);
-            commands.Add(broadcastCommand);
-        }
+        game.ResolveCriticalHitsAndPilotConsequences(mech, critCommand, commands.Add);
 
         return commands;
     }

@@ -2,11 +2,14 @@ using NSubstitute;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game;
 using Sanet.MakaMek.Core.Data.Units;
+using Sanet.MakaMek.Core.Data.Units.Components;
 using Sanet.MakaMek.Core.Models.Game.Dice;
 using Sanet.MakaMek.Core.Models.Game.Mechanics;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Internal;
+using Sanet.MakaMek.Core.Models.Units.Components.Internal.Actuators;
 using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
@@ -233,6 +236,103 @@ public class CriticalHitsCalculatorTests
         result.DestroyedParts.ShouldBeNull();
         result.UnitDestroyed.ShouldBeFalse();
         testUnit.Parts[PartLocation.LeftArm].IsDestroyed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void CalculateForcedCriticalHits_ShouldHitEachIntactLegWithoutDeterminingRoll()
+    {
+        var testUnit = CreateTestMech();
+        _mockDiceRoller.RollD6().Returns(new DiceResult(1)); // slot 0: Hip actuator
+
+        var result = _sut.CalculateForcedCriticalHits(
+            testUnit, [PartLocation.LeftLeg, PartLocation.RightLeg]);
+
+        result.ShouldNotBeNull();
+        result.CriticalHits.Count.ShouldBe(2);
+        result.CriticalHits.Select(hit => hit.Location)
+            .ShouldContain(PartLocation.LeftLeg);
+        result.CriticalHits.Select(hit => hit.Location)
+            .ShouldContain(PartLocation.RightLeg);
+        foreach (var hit in result.CriticalHits)
+        {
+            hit.Roll.ShouldBeEmpty();
+            hit.NumCriticalHits.ShouldBe(1);
+            hit.IsBlownOff.ShouldBeFalse();
+            hit.HitComponents.ShouldNotBeNull();
+            hit.HitComponents.Length.ShouldBe(1);
+            hit.HitComponents[0].Slot.ShouldBe(0);
+            hit.HitComponents[0].Type.ShouldBe(MakaMekComponent.Hip);
+        }
+        _mockDiceRoller.DidNotReceive().Roll2D6();
+        testUnit.GetAllComponents<HipActuator>()
+            .ShouldAllBe(hip => !hip.IsDestroyed);
+    }
+
+    [Fact]
+    public void CalculateForcedCriticalHits_ShouldSkipDestroyedLegs()
+    {
+        var testUnit = CreateTestMech();
+        testUnit.Parts[PartLocation.LeftLeg].ApplyDamage(100, HitDirection.Front);
+        testUnit.Parts[PartLocation.LeftLeg].IsDestroyed.ShouldBeTrue();
+        _mockDiceRoller.RollD6().Returns(new DiceResult(1));
+
+        var result = _sut.CalculateForcedCriticalHits(
+            testUnit, [PartLocation.LeftLeg, PartLocation.RightLeg]);
+
+        result.ShouldNotBeNull();
+        result.CriticalHits.Count.ShouldBe(1);
+        result.CriticalHits[0].Location.ShouldBe(PartLocation.RightLeg);
+    }
+
+    [Fact]
+    public void CalculateForcedCriticalHits_ShouldHitMascInLeg()
+    {
+        var testUnit = CreateTestMech();
+        var leftLeg = testUnit.Parts[PartLocation.LeftLeg];
+        var masc = new Masc();
+        leftLeg.TryAddComponent(masc, [4]).ShouldBeTrue();
+        _mockDiceRoller.RollD6().Returns(new DiceResult(5)); // slot 4: MASC
+
+        var result = _sut.CalculateForcedCriticalHits(testUnit, [PartLocation.LeftLeg]);
+
+        result.ShouldNotBeNull();
+        result.CriticalHits.Single().HitComponents!.Single().Type.ShouldBe(MakaMekComponent.Masc);
+        masc.IsDestroyed.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void CalculateForcedCriticalHits_ShouldResolveExplosionDamageAndReportNewlyDestroyedParts()
+    {
+        var testUnit = CreateTestMech();
+        var leftLeg = testUnit.Parts[PartLocation.LeftLeg];
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 24);
+        leftLeg.TryAddComponent(ammo, [4]).ShouldBeTrue();
+        _mockDiceRoller.RollD6().Returns(
+            new DiceResult(5), // slot 4 on LeftLeg: ammo
+            new DiceResult(1)); // slot 0 on RightLeg during chained critical hit
+        _mockDiceRoller.Roll2D6().Returns([new DiceResult(4), new DiceResult(4)]);
+        _mockDamageTransferCalculator.CalculateExplosionDamage(
+                Arg.Any<Unit>(),
+                Arg.Is<PartLocation>(location => location == PartLocation.LeftLeg),
+                Arg.Any<int>())
+            .Returns([
+                new LocationDamageData(PartLocation.RightLeg, 0, 2, false),
+                new LocationDamageData(PartLocation.LeftArm, 0, 1000, false)
+            ]);
+
+        var result = _sut.CalculateForcedCriticalHits(testUnit, [PartLocation.LeftLeg]);
+
+        result.ShouldNotBeNull();
+        result.CriticalHits.Count.ShouldBe(2);
+        result.CriticalHits[0].Location.ShouldBe(PartLocation.LeftLeg);
+        var ammoHit = result.CriticalHits[0].HitComponents!.Single();
+        ammoHit.Type.ShouldBe(ammo.ComponentType);
+        ammoHit.ExplosionDamageDistribution.Length.ShouldBe(2);
+        result.CriticalHits[1].Location.ShouldBe(PartLocation.RightLeg);
+        result.CriticalHits[1].HitComponents!.Single().Type.ShouldBe(MakaMekComponent.Hip);
+        result.DestroyedParts.ShouldBe([PartLocation.LeftArm]);
+        result.UnitDestroyed.ShouldBeFalse();
+        testUnit.Parts[PartLocation.LeftArm].IsDestroyed.ShouldBeFalse();
     }
 
     // Tests moved from WeaponAttackResolutionPhaseTests - testing critical hits logic directly

@@ -16,6 +16,17 @@ public interface ICriticalHitsCalculator
     CriticalHitsResolutionCommand? CalculateCriticalHits(IUnit unit, List<LocationDamageData> hitLocationsData);
 
     /// <summary>
+    /// Calculates one forced critical hit in each requested location without rolling on the
+    /// Determining Critical Hits table or requiring structure damage, without mutating the supplied unit.
+    /// </summary>
+    /// <param name="unit">The target unit.</param>
+    /// <param name="locations">The locations that each take one forced critical hit.</param>
+    /// <returns>The critical-hit command, or null when no location produced a hit.</returns>
+    CriticalHitsResolutionCommand? CalculateForcedCriticalHits(
+        IUnit unit,
+        IReadOnlyList<PartLocation> locations);
+
+    /// <summary>
     /// Calculates critical hits for a heat-induced component explosion without mutating the supplied unit.
     /// </summary>
     /// <param name="unit">The owning unit receiving the explosion effects</param>

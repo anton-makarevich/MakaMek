@@ -5,6 +5,7 @@ using Sanet.MakaMek.Core.Data.Game.Commands.Client;
 using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
 using Sanet.MakaMek.Map.Models.Terrains;
@@ -98,5 +99,28 @@ public class MovementCommandSenderTests
         game.TryStandupUnit(Arg.Any<TryStandupCommand>()).Returns(true);
 
         (await sut.TryStandUp(player, mech)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task TryActivateMasc_ShouldSendCommand_WhenAvailable()
+    {
+        var game = Substitute.For<IClientGame>();
+        var player = Substitute.For<IPlayer>();
+        game.Id.Returns(Guid.NewGuid());
+        player.Id.Returns(Guid.NewGuid());
+        var mech = MovementEngineTests.CreateTestMech();
+        mech.Parts[PartLocation.LeftTorso].TryAddComponent(new Masc(), [0]).ShouldBeTrue();
+        MascActivationCommand? sent = null;
+        game.ActivateMasc(Arg.Do<MascActivationCommand>(command => sent = command))
+            .Returns(true);
+        var sut = new MovementCommandSender(game);
+
+        var accepted = await sut.TryActivateMasc(player, mech);
+
+        accepted.ShouldBeTrue();
+        sent.ShouldNotBeNull();
+        sent.Value.PlayerId.ShouldBe(player.Id);
+        sent.Value.UnitId.ShouldBe(mech.Id);
+        sent.Value.GameOriginId.ShouldBe(game.Id);
     }
 }

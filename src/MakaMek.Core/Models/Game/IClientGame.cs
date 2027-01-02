@@ -61,6 +61,7 @@ public interface IClientGame:IGame
     Task<bool> SetPlayerReady(UpdatePlayerStatusCommand readyCommand);
     Task<bool> DeployUnit(DeployUnitCommand command);
     Task<bool> MoveUnit(MoveUnitCommand command);
+    Task<bool> ActivateMasc(MascActivationCommand command);
     Task<bool> ConfigureUnitWeapons(WeaponConfigurationCommand command);
     Task<bool> DeclareWeaponAttack(WeaponAttackDeclarationCommand command);
     Task<bool> DeclarePhysicalAttack(PhysicalAttackCommand command);

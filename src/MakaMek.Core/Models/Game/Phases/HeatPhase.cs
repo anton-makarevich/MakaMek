@@ -113,13 +113,14 @@ public class HeatPhase(ServerGame game) : GamePhase(game)
         CheckForUnitHeatShutdown(unit);
 
         // Check for heat-triggered ammo explosions
-        CheckForUnitHeatAmmoExplosion(unit);
+        var ammoExplosionResolved = CheckForUnitHeatAmmoExplosion(unit);
 
         // Check for automatic restart if unit was shutdown due to heat
         CheckForUnitAutomaticRestart(unit);
 
-        // Process consciousness rolls for any heat damage to pilot
-        ProcessConsciousnessRollsForUnit(unit);
+        // Process consciousness rolls for any remaining heat damage to the pilot
+        if (!ammoExplosionResolved)
+            ProcessConsciousnessRollsForUnit(unit);
     }
 
     private void CheckForUnitAutomaticRestart(IUnit unit)
@@ -156,16 +157,16 @@ public class HeatPhase(ServerGame game) : GamePhase(game)
         Game.CommandPublisher.PublishCommand(broadcastCommand);
     }
 
-    private void CheckForUnitHeatAmmoExplosion(IUnit unit)
+    private bool CheckForUnitHeatAmmoExplosion(IUnit unit)
     {
-        if (unit is not Mech mech) return;
+        if (unit is not Mech mech) return false;
 
         var explosionCommand = Game.HeatEffectsCalculator.CheckForHeatAmmoExplosion(mech);
-        if (explosionCommand == null) return;
+        if (explosionCommand == null) return false;
 
-        var broadcastCommand = explosionCommand.Value;
-        broadcastCommand.GameOriginId = Game.Id;
-        Game.OnAmmoExplosion(broadcastCommand);
-        Game.CommandPublisher.PublishCommand(broadcastCommand);
+        Game.ResolveAmmoExplosionAndPilotConsequences(
+            explosionCommand.Value,
+            Game.CommandPublisher.PublishCommand);
+        return true;
     }
 }

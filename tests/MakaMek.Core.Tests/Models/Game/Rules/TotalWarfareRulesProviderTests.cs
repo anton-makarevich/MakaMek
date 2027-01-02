@@ -51,6 +51,26 @@ public class TotalWarfareRulesProviderTests
         result[PartLocation.RightLeg].ShouldBe(rightLeg);
     }
 
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(1, 4)]
+    [InlineData(2, 6)]
+    [InlineData(3, 10)]
+    [InlineData(4, 12)]
+    public void GetMascFailureThreshold_ShouldReturnExpectedThreshold(int tier, int expectedThreshold)
+    {
+        _sut.GetMascFailureThreshold(tier).ShouldBe(expectedThreshold);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-10)]
+    public void GetMascFailureThreshold_ShouldThrowException_WhenTierIsInvalid(int tier)
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => _sut.GetMascFailureThreshold(tier))
+            .ParamName.ShouldBe("consecutiveUseTier");
+    }
+
     [Fact]
     public void GetStructureValues_ShouldThrowException_WhenInvalidTonnage()
     {

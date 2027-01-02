@@ -103,6 +103,88 @@ public class MechTests
         sut.CanMoveBackward(MovementType.Run).ShouldBeFalse();
     }
 
+    private static (Mech Mech, Masc Masc) CreateDeployedMascMech(int engineRating = 200)
+    {
+        var mech = new Mech("Test", "TST-1A", 50, CreateBasicPartsData(engineRating));
+        mech.AssignPilot(new MechWarrior("Test", "Pilot"));
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        var masc = new Masc();
+        mech.Parts[PartLocation.LeftTorso].TryAddComponent(masc, [0]).ShouldBeTrue();
+        return (mech, masc);
+    }
+
+    [Fact]
+    public void RunModifier_UsesMascRate_WhenMascIsActive()
+    {
+        var (mech, masc) = CreateDeployedMascMech();
+
+        mech.HasFunctionalMasc.ShouldBeTrue();
+        mech.HasActiveMasc.ShouldBeFalse();
+        mech.CanActivateMasc.ShouldBeTrue();
+        mech.RunModifier.ShouldBe(1.5m);
+        mech.GetMovementPoints(MovementType.Run).ShouldBe(6);
+
+        masc.ApplyActivation(0);
+
+        mech.HasActiveMasc.ShouldBeTrue();
+        mech.CanActivateMasc.ShouldBeFalse();
+        mech.RunModifier.ShouldBe(2m);
+        mech.GetMovementPoints(MovementType.Run).ShouldBe(8);
+    }
+
+    [Fact]
+    public void GetMovementPoints_Run_DoublesReducedWalkingMp_WhenMascIsActive()
+    {
+        var (mech, masc) = CreateDeployedMascMech();
+        mech.GetAllComponents<UpperLegActuator>().First().Hit();
+        mech.GetMovementPoints(MovementType.Walk).ShouldBe(3);
+        mech.GetMovementPoints(MovementType.Run).ShouldBe(5);
+
+        masc.ApplyActivation(0);
+
+        mech.GetMovementPoints(MovementType.Run).ShouldBe(6);
+    }
+
+    [Fact]
+    public void GetMovementPoints_Run_DropsBackToNormal_WhenMascIsDestroyed()
+    {
+        var (mech, masc) = CreateDeployedMascMech();
+        masc.ApplyActivation(0);
+        mech.GetMovementPoints(MovementType.Run).ShouldBe(8);
+
+        masc.Hit();
+
+        mech.HasFunctionalMasc.ShouldBeFalse();
+        mech.HasActiveMasc.ShouldBeFalse();
+        mech.RunModifier.ShouldBe(1.5m);
+        mech.GetMovementPoints(MovementType.Run).ShouldBe(6);
+    }
+
+    [Fact]
+    public void CanActivateMasc_IsFalse_WhenProneOrAlreadyMoved()
+    {
+        var (mech, _) = CreateDeployedMascMech();
+        mech.SetProne();
+        mech.CanActivateMasc.ShouldBeFalse();
+
+        var (movedMech, _) = CreateDeployedMascMech();
+        movedMech.Move(MovementPath.CreateSingleSegmentPath(movedMech.Position!), null, true);
+        movedMech.CanActivateMasc.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ResetTurnState_CompletesMascTurn()
+    {
+        var (mech, masc) = CreateDeployedMascMech();
+        masc.ApplyActivation(1);
+
+        mech.ResetTurnState();
+
+        masc.WasUsedLastTurn.ShouldBeTrue();
+        masc.IsActive.ShouldBeFalse();
+        masc.ConsecutiveUseTier.ShouldBe(1);
+    }
+
     [Fact]
     public void Height_Returns2_WhenStanding()
     {
@@ -1317,6 +1399,47 @@ public class MechTests
     public void GetNumCriticalHits_ReturnsExpected(int roll, int expected)
     {
         MechCriticalHitExtensions.GetNumCriticalHits(roll).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void DetermineCriticalHits_ShouldReturnCountAndRollWithoutSelectingSlots()
+    {
+        // Arrange
+        var part = new Leg("TestLeg", PartLocation.RightLeg, 0, 10);
+        var mech = new Mech("TestChassis", "TestModel", 50, [part]);
+        _diceRoller.Roll2D6().Returns([new DiceResult(4), new DiceResult(4)]);
+
+        // Act
+        var result = mech.DetermineCriticalHits(PartLocation.RightLeg, _diceRoller);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.Roll.ShouldBe([4, 4]);
+        result.NumCriticalHits.ShouldBe(1);
+        result.HitComponents.ShouldBeNull();
+        result.IsBlownOff.ShouldBeFalse();
+        _diceRoller.DidNotReceive().RollD6();
+    }
+
+    [Fact]
+    public void ResolveCriticalHitSlots_ShouldSelectSlotsForKnownCountWithoutDeterminingRoll()
+    {
+        // Arrange
+        var part = new Leg("TestLeg", PartLocation.RightLeg, 0, 10);
+        var mech = new Mech("TestChassis", "TestModel", 50, [part]);
+        _diceRoller.RollD6().Returns(new DiceResult(1), new DiceResult(2));
+
+        // Act
+        var result = mech.ResolveCriticalHitSlots(
+            PartLocation.RightLeg, 2, _diceRoller, _damageTransferCalculator);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.Roll.ShouldBeEmpty();
+        result.NumCriticalHits.ShouldBe(2);
+        result.HitComponents.ShouldNotBeNull();
+        result.HitComponents.Select(hit => hit.Slot).ShouldBe([0, 1]);
+        _diceRoller.DidNotReceive().Roll2D6();
     }
 
     [Fact]

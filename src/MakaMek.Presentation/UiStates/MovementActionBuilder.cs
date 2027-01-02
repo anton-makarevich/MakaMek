@@ -30,6 +30,7 @@ public static class MovementActionBuilder
         Action<MovementType> selectMovementType,
         Action<MovementType> attemptStandup,
         Action<Mech> changeFacing,
+        Action activateMasc,
         IUiState state)
     {
         if (step == MovementStep.ConfirmMovementAttack)
@@ -49,7 +50,7 @@ public static class MovementActionBuilder
                 : BuildStartOfPhaseProne(localization, activeGame, mech, stayProne, attemptStandup, changeFacing);
         }
 
-        return BuildNormal(localization, unit, game, selectMovementType);
+        return BuildNormal(localization, unit, game, selectMovementType, activateMasc);
     }
 
     /// <summary>
@@ -78,7 +79,8 @@ public static class MovementActionBuilder
         ILocalizationService localization,
         IUnit unit,
         IClientGame? game,
-        Action<MovementType> selectMovementType)
+        Action<MovementType> selectMovementType,
+        Action activateMasc)
     {
         var actions = new List<StateAction>
         {
@@ -107,6 +109,14 @@ public static class MovementActionBuilder
                     unit.GetMovementPoints(MovementType.Run)),
                 true,
                 () => selectMovementType(MovementType.Run)));
+        }
+
+        if (unit is Mech mech && mech.CanActivateMasc)
+        {
+            actions.Add(new StateAction(
+                localization.GetString("Action_ActivateMasc"),
+                true,
+                activateMasc));
         }
 
         if (unit is not Mech { CanJump: true }) return actions;

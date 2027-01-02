@@ -269,7 +269,16 @@ public class MovementState : IUiState, IPhysicalAttackDeclarationState
                 HandleMovementTypeSelection,
                 AttemptStandup,
                 HandleProneFacingChange,
+                ActivateMasc,
                 this);
+        }
+    }
+
+    private void ActivateMasc()
+    {
+        lock (_stateLock)
+        {
+            _session.ActivateMasc();
         }
     }
 

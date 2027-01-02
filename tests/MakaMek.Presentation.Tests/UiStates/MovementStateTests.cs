@@ -21,6 +21,7 @@ using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Engines;
 using Sanet.MakaMek.Core.Models.Units.Components.Internal;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
@@ -4725,6 +4726,36 @@ public class MovementStateTests
         // Assert
         HasAnyMovementHighlight().ShouldBeFalse();
         _sut.Session.Reachability.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void MascActivationAction_IsShownWhileAvailable_AndSendsCommand()
+    {
+        _localizationService.GetString("Action_ActivateMasc").Returns("Activate MASC");
+        var mech = _unit1.ShouldBeOfType<Mech>();
+        var masc = new Masc();
+        mech.Parts[PartLocation.LeftTorso].TryAddComponent(masc, [0]).ShouldBeTrue();
+        mech.Deploy(new HexPosition(new HexCoordinates(1, 1), HexDirection.Top), null);
+        _sut.HandleUnitSelectionFromList(mech);
+
+        var actions = _sut.GetAvailableActions().ToList();
+        var activateAction = actions.FirstOrDefault(action => action.Label == "Activate MASC");
+        activateAction.ShouldNotBeNull();
+
+        activateAction.OnExecute();
+
+        _game.Received(1).ActivateMasc(Arg.Is<MascActivationCommand>(command =>
+            command.PlayerId == _player.Id &&
+            command.UnitId == mech.Id &&
+            command.GameOriginId == _game.Id));
+
+        masc.ApplyActivation(0);
+
+        var afterActivation = _sut.GetAvailableActions().ToList();
+        afterActivation.ShouldNotContain(action => action.Label == "Activate MASC");
+        var walkMp = mech.GetMovementPoints(MovementType.Walk);
+        mech.GetMovementPoints(MovementType.Run).ShouldBe(walkMp * 2);
+        afterActivation.ShouldContain(action => action.Label == $"Run | MP: {walkMp * 2}");
     }
 
     #endregion

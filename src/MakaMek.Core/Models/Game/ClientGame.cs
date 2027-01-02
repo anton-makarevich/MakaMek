@@ -275,6 +275,8 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
 
     public Task<bool> MoveUnit(MoveUnitCommand command) => SendPlayerAction(command);
 
+    public Task<bool> ActivateMasc(MascActivationCommand command) => SendPlayerAction(command);
+
     public Task<bool> ConfigureUnitWeapons(WeaponConfigurationCommand command) => SendPlayerAction(command);
 
     public Task<bool> DeclareWeaponAttack(WeaponAttackDeclarationCommand command) => SendPlayerAction(command);

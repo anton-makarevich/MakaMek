@@ -15,8 +15,11 @@ using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Components;
 using Sanet.MakaMek.Core.Models.Units.Components.Internal;
+using Sanet.MakaMek.Core.Models.Units.Components.Weapons;
+using Sanet.MakaMek.Core.Models.Units.Components.Weapons.Missile;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Models.Units.Pilots;
+using Sanet.MakaMek.Core.Tests.Models.Units.Components.Weapons;
 using Sanet.MakaMek.Map.Data;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.MovementCosts;
@@ -5137,5 +5140,557 @@ public class MovementPhaseTests : GamePhaseTestsBase
         CommandPublisher.Received().PublishCommand(Arg.Is<MechFallCommand>(cmd => cmd.UnitId == _unit1Id));
         unit.HasPendingMovementAttack.ShouldBeTrue();
         unit.Position!.Coordinates.ShouldBe(middle, "the attacker fell before entering the target hex");
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenMovementIsDeferred_ShouldReject()
+    {
+        SetMap();
+        _sut.Enter();
+        MockConsciousnessCalculator.MakeConsciousnessRolls(Arg.Any<IPilot>()).Returns([]);
+
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        var unit1 = activePlayer.Units.Single(u => u.Id == _unit1Id) as Mech;
+        var unit2 = activePlayer.Units.First(u => u.Id != _unit1Id) as Mech;
+        unit1!.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        unit2!.Deploy(new HexPosition(5, 2, HexDirection.Top), null);
+        var masc = new Masc();
+        unit2.Parts[PartLocation.LeftTorso].TryAddComponent(masc, [0]).ShouldBeTrue();
+
+        var waterHex = Game.BattleMap!.GetHex(new HexCoordinates(2, 2));
+        waterHex!.AddTerrain(new WaterTerrain(-1));
+        MockFallProcessor.ProcessMovementAttempt(
+                unit1,
+                Arg.Is<EnteringDeepWaterRollContext>(c => c.WaterDepth == 1),
+                Game,
+                MovementType.Walk,
+                Arg.Any<HexPosition?>())
+            .Returns(new FallContextData
+            {
+                UnitId = unit1.Id,
+                GameId = Game.Id,
+                IsFalling = true,
+                PilotingSkillRoll = new PilotingSkillRollData
+                {
+                    RollContext = new EnteringDeepWaterRollContext(1),
+                    DiceResults = [2, 2],
+                    IsSuccessful = false,
+                    PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
+                },
+                FallingDamageData = new FallingDamageData(
+                    HexDirection.Top,
+                    new HitLocationsData([], 5),
+                    new DiceResult(3),
+                    HitDirection.Front)
+            });
+
+        _sut.HandleCommand(new MoveUnitCommand
+        {
+            MovementType = MovementType.Walk,
+            GameOriginId = Game.Id,
+            PlayerId = activePlayer.Id,
+            UnitId = unit1.Id,
+            MovementPath =
+            [
+                new PathSegment(new HexPosition(1, 2, HexDirection.Top), new HexPosition(2, 2, HexDirection.Top), [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 2 }]).ToData()
+            ]
+        });
+
+        var idempotencyKey = Guid.NewGuid();
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(activePlayer.Id, unit2.Id, idempotencyKey));
+
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.ErrorCode == ErrorCode.InvalidGameState));
+        masc.IsActive.ShouldBeFalse();
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MascActivationResolvedCommand>());
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MascActivationCommand>());
+        DiceRoller.DidNotReceive().Roll2D6();
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenFailureFallHasNoDamageData_ShouldPublishFallWithoutFallDamageProcessing()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(new CriticalHitsResolutionCommand
+            {
+                GameOriginId = Guid.Empty,
+                TargetId = unit.Id,
+                CriticalHits =
+                [
+                    new LocationCriticalHitsData(
+                        PartLocation.LeftLeg,
+                        [],
+                        1,
+                        [new ComponentHitData { Slot = 0, Type = MakaMekComponent.Hip }],
+                        false)
+                ]
+            });
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns([
+                new MechFallCommand
+                {
+                    GameOriginId = Game.Id,
+                    UnitId = unit.Id,
+                    LevelsFallen = 0,
+                    DamageData = null
+                }
+            ]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        masc.IsActive.ShouldBeTrue();
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MechFallCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.DamageData == null));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.IsCompleted));
+        MockConsciousnessCalculator.Received(1).MakeConsciousnessRolls(unit.Pilot!);
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenFailureExplosionInjuresPilotWithoutFall_ShouldKeepMovingWhenConscious()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var pilot = unit.Pilot!;
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 1);
+        unit.Parts[PartLocation.LeftLeg].TryAddComponent(ammo, [4]).ShouldBeTrue();
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(CreateLegAmmoCriticalHits(unit, ammo));
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns([]);
+        var consciousnessCommand = new PilotConsciousnessRollCommand
+        {
+            GameOriginId = Guid.Empty,
+            UnitId = unit.Id,
+            PilotId = pilot.Id,
+            ConsciousnessNumber = 5,
+            DiceResults = [3, 3],
+            IsRecoveryAttempt = false,
+            IsSuccessful = true
+        };
+        MockConsciousnessCalculator.MakeConsciousnessRolls(pilot).Returns([consciousnessCommand]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        pilot.Injuries.ShouldBe(2);
+        pilot.IsConscious.ShouldBeTrue();
+        unit.IsImmobile.ShouldBeFalse();
+        unit.HasMoved.ShouldBeFalse();
+        unit.Parts[PartLocation.LeftLeg].IsDestroyed.ShouldBeFalse();
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<PilotConsciousnessRollCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.GameOriginId == Game.Id && cmd.IsSuccessful));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.IsCompleted));
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenFailureExplosionKnocksPilotUnconscious_ShouldEndMovement()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var unitsToPlay = Game.PhaseStepState.Value.UnitsToPlay;
+        var pilot = unit.Pilot!;
+        var ammo = AmmoTests.CreateAmmo(Lrm5.Definition, 1);
+        unit.Parts[PartLocation.LeftLeg].TryAddComponent(ammo, [4]).ShouldBeTrue();
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(CreateLegAmmoCriticalHits(unit, ammo));
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns(_ =>
+            {
+                pilot.IsConscious.ShouldBeFalse("consciousness rolls must resolve before fall PSRs");
+                return new List<MechFallCommand>();
+            });
+        var consciousnessCommand = new PilotConsciousnessRollCommand
+        {
+            GameOriginId = Guid.Empty,
+            UnitId = unit.Id,
+            PilotId = pilot.Id,
+            ConsciousnessNumber = 5,
+            DiceResults = [1, 1],
+            IsRecoveryAttempt = false,
+            IsSuccessful = false
+        };
+        MockConsciousnessCalculator.MakeConsciousnessRolls(pilot).Returns([consciousnessCommand]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        pilot.Injuries.ShouldBe(2);
+        pilot.IsConscious.ShouldBeFalse();
+        unit.IsImmobile.ShouldBeTrue();
+        unit.HasMoved.ShouldBeTrue();
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(unitsToPlay - 1);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == unit.Id &&
+            cmd.MovementType == MovementType.StandingStill &&
+            cmd.IsCompleted));
+    }
+
+    private static CriticalHitsResolutionCommand CreateLegAmmoCriticalHits(Mech unit, Ammo ammo) => new()
+    {
+        GameOriginId = Guid.Empty,
+        TargetId = unit.Id,
+        CriticalHits =
+        [
+            new LocationCriticalHitsData(
+                PartLocation.LeftLeg,
+                [],
+                1,
+                [
+                    new ComponentHitData
+                    {
+                        Slot = ammo.MountedAtFirstLocationSlots[0],
+                        Type = ammo.ComponentType,
+                        ExplosionDamage = 5,
+                        ExplosionDamageDistribution =
+                        [
+                            new LocationDamageData(PartLocation.LeftLeg, 0, 1, false)
+                        ]
+                    }
+                ],
+                false)
+        ]
+    };
+
+    private (Mech Unit, Masc Masc) EnterWithMascUnit()
+    {
+        _sut.Enter();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var unit = (Mech)player.Units.Single(u => u.Id == _unit1Id);
+        unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        var masc = new Masc();
+        unit.Parts[PartLocation.LeftTorso].TryAddComponent(masc, [0]).ShouldBeTrue();
+        return (unit, masc);
+    }
+
+    private static MascActivationCommand CreateMascCommand(
+        Guid playerId,
+        Guid unitId,
+        Guid? idempotencyKey = null) => new()
+    {
+        GameOriginId = Guid.NewGuid(),
+        PlayerId = playerId,
+        UnitId = unitId,
+        IdempotencyKey = idempotencyKey
+    };
+
+    [Fact]
+    public void HandleMascActivation_WhenRollSucceeds_ShouldActivateAndKeepTheStep()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var unitsToPlay = Game.PhaseStepState.Value.UnitsToPlay;
+        var idempotencyKey = Guid.NewGuid();
+        DiceRoller.Roll2D6().Returns([new DiceResult(4), new DiceResult(4)]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id, idempotencyKey));
+
+        masc.IsActive.ShouldBeTrue();
+        masc.ConsecutiveUseTier.ShouldBe(0);
+        unit.GetMovementPoints(MovementType.Run)
+            .ShouldBe(unit.GetMovementPoints(MovementType.Walk) * 2);
+        unit.HasMoved.ShouldBeFalse();
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(unitsToPlay);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MascActivationResolvedCommand>(cmd =>
+            cmd.UnitId == unit.Id &&
+            cmd.Roll == 8 &&
+            cmd.Threshold == 2 &&
+            cmd.IsSuccessful &&
+            !cmd.WasAutomaticFailure &&
+            cmd.ConsecutiveUseTier == 0));
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MascActivationCommand>(cmd =>
+            cmd.UnitId == unit.Id &&
+            cmd.IdempotencyKey == idempotencyKey &&
+            cmd.GameOriginId == Game.Id));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<ChangeActivePlayerCommand>());
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenRollFails_ShouldApplyLegCritsAndKeepDoubledMp()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var idempotencyKey = Guid.NewGuid();
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(new CriticalHitsResolutionCommand
+            {
+                GameOriginId = Guid.Empty,
+                TargetId = unit.Id,
+                CriticalHits =
+                [
+                    new LocationCriticalHitsData(
+                        PartLocation.LeftLeg,
+                        [],
+                        1,
+                        [new ComponentHitData { Slot = 0, Type = MakaMekComponent.Hip }],
+                        false)
+                ]
+            });
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns([]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id, idempotencyKey));
+
+        masc.IsActive.ShouldBeTrue();
+        unit.HasMoved.ShouldBeFalse();
+        var walkMp = unit.GetMovementPoints(MovementType.Walk);
+        unit.GetMovementPoints(MovementType.Run)
+            .ShouldBe((int)Math.Ceiling(walkMp * 2.0));
+        MockCriticalHitsCalculator.Received(1).CalculateForcedCriticalHits(
+            unit,
+            Arg.Is<IReadOnlyList<PartLocation>>(locations =>
+                locations.Count == 2 &&
+                locations.Contains(PartLocation.LeftLeg) &&
+                locations.Contains(PartLocation.RightLeg)));
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<CriticalHitsResolutionCommand>(cmd =>
+            cmd.TargetId == unit.Id && cmd.GameOriginId == Game.Id));
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MascActivationResolvedCommand>(cmd =>
+            cmd.UnitId == unit.Id && !cmd.IsSuccessful && cmd.WasAutomaticFailure == false));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == unit.Id && cmd.IsCompleted));
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenFailureHitDestroysMasc_ShouldDisableMascAndUseNormalRunMp()
+    {
+        _sut.Enter();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var unit = (Mech)player.Units.Single(u => u.Id == _unit1Id);
+        unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        var masc = new Masc();
+        unit.Parts[PartLocation.LeftLeg].TryAddComponent(masc, [4]).ShouldBeTrue();
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(new CriticalHitsResolutionCommand
+            {
+                GameOriginId = Guid.Empty,
+                TargetId = unit.Id,
+                CriticalHits =
+                [
+                    new LocationCriticalHitsData(
+                        PartLocation.LeftLeg,
+                        [],
+                        1,
+                        [new ComponentHitData { Slot = 4, Type = MakaMekComponent.Masc }],
+                        false)
+                ]
+            });
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns([]);
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        masc.IsDestroyed.ShouldBeTrue();
+        masc.IsActive.ShouldBeFalse();
+        var walkMp = unit.GetMovementPoints(MovementType.Walk);
+        unit.GetMovementPoints(MovementType.Run)
+            .ShouldBe((int)Math.Ceiling(walkMp * 1.5));
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenFailureCausesFall_ShouldCompleteTheUnitMovement()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var unitsToPlay = Game.PhaseStepState.Value.UnitsToPlay;
+        var idempotencyKey = Guid.NewGuid();
+        DiceRoller.Roll2D6().Returns([new DiceResult(1), new DiceResult(1)]);
+        MockConsciousnessCalculator.MakeConsciousnessRolls(Arg.Any<IPilot>()).Returns([]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns(new CriticalHitsResolutionCommand
+            {
+                GameOriginId = Guid.Empty,
+                TargetId = unit.Id,
+                CriticalHits =
+                [
+                    new LocationCriticalHitsData(
+                        PartLocation.LeftLeg,
+                        [],
+                        1,
+                        [new ComponentHitData { Slot = 0, Type = MakaMekComponent.Hip }],
+                        false)
+                ]
+            });
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns(
+            [
+                new MechFallCommand
+                {
+                    GameOriginId = Game.Id,
+                    UnitId = unit.Id,
+                    LevelsFallen = 0,
+                    DamageData = new FallingDamageData(
+                        HexDirection.Top,
+                        new HitLocationsData([], 5),
+                        new DiceResult(3),
+                        HitDirection.Front)
+                }
+            ]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id, idempotencyKey));
+
+        masc.IsActive.ShouldBeTrue();
+        unit.IsProne.ShouldBeTrue();
+        unit.HasMoved.ShouldBeTrue();
+        Game.PhaseStepState!.Value.UnitsToPlay.ShouldBe(unitsToPlay - 1);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MechFallCommand>(cmd =>
+            cmd.UnitId == unit.Id));
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MoveUnitCommand>(cmd =>
+            cmd.UnitId == unit.Id &&
+            cmd.MovementType == MovementType.StandingStill &&
+            cmd.IsCompleted));
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MascActivationCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey && cmd.GameOriginId == Game.Id));
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenAutomaticFailureTier_ShouldReportAutomaticFailure()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        for (var i = 0; i < Masc.MaxConsecutiveUseTier; i++)
+        {
+            masc.ApplyActivation(masc.NextActivationTier);
+            masc.CompleteTurn();
+        }
+        DiceRoller.Roll2D6().Returns([new DiceResult(6), new DiceResult(6)]);
+        MockCriticalHitsCalculator
+            .CalculateForcedCriticalHits(unit, Arg.Any<IReadOnlyList<PartLocation>>())
+            .Returns((CriticalHitsResolutionCommand?)null);
+        MockFallProcessor.ProcessPotentialFall(
+                unit,
+                Game,
+                Arg.Any<List<ComponentHitData>>(),
+                Arg.Any<List<PartLocation>>())
+            .Returns([]);
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id));
+
+        masc.IsActive.ShouldBeTrue();
+        masc.ConsecutiveUseTier.ShouldBe(Masc.MaxConsecutiveUseTier);
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<MascActivationResolvedCommand>(cmd =>
+            cmd.UnitId == unit.Id &&
+            cmd.Roll == 12 &&
+            cmd.Threshold == 12 &&
+            !cmd.IsSuccessful &&
+            cmd.WasAutomaticFailure &&
+            cmd.ConsecutiveUseTier == Masc.MaxConsecutiveUseTier));
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenUnitHasNoMasc_ShouldRejectWithoutRolling()
+    {
+        _sut.Enter();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        var unit = (Mech)player.Units.Single(u => u.Id == _unit1Id);
+        unit.Deploy(new HexPosition(1, 2, HexDirection.Top), null);
+        var idempotencyKey = Guid.NewGuid();
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id, idempotencyKey));
+
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey &&
+            cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MascActivationResolvedCommand>());
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MascActivationCommand>());
+        DiceRoller.DidNotReceive().Roll2D6();
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenMascAlreadyActive_ShouldRejectWithoutApplyingAnotherTier()
+    {
+        var (unit, masc) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        masc.ApplyActivation(0);
+        var idempotencyKey = Guid.NewGuid();
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id, idempotencyKey));
+
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey &&
+            cmd.ErrorCode == ErrorCode.InvalidGameState));
+        masc.ConsecutiveUseTier.ShouldBe(0);
+        DiceRoller.DidNotReceive().Roll2D6();
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenUnitAlreadyMoved_ShouldReject()
+    {
+        var (unit, _) = EnterWithMascUnit();
+        var player = Game.PhaseStepState!.Value.ActivePlayer;
+        unit.Move(MovementPath.CreateSingleSegmentPath(unit.Position!), null, true);
+        var idempotencyKey = Guid.NewGuid();
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(player.Id, unit.Id, idempotencyKey));
+
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey &&
+            cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MascActivationResolvedCommand>());
+    }
+
+    [Fact]
+    public void HandleMascActivation_WhenOutOfTurn_ShouldReject()
+    {
+        var (_, _) = EnterWithMascUnit();
+        var activePlayer = Game.PhaseStepState!.Value.ActivePlayer;
+        var waitingPlayer = Game.Players.Single(p => p.Id != activePlayer.Id);
+        var waitingUnit = waitingPlayer.Units[0];
+        var idempotencyKey = Guid.NewGuid();
+        CommandPublisher.ClearReceivedCalls();
+
+        _sut.HandleCommand(CreateMascCommand(waitingPlayer.Id, waitingUnit.Id, idempotencyKey));
+
+        CommandPublisher.Received(1).PublishCommand(Arg.Is<ErrorCommand>(cmd =>
+            cmd.IdempotencyKey == idempotencyKey &&
+            cmd.ErrorCode == ErrorCode.InvalidGameState));
+        CommandPublisher.DidNotReceive().PublishCommand(Arg.Any<MascActivationResolvedCommand>());
     }
 }

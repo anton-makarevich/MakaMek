@@ -74,6 +74,9 @@ internal sealed class ClientCombatApplier
             case HullBreachCommand hullBreachCommand:
                 _game.OnHullBreach(hullBreachCommand);
                 return true;
+            case MascActivationResolvedCommand mascCommand:
+                _game.OnMascActivationResolved(mascCommand);
+                return true;
             default:
                 return false;
         }

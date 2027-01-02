@@ -903,6 +903,54 @@ public class MovementEngineTests
         capturedCommand.MovementType.ShouldBe(MovementType.StandingStill);
     }
     
+    [Fact]
+    public async Task MakeDecision_WhenMascAvailable_ShouldActivateThenMove()
+    {
+        var mech = CreateTestMech();
+        var masc = new Masc();
+        mech.Parts[PartLocation.LeftTorso].TryAddComponent(masc, [0]).ShouldBeTrue();
+        _player.AliveUnits.Returns([mech]);
+        _clientGame.Players.Returns([_player]);
+        SetupValidMovement();
+        var activationCalled = false;
+        _clientGame.ActivateMasc(Arg.Any<MascActivationCommand>())
+            .Returns(callInfo =>
+            {
+                activationCalled = true;
+                masc.ApplyActivation(0);
+                return Task.FromResult(true);
+            });
+        _clientGame.MoveUnit(Arg.Any<MoveUnitCommand>()).Returns(true);
+
+        await _sut.MakeDecision(_player, _turnState);
+
+        activationCalled.ShouldBeTrue();
+        await _clientGame.Received(1).MoveUnit(Arg.Is<MoveUnitCommand>(command =>
+            command.UnitId == mech.Id));
+    }
+
+    [Fact]
+    public async Task MakeDecision_WhenMascActivationEndsMovement_ShouldNotMove()
+    {
+        var mech = CreateTestMech();
+        var masc = new Masc();
+        mech.Parts[PartLocation.LeftTorso].TryAddComponent(masc, [0]).ShouldBeTrue();
+        _player.AliveUnits.Returns([mech]);
+        _clientGame.Players.Returns([_player]);
+        _clientGame.ActivateMasc(Arg.Any<MascActivationCommand>())
+            .Returns(callInfo =>
+            {
+                mech.Move(MovementPath.CreateSingleSegmentPath(mech.Position!), null, true);
+                return Task.FromResult(true);
+            });
+
+        await _sut.MakeDecision(_player, _turnState);
+
+        await _clientGame.Received(1).ActivateMasc(Arg.Is<MascActivationCommand>(command =>
+            command.UnitId == mech.Id && command.PlayerId == _player.Id));
+        await _clientGame.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
+    }
+
     private void SetupValidMovement()
     {
         var targetHex = new HexCoordinates(2, 2);
