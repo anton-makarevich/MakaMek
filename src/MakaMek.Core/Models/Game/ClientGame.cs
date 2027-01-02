@@ -24,9 +24,13 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
     private readonly IBattleMapFactory _mapFactory;
     private readonly IHashService _hashService;
     private readonly Guid? _serverGameId;
-    private record PendingCommand(TaskCompletionSource<ErrorCode?> Tcs, string CommandType);
+    private const int MaxTimedOutCommandCorrelations = 256;
+    private record PendingCommand(TaskCompletionSource<ErrorCode?> Tcs, string CommandType, Guid PlayerId);
+    private record TimedOutCommand(string CommandType, Guid PlayerId);
 
     private readonly ConcurrentDictionary<Guid, PendingCommand> _pendingCommands = new();
+    private readonly Dictionary<Guid, TimedOutCommand> _timedOutCommands = [];
+    private readonly LinkedList<Guid> _timedOutCommandOrder = [];
     private readonly Lock _pendingCommandsSync = new();
     private bool _isDisposed;
     private readonly TimeSpan _ackTimeout;
@@ -81,6 +85,9 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
 
     /// <inheritdoc />
     public event Action<ErrorCode>? CommandRejectedLocally;
+
+    /// <inheritdoc />
+    public event Action<ErrorCode, Guid, Guid>? CommandRejected;
 
     protected internal override bool ShouldHandleCommand(IGameCommand command)
     {
@@ -165,7 +172,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         // Create a new task completion source for this command, completing with null on success
         // or the typed server rejection reason on failure.
         var tcs = new TaskCompletionSource<ErrorCode?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pendingCommand = new PendingCommand(tcs, typeof(T).Name);
+        var pendingCommand = new PendingCommand(tcs, typeof(T).Name, command.PlayerId);
 
         // Register under the same lock Dispose uses for cleanup so disposal and
         // registration are serialized: once disposal begins no new command can be
@@ -202,19 +209,41 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         }
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested)
         {
-            // The acknowledgement completes the source and removes the pending entry
-            // immediately, but this wait's continuation can be delayed on a busy thread pool.
-            // If the acknowledgement already won the race, report its result instead of a
-            // spurious timeout (and do not fire CommandTimedOut for a command the server took).
-            if (tcs.Task.IsCompletedSuccessfully) return tcs.Task.Result;
-
-            // Timeout: clean up and report failure
-            tcs.TrySetResult(ErrorCode.UnknownError);
-            CommandTimedOut?.Invoke();
-            if (_pendingCommands.TryRemove(idempotencyKey, out _))
-                PendingCommandsChanged?.Invoke();
-            return ErrorCode.UnknownError;
+            return await HandleCommandTimeout(idempotencyKey, pendingCommand, tcs).ConfigureAwait(false);
         }
+    }
+
+    private async Task<ErrorCode?> HandleCommandTimeout(
+        Guid idempotencyKey,
+        PendingCommand pendingCommand,
+        TaskCompletionSource<ErrorCode?> tcs)
+    {
+        Task<ErrorCode?>? completedTask = null;
+        var timedOut = false;
+        lock (_pendingCommandsSync)
+        {
+            if (tcs.Task.IsCompleted)
+            {
+                completedTask = tcs.Task;
+            }
+            else if (_pendingCommands.TryRemove(idempotencyKey, out _))
+            {
+                RememberTimedOutCommand(idempotencyKey, pendingCommand);
+                tcs.TrySetResult(ErrorCode.UnknownError);
+                timedOut = true;
+            }
+        }
+
+        if (completedTask != null)
+            return await completedTask.ConfigureAwait(false);
+
+        if (timedOut)
+        {
+            CommandTimedOut?.Invoke();
+            PendingCommandsChanged?.Invoke();
+        }
+
+        return ErrorCode.UnknownError;
     }
 
     public async Task<bool> JoinGameWithUnits(IPlayer player, List<UnitData> units, List<PilotAssignmentData> pilotAssignments) =>
@@ -316,15 +345,45 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
     /// </summary>
     internal void CompletePendingCommand(Guid idempotencyKey, ErrorCode? errorCode)
     {
-        if (_pendingCommands.TryRemove(idempotencyKey, out var pendingCommand))
+        PendingCommand? pendingCommand = null;
+        TimedOutCommand? timedOutCommand = null;
+        lock (_pendingCommandsSync)
         {
-            pendingCommand.Tcs.TrySetResult(errorCode);
-            PendingCommandsChanged?.Invoke();
+            if (_pendingCommands.TryRemove(idempotencyKey, out pendingCommand))
+            {
+                pendingCommand.Tcs.TrySetResult(errorCode);
+            }
+            else if (_timedOutCommands.Remove(idempotencyKey, out timedOutCommand))
+            {
+                _timedOutCommandOrder.Remove(idempotencyKey);
+            }
         }
 
-        if (errorCode is null) return;
-        
-        Logger.LogCommandRejected(pendingCommand?.CommandType ?? "Unknown", idempotencyKey);
+        if (pendingCommand != null)
+            PendingCommandsChanged?.Invoke();
+
+        if (errorCode is not { } rejection) return;
+
+        Logger.LogCommandRejected(pendingCommand?.CommandType ?? timedOutCommand?.CommandType ?? "Unknown", idempotencyKey);
+
+        // Errors are broadcast to every client; only a pending or recently timed-out sender is known.
+        var playerId = pendingCommand?.PlayerId ?? timedOutCommand?.PlayerId;
+        if (playerId is { } senderId)
+            CommandRejected?.Invoke(rejection, senderId, idempotencyKey);
+    }
+
+    private void RememberTimedOutCommand(Guid idempotencyKey, PendingCommand pendingCommand)
+    {
+        if (_timedOutCommands.Remove(idempotencyKey))
+            _timedOutCommandOrder.Remove(idempotencyKey);
+
+        _timedOutCommands.Add(idempotencyKey, new TimedOutCommand(pendingCommand.CommandType, pendingCommand.PlayerId));
+        _timedOutCommandOrder.AddLast(idempotencyKey);
+        if (_timedOutCommands.Count <= MaxTimedOutCommandCorrelations) return;
+
+        var oldestKey = _timedOutCommandOrder.First!.Value;
+        _timedOutCommandOrder.RemoveFirst();
+        _timedOutCommands.Remove(oldestKey);
     }
 
     /// <inheritdoc />
@@ -351,6 +410,9 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
                 pendingCommand.Tcs.TrySetCanceled();
                 cancelledAny = true;
             }
+
+            _timedOutCommands.Clear();
+            _timedOutCommandOrder.Clear();
         }
 
         // Report what was actually removed rather than a count sampled before the loop, which a

@@ -3625,6 +3625,103 @@ public class ClientGameTests
     }
 
     [Fact]
+    public async Task HandleCommand_ShouldRaiseCommandRejected_WithTheSendingPlayer_WhenOwnCommandIsRejected()
+    {
+        // Arrange
+        (ErrorCode Code, Guid PlayerId, Guid IdempotencyKey)? reported = null;
+        _sut.CommandRejected += (code, playerId, key) => reported = (code, playerId, key);
+        var (player, deployTask, sentCommand) = await SendDeployCommandAsync();
+
+        // Act
+        _sut.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = sentCommand.IdempotencyKey!.Value,
+            ErrorCode = ErrorCode.InvalidGameState
+        });
+
+        // Assert
+        (await deployTask).ShouldBeFalse();
+        reported.ShouldBe((ErrorCode.InvalidGameState, player.Id, sentCommand.IdempotencyKey!.Value));
+    }
+
+    [Fact]
+    public void HandleCommand_ShouldNotRaiseCommandRejected_WhenErrorBelongsToAnotherClient()
+    {
+        // Arrange - errors are broadcast, so every client sees the rejections of the others
+        var raised = false;
+        _sut.CommandRejected += (_, _, _) => raised = true;
+
+        // Act
+        _sut.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = Guid.NewGuid(),
+            ErrorCode = ErrorCode.InvalidGameState
+        });
+
+        // Assert
+        raised.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task HandleCommand_ShouldNotRaiseCommandRejected_WhenOwnCommandIsAccepted()
+    {
+        // Arrange
+        var raised = false;
+        _sut.CommandRejected += (_, _, _) => raised = true;
+        var (_, deployTask, sentCommand) = await SendDeployCommandAsync();
+
+        // Act - the server re-broadcasts the accepted command
+        _sut.HandleCommand(sentCommand with { GameOriginId = Guid.NewGuid() });
+
+        // Assert
+        (await deployTask).ShouldBeTrue();
+        raised.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// Joins a local human player, makes it active and sends a deploy command that awaits the
+    /// server's answer.
+    /// </summary>
+    private async Task<(Player Player, Task<bool> DeployTask, DeployUnitCommand SentCommand)> SendDeployCommandAsync()
+    {
+        var player = new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human);
+        var unitData = MechFactoryTests.CreateDummyMechData();
+        unitData.Id = Guid.NewGuid();
+        _sut.JoinGameWithUnits(player, [unitData], []).SafeFireAndForget();
+        _sut.HandleCommand(new JoinGameCommand
+        {
+            PlayerId = player.Id,
+            PlayerName = player.Name,
+            GameOriginId = Guid.NewGuid(),
+            Tint = player.Tint,
+            Units = [unitData],
+            PilotAssignments = [],
+            IdempotencyKey = _idempotencyKey
+        });
+        _sut.HandleCommand(new ChangeActivePlayerCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitsToPlay = 1
+        });
+        _commandPublisher.ClearReceivedCalls();
+
+        var deployTask = _sut.DeployUnit(new DeployUnitCommand
+        {
+            GameOriginId = _sut.Id,
+            PlayerId = player.Id,
+            UnitId = unitData.Id!.Value,
+            Position = new HexCoordinateData(0, 0),
+            Direction = 0
+        });
+        var sentCommand = await WaitForPublishedCommand<DeployUnitCommand>(_commandPublisher);
+        sentCommand.ShouldNotBeNull("Command should have been published");
+        return (player, deployTask, sentCommand.Value);
+    }
+
+    [Fact]
     public async Task SendPlayerAction_ShouldCompletePendingTask_WhenErrorCommandReceived()
     {
         // Arrange
@@ -3816,13 +3913,80 @@ public class ClientGameTests
         unitData.Id = Guid.NewGuid();
 
         var task = _sut.JoinGameWithUnits(player, [unitData],[]);
-        
+
         var result = await task;
         result.ShouldBeFalse();
         timeoutNotifications.ShouldBe(1);
         _sut.HasPendingCommands.ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task HandleCommand_ShouldRaiseCommandRejected_WhenTimedOutCommandIsLaterRejected()
+    {
+        // Arrange
+        (ErrorCode Code, Guid PlayerId, Guid IdempotencyKey)? reported = null;
+        _sut.CommandRejected += (code, playerId, key) => reported = (code, playerId, key);
+        var (player, deployTask, sentCommand) = await SendDeployCommandAsync();
+
+        // The acknowledgement timeout ends the wait without keeping the action pending.
+        (await deployTask).ShouldBeFalse();
+        _sut.HasPendingCommands.ShouldBeFalse();
+
+        // Act
+        _sut.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = sentCommand.IdempotencyKey!.Value,
+            ErrorCode = ErrorCode.InvalidGameState
+        });
+
+        // Assert
+        reported.ShouldBe((ErrorCode.InvalidGameState, player.Id, sentCommand.IdempotencyKey!.Value));
+        _sut.HasPendingCommands.ShouldBeFalse();
+    }
     
+    [Fact]
+    public async Task HandleCommand_ShouldKeepTimedOutCommandCorrelationBounded()
+    {
+        // Arrange
+        const int retainedCorrelationLimit = 256;
+        _hashService.ComputeCommandIdempotencyKey(
+                Arg.Any<Guid>(),
+                Arg.Any<Guid>(),
+                Arg.Any<Type>(),
+                Arg.Any<int>(),
+                Arg.Any<string>(),
+                Arg.Any<Guid?>(),
+                Arg.Any<int>(),
+                Arg.Any<string?>())
+            .Returns(call => call.ArgAt<Guid>(1));
+        var serverGameId = Guid.NewGuid();
+        using var sut = CreateClientGameWithServerGameId(serverGameId, 1);
+        var players = Enumerable.Range(0, retainedCorrelationLimit + 1)
+            .Select(index => new Player(Guid.NewGuid(), $"Player{index}", PlayerControlType.Human))
+            .ToArray();
+        var reportedPlayers = new List<Guid>();
+        sut.CommandRejected += (_, playerId, _) => reportedPlayers.Add(playerId);
+
+        // Act - ordered timeouts leave only the most recent correlations retained.
+        foreach (var player in players)
+            (await sut.JoinGameWithUnitsWithError(player, [], [])).ShouldBe(ErrorCode.UnknownError);
+
+        foreach (var player in new[] { players[0], players[^1] })
+        {
+            sut.HandleCommand(new ErrorCommand
+            {
+                GameOriginId = serverGameId,
+                IdempotencyKey = player.Id,
+                ErrorCode = ErrorCode.InvalidGameState
+            });
+        }
+
+        // Assert
+        reportedPlayers.ShouldBe([players[^1].Id]);
+        sut.HasPendingCommands.ShouldBeFalse();
+    }
+
     [Fact]
     public void TryStandup_ShouldPublishCommand_WithZeroAttempt_WhenUnitNotFound()
     {
@@ -4269,7 +4433,7 @@ public class ClientGameTests
 
     // --- serverGameId filtering tests ---
 
-    private ClientGame CreateClientGameWithServerGameId(Guid serverGameId)
+    private ClientGame CreateClientGameWithServerGameId(Guid serverGameId, int ackTimeoutMilliseconds = CommandAckTimeout)
     {
         var mechFactory = new MechFactory(
             _rulesProvider,
@@ -4290,7 +4454,7 @@ public class ClientGameTests
             _hashService,
             _logger,
             serverGameId,
-            CommandAckTimeout);
+            ackTimeoutMilliseconds);
     }
 
     [Fact]

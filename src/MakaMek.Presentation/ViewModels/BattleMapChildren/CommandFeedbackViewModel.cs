@@ -1,21 +1,28 @@
 using System.Globalization;
 using Sanet.Localization;
 using Sanet.MakaMek.Core.Data.Game.Commands;
+using Sanet.MakaMek.Core.Data.Game.Commands.Server;
 using Sanet.MakaMek.Core.Models.Game;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Services;
 using Sanet.MVVM.Core.ViewModels;
 
 namespace Sanet.MakaMek.Presentation.ViewModels.BattleMapChildren;
 
 /// <summary>
-/// Holds the latest server rejection message and the game event wiring that feeds it. A locally
-/// rejected or timed-out command never comes back as an <see cref="ErrorCommand"/>, so these events
-/// are the only way the player is told about them.
+/// Holds the latest command rejection message and the game event wiring that feeds it. Server
+/// errors are broadcast to every client, so only the game's events identify the rejections of this
+/// client's own commands; locally rejected or timed-out commands never reach the server at all.
 /// </summary>
 public class CommandFeedbackViewModel : BaseViewModel
 {
     private readonly ILocalizationService _localizationService;
+    private const int MaxCorrelatedRejections = 256;
+
     private readonly IDispatcherService _dispatcherService;
+    private readonly object _rejectionsSync = new();
+    private readonly Dictionary<Guid, LinkedListNode<Guid>> _ownRejectedCommands = [];
+    private readonly LinkedList<Guid> _ownRejectedCommandOrder = [];
     private IClientGame? _game;
 
     public CommandFeedbackViewModel(
@@ -58,6 +65,7 @@ public class CommandFeedbackViewModel : BaseViewModel
         _game = game;
         _game.CommandTimedOut += OnCommandTimedOut;
         _game.CommandRejectedLocally += OnCommandRejectedLocally;
+        _game.CommandRejected += OnCommandRejected;
     }
 
     /// <summary>
@@ -70,9 +78,15 @@ public class CommandFeedbackViewModel : BaseViewModel
         {
             _game.CommandTimedOut -= OnCommandTimedOut;
             _game.CommandRejectedLocally -= OnCommandRejectedLocally;
+            _game.CommandRejected -= OnCommandRejected;
         }
 
         _game = null;
+        lock (_rejectionsSync)
+        {
+            _ownRejectedCommands.Clear();
+            _ownRejectedCommandOrder.Clear();
+        }
     }
 
     /// <summary>
@@ -100,7 +114,51 @@ public class CommandFeedbackViewModel : BaseViewModel
 
     public void Clear() => CommandFeedbackLabel = null;
 
+    /// <summary>
+    /// Replays the visible feedback at the ErrorCommand's position in the ordered command stream.
+    /// This lets accepted commands before and after the rejection clear the banner correctly.
+    /// </summary>
+    public void ReplayServerRejection(ErrorCommand command)
+    {
+        if (command.IdempotencyKey is not { } key) return;
+
+        lock (_rejectionsSync)
+        {
+            if (!_ownRejectedCommands.Remove(key, out var node)) return;
+            _ownRejectedCommandOrder.Remove(node);
+        }
+
+        ShowRejected(command.ErrorCode);
+    }
+
     private void OnCommandRejectedLocally(ErrorCode errorCode) => ShowRejected(errorCode);
 
     private void OnCommandTimedOut() => ShowTimedOut();
+
+    /// <summary>
+    /// Reports a server rejection of a command this client sent. A local bot shares the client with
+    /// the human, so its rejections are left to the bot.
+    /// </summary>
+    private void OnCommandRejected(ErrorCode errorCode, Guid playerId, Guid idempotencyKey)
+    {
+        var player = _game?.Players.FirstOrDefault(p => p.Id == playerId);
+        if (player?.ControlType == PlayerControlType.Bot) return;
+
+        lock (_rejectionsSync)
+        {
+            if (_ownRejectedCommands.Remove(idempotencyKey, out var previousNode))
+                _ownRejectedCommandOrder.Remove(previousNode);
+
+            var node = _ownRejectedCommandOrder.AddLast(idempotencyKey);
+            _ownRejectedCommands.Add(idempotencyKey, node);
+            if (_ownRejectedCommands.Count > MaxCorrelatedRejections)
+            {
+                var oldest = _ownRejectedCommandOrder.First!;
+                _ownRejectedCommandOrder.RemoveFirst();
+                _ownRejectedCommands.Remove(oldest.Value);
+            }
+        }
+
+        ShowRejected(errorCode);
+    }
 }
