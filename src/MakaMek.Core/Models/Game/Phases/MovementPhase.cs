@@ -68,6 +68,12 @@ public class MovementPhase(
                 HandleUnitAction(commandToProcess, moveCommand.PlayerId);
                 break;
             case TryStandupCommand standupCommand:
+                if (standupCommand.PlayerId != Game.PhaseStepState?.ActivePlayer.Id)
+                {
+                    RejectCommand(standupCommand);
+                    return;
+                }
+
                 HandleStandupCommand(standupCommand);
                 break;
             case MascActivationCommand mascCommand:

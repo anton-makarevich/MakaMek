@@ -613,14 +613,10 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             _commandLog.Add(formattedCommand);
             NotifyPropertyChanged(nameof(CommandLog));
 
-            if (command is ErrorCommand)
-            {
-                _commandFeedback.ShowError(formattedCommand);
-            }
+            if (command is ErrorCommand errorCommand)
+                _commandFeedback.ReplayServerRejection(errorCommand);
             else
-            {
                 _commandFeedback.Clear();
-            }
         }
 
         PublishPlaybackEvents(command);

@@ -5849,8 +5849,9 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
-    public void RejectedCommand_ShowsFeedbackThatTheNextAcceptedCommandClears()
+    public void ErrorForAnotherClientsCommand_ShowsNoFeedback()
     {
+        // Errors are broadcast to every client; this client never sent the rejected command
         _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
         _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
 
@@ -5860,6 +5861,58 @@ public class BattleMapViewModelTests
             IdempotencyKey = Guid.NewGuid(),
             ErrorCode = ErrorCode.ValidationFailed
         });
+
+        _sut.CommandFeedbackLabel.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// Sends a join for a local human player, which stays pending, and has the server reject it.
+    /// </summary>
+    private void RejectOwnJoinCommand(ErrorCode errorCode)
+    {
+        var player = new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human, "#FF0000");
+        _ = _game.JoinGameWithUnits(player, [], []);
+        _game.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = _idempotencyKey,
+            ErrorCode = errorCode
+        });
+    }
+
+    [Fact]
+    public void RejectedCommand_RemainsVisibleAfterQueuedCommandsReplay()
+    {
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
+        _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
+        try
+        {
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            _game.HandleCommand(new TurnIncrementedCommand { GameOriginId = Guid.NewGuid(), TurnNumber = 1 });
+
+            RejectOwnJoinCommand(ErrorCode.ValidationFailed);
+            _sut.CommandFeedbackLabel.ShouldBe("Rejected: Validation failed");
+
+            // Act - replay the earlier accepted command and the rejection after the animation.
+            _sut.ExpirePhaseAnimationDeadline();
+
+            // Assert
+            _sut.CommandFeedbackLabel.ShouldBe("Rejected: Validation failed");
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
+    public void RejectedCommand_ShowsFeedbackThatTheNextAcceptedCommandClears()
+    {
+        _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
+        _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
+
+        RejectOwnJoinCommand(ErrorCode.ValidationFailed);
 
         _sut.CommandFeedbackLabel.ShouldBe("Rejected: Validation failed");
         _sut.IsCommandFeedbackVisible.ShouldBeTrue();
@@ -5872,16 +5925,38 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
+    public void AcceptedCommandReplayedAfterRejectedCommand_ClearsFeedbackInArrivalOrder()
+    {
+        _gamePresentation.SetUnitAnimationEnabled(true);
+        _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
+        _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
+        try
+        {
+            _sut.NotifyPhaseAnimationStarted(TimeSpan.FromSeconds(5));
+            _game.HandleCommand(new TurnIncrementedCommand { GameOriginId = Guid.NewGuid(), TurnNumber = 1 });
+
+            RejectOwnJoinCommand(ErrorCode.ValidationFailed);
+            _game.HandleCommand(new TurnIncrementedCommand { GameOriginId = Guid.NewGuid(), TurnNumber = 2 });
+
+            _sut.CommandFeedbackLabel.ShouldBe("Rejected: Validation failed");
+
+            _sut.ExpirePhaseAnimationDeadline();
+
+            _sut.CommandFeedbackLabel.ShouldBeNull();
+            _sut.IsCommandFeedbackVisible.ShouldBeFalse();
+        }
+        finally
+        {
+            _gamePresentation.SetUnitAnimationEnabled(false);
+        }
+    }
+
+    [Fact]
     public void CommandFeedback_IsCleared_WhenTheGameIsReplaced()
     {
         _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
         _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
-        _game.HandleCommand(new ErrorCommand
-        {
-            GameOriginId = Guid.NewGuid(),
-            IdempotencyKey = Guid.NewGuid(),
-            ErrorCode = ErrorCode.ValidationFailed
-        });
+        RejectOwnJoinCommand(ErrorCode.ValidationFailed);
         _sut.CommandFeedbackLabel.ShouldNotBeNull();
 
         // A rejection from a finished game must not carry into the next one.
