@@ -1,3 +1,4 @@
+using System.Reactive.Concurrency;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Sanet.MakaMek.Core.Data.Game;
@@ -208,6 +209,54 @@ public class BattleMapPlaybackStreamsTests : IDisposable
 
         // Assert
         streams.UnitAnimationDuration.ShouldBe(_gamePresentation.UnitAnimation.Duration);
+    }
+
+    [Fact]
+    public void UnitStates_WithoutPublisher_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var streams = new BattleMapPlaybackStreams(_gamePresentation);
+
+        // Assert
+        Should.Throw<InvalidOperationException>(() => streams.UnitStates);
+    }
+
+    [Fact]
+    public void UnitStates_PartialWiring_ThrowsArgumentException()
+    {
+        var dispatcher = Substitute.For<IDispatcherService>();
+
+        Should.Throw<ArgumentException>(
+            () => new BattleMapPlaybackStreams(_gamePresentation, dispatcher));
+        Should.Throw<ArgumentException>(
+            () => new BattleMapPlaybackStreams(_gamePresentation, null, () => []));
+    }
+
+    [Fact]
+    public void UnitStates_PublishesSnapshotsBuiltByTheProvidedProvider()
+    {
+        // Arrange
+        var dispatcher = Substitute.For<IDispatcherService>();
+        dispatcher.Scheduler.Returns(Scheduler.Immediate);
+        var state = new UnitState { UnitId = Guid.NewGuid() };
+        var builds = 0;
+        using var streams = new BattleMapPlaybackStreams(
+            _gamePresentation,
+            dispatcher,
+            () =>
+            {
+                builds++;
+                return [state];
+            });
+        UnitState? received = null;
+        using var subscription = streams.UnitStates.Subscribe(item => received = item);
+
+        // Act
+        streams.InvalidateUnitStates();
+
+        // Assert
+        builds.ShouldBe(1);
+        received.ShouldBeSameAs(state);
     }
 
     public static IEnumerable<object[]> InterruptingCommands()

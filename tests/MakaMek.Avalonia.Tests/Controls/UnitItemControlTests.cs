@@ -9,7 +9,6 @@ using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Core.Data.Units;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
-using Sanet.MakaMek.Presentation.Models.Assets;
 using Sanet.MakaMek.Presentation.ViewModels.Wrappers;
 using Sanet.MakaMek.Services;
 using Sanet.MakaMek.Services.Models.UnitPreviews;

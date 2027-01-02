@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Reactive.Concurrency;
+using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Windows.Input;
 using AsyncAwaitBestPractices;
@@ -16,6 +17,7 @@ using Sanet.MakaMek.Core.Models.Game;
 using Sanet.MakaMek.Core.Models.Game.Phases;
 using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Core.Services.Transport;
 using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Services;
@@ -63,6 +65,8 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     private readonly MapExportViewModel _mapExport;
     private IDisposable? _pendingCommandsSubscription;
     private Guid? _movementPreviewUnitId;
+    private readonly Dictionary<Guid, (IUnit Unit, int References)> _observedUnits = [];
+    private readonly Lock _observedUnitsLock = new();
 
     /// <summary>
     /// The transport connection-status stream the view subscribes to when it attaches. Kept apart
@@ -395,6 +399,63 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
     public IObservable<MoveUnitCommand> UnitMoveCommands => _playbackStreams.UnitMoveCommands;
 
     /// <summary>
+    /// Immutable unit snapshots emitted on the UI dispatcher whenever unit-visible state changes.
+    /// Controls subscribe and render only on emissions instead of polling the model.
+    /// </summary>
+    public IObservable<UnitState> UnitStates => _playbackStreams.UnitStates;
+
+    /// <summary>
+    /// Builds the current snapshot for one unit, used by a newly created control for its initial render.
+    /// </summary>
+    public UnitState GetUnitState(IUnit unit) => CreateUnitState(unit, CaptureStateContext());
+
+    /// <summary>
+    /// Subscribes to the unit's snapshots. The unit is tracked while the subscription lives, so a
+    /// control can observe a unit even before a game is attached (for example in previews and tests)
+    /// and is released automatically when it disposes.
+    /// </summary>
+    public IObservable<UnitState> ObserveUnit(IUnit unit) => Observable.Create<UnitState>(observer =>
+    {
+        TrackUnit(unit);
+        var subscription = _playbackStreams.UnitStates
+            .Where(state => state.UnitId == unit.Id)
+            .Subscribe(observer);
+        observer.OnNext(CreateUnitState(unit, CaptureStateContext()));
+
+        return Disposable.Create(() =>
+        {
+            subscription.Dispose();
+            UntrackUnit(unit.Id);
+        });
+    });
+
+    private void TrackUnit(IUnit unit)
+    {
+        lock (_observedUnitsLock)
+        {
+            _observedUnits.TryGetValue(unit.Id, out var entry);
+            _observedUnits[unit.Id] = (unit, entry.References + 1);
+        }
+    }
+
+    private void UntrackUnit(Guid unitId)
+    {
+        lock (_observedUnitsLock)
+        {
+            if (!_observedUnits.TryGetValue(unitId, out var entry)) return;
+
+            if (entry.References <= 1)
+            {
+                _observedUnits.Remove(unitId);
+            }
+            else
+            {
+                _observedUnits[unitId] = (entry.Unit, entry.References - 1);
+            }
+        }
+    }
+
+    /// <summary>
     /// Length of one movement playback, from the user's settings. Units move instantly while unit
     /// animations are disabled because no playback command is published in that case.
     /// </summary>
@@ -502,7 +563,11 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         _commandFeedback.Detach();
         ResetPresentation();
 
-        if (Game is null) return;
+        if (Game is null)
+        {
+            _playbackStreams.InvalidateUnitStates();
+            return;
+        }
 
         _commandFeedback.Attach(Game);
         _presentation.Attach(Game);
@@ -512,7 +577,12 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
                 handler => game.PendingCommandsChanged += handler,
                 handler => game.PendingCommandsChanged -= handler)
             .ObserveOn(_dispatcherService.Scheduler)
-            .Subscribe(_ => NotifyPropertyChanged(nameof(AnimatePreviewMovementDots)));
+            .Subscribe(_ =>
+            {
+                NotifyPropertyChanged(nameof(AnimatePreviewMovementDots));
+                _playbackStreams.InvalidateUnitStates();
+            });
+        _playbackStreams.InvalidateUnitStates();
     }
 
     /// <summary>
@@ -823,6 +893,97 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         NotifySelectedUnitChanged();
     }
 
+    private sealed class UnitStateContext(
+        IUnit? selectedUnit,
+        IUiState currentState,
+        IReadOnlyList<StateAction> actions,
+        bool isWeaponsPhase)
+    {
+        public IUnit? SelectedUnit { get; } = selectedUnit;
+        public IUiState CurrentState { get; } = currentState;
+        public IReadOnlyList<StateAction> Actions { get; } = actions;
+        public bool IsWeaponsPhase { get; } = isWeaponsPhase;
+    }
+
+    internal IReadOnlyList<UnitState> BuildUnitStates()
+    {
+        var context = CaptureStateContext();
+        var units = new Dictionary<Guid, IUnit>();
+        if (Game is { } game)
+        {
+            foreach (var player in game.Players)
+            {
+                foreach (var unit in player.Units)
+                {
+                    units[unit.Id] = unit;
+                }
+            }
+        }
+
+        lock (_observedUnitsLock)
+        {
+            foreach (var (unitId, entry) in _observedUnits)
+            {
+                units.TryAdd(unitId, entry.Unit);
+            }
+        }
+
+        var states = new List<UnitState>(units.Count);
+        foreach (var unit in units.Values)
+        {
+            states.Add(CreateUnitState(unit, context));
+        }
+
+        return states;
+    }
+
+    private UnitStateContext CaptureStateContext() => new(
+        SelectedUnit,
+        CurrentState,
+        AvailableActions.ToList(),
+        CurrentState is WeaponsAttackState);
+
+    private UnitState CreateUnitState(IUnit unit, UnitStateContext context) => new()
+    {
+        UnitId = unit.Id,
+        Position = unit.Position,
+        IsDeployed = unit.IsDeployed,
+        SelectedUnit = context.SelectedUnit,
+        SelectionKind = UnitSelectionKindResolver.Resolve(unit, context.SelectedUnit, context.CurrentState),
+        Actions = context.Actions,
+        IsWeaponsPhase = context.IsWeaponsPhase,
+        TorsoDirection = (unit as Mech)?.TorsoDirection,
+        TotalMaxArmor = unit.TotalMaxArmor,
+        TotalCurrentArmor = unit.TotalCurrentArmor,
+        TotalMaxStructure = unit.TotalMaxStructure,
+        TotalCurrentStructure = unit.TotalCurrentStructure,
+        Status = unit.Status,
+        IsProne = unit.IsProne,
+        IsImmobile = unit.IsImmobile,
+        Events = unit.Notifications,
+        CurrentHeat = unit.CurrentHeat,
+        MovementTaken = unit.MovementTaken,
+        HasDeclaredMovementAttack = unit.DeclaredPhysicalAttack.IsMovementAttack(),
+        AnimateMovementDots = ShouldAnimateMovementDots(unit),
+        DestroyedLocationSignature = GetDestroyedLocationSignature(unit)
+    };
+
+    private static int GetDestroyedLocationSignature(IUnit unit)
+    {
+        if (unit.Parts is not { } parts) return 0;
+
+        var signature = 0;
+        foreach (var (location, part) in parts)
+        {
+            if (part.IsDestroyed)
+            {
+                signature |= 1 << (int)location;
+            }
+        }
+
+        return signature;
+    }
+
     private static readonly string[] StateChangedPropertyNames =
     [
         nameof(Turn),
@@ -852,6 +1013,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     public void NotifyStateChanged()
     {
+        _playbackStreams.InvalidateUnitStates();
         NotifyStatePropertiesChanged();
         (SelectSquadUnitCommand as AsyncCommand<IUnit>)?.RaiseCanExecuteChanged();
 
@@ -1038,6 +1200,7 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
 
     public void NotifySelectedUnitChanged()
     {
+        _playbackStreams.InvalidateUnitStates();
         NotifyPropertyChanged(nameof(SelectedUnit));
         NotifyPropertyChanged(nameof(AreUnitsToDeployVisible));
         NotifyPropertyChanged(nameof(IsRecordSheetButtonVisible));

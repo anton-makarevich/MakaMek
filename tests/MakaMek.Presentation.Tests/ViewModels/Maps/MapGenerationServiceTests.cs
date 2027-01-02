@@ -3,10 +3,8 @@ using Sanet.MakaMek.Assets.Models.Terrains;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Core.Services;
 using Sanet.MakaMek.Map.Factories;
-using Sanet.MakaMek.Map.Models;
 using Sanet.MakaMek.Map.Models.Terrains;
 using Sanet.MakaMek.Presentation.ViewModels.Maps;
-using Sanet.MakaMek.Presentation;
 using Shouldly;
 
 namespace Sanet.MakaMek.Presentation.Tests.ViewModels.Maps;

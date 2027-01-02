@@ -1,7 +1,10 @@
 using NSubstitute;
+using Sanet.Localization;
 using Sanet.MakaMek.Core.Models.Game.Rules;
 using Sanet.MakaMek.Core.Models.Map;
 using Sanet.MakaMek.Core.Models.Units;
+using Sanet.MakaMek.Core.Tests.Utils;
+using Sanet.MakaMek.Core.Utils;
 using Sanet.MakaMek.Map.Factories;
 using Sanet.MakaMek.Map.Generators;
 using Sanet.MakaMek.Map.Models;
@@ -1038,6 +1041,30 @@ public class BattleMapExtensionsTests
 
         // Assert
         reachable.RemainingMovementPoints.ShouldBe(0);
+        reachable.Area.AllReachableCoordinates.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void GetReachableMovement_ForProneMech_ReturnsEmptyAreaWithRemainingPoints()
+    {
+        // Arrange
+        var map = CreateFlatMap(5, 5);
+        var mech = new MechFactory(
+                new TotalWarfareRulesProvider(),
+                new ClassicBattletechComponentProvider(),
+                Substitute.For<ILocalizationService>())
+            .Create(MechFactoryTests.CreateDummyMechData());
+        var position = new HexPosition(new HexCoordinates(1, 1), HexDirection.Top);
+        mech.Deploy(position, null);
+        mech.SetProne();
+        var path = MovementPath.CreateSingleSegmentPath(position, MovementType.Walk);
+
+        // Act
+        var reachable = map.GetReachableMovement(
+            mech, path, new HashSet<HexCoordinates>(), new HashSet<HexCoordinates>());
+
+        // Assert
+        reachable.RemainingMovementPoints.ShouldBeGreaterThan(0);
         reachable.Area.AllReachableCoordinates.ShouldBeEmpty();
     }
 

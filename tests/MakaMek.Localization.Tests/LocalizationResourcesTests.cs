@@ -434,7 +434,9 @@ public class LocalizationResourcesTests
         var localizationService = TestLocalizationService.Create();
 
         // Act & Assert
-        foreach (var attackType in Enum.GetValues<PhysicalAttackType>())
+        // NoAttack is a skip sentinel rendered by Command_PhysicalAttack_NoAttack, not an attack name.
+        foreach (var attackType in Enum.GetValues<PhysicalAttackType>()
+                     .Where(type => type != PhysicalAttackType.NoAttack))
         {
             var key = $"PhysicalAttackType_{attackType}";
             var result = localizationService.GetString(key);

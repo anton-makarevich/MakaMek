@@ -71,7 +71,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -94,7 +94,8 @@ public class MovementEngineTests
         
         TryStandupCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.TryStandupUnit(Arg.Do<TryStandupCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.TryStandupUnit(Arg.Do<TryStandupCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }))
+            .Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -107,6 +108,7 @@ public class MovementEngineTests
         capturedCommand.MovementTypeAfterStandup.ShouldBe(MovementType.Walk);
         // NewFacing should be one of the valid directions (random)
         HexDirectionExtensions.AllDirections.ShouldContain(capturedCommand.NewFacing);
+        await _clientGame.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
     }
 
     [Fact]
@@ -116,16 +118,81 @@ public class MovementEngineTests
         var proneMech = CreateProneMech(canStandup: false);
         _player.AliveUnits.Returns([proneMech]);
         _clientGame.Players.Returns([_player]);
+        SetupValidMovement();
         
-        MoveUnitCommand? capturedCommand = null;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => capturedCommand = cmd));
+        var commands = new List<MoveUnitCommand>();
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => commands.Add(cmd))).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
         
+        // Assert - the map offers a translating walk path, but a prone mech cannot use it
+        var capturedCommand = commands.ShouldHaveSingleItem();
+        capturedCommand.MovementType.ShouldBe(MovementType.StandingStill);
+        capturedCommand.MovementPath.Count.ShouldBe(1);
+        capturedCommand.MovementPath[0].From.Coordinates.ShouldBe(proneMech.Position!.Coordinates.ToData());
+        capturedCommand.MovementPath[0].To.Coordinates.ShouldBe(proneMech.Position!.Coordinates.ToData());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MakeDecision_WhenProneMechCannotStandUp_ShouldSkipTurnWithoutMoving(bool gyroDestroyed)
+    {
+        // Arrange - a prone mech that is otherwise mobile, but cannot stand up either by the
+        // rules (destroyed gyro) or because the game rejects its stand-up command.
+        var proneMech = CreateProneMech(canStandup: true);
+        if (gyroDestroyed)
+        {
+            var gyro = proneMech.GetAvailableComponents<Gyro>().First();
+            gyro.Hit();
+            gyro.Hit();
+        }
+        proneMech.IsImmobile.ShouldBeFalse();
+        _clientGame.TryStandupUnit(Arg.Any<TryStandupCommand>()).Returns(false);
+        _player.AliveUnits.Returns([proneMech]);
+        _clientGame.Players.Returns([_player]);
+
+        // A translating path is available regardless; a prone mech that cannot stand must not take it.
+        var targetPosition = new HexPosition(new HexCoordinates(2, 2), HexDirection.Top);
+        var translatingPath = new MovementPath(
+            [new PathSegment(proneMech.Position!, targetPosition, [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }])],
+            MovementType.Walk);
+        var pathPlanner = Substitute.For<IMovementPathPlanner>();
+        pathPlanner.SelectBestPath(
+                Arg.Any<IUnit>(),
+                Arg.Any<IReadOnlyList<IUnit>>(),
+                Arg.Any<IReadOnlySet<HexCoordinates>>(),
+                Arg.Any<ITurnState?>(),
+                Arg.Any<BotSettings>())
+            .Returns(translatingPath);
+
+        var sut = new MovementEngine(_clientGame, new MovementEvaluationComponents(
+            Substitute.For<IMoveCandidateProvider>(),
+            new UnitPriorityCalculator(),
+            pathPlanner,
+            new MovementCommandSender(_clientGame)));
+
+        var commands = new List<MoveUnitCommand>();
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => commands.Add(cmd))).Returns(true);
+
+        // Act
+        await sut.MakeDecision(_player, _turnState);
+
         // Assert
-        capturedCommand.ShouldNotBeNull();
-        capturedCommand.Value.MovementType.ShouldBe(MovementType.StandingStill);
+        var capturedCommand = commands.ShouldHaveSingleItem();
+        capturedCommand.PlayerId.ShouldBe(_player.Id);
+        capturedCommand.UnitId.ShouldBe(proneMech.Id);
+        capturedCommand.MovementType.ShouldBe(MovementType.StandingStill);
+        capturedCommand.MovementPath.Count.ShouldBe(1);
+        capturedCommand.MovementPath[0].From.Coordinates.ShouldBe(proneMech.Position!.Coordinates.ToData());
+        capturedCommand.MovementPath[0].To.Coordinates.ShouldBe(proneMech.Position!.Coordinates.ToData());
+        pathPlanner.DidNotReceive().SelectBestPath(
+            Arg.Any<IUnit>(),
+            Arg.Any<IReadOnlyList<IUnit>>(),
+            Arg.Any<IReadOnlySet<HexCoordinates>>(),
+            Arg.Any<ITurnState?>(),
+            Arg.Any<BotSettings>());
     }
     
     [Fact]
@@ -139,7 +206,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -168,7 +235,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -223,7 +290,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -252,7 +319,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -285,7 +352,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -317,7 +384,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -349,7 +416,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -381,7 +448,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -413,7 +480,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -517,7 +584,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act - Use aggressive settings to prefer higher offensive index
         var aggressiveSettings = new BotSettings(1.0f);
@@ -581,7 +648,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act - Default aggressiveness (0.0) makes combined = -defensive, so lower defensive wins
         await _sut.MakeDecision(_player, _turnState);
@@ -649,7 +716,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -708,7 +775,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -732,7 +799,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act
         await _sut.MakeDecision(_player, _turnState);
@@ -793,7 +860,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Act - Should not throw, should gracefully skip turn
         await _sut.MakeDecision(_player, _turnState);
@@ -825,7 +892,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act
         await sut.MakeDecision(_player, _turnState);
@@ -997,7 +1064,7 @@ public class MovementEngineTests
         
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
         
         // Simulate logic setting PhaseActiveUnitId to the low-priority unit
         var turnState = new TurnState(_clientGame.Id, _clientGame.Turn)
@@ -1066,7 +1133,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act - Use fully aggressive settings
         var aggressiveSettings = new BotSettings(1.0f);
@@ -1130,7 +1197,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act - Use fully defensive settings
         var defensiveSettings = new BotSettings(0.0f);
@@ -1192,7 +1259,7 @@ public class MovementEngineTests
 
         MoveUnitCommand capturedCommand = default;
         var commandCaptured = false;
-        await _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; }));
+        _clientGame.MoveUnit(Arg.Do<MoveUnitCommand>(cmd => { capturedCommand = cmd; commandCaptured = true; })).Returns(true);
 
         // Act - Test with full aggressiveness (should still prioritize rear arc)
         var aggressiveSettings = new BotSettings(aggressivenessIndex);

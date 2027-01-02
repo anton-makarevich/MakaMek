@@ -4,6 +4,7 @@ using NSubstitute;
 using Sanet.MakaMek.Assets.Models.Units;
 using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Services;
+using Sanet.MakaMek.Services;
 using Shouldly;
 
 namespace MakaMek.Avalonia.Tests.Services;
@@ -57,7 +58,7 @@ public class UnitSpriteServiceTests
     }
 
     [Fact]
-    public Task GetMaskedSpriteSet_KeepsStandingVisuals_WhenOnlyProneMasksArePresent() => DispatchAsync(async () =>
+    public Task GetMaskedSpriteSet_LeavesStandingVisualsUntouched_WhenOnlyProneMasksArePresent() => DispatchAsync(async () =>
     {
         const string model = "AS7-D";
         var png = Convert.FromBase64String(
@@ -91,17 +92,12 @@ public class UnitSpriteServiceTests
         _unitCachingService.GetUnitProneImage(model).Returns(Task.FromResult<byte[]?>(png));
 
         var pristine = await _sut.GetSpriteSet(model);
-        var masked = _sut.GetMaskedSpriteSet(model, 1, [1]);
+        var key = new UnitDamageMaskKey([1], new Dictionary<int, double>());
+        var masked = _sut.GetMaskedSpriteSet(model, key, [1], new Dictionary<int, double>());
 
         pristine.ShouldNotBeNull();
         pristine.MaskPalette.ShouldBeSameAs(palette);
-        masked.ShouldNotBeNull();
-        masked.Atlas.ShouldBeSameAs(pristine.Atlas);
-        masked.StaticImage.ShouldBeSameAs(pristine.StaticImage);
-        masked.Clips.Count.ShouldBe(1);
-        masked.ProneImage.ShouldNotBeNull();
-        masked.ProneImage.ShouldNotBeSameAs(pristine.ProneImage);
-        masked.MaskPalette.ShouldBeSameAs(palette);
+        masked.ShouldBeSameAs(pristine);
     });
 
     private static Task DispatchAsync(Func<Task> action) =>

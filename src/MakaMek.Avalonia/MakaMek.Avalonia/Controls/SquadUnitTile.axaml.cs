@@ -32,7 +32,7 @@ public partial class SquadUnitTile : UserControl
     private Bitmap? _retiredPreviewImage;
     private Bitmap? _retiredMaskImage;
     private string? _tint;
-    private UnitPartMaskComposition? _previewDamage;
+    private Bitmap? _previewDamage;
     private bool _detached;
 
     public static readonly StyledProperty<ICommand?> SelectCommandProperty =
@@ -226,10 +226,10 @@ public partial class SquadUnitTile : UserControl
         if (_detached || _preview is not { } preview) return;
 
         var previous = _previewDamage;
-        UnitPartMaskComposition? composition = null;
+        Bitmap? overlay = null;
         try
         {
-            composition = UnitPreviewDamageComposer.Compose(
+            overlay = UnitPreviewDamageComposer.Compose(
                 preview.Image, _previewMask, DataContext as IUnit, UnitDamageView.Front);
         }
         catch (Exception exception)
@@ -238,17 +238,17 @@ public partial class SquadUnitTile : UserControl
                 "Error composing damaged preview for unit '{Model}': {Exception}",
                 DataContext is IUnit unit ? unit.Model : "unknown",
                 exception);
-            composition?.Dispose();
-            composition = null;
+            overlay?.Dispose();
+            overlay = null;
         }
 
-        _previewDamage = composition;
+        _previewDamage = overlay;
         Apply(
-            composition?.Image ?? preview.Image,
+            preview.Image,
             _tint,
             isPreview: true,
             preview.Metadata,
-            composition?.Overlay);
+            overlay);
         previous?.Dispose();
     }
 

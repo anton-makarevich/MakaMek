@@ -2,23 +2,22 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
-using Sanet.Localization;
 using Sanet.MakaMek.Assets.Models.Units;
-using Sanet.MakaMek.Assets.Services;
 using Sanet.MakaMek.Avalonia.Controls;
 using Sanet.MakaMek.Avalonia.Controls.Services;
 using Sanet.MakaMek.Avalonia;
 using Microsoft.Extensions.DependencyInjection;
 using Sanet.MakaMek.Avalonia.Services;
+using Sanet.MakaMek.Core.Models.Game.Players;
 using Sanet.MakaMek.Core.Models.Units;
 using Sanet.MakaMek.Core.Models.Units.Mechs;
 using Sanet.MakaMek.Map.Models;
-using Sanet.MakaMek.Presentation.UiStates;
 using Sanet.MakaMek.Presentation.ViewModels;
 using Sanet.MakaMek.Services;
 using Shouldly;
@@ -30,7 +29,7 @@ public class UnitControlDamageTests
     private const string Model = "AS7-D";
 
     [Fact]
-    public Task ProneImage_DarkensRearTorsoDamage_AndErasesDestroyedLimbs() => HarnessSession.Run(async () =>
+    public Task ProneImage_DarkensRearTorsoDamage_AndBlackensDestroyedLimbs() => HarnessSession.Run(async () =>
     {
         var (mech, centerTorso, leftArm) = CreateProneMech();
         var proneImage = CreateBitmap(2, 1, [unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
@@ -67,6 +66,7 @@ public class UnitControlDamageTests
 
             // Rear-only torso damage is visible in the prone rear view.
             centerTorso.ApplyDamage(2, HitDirection.Rear);
+            control.RefreshState();
             await WaitForAsync(() => OverlayOf(control).Source is not null);
 
             var overlay = OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>();
@@ -75,15 +75,16 @@ public class UnitControlDamageTests
             ImageOf(control).Source.ShouldBeSameAs(proneImage,
                 "no limb is destroyed yet, so the prone image is unchanged");
 
-            // Destroying an arm hides it even in the prone image.
+            // Destroying an arm blackens it in the prone image too.
             leftArm.BlowOff();
-            await WaitForAsync(() => ImageOf(control).Source is Bitmap bitmap
-                                    && !ReferenceEquals(bitmap, proneImage));
-            var composed = ImageOf(control).Source.ShouldBeAssignableTo<Bitmap>();
-            ((int)PixelAlpha(composed, 0)).ShouldBe(0);
+            control.RefreshState();
+            await WaitForAsync(() => OverlayOf(control).Source is Bitmap bitmap
+                                    && !ReferenceEquals(bitmap, overlay));
+            ImageOf(control).Source.ShouldBeSameAs(proneImage,
+                "the prone image stays pristine under the damage overlay");
             var updatedOverlay = OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>();
-            ((int)PixelAlpha(updatedOverlay, 0)).ShouldBe(0,
-                "the destroyed arm is erased, not darkened");
+            ReadPixel(updatedOverlay, 0).ShouldBe(unchecked((int)0xFF000000),
+                "the destroyed arm is completely black");
             ((int)PixelAlpha(updatedOverlay, 1)).ShouldBeGreaterThan(0);
         }
         finally
@@ -94,43 +95,215 @@ public class UnitControlDamageTests
     });
 
     [Fact]
-    public Task StandingVisual_IsNotDarkenedByLocationDamage() => HarnessSession.Run(async () =>
+    public Task StandingVisual_BlackensDestroyedLimb_WithOverlayAboveTint() => HarnessSession.Run(async () =>
     {
-        var (mech, centerTorso, _) = CreateProneMech();
+        var (mech, _, leftArm) = CreateProneMech();
         mech.StandUp(HexDirection.Top);
-        var proneImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
-        var mask = CreateMaskBitmap([34]);
-        var palette = new Dictionary<string, int> { ["CenterTorso"] = 34 };
+        mech.Deploy(new HexPosition(new HexCoordinates(0, 0), HexDirection.Top), null);
+        var owner = new Player(Guid.NewGuid(), "Owner", PlayerControlType.Human, "#00FF00");
+        owner.AddUnit(mech);
+        var staticImage = CreateBitmap(2, 1,
+            [unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF)]);
+        var overlay = CreateBitmap(2, 1, [unchecked((int)0xFF000000), 0]);
+        var mask = CreateMaskBitmap([10, 34]);
+        var palette = new Dictionary<string, int>
+        {
+            ["LeftArm"] = 10,
+            ["CenterTorso"] = 34
+        };
+        var maskSet = new UnitPartMaskSet(mask, new UnitPartMaskSheet
+        {
+            CellWidth = 2,
+            CellHeight = 1,
+            Static = new UnitPartMaskCell { Width = 2, Height = 1 }
+        });
         var spriteSet = new UnitSpriteSet(
             Model,
             Atlas: null,
-            StaticImage: CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]),
+            StaticImage: staticImage,
+            CellWidth: 2,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: maskSet,
+            MaskPalette: palette);
+        var maskedSpriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: staticImage,
+            CellWidth: 2,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: maskSet,
+            MaskPalette: palette,
+            StaticOverlay: overlay);
+        var control = CreateControl(mech, spriteSet, maskedSpriteSet: maskedSpriteSet);
+        var window = new Window { Width = 200, Height = 200, Content = control };
+        try
+        {
+            window.Show();
+            await WaitForAsync(() => ReferenceEquals(ImageOf(control).Source, staticImage));
+            OverlayOf(control).Source.ShouldBeNull();
+
+            leftArm.BlowOff();
+            control.RefreshState();
+            await WaitForAsync(() => ReferenceEquals(OverlayOf(control).Source, overlay));
+
+            ImageOf(control).Source.ShouldBeSameAs(staticImage,
+                "the blackening overlay leaves the pristine art untouched");
+            ReadPixel(overlay, 0).ShouldBe(unchecked((int)0xFF000000),
+                "the destroyed arm is completely black in the overlay");
+            ReadPixel(overlay, 1).ShouldBe(0);
+            control.Children.OfType<Border>().Single().OpacityMask
+                .ShouldBeOfType<ImageBrush>().Source.ShouldBeSameAs(staticImage);
+
+            await SettleAsync(window);
+            using var frame = window.CaptureRenderedFrame().ShouldNotBeNull();
+            var origin = ImageOf(control).TranslatePoint(new Point(0, 0), window)!.Value;
+            var scale = frame.PixelSize.Width / window.Bounds.Width;
+            var pixels = CopyPixels(frame);
+            var frameWidth = frame.PixelSize.Width;
+            var armX = (int)Math.Floor((origin.X + 0.5) * scale);
+            var torsoX = (int)Math.Floor((origin.X + 1.5) * scale);
+            var y = (int)Math.Floor((origin.Y + 0.5) * scale);
+            var black = PixelBytes(pixels, frameWidth, armX, y).Select(component => (int)component).ToArray();
+            black.Max().ShouldBeLessThanOrEqualTo(8,
+                "the destroyed arm renders black above the owner tint");
+            var tinted = PixelBytes(pixels, frameWidth, torsoX, y).Select(component => (int)component).ToArray();
+            tinted.Max().ShouldBeGreaterThan(150);
+            (tinted.Max() - tinted.Min()).ShouldBeGreaterThan(80,
+                "the neighbouring pixel keeps the contrasting owner tint");
+        }
+        finally
+        {
+            window.Close();
+            control.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task StandingVisual_DarkensLocationDamage_Progressively() => HarnessSession.Run(async () =>
+    {
+        var (mech, centerTorso, _) = CreateProneMech();
+        mech.StandUp(HexDirection.Top);
+        var staticImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
+        var mask = CreateMaskBitmap([34]);
+        var palette = new Dictionary<string, int> { ["CenterTorso"] = 34 };
+        var maskSet = new UnitPartMaskSet(mask, new UnitPartMaskSheet
+        {
+            CellWidth = 1,
+            CellHeight = 1,
+            Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+        });
+        var spriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: staticImage,
             CellWidth: 1,
             CellHeight: 1,
             Clips: new Dictionary<string, UnitSpriteClip>(),
-            PartMasks: null,
-            ProneImage: proneImage,
-            PronePartMasks: new UnitPartMaskSet(mask, new UnitPartMaskSheet
-            {
-                CellWidth = 1,
-                CellHeight = 1,
-                Static = new UnitPartMaskCell { Width = 1, Height = 1 }
-            }),
+            PartMasks: maskSet,
             MaskPalette: palette);
-        var control = CreateControl(mech, spriteSet);
+        var partialOverlay = CreateBitmap(1, 1, [unchecked((int)0x37000000)]);
+        var maskedSpriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: staticImage,
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: maskSet,
+            MaskPalette: palette,
+            StaticOverlay: partialOverlay);
+        var control = CreateControl(mech, spriteSet, maskedSpriteSet: maskedSpriteSet);
         var window = new Window { Content = control };
         try
         {
             window.Show();
+            await WaitForAsync(() => ReferenceEquals(ImageOf(control).Source, staticImage));
+            OverlayOf(control).Source.ShouldBeNull();
+
+            centerTorso.ApplyDamage(2, HitDirection.Front);
+            control.RefreshState();
+            await WaitForAsync(() => ReferenceEquals(OverlayOf(control).Source, partialOverlay));
+
+            ImageOf(control).Source.ShouldBeSameAs(staticImage,
+                "the damage overlay leaves the pristine art untouched");
+            var alpha = (int)PixelAlpha(partialOverlay, 0);
+            alpha.ShouldBeGreaterThan(0);
+            alpha.ShouldBeLessThan(166, "surviving location damage uses proportional alpha, not maximum black");
+        }
+        finally
+        {
+            window.Close();
+            control.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task StandingVisual_RearOnlyTorsoDamage_DoesNotRecomposeTopDownOverlay() => HarnessSession.Run(async () =>
+    {
+        var (mech, centerTorso, _) = CreateProneMech();
+        mech.StandUp(HexDirection.Top);
+        var staticImage = CreateBitmap(1, 1, [unchecked((int)0xFFFFFFFF)]);
+        var mask = CreateMaskBitmap([34]);
+        var palette = new Dictionary<string, int> { ["CenterTorso"] = 34 };
+        var maskSet = new UnitPartMaskSet(mask, new UnitPartMaskSheet
+        {
+            CellWidth = 1,
+            CellHeight = 1,
+            Static = new UnitPartMaskCell { Width = 1, Height = 1 }
+        });
+        var spriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: staticImage,
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: maskSet,
+            MaskPalette: palette);
+        var partialOverlay = CreateBitmap(1, 1, [unchecked((int)0x37000000)]);
+        var maskedSpriteSet = new UnitSpriteSet(
+            Model,
+            Atlas: null,
+            StaticImage: staticImage,
+            CellWidth: 1,
+            CellHeight: 1,
+            Clips: new Dictionary<string, UnitSpriteClip>(),
+            PartMasks: maskSet,
+            MaskPalette: palette,
+            StaticOverlay: partialOverlay);
+        IUnitSpriteService<UnitSpriteSet>? capturedService = null;
+        var control = CreateControl(mech, spriteSet, maskedSpriteSet: maskedSpriteSet,
+            configureSpriteService: service => capturedService = service);
+        var window = new Window { Content = control };
+        try
+        {
+            window.Show();
+            await WaitForAsync(() => ReferenceEquals(ImageOf(control).Source, staticImage));
+
+            centerTorso.ApplyDamage(1, HitDirection.Front);
+            control.RefreshState();
+            await WaitForAsync(() => ReferenceEquals(OverlayOf(control).Source, partialOverlay));
+            capturedService.ShouldNotBeNull();
+            capturedService.Received(1).GetMaskedSpriteSet(
+                Model,
+                Arg.Any<UnitDamageMaskKey>(),
+                Arg.Any<IReadOnlyCollection<int>>(),
+                Arg.Any<IReadOnlyDictionary<int, double>>());
+
+            centerTorso.ApplyDamage(1, HitDirection.Rear);
+            control.RefreshState();
             await Task.Delay(60);
             Pump();
 
-            centerTorso.ApplyDamage(2, HitDirection.Front);
-            await Task.Delay(100);
-            Pump();
-
-            OverlayOf(control).Source.ShouldBeNull(
-                "standing board sprites keep the existing destruction contract");
+            capturedService.Received(1).GetMaskedSpriteSet(
+                Model,
+                Arg.Any<UnitDamageMaskKey>(),
+                Arg.Any<IReadOnlyCollection<int>>(),
+                Arg.Any<IReadOnlyDictionary<int, double>>());
+            OverlayOf(control).Source.ShouldBeSameAs(partialOverlay,
+                "rear-only torso armor does not change the front-view top-down overlay");
         }
         finally
         {
@@ -177,6 +350,7 @@ public class UnitControlDamageTests
                                     && ImageOf(control).Source is not null);
 
             mech.StandUp(HexDirection.Top);
+            control.RefreshState();
             await WaitForAsync(() => ImageOf(control).Source is null
                                     && OverlayOf(control).Source is null);
 
@@ -228,6 +402,7 @@ public class UnitControlDamageTests
 
             // BlowOff leaves armor and structure totals unchanged; destruction must still invalidate the cache.
             head.BlowOff();
+            control.RefreshState();
             await WaitForAsync(() => OverlayOf(control).Source is Bitmap bitmap
                                     && !ReferenceEquals(bitmap, firstOverlay));
             var updated = OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>();
@@ -243,7 +418,9 @@ public class UnitControlDamageTests
     private static UnitControl CreateControl(
         IUnit unit,
         UnitSpriteSet spriteSet,
-        Task<Bitmap?>? imageTask = null)
+        Task<Bitmap?>? imageTask = null,
+        UnitSpriteSet? maskedSpriteSet = null,
+        Action<IUnitSpriteService<UnitSpriteSet>>? configureSpriteService = null)
     {
         var imageService = Substitute.For<IImageService<Bitmap>>();
         imageService.GetImage("units/mechs", Model)
@@ -251,6 +428,17 @@ public class UnitControlDamageTests
         imageService.GetUnitProneImage(Model).Returns(Task.FromResult<Bitmap?>(null));
         var spriteService = Substitute.For<IUnitSpriteService<UnitSpriteSet>>();
         spriteService.GetSpriteSet(Model).Returns(Task.FromResult<UnitSpriteSet?>(spriteSet));
+        if (maskedSpriteSet is not null)
+        {
+            spriteService.GetMaskedSpriteSet(
+                    Model,
+                    Arg.Any<UnitDamageMaskKey>(),
+                    Arg.Any<IReadOnlyCollection<int>>(),
+                    Arg.Any<IReadOnlyDictionary<int, double>>())
+                .Returns(maskedSpriteSet);
+        }
+
+        configureSpriteService?.Invoke(spriteService);
         var services = ((App)Application.Current!).ServiceProvider!;
         var viewModel = ActivatorUtilities.CreateInstance<BattleMapViewModel>(
             services, new TestDispatcherService());
@@ -291,12 +479,14 @@ public class UnitControlDamageTests
             Pump();
 
             centerTorso.ApplyDamage(2, HitDirection.Rear);
+            control.RefreshState();
             await Task.Delay(100);
             Pump();
             OverlayOf(control).Source.ShouldBeNull(
                 "standing damage must not compose the prone visual");
 
             mech.SetProne();
+            control.RefreshState();
             await WaitForAsync(() => OverlayOf(control).Source is not null);
             ((int)PixelAlpha(OverlayOf(control).Source.ShouldBeAssignableTo<Bitmap>(), 0))
                 .ShouldBeGreaterThan(0);
@@ -393,7 +583,9 @@ public class UnitControlDamageTests
         return bitmap;
     }
 
-    private static byte PixelAlpha(Bitmap bitmap, int index)
+    private static byte PixelAlpha(Bitmap bitmap, int index) => (byte)(ReadPixel(bitmap, index) >> 24);
+
+    private static int ReadPixel(Bitmap bitmap, int index)
     {
         var pixels = new byte[bitmap.PixelSize.Width * bitmap.PixelSize.Height * 4];
         var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
@@ -410,10 +602,50 @@ public class UnitControlDamageTests
             handle.Free();
         }
 
-        return pixels[index * 4 + 3];
+        return BitConverter.ToInt32(pixels, index * 4);
     }
 
     private static void Pump() => Dispatcher.UIThread.RunJobs();
+
+    private static async Task SettleAsync(Window window)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(20);
+        }
+    }
+
+    private static byte[] CopyPixels(Bitmap bitmap)
+    {
+        var size = bitmap.PixelSize;
+        var stride = size.Width * 4;
+        var pixels = new byte[stride * size.Height];
+        var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+        try
+        {
+            bitmap.CopyPixels(
+                new PixelRect(0, 0, size.Width, size.Height),
+                handle.AddrOfPinnedObject(),
+                pixels.Length,
+                stride);
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        return pixels;
+    }
+
+    private static byte[] PixelBytes(byte[] pixels, int width, int x, int y)
+    {
+        var offset = (y * width + x) * 4;
+        return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
+    }
 
     private static async Task WaitForAsync(Func<bool> condition)
     {

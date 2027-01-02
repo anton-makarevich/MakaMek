@@ -47,7 +47,7 @@ public sealed class BattleMapChildViewModelsFactory(
             parent.ProcessCommand,
             parent.OnPresentedStateChanged,
             parent.NotifyStateChanged),
-        new BattleMapPlaybackStreams(gamePresentation),
+        new BattleMapPlaybackStreams(gamePresentation, dispatcherService, parent.BuildUnitStates),
         new WeaponAttackVisualPublisher(gamePresentation),
         new HighlightBoundaryOutlineTracker(terrainBitmaskService),
         new WeaponAttackIndicatorsViewModel(),

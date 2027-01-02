@@ -22,15 +22,27 @@ public interface IUnitSpriteService<TSpriteSet> : IUnitSpriteService
     Task<TSpriteSet?> GetSpriteSet(string model);
 
     /// <summary>
-    /// Gets the sprite set with the pixels of destroyed limbs erased. One masked atlas is cached per
-    /// damage <paramref name="signature"/>; a set without a mask atlas is returned unchanged and a
-    /// <c>0</c> signature returns the pristine set.
+    /// Gets the sprite set with the damage overlay for one exact visible damage state. The overlay
+    /// includes both destroyed limbs and progressive damage of surviving locations; one variant is
+    /// cached per <paramref name="damageKey"/> and model. The returned set keeps the pristine art and
+    /// adds the blackening overlays. A package without a usable mask atlas, an empty
+    /// <paramref name="damageKey"/>, or empty effect collections returns the pristine set.
     /// </summary>
     /// <param name="model">Unit model identifier.</param>
-    /// <param name="signature">Stable damage signature from the presentation resolver.</param>
-    /// <param name="hiddenPartIds">Mask palette ids to erase.</param>
+    /// <param name="damageKey">Exact value-type damage key from the presentation resolver.</param>
+    /// <param name="blackenedPartIds">Mask palette ids to darken to black.</param>
+    /// <param name="damageByPartId">Mask palette ids of surviving damaged locations with intensity in 0..1.</param>
     TSpriteSet? GetMaskedSpriteSet(
         string model,
-        int signature,
-        IReadOnlyCollection<int> hiddenPartIds);
+        UnitDamageMaskKey damageKey,
+        IReadOnlyCollection<int> blackenedPartIds,
+        IReadOnlyDictionary<int, double> damageByPartId);
+
+    /// <summary>
+    /// Releases a masked sprite set previously returned by <see cref="GetMaskedSpriteSet"/>. Owners
+    /// hold a lease until they replace the set or are disposed; cached overlays are disposed only
+    /// once no owner references them.
+    /// </summary>
+    /// <param name="spriteSet">Set returned by <see cref="GetMaskedSpriteSet"/>; pristine or null values are ignored.</param>
+    void ReleaseMaskedSpriteSet(TSpriteSet? spriteSet);
 }

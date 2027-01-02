@@ -55,18 +55,22 @@ public static class MovementActionBuilder
     /// <summary>
     /// The action label for the confirmation step: continue moving or just confirm.
     /// </summary>
-    public static string ConfirmLabel(MovementPath? path, IUnit? unit, ILocalizationService localization)
+    public static string ConfirmLabel(
+        MovementPath? path,
+        IUnit? unit,
+        ILocalizationService localization,
+        bool hasReachableContinuation)
     {
         var remainingMp = path?.RemainingMovementPoints(unit) ?? 0;
         var movementType = path?.MovementType;
 
-        // Check if we can continue movement (walk/run with remaining MPs)
-        if (movementType is MovementType.Walk or MovementType.Run && remainingMp > 0)
+        if (hasReachableContinuation
+            && movementType is MovementType.Walk or MovementType.Run
+            && remainingMp > 0)
         {
             return localization.GetString("Action_ConfirmOrSelectNextHex");
         }
 
-        // No more movement possible, just confirm
         return localization.GetString("Action_ConfirmMovement");
     }
 
@@ -140,13 +144,16 @@ public static class MovementActionBuilder
             StayProne(localization, stayProne)
         };
 
-        if (!mech.CanStandup()) return actions;
+        if (mech.IsImmobile) return actions;
 
-        var probabilityText = PsrProbabilityText(game, mech, PilotingSkillRollType.StandupAttempt);
-        actions.Add(new StateAction(
-            StandupText(localization, mech, lockedType, probabilityText),
-            true,
-            () => attemptStandup(lockedType)));
+        if (mech.CanStandup())
+        {
+            var probabilityText = PsrProbabilityText(game, mech, PilotingSkillRollType.StandupAttempt);
+            actions.Add(new StateAction(
+                StandupText(localization, mech, lockedType, probabilityText),
+                true,
+                () => attemptStandup(lockedType)));
+        }
 
         if (mech.CanChangeFacingWhileProne())
             actions.Add(ChangeFacing(localization, mech, changeFacing));

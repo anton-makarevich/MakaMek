@@ -250,7 +250,7 @@ public class Program
 
             Console.WriteLine($"Found image: {Path.GetFileName(imageFilePath)}");
 
-            // Optional v2 payloads, each a pair: sprites animate the unit, masks erase destroyed limbs.
+            // Optional v2 payloads, each a pair: sprites animate the unit, masks blacken destroyed limbs.
             // They are independent — a static-only package can ship masks and still be v2.
             var spritesDirectory = FindSpritesDirectory(spritesSourcePath, unitData.Model);
             var spriteImagePath = spritesDirectory is null

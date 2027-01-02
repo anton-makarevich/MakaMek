@@ -1582,6 +1582,169 @@ public sealed class BaseGameTests : BaseGame
     }
 
     [Fact]
+    public void ValidateCommand_ShouldAcceptInHexRotationForProneMech()
+    {
+        // Arrange
+        var joinCommand = new JoinGameCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        };
+        OnPlayerJoined(joinCommand);
+        var player = Players.First();
+        var mech = (Mech)player.Units.First();
+        var position = new HexPosition(new HexCoordinates(3, 3), HexDirection.Top);
+        mech.Deploy(position, null);
+        mech.SetProne();
+        var command = new MoveUnitCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitId = mech.Id,
+            MovementType = MovementType.Walk,
+            IsCompleted = true,
+            MovementPath =
+            [
+                new PathSegment(position, position with { Facing = HexDirection.TopRight }, []).ToData()
+            ]
+        };
+
+        // Act
+        var result = ValidateCommand(command);
+
+        // Assert
+        result.IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ValidateCommand_ShouldRejectTranslationForProneMech()
+    {
+        // Arrange
+        var joinCommand = new JoinGameCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        };
+        OnPlayerJoined(joinCommand);
+        var player = Players.First();
+        var mech = (Mech)player.Units.First();
+        var position = new HexPosition(new HexCoordinates(3, 3), HexDirection.Top);
+        mech.Deploy(position, null);
+        mech.SetProne();
+        var command = new MoveUnitCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitId = mech.Id,
+            MovementType = MovementType.Walk,
+            IsCompleted = true,
+            MovementPath =
+            [
+                new PathSegment(
+                    position,
+                    position with { Coordinates = new HexCoordinates(3, 4) },
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }]).ToData()
+            ]
+        };
+
+        // Act
+        var result = ValidateCommand(command);
+
+        // Assert
+        result.IsValid.ShouldBeFalse();
+        result.ErrorCode.ShouldBe(ErrorCode.ValidationFailed);
+    }
+
+    [Fact]
+    public void ValidateCommand_ShouldRejectJumpForProneMech()
+    {
+        // Arrange
+        var joinCommand = new JoinGameCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        };
+        OnPlayerJoined(joinCommand);
+        var player = Players.First();
+        var mech = (Mech)player.Units.First();
+        var position = new HexPosition(new HexCoordinates(3, 3), HexDirection.Top);
+        mech.Deploy(position, null);
+        mech.SetProne();
+        var command = new MoveUnitCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitId = mech.Id,
+            MovementType = MovementType.Jump,
+            IsCompleted = true,
+            MovementPath =
+            [
+                new PathSegment(position, position with { Facing = HexDirection.TopRight }, []).ToData()
+            ]
+        };
+
+        // Act
+        var result = ValidateCommand(command);
+
+        // Assert
+        result.IsValid.ShouldBeFalse();
+        result.ErrorCode.ShouldBe(ErrorCode.ValidationFailed);
+    }
+
+    [Fact]
+    public void ValidateCommand_ShouldAcceptTranslationForNonProneMech()
+    {
+        // Arrange
+        var joinCommand = new JoinGameCommand
+        {
+            PlayerId = Guid.NewGuid(),
+            PlayerName = "Player1",
+            GameOriginId = Guid.NewGuid(),
+            Units = [MechFactoryTests.CreateDummyMechData()],
+            Tint = "#FF0000",
+            PilotAssignments = []
+        };
+        OnPlayerJoined(joinCommand);
+        var player = Players.First();
+        var mech = player.Units.First();
+        var position = new HexPosition(new HexCoordinates(3, 3), HexDirection.Top);
+        mech.Deploy(position, null);
+        var command = new MoveUnitCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            PlayerId = player.Id,
+            UnitId = mech.Id,
+            MovementType = MovementType.Walk,
+            IsCompleted = true,
+            MovementPath =
+            [
+                new PathSegment(
+                    position,
+                    position with { Coordinates = new HexCoordinates(3, 4) },
+                    [new TerrainMovementCost { TerrainId = MakaMekTerrains.Clear, Value = 1 }]).ToData()
+            ]
+        };
+
+        // Act
+        var result = ValidateCommand(command);
+
+        // Assert
+        result.IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
     public void ValidateCommand_ShouldAutoValidatePhysicalAttackResolutionCommand()
     {
         // Arrange
