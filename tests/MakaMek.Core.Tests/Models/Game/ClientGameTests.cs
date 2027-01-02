@@ -3628,8 +3628,8 @@ public class ClientGameTests
     public async Task HandleCommand_ShouldRaiseCommandRejected_WithTheSendingPlayer_WhenOwnCommandIsRejected()
     {
         // Arrange
-        (ErrorCode Code, Guid PlayerId)? reported = null;
-        _sut.CommandRejected += (code, playerId) => reported = (code, playerId);
+        (ErrorCode Code, Guid PlayerId, Guid IdempotencyKey)? reported = null;
+        _sut.CommandRejected += (code, playerId, key) => reported = (code, playerId, key);
         var (player, deployTask, sentCommand) = await SendDeployCommandAsync();
 
         // Act
@@ -3642,7 +3642,7 @@ public class ClientGameTests
 
         // Assert
         (await deployTask).ShouldBeFalse();
-        reported.ShouldBe((ErrorCode.InvalidGameState, player.Id));
+        reported.ShouldBe((ErrorCode.InvalidGameState, player.Id, sentCommand.IdempotencyKey!.Value));
     }
 
     [Fact]
@@ -3650,7 +3650,7 @@ public class ClientGameTests
     {
         // Arrange - errors are broadcast, so every client sees the rejections of the others
         var raised = false;
-        _sut.CommandRejected += (_, _) => raised = true;
+        _sut.CommandRejected += (_, _, _) => raised = true;
 
         // Act
         _sut.HandleCommand(new ErrorCommand
@@ -3669,7 +3669,7 @@ public class ClientGameTests
     {
         // Arrange
         var raised = false;
-        _sut.CommandRejected += (_, _) => raised = true;
+        _sut.CommandRejected += (_, _, _) => raised = true;
         var (_, deployTask, sentCommand) = await SendDeployCommandAsync();
 
         // Act - the server re-broadcasts the accepted command
@@ -3924,8 +3924,8 @@ public class ClientGameTests
     public async Task HandleCommand_ShouldRaiseCommandRejected_WhenTimedOutCommandIsLaterRejected()
     {
         // Arrange
-        (ErrorCode Code, Guid PlayerId)? reported = null;
-        _sut.CommandRejected += (code, playerId) => reported = (code, playerId);
+        (ErrorCode Code, Guid PlayerId, Guid IdempotencyKey)? reported = null;
+        _sut.CommandRejected += (code, playerId, key) => reported = (code, playerId, key);
         var (player, deployTask, sentCommand) = await SendDeployCommandAsync();
 
         // The acknowledgement timeout ends the wait without keeping the action pending.
@@ -3941,7 +3941,7 @@ public class ClientGameTests
         });
 
         // Assert
-        reported.ShouldBe((ErrorCode.InvalidGameState, player.Id));
+        reported.ShouldBe((ErrorCode.InvalidGameState, player.Id, sentCommand.IdempotencyKey!.Value));
         _sut.HasPendingCommands.ShouldBeFalse();
     }
     
@@ -3966,7 +3966,7 @@ public class ClientGameTests
             .Select(index => new Player(Guid.NewGuid(), $"Player{index}", PlayerControlType.Human))
             .ToArray();
         var reportedPlayers = new List<Guid>();
-        sut.CommandRejected += (_, playerId) => reportedPlayers.Add(playerId);
+        sut.CommandRejected += (_, playerId, _) => reportedPlayers.Add(playerId);
 
         // Act - ordered timeouts leave only the most recent correlations retained.
         foreach (var player in players)

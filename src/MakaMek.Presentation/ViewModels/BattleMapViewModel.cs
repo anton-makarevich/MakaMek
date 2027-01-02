@@ -613,7 +613,9 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
             _commandLog.Add(formattedCommand);
             NotifyPropertyChanged(nameof(CommandLog));
 
-            if (ShouldClearCommandFeedback(command))
+            if (command is ErrorCommand errorCommand)
+                _commandFeedback.ReplayServerRejection(errorCommand);
+            else
                 _commandFeedback.Clear();
         }
 
@@ -679,9 +681,6 @@ public class BattleMapViewModel : BaseViewModel, IDisposable
         RemoveVoidedMovementAttackIndicators();
         NotifyStateChanged();
     }
-
-    private bool ShouldClearCommandFeedback(IGameCommand command) =>
-        command is not ErrorCommand && !_presentation.IsCatchingUp;
 
     /// <summary>
     /// Applies a phase change to the command stream. Declarations outlive the phase they were made

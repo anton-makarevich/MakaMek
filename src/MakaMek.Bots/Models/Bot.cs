@@ -24,6 +24,9 @@ public class Bot : IBot
     private readonly IDecisionEngineProvider _decisionEngineProvider;
     private readonly int _decisionDelayMilliseconds;
     private readonly int _decisionRetryDelayMilliseconds;
+    private readonly Func<int, CancellationToken, Task> _delayAsync;
+    private readonly object _decisionExecutionSync = new();
+    private Task _decisionExecutionTask = Task.CompletedTask;
     private readonly IClientGame _clientGame;
     private int _decisionGeneration;
     private int _consecutiveRejections;
@@ -43,7 +46,8 @@ public class Bot : IBot
         IDecisionEngineProvider decisionEngineProvider,
         BotSettings settings = default,
         int decisionDelayMilliseconds = 1000,
-        int decisionRetryDelayMilliseconds = 5000)
+        int decisionRetryDelayMilliseconds = 5000,
+        Func<int, CancellationToken, Task>? delayAsync = null)
     {
         PlayerId = playerId;
         _clientGame = clientGame;
@@ -51,6 +55,7 @@ public class Bot : IBot
         Settings = settings;
         _decisionDelayMilliseconds = decisionDelayMilliseconds;
         _decisionRetryDelayMilliseconds = decisionRetryDelayMilliseconds;
+        _delayAsync = delayAsync ?? Task.Delay;
 
         // Subscribe to phase changes to update the decision engine
         _phaseSubscription = clientGame.PhaseChanges
@@ -73,7 +78,7 @@ public class Bot : IBot
     /// a rejection such as "already moved" would otherwise repeat. Consecutive rejections are capped,
     /// so a decision the server always refuses cannot loop.
     /// </summary>
-    private void OnCommandRejected(ErrorCode errorCode, Guid playerId)
+    private void OnCommandRejected(ErrorCode errorCode, Guid playerId, Guid _)
     {
         if (_isDisposed || playerId != PlayerId || !IsActivePlayer()) return;
 
@@ -192,7 +197,7 @@ public class Bot : IBot
         {
             for (var retry = 1; ; retry++)
             {
-                await TryMakeDecision(generation);
+                await TryMakeDecision(generation, token);
                 if (!await IsStalledAfterRetryDelay(generation, token)) return;
 
                 if (retry > MaxDecisionRetries)
@@ -210,13 +215,29 @@ public class Bot : IBot
         }
     }
 
-    private async Task TryMakeDecision(int generation)
+    private Task TryMakeDecision(int generation, CancellationToken token)
     {
+        lock (_decisionExecutionSync)
+        {
+            _decisionExecutionTask = RunQueuedDecision(_decisionExecutionTask, generation, token);
+            return _decisionExecutionTask;
+        }
+    }
+
+    private async Task RunQueuedDecision(Task previousDecision, int generation, CancellationToken token)
+    {
+        await previousDecision;
+
         try
         {
-            await MakeDecision(generation);
+            token.ThrowIfCancellationRequested();
+            await MakeDecision(generation, token);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
         {
             var phaseStepState = _clientGame.PhaseStepState;
             _clientGame.Logger.LogBotDecisionFailed(
@@ -237,7 +258,7 @@ public class Bot : IBot
     {
         do
         {
-            await Task.Delay(_decisionRetryDelayMilliseconds, token);
+            await _delayAsync(_decisionRetryDelayMilliseconds, token);
             if (_isDisposed || generation != Volatile.Read(ref _decisionGeneration)) return false;
         } while (_clientGame.HasPendingCommands);
 
@@ -249,7 +270,7 @@ public class Bot : IBot
         DecisionEngine = _decisionEngineProvider.GetEngineForPhase(phase);
     }
 
-    private async Task MakeDecision(int generation)
+    private async Task MakeDecision(int generation, CancellationToken token)
     {
         if (_isDisposed || DecisionEngine is not { } decisionEngine) return;
 
@@ -268,7 +289,7 @@ public class Bot : IBot
 
         var phaseActiveUnitId = _currentTurnState?.PhaseActiveUnitId;
         var turnState = _currentTurnState;
-        await Task.Delay(_decisionDelayMilliseconds); // Make more human-like
+        await _delayAsync(_decisionDelayMilliseconds, token);
 
         if (!IsDecisionContextCurrent(generation, phase, phaseStepState)
             || !IsPinnedUnitEligible(phase, phaseActiveUnitId)) return;

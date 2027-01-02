@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Microsoft.Extensions.Logging;
@@ -113,7 +114,7 @@ public class BotTests : IDisposable
     }
     
     [Fact]
-    public async Task OnActivePlayerChanged_WhenPhaseMismatch_ShouldNotMakeDecision()
+    public void OnActivePlayerChanged_WhenPhaseMismatch_ShouldNotMakeDecision()
     {
         // Arrange - Set up the decision engine first
         _clientGame.TurnPhase.Returns(PhaseNames.Initiative);
@@ -123,9 +124,7 @@ public class BotTests : IDisposable
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
-        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
     [Fact]
@@ -133,18 +132,20 @@ public class BotTests : IDisposable
     {
         // Arrange
         var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var delay = new ControlledDelay();
         _clientGame.TurnPhase.Returns(PhaseNames.Movement);
         _clientGame.PhaseStepState.Returns((PhaseStepState?)null);
         _sut.Dispose();
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 300);
+            decisionDelayMilliseconds: 300, delayAsync: delay.DelayAsync);
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(activeStep);
-        await Task.Delay(50);
+        await delay.WaitForCallAsync(1);
 
         // Act - the step state becomes available without a phase-step notification
         _clientGame.PhaseStepState.Returns(activeStep);
-        await Task.Delay(350);
+        delay.Release(1);
+        await delay.WaitForCallAsync(2);
 
         // Assert
         await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -155,16 +156,17 @@ public class BotTests : IDisposable
     {
         // Arrange
         var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var delay = new ControlledDelay();
         _clientGame.TurnPhase.Returns(PhaseNames.Movement);
         _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.End, _player, 1));
         _sut.Dispose();
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 0);
+            decisionDelayMilliseconds: 0, delayAsync: delay.DelayAsync);
         _phaseSubject.OnNext(PhaseNames.Movement);
 
         // Act
         _phaseStepChanges.OnNext(activeStep);
-        await Task.Delay(100);
+        await delay.WaitForCallAsync(1);
 
         // Assert
         await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -175,18 +177,19 @@ public class BotTests : IDisposable
     {
         // Arrange
         var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var delay = new ControlledDelay();
         _clientGame.TurnPhase.Returns(PhaseNames.Movement);
         _clientGame.PhaseStepState.Returns(activeStep);
         _sut.Dispose();
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 300);
+            decisionDelayMilliseconds: 300, delayAsync: delay.DelayAsync);
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(activeStep);
-        await Task.Delay(50);
+        await delay.WaitForCallAsync(1);
 
         // Act
         bot.Dispose();
-        await Task.Delay(350);
+        await delay.WaitForCompletionAsync(1);
 
         // Assert
         await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -201,6 +204,7 @@ public class BotTests : IDisposable
     {
         // Arrange
         var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var delay = new ControlledDelay();
         var currentPlayer = _player;
         if (useOtherPlayer)
         {
@@ -212,14 +216,15 @@ public class BotTests : IDisposable
         _clientGame.PhaseStepState.Returns(activeStep);
         _sut.Dispose();
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 300);
+            decisionDelayMilliseconds: 300, delayAsync: delay.DelayAsync);
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(activeStep);
-        await Task.Delay(50);
+        await delay.WaitForCallAsync(1);
 
         // Act - the snapshot changes without a phase-step notification
         _clientGame.PhaseStepState.Returns(currentStep);
-        await Task.Delay(350);
+        delay.Release(1);
+        await delay.WaitForCallAsync(2);
 
         // Assert
         await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -229,6 +234,7 @@ public class BotTests : IDisposable
     public async Task OnPhaseChanged_DuringDecisionDelay_ShouldDiscardTheOldPhaseDecision()
     {
         // Arrange
+        var delay = new ControlledDelay();
         var endPhaseEngine = Substitute.For<IBotDecisionEngine>();
         var otherPlayer = Substitute.For<IPlayer>();
         otherPlayer.Id.Returns(Guid.NewGuid());
@@ -245,17 +251,21 @@ public class BotTests : IDisposable
         _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
         _sut.Dispose();
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 300);
+            decisionDelayMilliseconds: 300, delayAsync: delay.DelayAsync);
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.Movement, _player, 1));
-        await Task.Delay(50);
+        await delay.WaitForCallAsync(1);
 
         // Act - the old scheduled movement decision becomes stale before its delay expires
         _clientGame.TurnPhase.Returns(PhaseNames.End);
         _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.End, _player, 0));
         _phaseSubject.OnNext(PhaseNames.End);
         _phaseStepChanges.OnNext(new PhaseStepState(PhaseNames.End, _player, 0));
-        await Task.Delay(400);
+        delay.Release(1);
+        await delay.WaitForCallAsync(2);
+        delay.Release(2);
+        await delay.WaitForCallAsync(3);
+        delay.Release(3);
 
         // Assert - only the fresh end-phase decision executes
         await endPhaseEngine.Received(1).MakeDecision(_player, Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -266,6 +276,7 @@ public class BotTests : IDisposable
     public async Task OnActivePlayerChanged_DuringDecisionDelay_ShouldDiscardOldDecisionAndRunFreshBotTurn()
     {
         // Arrange
+        var delay = new ControlledDelay();
         var otherPlayer = Substitute.For<IPlayer>();
         otherPlayer.Id.Returns(Guid.NewGuid());
         var firstStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
@@ -282,18 +293,22 @@ public class BotTests : IDisposable
         _clientGame.PhaseStepState.Returns(firstStep);
         _sut.Dispose();
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 300);
+            decisionDelayMilliseconds: 300, delayAsync: delay.DelayAsync);
         _phaseSubject.OnNext(PhaseNames.Movement);
         _phaseStepChanges.OnNext(firstStep);
-        await Task.Delay(50);
+        await delay.WaitForCallAsync(1);
 
         // Act - the active step advances away and then returns with a fresh step for this bot
         _clientGame.PhaseStepState.Returns(otherPlayersStep);
         _phaseStepChanges.OnNext(otherPlayersStep);
         _clientGame.PhaseStepState.Returns(nextBotStep);
         _phaseStepChanges.OnNext(nextBotStep);
+        delay.Release(1);
+        await delay.WaitForCallAsync(2);
+        delay.Release(2);
+        await delay.WaitForCallAsync(3);
+        delay.Release(3);
         await WaitUntilAsync(() => _movementEngine.ReceivedCalls().Any());
-        await Task.Delay(100);
 
         // Assert - the stale request was discarded and the new active step got one decision
         await _movementEngine.Received(1).MakeDecision(_player, Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -484,7 +499,7 @@ public class BotTests : IDisposable
     }
 
     [Fact]
-    public async Task OnWeaponConfigurationCommand_WhenActivePlayerIsDifferent_ShouldNotMakeDecision()
+    public void OnWeaponConfigurationCommand_WhenActivePlayerIsDifferent_ShouldNotMakeDecision()
     {
         // Arrange
         var weaponsEngine = Substitute.For<IBotDecisionEngine>();
@@ -517,9 +532,7 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(weaponConfigCommand);
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
-        await weaponsEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        weaponsEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
     [Fact]
@@ -638,7 +651,7 @@ public class BotTests : IDisposable
     }
 
     [Fact]
-    public async Task OnMechStandUpCommand_WhenUnitDoesNotBelongToBot_ShouldNotMakeDecision()
+    public void OnMechStandUpCommand_WhenUnitDoesNotBelongToBot_ShouldNotMakeDecision()
     {
         // Arrange
         var movementEngine = Substitute.For<IBotDecisionEngine>();
@@ -678,9 +691,7 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(standUpCommand);
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
-        await movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
     
     [Fact]
@@ -720,7 +731,7 @@ public class BotTests : IDisposable
     }
 
     [Fact]
-    public async Task OnMechFallCommand_WhenUnitHasCompletedItsMove_ShouldNotMakeDecision()
+    public void OnMechFallCommand_WhenUnitHasCompletedItsMove_ShouldNotMakeDecision()
     {
         // Arrange - a jump landing check: the server already completed the move and moved the turn on,
         // so deciding again would send a second move for the same unit
@@ -751,8 +762,7 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(fallCommand);
 
         // Assert
-        await Task.Delay(100);
-        await movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
     [Theory]
@@ -761,6 +771,7 @@ public class BotTests : IDisposable
     public async Task OnMechFallCommand_WhenWaterOrRubbleFallCompletesMovementDuringDecisionDelay_ShouldNotSubmitAnotherAction(bool isWaterFall)
     {
         // Arrange
+        var delay = new ControlledDelay();
         _sut.Dispose();
         var movementEngine = new MovementEngine(_clientGame, Substitute.For<ITacticalEvaluator>());
         _decisionEngineProvider.GetEngineForPhase(PhaseNames.Movement).Returns(movementEngine);
@@ -774,7 +785,7 @@ public class BotTests : IDisposable
         _clientGame.Players.Returns([_player]);
 
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 250);
+            decisionDelayMilliseconds: 250, delayAsync: delay.DelayAsync);
 
         // Act - movement completion arrives after a water or rubble fall but before the delayed decision
         _phaseSubject.OnNext(PhaseNames.Movement);
@@ -792,8 +803,10 @@ public class BotTests : IDisposable
                 PsrBreakdown = new PsrBreakdown { BasePilotingSkill = 4, Modifiers = [] }
             }
         });
+        await delay.WaitForCallAsync(1);
         unit.Move(MovementPath.CreateSingleSegmentPath(unit.Position!), null);
-        await Task.Delay(400);
+        delay.Release(1);
+        await delay.WaitForCallAsync(2);
 
         // Assert - the now-completed unit no longer produces a movement or stand-up command
         await _clientGame.DidNotReceive().MoveUnit(Arg.Any<MoveUnitCommand>());
@@ -854,6 +867,7 @@ public class BotTests : IDisposable
     {
         // Arrange
         var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var delay = new ControlledDelay();
         var unit = Substitute.For<IUnit>();
         unit.Id.Returns(Guid.NewGuid());
         unit.IsOutOfCommission.Returns(false);
@@ -866,7 +880,7 @@ public class BotTests : IDisposable
         _clientGame.PhaseStepState.Returns(activeStep);
         _sut.Dispose();
         using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 300);
+            decisionDelayMilliseconds: 300, delayAsync: delay.DelayAsync);
         _phaseSubject.OnNext(PhaseNames.Movement);
         _commandSubject.OnNext(new MechStandUpCommand
         {
@@ -875,20 +889,21 @@ public class BotTests : IDisposable
             PilotingSkillRoll = null!,
             NewFacing = HexDirection.Top
         });
-        await Task.Delay(50);
+        await delay.WaitForCallAsync(1);
 
         // Act - invalidate the pinned unit without advancing the phase-step snapshot
         if (markUnitMoved) unit.HasMoved.Returns(true);
         if (removeUnit) units.Clear();
         if (removePlayer) players.Clear();
-        await Task.Delay(350);
+        delay.Release(1);
+        await delay.WaitForCallAsync(2);
 
         // Assert
         await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
     [Fact]
-    public async Task OnMechFallCommand_WhenUnitDoesNotBelongToBot_ShouldNotMakeDecision()
+    public void OnMechFallCommand_WhenUnitDoesNotBelongToBot_ShouldNotMakeDecision()
     {
         // Arrange
         var movementEngine = Substitute.For<IBotDecisionEngine>();
@@ -917,13 +932,11 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(fallCommand);
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
-        await movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
     
     [Fact]
-    public async Task OnMechFallCommand_WhenNotMovementPhase_ShouldNotMakeDecision()
+    public void OnMechFallCommand_WhenNotMovementPhase_ShouldNotMakeDecision()
     {
         // Arrange
         const PhaseNames phase = PhaseNames.WeaponsAttack;
@@ -955,9 +968,7 @@ public class BotTests : IDisposable
         _commandSubject.OnNext(fallCommand);
 
         // Assert
-        // wait for bg task to complete
-        await Task.Delay(100);
-        await decisionEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        decisionEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
     [Fact]
@@ -1006,7 +1017,10 @@ public class BotTests : IDisposable
 
         // Assert
         await WaitUntilAsync(() => engine.ReceivedCalls().Count() >= 2);
-        var errorLog = logger.ReceivedCalls().Single(call => call.GetArguments()[0] is LogLevel.Error);
+        var errorLog = logger.ReceivedCalls().Single(call =>
+            call.GetArguments()[0] is LogLevel.Error
+            && call.GetArguments()[2] is IReadOnlyList<KeyValuePair<string, object?>> state
+            && state.Any(entry => entry.Key == "Message" && Equals(entry.Value, "engine failure")));
         var errorState = (IReadOnlyList<KeyValuePair<string, object?>>)errorLog.GetArguments()[2]!;
         errorState.ShouldContain(entry => entry.Key == "Message" && Equals(entry.Value, "engine failure"));
         errorState.ShouldContain(entry => entry.Key == "Phase" && Equals(entry.Value, PhaseNames.Movement));
@@ -1048,6 +1062,7 @@ public class BotTests : IDisposable
         otherPlayer.Id.Returns(Guid.NewGuid());
         var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
         var nextStep = new PhaseStepState(PhaseNames.Movement, otherPlayer, 1);
+        var delay = new ControlledDelay();
         _clientGame.PhaseStepState.Returns(activeStep);
         var engine = Substitute.For<IBotDecisionEngine>();
         engine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
@@ -1057,12 +1072,14 @@ public class BotTests : IDisposable
                 _phaseStepChanges.OnNext(nextStep);
                 return Task.CompletedTask;
             });
-        using var bot = CreateBotWithShortRetryDelay(engine);
+        using var bot = CreateBotWithShortRetryDelay(engine, delayAsync: delay.DelayAsync);
 
         // Act
         _phaseStepChanges.OnNext(activeStep);
+        await delay.WaitForCallAsync(1);
+        delay.Release(1);
         await WaitUntilAsync(() => engine.ReceivedCalls().Any());
-        await Task.Delay(200);
+        await delay.WaitForCallAsync(2);
 
         // Assert
         await engine.Received(1).MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -1073,17 +1090,22 @@ public class BotTests : IDisposable
     {
         // Arrange - the bot's command is still in flight for longer than the retry delay
         var activeStep = new PhaseStepState(PhaseNames.Movement, _player, 1);
+        var delay = new ControlledDelay();
         _clientGame.PhaseStepState.Returns(activeStep);
         _clientGame.HasPendingCommands.Returns(true);
         var engine = Substitute.For<IBotDecisionEngine>();
         engine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
             .Returns(Task.CompletedTask);
-        using var bot = CreateBotWithShortRetryDelay(engine);
+        using var bot = CreateBotWithShortRetryDelay(engine, delayAsync: delay.DelayAsync);
 
         // Act
         _phaseStepChanges.OnNext(activeStep);
+        await delay.WaitForCallAsync(1);
+        delay.Release(1);
         await WaitUntilAsync(() => engine.ReceivedCalls().Any());
-        await Task.Delay(200);
+        await delay.WaitForCallAsync(2);
+        delay.Release(2);
+        await delay.WaitForCallAsync(3);
 
         // Assert
         await engine.Received(1).MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -1106,7 +1128,6 @@ public class BotTests : IDisposable
         _phaseStepChanges.OnNext(activeStep);
         await WaitUntilAsync(() => logger.ReceivedCalls().Any(call =>
             call.GetArguments()[0] is LogLevel.Error));
-        await Task.Delay(200);
 
         // Assert - the first decision plus three retries, then the bot gives up
         await engine.Received(4).MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
@@ -1116,6 +1137,54 @@ public class BotTests : IDisposable
             Arg.Is<object>(o => o.ToString()!.Contains("gave up")),
             Arg.Any<Exception>(),
             Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    [Fact]
+    public async Task OnCommandRejected_DuringInFlightEndPhaseDecision_ShouldWaitForTheCurrentDecision()
+    {
+        var activeStep = new PhaseStepState(PhaseNames.End, _player, 0);
+        var delay = new ControlledDelay();
+        var firstDecisionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstDecision = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var decisionOrder = new ConcurrentQueue<string>();
+        var decisionCount = 0;
+        var endPhaseEngine = Substitute.For<IBotDecisionEngine>();
+        endPhaseEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
+            .Returns(async _ =>
+            {
+                var call = Interlocked.Increment(ref decisionCount);
+                decisionOrder.Enqueue($"start-{call}");
+                if (call == 1)
+                {
+                    firstDecisionStarted.TrySetResult();
+                    await releaseFirstDecision.Task;
+                }
+                decisionOrder.Enqueue($"end-{call}");
+            });
+        _decisionEngineProvider.GetEngineForPhase(PhaseNames.End).Returns(endPhaseEngine);
+        _clientGame.TurnPhase.Returns(PhaseNames.End);
+        _clientGame.PhaseStepState.Returns(activeStep);
+        _sut.Dispose();
+        using var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
+            decisionDelayMilliseconds: 0, delayAsync: delay.DelayAsync);
+        _phaseSubject.OnNext(PhaseNames.End);
+        _phaseStepChanges.OnNext(activeStep);
+        await delay.WaitForCallAsync(1);
+        delay.Release(1);
+        await firstDecisionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // The rejected startup queues a retry behind the original End-phase decision.
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(
+            ErrorCode.InvalidGameState, _player.Id, Guid.NewGuid());
+
+        releaseFirstDecision.TrySetResult();
+        await delay.WaitForCallAsync(2);
+        delay.Release(2);
+        await delay.WaitForCallAsync(3);
+        delay.Release(3);
+        await WaitUntilAsync(() => endPhaseEngine.ReceivedCalls().Count() == 2);
+
+        decisionOrder.ToArray().ShouldBe(["start-1", "end-1", "start-2", "end-2"]);
     }
 
     [Fact]
@@ -1141,7 +1210,8 @@ public class BotTests : IDisposable
         await WaitUntilAsync(() => _movementEngine.ReceivedCalls().Count() == 1);
 
         // Act
-        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, _player.Id);
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(
+            ErrorCode.InvalidGameState, _player.Id, Guid.NewGuid());
 
         // Assert - decided again, without pinning the unit whose command was rejected
         await WaitUntilAsync(() => _movementEngine.ReceivedCalls().Count() == 2);
@@ -1150,22 +1220,21 @@ public class BotTests : IDisposable
     }
 
     [Fact]
-    public async Task OnCommandRejected_ForAnotherPlayer_ShouldNotDecide()
+    public void OnCommandRejected_ForAnotherPlayer_ShouldNotDecide()
     {
         // Arrange - the human's command on the same client was rejected
         _clientGame.PhaseStepState.Returns(new PhaseStepState(PhaseNames.Movement, _player, 1));
         _phaseSubject.OnNext(PhaseNames.Movement);
 
         // Act
-        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, Guid.NewGuid());
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(ErrorCode.InvalidGameState, Guid.NewGuid(), Guid.NewGuid());
 
         // Assert
-        await Task.Delay(100);
-        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
     [Fact]
-    public async Task OnCommandRejected_WhenBotIsNoLongerActive_ShouldNotDecide()
+    public void OnCommandRejected_WhenBotIsNoLongerActive_ShouldNotDecide()
     {
         // Arrange - the turn has already moved on to another player
         var otherPlayer = Substitute.For<IPlayer>();
@@ -1174,11 +1243,11 @@ public class BotTests : IDisposable
         _phaseSubject.OnNext(PhaseNames.Movement);
 
         // Act
-        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, _player.Id);
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(
+            ErrorCode.InvalidGameState, _player.Id, Guid.NewGuid());
 
         // Assert
-        await Task.Delay(100);
-        await _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
+        _movementEngine.DidNotReceive().MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
 
     [Fact]
@@ -1191,17 +1260,18 @@ public class BotTests : IDisposable
         _movementEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
             .Returns(_ =>
             {
-                _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, _player.Id);
+                _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(
+                    ErrorCode.InvalidGameState, _player.Id, Guid.NewGuid());
                 return Task.CompletedTask;
             });
         _phaseSubject.OnNext(PhaseNames.Movement);
 
         // Act
-        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, _player.Id);
+        _clientGame.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(
+            ErrorCode.InvalidGameState, _player.Id, Guid.NewGuid());
 
         // Assert - three immediate retries, then the bot gives up
         await WaitUntilAsync(() => logger.ReceivedCalls().Any(call => call.GetArguments()[0] is LogLevel.Error));
-        await Task.Delay(200);
         await _movementEngine.Received(Bot.MaxDecisionRetries)
             .MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
     }
@@ -1209,14 +1279,52 @@ public class BotTests : IDisposable
     /// <summary>
     /// Replaces the fixture bot, which waits the production retry delay, with one that retries quickly.
     /// </summary>
-    private Bot CreateBotWithShortRetryDelay(IBotDecisionEngine engine, int retryDelayMilliseconds = 20)
+    private Bot CreateBotWithShortRetryDelay(
+        IBotDecisionEngine engine,
+        int retryDelayMilliseconds = 20,
+        Func<int, CancellationToken, Task>? delayAsync = null)
     {
         _sut.Dispose();
         _decisionEngineProvider.GetEngineForPhase(PhaseNames.Movement).Returns(engine);
         var bot = new Bot(_player.Id, _clientGame, _decisionEngineProvider, BotSettings.Default,
-            decisionDelayMilliseconds: 0, decisionRetryDelayMilliseconds: retryDelayMilliseconds);
+            decisionDelayMilliseconds: 0,
+            decisionRetryDelayMilliseconds: retryDelayMilliseconds,
+            delayAsync: delayAsync);
         _phaseSubject.OnNext(PhaseNames.Movement);
         return bot;
+    }
+
+    private sealed class ControlledDelay
+    {
+        private readonly ConcurrentDictionary<int, TaskCompletionSource> _calls = new();
+        private readonly ConcurrentDictionary<int, TaskCompletionSource> _releases = new();
+        private readonly ConcurrentDictionary<int, TaskCompletionSource> _completions = new();
+        private int _callCount;
+
+        public Task WaitForCallAsync(int call) => GetSignal(_calls, call).Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        public Task WaitForCompletionAsync(int call) =>
+            GetSignal(_completions, call).Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        public void Release(int call) => GetSignal(_releases, call).TrySetResult();
+
+        public async Task DelayAsync(int _, CancellationToken cancellationToken)
+        {
+            var call = Interlocked.Increment(ref _callCount);
+            GetSignal(_calls, call).TrySetResult();
+            try
+            {
+                await GetSignal(_releases, call).Task.WaitAsync(cancellationToken);
+            }
+            finally
+            {
+                GetSignal(_completions, call).TrySetResult();
+            }
+        }
+
+        private static TaskCompletionSource GetSignal(
+            ConcurrentDictionary<int, TaskCompletionSource> signals,
+            int call) => signals.GetOrAdd(call, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMilliseconds = 5000)

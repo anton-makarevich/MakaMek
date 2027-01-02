@@ -47,7 +47,7 @@ public class CommandFeedbackViewModelTests
         var sut = CreateSut();
         sut.Attach(_game);
 
-        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, human.Id);
+        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(ErrorCode.InvalidGameState, human.Id, Guid.NewGuid());
 
         sut.CommandFeedbackLabel.ShouldBe("Rejected: Invalid game state");
     }
@@ -59,7 +59,8 @@ public class CommandFeedbackViewModelTests
         var sut = CreateSut();
         sut.Attach(_game);
 
-        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, Guid.NewGuid());
+        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(
+            ErrorCode.InvalidGameState, Guid.NewGuid(), Guid.NewGuid());
 
         sut.CommandFeedbackLabel.ShouldBe("Rejected: Invalid game state");
     }
@@ -73,7 +74,7 @@ public class CommandFeedbackViewModelTests
         var sut = CreateSut();
         sut.Attach(_game);
 
-        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, bot.Id);
+        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(ErrorCode.InvalidGameState, bot.Id, Guid.NewGuid());
 
         sut.CommandFeedbackLabel.ShouldBeNull();
     }
@@ -154,7 +155,8 @@ public class CommandFeedbackViewModelTests
         sut.Detach();
         _game.CommandTimedOut += Raise.Event<Action>();
         _game.CommandRejectedLocally += Raise.Event<Action<ErrorCode>>(ErrorCode.ValidationFailed);
-        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid>>(ErrorCode.InvalidGameState, Guid.NewGuid());
+        _game.CommandRejected += Raise.Event<Action<ErrorCode, Guid, Guid>>(
+            ErrorCode.InvalidGameState, Guid.NewGuid(), Guid.NewGuid());
 
         sut.CommandFeedbackLabel.ShouldBeNull();
     }

@@ -87,7 +87,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
     public event Action<ErrorCode>? CommandRejectedLocally;
 
     /// <inheritdoc />
-    public event Action<ErrorCode, Guid>? CommandRejected;
+    public event Action<ErrorCode, Guid, Guid>? CommandRejected;
 
     protected internal override bool ShouldHandleCommand(IGameCommand command)
     {
@@ -369,7 +369,7 @@ public sealed class ClientGame : BaseGame, IDisposable, IClientGame
         // Errors are broadcast to every client; only a pending or recently timed-out sender is known.
         var playerId = pendingCommand?.PlayerId ?? timedOutCommand?.PlayerId;
         if (playerId is { } senderId)
-            CommandRejected?.Invoke(rejection, senderId);
+            CommandRejected?.Invoke(rejection, senderId, idempotencyKey);
     }
 
     private void RememberTimedOutCommand(Guid idempotencyKey, PendingCommand pendingCommand)
