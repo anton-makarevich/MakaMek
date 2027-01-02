@@ -239,11 +239,13 @@ public class BotTests : IDisposable
         var otherPlayer = Substitute.For<IPlayer>();
         otherPlayer.Id.Returns(Guid.NewGuid());
         var nextStep = new PhaseStepState(PhaseNames.End, otherPlayer, 0);
+        var endPhaseDecisionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         endPhaseEngine.MakeDecision(Arg.Any<IPlayer>(), Arg.Any<ITurnState>(), Arg.Any<BotSettings>())
             .Returns(_ =>
             {
                 _clientGame.PhaseStepState.Returns(nextStep);
                 _phaseStepChanges.OnNext(nextStep);
+                endPhaseDecisionStarted.TrySetResult();
                 return Task.CompletedTask;
             });
         _decisionEngineProvider.GetEngineForPhase(PhaseNames.End).Returns(endPhaseEngine);
@@ -266,6 +268,7 @@ public class BotTests : IDisposable
         delay.Release(2);
         await delay.WaitForCallAsync(3);
         delay.Release(3);
+        await endPhaseDecisionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         // Assert - only the fresh end-phase decision executes
         await endPhaseEngine.Received(1).MakeDecision(_player, Arg.Any<ITurnState>(), Arg.Any<BotSettings>());
